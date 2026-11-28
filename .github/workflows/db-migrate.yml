@@ -1,6 +1,6 @@
 # Database migrations from GitHub, no computer needed.
 #   Actions → "Database migration" → Run workflow   (manual, choose what to apply)
-#   also called by "Build and deploy" after every deploy to main (Voyage schema only)
+#   not part of "Build and deploy": run it by hand after a merge that changes the schema
 #
 # What it applies (both idempotent, safe to run again):
 #   voyage  database/schema.sql            → the Voyage database (AZURE_SQL_SERVER / AZURE_SQL_DATABASE of the web app)
