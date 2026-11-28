@@ -3220,3 +3220,8 @@ button.ctx-dep-open:focus-visible{outline:2px solid var(--btn, #2472C8); outline
 /* Price alert card: edit button next to remove */
 .fav-card-edit{flex:none; width:34px; height:34px; border:0; border-radius:50%; background:none; color:var(--ink-soft)}
 .fav-card-edit:hover{background:var(--bg); color:var(--ink)}
+
+/* ---- kalendarz „Termin podróży”: przy wyborze powrotu dni przed wylotem są wyszarzone ---- */
+.rng-head .rng-hint{font-weight:400; color:var(--cal-soft,var(--ink-soft))}
+.rng-foot .rng-btns{display:flex; flex-wrap:wrap; gap:6px; justify-content:flex-end}
+.rng-day[disabled]{cursor:not-allowed}
