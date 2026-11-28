@@ -216,6 +216,9 @@ function createAuthService(pool, {
     sendNotice,
     getFavorites, saveFavorites, getPreferences, savePreferences, getCalendarBlocks, saveCalendarBlocks, publishSharedCalendar, readSharedCalendar,
     resolveSession: accounts.resolveSession,
+    // Single sign-on with the other Podavo apps (/api/auth/sso and /api/auth/sso/clean in server.js).
+    acceptHandoff: accounts.acceptHandoff,
+    createHandoff: accounts.createHandoff,
     revokeSession: accounts.revokeSession,
     startEmailLogin: accounts.startEmailLogin,
     verifyEmailLogin: accounts.verifyEmailLogin,

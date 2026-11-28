@@ -64,3 +64,16 @@
 @keyframes ios-up{from{transform:translateY(100%)} to{transform:none}}
 @keyframes ios-fade{from{opacity:0} to{opacity:1}}
 @media (prefers-reduced-motion: reduce){ .tx-city-pop,.tx-city-scrim{animation:none} }
+
+/* Account menu → "Aplikacje Podavo": podavo.voyage (here) and podavo.clean, same account */
+.dropdown-menu > li.app-switch-head{border-bottom:0}
+.app-switch-row{gap:12px}
+.app-switch-row.is-current{cursor:default; pointer-events:none}
+.app-switch-row.is-current::after{content:"\f00c"; font:900 .85rem "Font Awesome 6 Free"; margin-left:auto; color:var(--ios-tint)}
+.app-switch-ico{display:grid; place-items:center; width:30px; height:30px; flex:none; border-radius:9px; font-size:.85rem}
+.app-switch-ico.voyage{background:#e7f0fb; color:#2878d0}
+.app-switch-ico.clean{background:#e8f5f1; color:#2bb39a}
+.app-switch-txt{display:flex; flex-direction:column; line-height:1.2; min-width:0}
+.app-switch-txt b{font-weight:600}
+.app-switch-txt small{font-size:.74rem; color:var(--ios-label2)}
+#cleanBtn::after{content:"\f054"; font:900 .7rem "Font Awesome 6 Free"; margin-left:auto; color:var(--ios-label2)}

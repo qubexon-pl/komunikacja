@@ -25,9 +25,9 @@ async function initializeUserMenu(){
       const config=await configResponse.json();
       deleteAccountBtn.disabled=!config.emailEnabled;
       // The Podavo group page (podavo.pl): back to every Podavo app, still signed in (single sign-on through /api/auth/sso/clean).
-      const groupItem=document.querySelector('.group-item');
+      // Plus the switch to podavo.clean under the account (signed in there through a single-use ticket).
       window.PODAVO_GROUP=config.groupUrl||null;
-      if(groupItem&&config.groupUrl&&!window.ONWARD?.native) groupItem.hidden=false;
+      if(config.groupUrl&&!window.ONWARD?.native) document.querySelectorAll('.group-item').forEach(li=>{ li.hidden=false; });
       if(!config.emailEnabled) deleteAccountBtn.title='Usuwanie konta wymaga skonfigurowanej usługi e-mail.';
     })
     .catch(error=>console.error('Błąd konfiguracji usuwania konta',error));
