@@ -1904,10 +1904,27 @@ function createServer({ database, auth, fetchSource = fetch, geocode = createGeo
         serveStatic(res, url.pathname, root, url.search);
         return;
       }
+      // One sign-out for the Podavo family: Voyage signs out, then Podavo Clean (podavo.pl/wyloguj) does too and shows
+      // the group's sign-in. Coming from there (z=clean), straight back to it. A top-level GET, so it works across sites.
+      if (url.pathname === "/wyloguj" && (req.method === "GET" || req.method === "HEAD")) {
+        await auth.revokeSession(readCookie(req, SESSION_COOKIE)).catch(() => {});
+        clearSessionCookie(res);
+        const group = podavoGroupUrl();
+        authRedirect(res, !group ? "/login" : url.searchParams.get("z") === "clean" ? `${group}/` : `${group}/wyloguj`);
+        return;
+      }
       if (url.pathname === "/login") {
         const user = await auth.resolveSession(readCookie(req, SESSION_COOKIE));
         if (user) {
           authRedirect(res, safeReturnTo(url.searchParams.get("returnTo")));
+          return;
+        }
+        // One sign-in page for the Podavo family: the group page signs in, then opens Voyage at returnTo (no second
+        // sign-in). An error from Google sign-in is still shown here.
+        const group = podavoGroupUrl();
+        if (group && !url.searchParams.has("error")) {
+          const next = safeReturnTo(url.searchParams.get("returnTo"));
+          authRedirect(res, `${group}/?${new URLSearchParams({ aplikacja: "voyage", ...(next !== "/" ? { dalej: next } : {}) })}`);
           return;
         }
         serveStatic(res, url.pathname, root, url.search);
