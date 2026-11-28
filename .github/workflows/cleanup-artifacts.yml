@@ -1,0 +1,33 @@
+# Frees GitHub artifact storage (shared by every repository of the account): deletes all workflow
+# artifacts except the newest one of each name. Runs daily and can be started by hand (Actions tab).
+# Storage usage is recalculated by GitHub every 6-12 hours, so a full quota clears with that delay.
+name: Clean up old artifacts
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  actions: write
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Delete all artifacts except the newest of each name
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          gh api --paginate "repos/$REPO/actions/artifacts?per_page=100" \
+            --jq '.artifacts[] | select(.expired | not) | [.id, .name, .created_at, .size_in_bytes] | @tsv' > all.tsv
+          echo "Artifacts: $(wc -l < all.tsv)"
+          # Newest first; keep the first row of each name.
+          sort -t$'\t' -k3,3r all.tsv | awk -F'\t' 'seen[$2]++' > delete.tsv
+          freed=0
+          while IFS=$'\t' read -r id name created size; do
+            echo "Delete $name ($created, $size bytes)"
+            gh api -X DELETE "repos/$REPO/actions/artifacts/$id" && freed=$((freed + size))
+          done < delete.tsv
+          echo "Deleted $(wc -l < delete.tsv) artifacts, $((freed / 1048576)) MB"
