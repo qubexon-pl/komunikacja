@@ -966,8 +966,8 @@ test("the Podavo group page is the start and signs in to Voyage with a single-us
 
   // One sign-in page: /login goes to the group page, which opens Voyage at returnTo once signed in.
   const login = await fetch(`${baseUrl}/login?returnTo=%2Fadmin`, { redirect: "manual" });
-  assert.equal(login.headers.get("location"), "https://podavo.example/?aplikacja=voyage&dalej=%2Fadmin");
-  assert.equal((await fetch(`${baseUrl}/login`, { redirect: "manual" })).headers.get("location"), "https://podavo.example/?aplikacja=voyage");
+  assert.equal(login.headers.get("location"), "https://podavo.example/zaloguj?aplikacja=voyage&dalej=%2Fadmin");
+  assert.equal((await fetch(`${baseUrl}/login`, { redirect: "manual" })).headers.get("location"), "https://podavo.example/zaloguj?aplikacja=voyage");
   assert.equal((await fetch(`${baseUrl}/login?error=google_signin_failed`)).status, 200);
 
   // One sign-out: Voyage, then podavo.pl/wyloguj; coming from there (z=clean), back to the group sign-in.
@@ -975,7 +975,7 @@ test("the Podavo group page is the start and signs in to Voyage with a single-us
   assert.equal(out.headers.get("location"), "https://podavo.example/wyloguj");
   assert.match(out.headers.get("set-cookie"), /rzbus_session=; Path=\/; HttpOnly; SameSite=Lax; Max-Age=0/);
   const fromClean = await fetch(`${baseUrl}/wyloguj?z=clean`, { redirect: "manual" });
-  assert.equal(fromClean.headers.get("location"), "https://podavo.example/");
+  assert.equal(fromClean.headers.get("location"), "https://podavo.example/zaloguj");
 });
 
 test("without PODAVO_GROUP_URL Voyage keeps its own welcome page and has no way to the group page", async (t) => {
