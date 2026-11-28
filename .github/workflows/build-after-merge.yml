@@ -1,5 +1,6 @@
 # Pull request into main  -> tests + web bundle (no deploy)
 # Merge / push to main     -> tests + web bundle + Android APK + deploy to Azure App Service podavo-voyage
+#                             + database migrations (db-migrate.yml; runs beside the deploy and never blocks it)
 #                             (the APK is served at https://<app>/download/voyage.apk for the "Install app" button on Android)
 # Same setup as the Podavo cleaning app (qubexon-pl/tidy, .github/workflows/deploy.yml).
 name: Build and deploy
@@ -190,6 +191,19 @@ jobs:
           releaseFiles: voyage.aab
           track: ${{ vars.PLAY_TRACK || 'internal' }}
           status: ${{ vars.PLAY_RELEASE_STATUS || 'draft' }}
+
+  # Idempotent schema changes (database/schema.sql and the shared calendar in podavo-mdm). Separate from the deploy so a
+  # missing database permission shows up red here without holding back the website.
+  migrate:
+    name: Database migration
+    needs: web
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    permissions:
+      id-token: write
+      contents: read
+    uses: ./.github/workflows/db-migrate.yml
+    with:
+      target: both
 
   deploy:
     name: Deploy to Azure (podavo-voyage)

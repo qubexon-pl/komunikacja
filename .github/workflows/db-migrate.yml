@@ -1,0 +1,118 @@
+# Database migrations from GitHub, no computer needed.
+#   Actions → "Database migration" → Run workflow   (manual, choose what to apply)
+#   also called by "Build and deploy" after every deploy to main (Voyage schema only)
+#
+# What it applies (both idempotent, safe to run again):
+#   voyage  database/schema.sql            → the Voyage database (AZURE_SQL_SERVER / AZURE_SQL_DATABASE of the web app)
+#   mdm     database/mdm/CalendarEvent.sql → the shared accounts database podavo-mdm (MDM_SQL_SERVER / MDM_SQL_DATABASE)
+#
+# How: signs in to Azure as the "github-tidy-deploy" app (OIDC, no stored secrets), reads the database addresses from
+# the web app's settings, opens the SQL firewall for this runner's IP only, applies the SQL with Entra authentication,
+# and always removes the firewall rule again.
+# One-time setup (see README "Database migrations from GitHub"): that app must be a user of each database with
+# db_ddladmin, db_datareader and db_datawriter, and may change the SQL servers' firewall (Contributor on them).
+name: Database migration
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "What to apply"
+        type: choice
+        options: [voyage, mdm, both]
+        default: both
+  workflow_call:
+    inputs:
+      target:
+        type: string
+        default: voyage
+
+permissions:
+  id-token: write   # OIDC token for azure/login
+  contents: read
+
+concurrency:
+  group: db-migrate
+  cancel-in-progress: false
+
+env:
+  NODE_VERSION: "22"
+  AZURE_RESOURCE_GROUP: "rg-komunikacja-plc"
+  AZURE_WEBAPP_NAME: "podavo-voyage"
+
+jobs:
+  migrate:
+    name: Apply ${{ inputs.target }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      - run: npm ci --omit=dev
+
+      - uses: azure/login@v2
+        with:
+          client-id: "e225e254-7176-4481-82cb-ad0a064dc082"
+          tenant-id: "77f4d6ee-95d6-499c-bdfc-786d81583d02"
+          subscription-id: "c4152d35-836b-4d38-ba59-b2587100043c"
+
+      - name: Database addresses from the web app
+        run: |
+          settings=$(az webapp config appsettings list -g "$AZURE_RESOURCE_GROUP" -n "$AZURE_WEBAPP_NAME" -o json)
+          get() { echo "$settings" | jq -r --arg k "$1" '.[] | select(.name == $k) | .value' | head -1; }
+          {
+            echo "VOYAGE_SQL_SERVER=$(get AZURE_SQL_SERVER)"
+            echo "VOYAGE_SQL_DATABASE=$(get AZURE_SQL_DATABASE)"
+            mdm=$(get MDM_SQL_SERVER); echo "MDM_SQL_SERVER=${mdm:-sql-podavo-mdm.database.windows.net}"
+            mdmdb=$(get MDM_SQL_DATABASE); echo "MDM_SQL_DATABASE=${mdmdb:-podavo-mdm}"
+            echo "RUNNER_IP=$(curl -fsS https://api.ipify.org)"
+          } >> "$GITHUB_ENV"
+
+      - name: Open the SQL firewall for this runner
+        run: |
+          open() {
+            host="$1"; [ -z "$host" ] && return 0
+            found=$(az sql server list --query "[?fullyQualifiedDomainName=='$host' || name=='${host%%.*}'] | [0].[resourceGroup, name]" -o tsv)
+            if [ -z "$found" ]; then
+              echo "::warning::$host is not visible to github-tidy-deploy in this subscription; trying without a firewall rule."
+              return 0
+            fi
+            read -r rg name <<< "$found"
+            if az sql server firewall-rule create -g "$rg" -s "$name" -n "gh-${{ github.run_id }}" \
+                 --start-ip-address "$RUNNER_IP" --end-ip-address "$RUNNER_IP" -o none; then
+              echo "$rg $name" >> "$RUNNER_TEMP/opened"
+            else
+              echo "::warning::Could not open the firewall of $host (github-tidy-deploy needs Contributor on that SQL server)."
+            fi
+          }
+          case "${{ inputs.target }}" in
+            voyage) open "$VOYAGE_SQL_SERVER" ;;
+            mdm) open "$MDM_SQL_SERVER" ;;
+            *) open "$VOYAGE_SQL_SERVER"; [ "$MDM_SQL_SERVER" != "$VOYAGE_SQL_SERVER" ] && open "$MDM_SQL_SERVER" ;;
+          esac
+          sleep 20   # the rule takes a moment to apply
+
+      - name: Voyage schema (database/schema.sql)
+        if: inputs.target == 'voyage' || inputs.target == 'both'
+        env:
+          AZURE_SQL_SERVER: ${{ env.VOYAGE_SQL_SERVER }}
+          AZURE_SQL_DATABASE: ${{ env.VOYAGE_SQL_DATABASE }}
+        run: |
+          [ -n "$AZURE_SQL_SERVER" ] && [ -n "$AZURE_SQL_DATABASE" ] || { echo "::error::AZURE_SQL_SERVER / AZURE_SQL_DATABASE are not set on $AZURE_WEBAPP_NAME."; exit 1; }
+          node src/migrate.js
+
+      - name: Shared calendar in podavo-mdm (database/mdm/CalendarEvent.sql)
+        if: inputs.target == 'mdm' || inputs.target == 'both'
+        run: node scripts/db-apply.js database/mdm/CalendarEvent.sql "$MDM_SQL_SERVER" "$MDM_SQL_DATABASE"
+
+      - name: Close the SQL firewall again
+        if: always()
+        run: |
+          [ -f "$RUNNER_TEMP/opened" ] || exit 0
+          while read -r rg name; do
+            az sql server firewall-rule delete -g "$rg" -s "$name" -n "gh-${{ github.run_id }}" -o none || true
+          done < "$RUNNER_TEMP/opened"
