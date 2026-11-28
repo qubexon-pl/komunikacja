@@ -84,7 +84,7 @@ The schema in [`database/schema.sql`](./database/schema.sql) separates agencies,
 
 Schema changes are applied by GitHub Actions, so no computer with `az login` is needed:
 
-- **Automatically** after every merge to `main` (job "Database migration" in `build-after-merge.yml`, beside the deploy).
+- **Not automatic:** "Build and deploy" does not touch the databases. After a merge that changes `database/`, run the migration by hand (below, or `npm run db:migrate` on a computer with access).
 - **By hand:** GitHub → Actions → "Database migration" → Run workflow, and pick `voyage` (`database/schema.sql`), `mdm` (`database/mdm/CalendarEvent.sql` in podavo-mdm) or `both`.
 
 The workflow ([`db-migrate.yml`](./.github/workflows/db-migrate.yml)) signs in as the `github-tidy-deploy` app registration (OIDC, no stored secrets), reads the database addresses from the web app's settings, opens the SQL firewall for the runner's IP only and closes it again. One-time setup, done by an Entra admin of each SQL server (Azure portal → the database → Query editor):
