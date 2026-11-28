@@ -234,6 +234,13 @@ function nativeApiAccess(req, res, pathname) {
   return false;
 }
 
+// The request comes from a page of this very server, at the address the browser used (any of its host names).
+function isOwnOrigin(req) {
+  const origin = req.headers.origin;
+  const host = req.headers.host;
+  return Boolean(origin && host) && (origin === `https://${host}` || origin === `http://${host}`);
+}
+
 function requireSameOrigin(req) {
   const origin = req.headers.origin;
   const configuredOrigin = process.env.APP_BASE_URL ? new URL(process.env.APP_BASE_URL).origin : `http://${req.headers.host}`;
@@ -1003,8 +1010,10 @@ async function handleAuth(req, res, url, auth) {
   }
   // Single sign-on from the Podavo group page: /sso (the login page) posts the ticket it got in the URL fragment.
   if (route === "/api/auth/sso" && req.method === "POST") {
-    requireSameOrigin(req);
-    if (!attempt()) return true;
+    // The page that posts this is served from whatever address the group page sent the browser to (TIDY_VOYAGE_URL),
+    // which may differ from APP_BASE_URL (custom domain vs azurewebsites.net): accept this server's own host too.
+    // No attempt limit: a ticket is 32 random bytes and works once, and the shared limit would lock out sign-ins.
+    if (!isOwnOrigin(req)) requireSameOrigin(req);
     const { token } = await readJson(req, MAX_AUTH_BODY_BYTES);
     signedIn(await auth.acceptHandoff(token));
     return true;
