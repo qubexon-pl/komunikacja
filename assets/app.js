@@ -4390,6 +4390,17 @@ const STRIP_DAYS=56;
 // Przewijanie paska dni (tydzień po tygodniu): dni bez ceny w bazie są sprawdzane u przewoźników; dni z ceną pokazują
 // zapisaną cenę bez pytania. Aktualne ceny sprawdzamy tylko dla wybranego na początku okresu.
 const STRIPFILL={plan:false, back:false}, FILLED=new Map(), FILL_AGAIN_MS=30*60*1000;
+// Dni, o których ceny API przewoźników zapytaliśmy w ostatnich 30 minutach (przy przewijaniu paska albo przy
+// wyszukiwaniu): kliknięcie takiego dnia pokazuje już zapisane ceny, bez ponownego sprawdzania.
+const CHECKED=new Map();
+const checkKey=(dir,P,day)=>[dir,pointParam(P.origin.points[0]),pointParam(P.dest.points[0]),flightRadius(),preferredAirport(),day].join('|');
+function markChecked(dir,P,start,end){ const now=Date.now(); for(let d=start<ymdOf(0)?ymdOf(0):start; d<=end; d=addDays(d,1)) CHECKED.set(checkKey(dir,P,d), now); if(CHECKED.size>5000) CHECKED.clear(); }
+const dayChecked=(dir,P,day)=>Date.now()-(CHECKED.get(checkKey(dir,P,day))||0)<FILL_AGAIN_MS;
+const TRIP_RANGE_DAYS=14; // serwer przy wyszukiwaniu sprawdza dwa tygodnie wokół wybranych dni
+function markTripChecked(P){
+  const date=P.date||ymdOf(0); markChecked('out',P,addDays(date,-TRIP_RANGE_DAYS),addDays(date,TRIP_RANGE_DAYS));
+  if(P.round?.back) markChecked('back',P,addDays(P.round.back,-TRIP_RANGE_DAYS),addDays(P.round.back,TRIP_RANGE_DAYS));
+}
 // Podczas aktualizacji cen paski dni i przycisk „Szukaj” są zablokowane, aż ceny się zaktualizują.
 const stripsFrozen=()=>STRIPFILL.plan||STRIPFILL.back;
 function freezeStrips(on){
@@ -4419,12 +4430,14 @@ async function fillStrip(strip, at=null){
   STRIPFILL[kind]=true; STRIPFILL[kind+'Range']={start, end}; strip.classList.add('filling'); strip.insertAdjacentHTML('afterbegin', stripNote(kind));
   freezeStrips(true);
   box.querySelectorAll('.ds-day').forEach(b=>{ if(b.dataset.day>=start && b.dataset.day<=end) b.classList.add('ds-updating'); });
-  let started=false;
+  let started=false, answered=false;
   try{
     const r=await fetch('/api/flights/fill',{method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({origin:pointParam(P.origin.points[0]), dest:pointParam(P.dest.points[0]), start, end, dir:kind==='back'?'back':'out', prefer:preferredAirport(), radius:flightRadius()})});
-    started=r.status===202;
+    started=r.status===202; answered=r.ok;
   }catch(e){ console.warn('Ceny dni', e); }
-  if(started){ for(let i=0;i<90;i++){ await new Promise(res=>setTimeout(res,2000)); const st=await fetch('/api/flights/status').then(x=>x.json()).catch(()=>null); if(!st?.running) break; } }
+  let failed=!answered;
+  if(started){ for(let i=0;i<90;i++){ await new Promise(res=>setTimeout(res,2000)); const st=await fetch('/api/flights/status').then(x=>x.json()).catch(()=>null); if(!st?.running){ failed=!!st?.error; break; } } }
+  if(!failed) markChecked(kind==='back'?'back':'out', P, start, end);
   STRIPFILL[kind]=false; STRIPFILL[kind+'Range']=null; STRIPFILL[kind+'Done']=Date.now();
   freezeStrips(stripsFrozen());
   if(inPlan(P)) loadTripFlights(P); else document.querySelectorAll('.ds-filling').forEach(x=>x.remove());
@@ -4553,8 +4566,10 @@ async function loadTripFlights(P){
   // Najpierw ceny zapisane w bazie, a potem przy każdym wyszukiwaniu pytamy API Ryanair i Wizz Air o te dni
   // (także gdy coś już jest zapisane: zapisana cena może być stara albo tylko jednej linii, np. sam Wizz bez Ryanaira).
   if(P.flights && !P.asked && inPlan(P)){
-    if(!document.body.classList.contains('guest')){ askAirlines(P); return; }
-    if(!P.flights.options.length){ P.asked=true; P.fetch='login'; }
+    // Kliknięty dzień (i dzień powrotu) sprawdzony przed chwilą przy przewijaniu paska: ceny są aktualne, nie pytamy znowu.
+    if(dayChecked('out',P,P.date||ymdOf(0)) && (!P.round?.back || dayChecked('back',P,P.round.back))){ P.asked=true; P.fetch='fresh'; }
+    else if(!document.body.classList.contains('guest')){ askAirlines(P); return; }
+    else if(!P.flights.options.length){ P.asked=true; P.fetch='login'; }
   }
   if(scanYear(P)) return;
   if(inPlan(P)) runPlan(false);
@@ -4570,6 +4585,7 @@ async function askAirlines(P){
     const r=await fetch('/api/flights/trip',{method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({origin:pointParam(P.origin.points[0]), dest:pointParam(P.dest.points[0]), date:P.date||ymdOf(0), back:P.round?.back||'', prefer:preferredAirport(), radius:flightRadius()})});
     const body=await r.json().catch(()=>({}));
     P.fetch=r.status===202?'running':r.status===409?'busy':r.status===503?'unavailable':r.ok?(body.reason||'fresh'):'error';
+    if(P.fetch==='fresh') markTripChecked(P);
   }catch(e){ console.warn('Pytanie o loty', e); P.fetch='error'; }
   if(!inPlan(P)) return;
   if(P.fetch!=='running' && P.fetch!=='busy' && scanYear(P)) return;
@@ -4606,7 +4622,7 @@ async function watchTripFetch(P){
   if(st?.running){ watchTripFetch(P); return; }
   busyProgress(st?.progress?.total?{done:st.progress.total, total:st.progress.total}:null);
   if(P.fetch==='busy'){ P.asked=false; P.fetch=null; } // inne pobieranie się skończyło: sprawdzamy bazę i dopiero wtedy pytamy o swoje dni
-  else P.fetch=st?.error?'failed':'done';
+  else { P.fetch=st?.error?'failed':'done'; if(P.fetch==='done') markTripChecked(P); }
   FL.updating.clear();
   loadTripFlights(P);
 }
