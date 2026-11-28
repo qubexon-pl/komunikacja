@@ -955,6 +955,18 @@ test("the Podavo group page is the start and signs in to Voyage with a single-us
   assert.equal(accepted.status, 200);
   assert.match(accepted.headers.get("set-cookie"), /rzbus_session=voyage-session; Path=\/; HttpOnly; SameSite=Lax/);
   assert.equal((await post(baseUrl)).status, 400);
+  // The page may be opened at another of this server's names than APP_BASE_URL (custom domain vs azurewebsites.net).
+  tickets.set("ticket-two-from-podavo-group-page", "rider@example.com");
+  const previousBase = process.env.APP_BASE_URL;
+  process.env.APP_BASE_URL = "https://podavo-voyage.example";
+  try {
+    const own = await fetch(`${baseUrl}/api/auth/sso`, {
+      method: "POST", headers: { "Content-Type": "application/json", Origin: baseUrl }, body: JSON.stringify({ token: "ticket-two-from-podavo-group-page" }),
+    });
+    assert.equal(own.status, 200);
+  } finally {
+    if (previousBase === undefined) delete process.env.APP_BASE_URL; else process.env.APP_BASE_URL = previousBase;
+  }
 
   // The way back to the group page: signed in with a ticket in the fragment, signed out a plain link.
   const back = await fetch(`${baseUrl}/api/auth/sso/clean?dalej=/konto`, { redirect: "manual", headers: { cookie: "rzbus_session=test-session" } });
