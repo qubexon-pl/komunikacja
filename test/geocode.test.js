@@ -319,6 +319,25 @@ test("suggestions find shops, stations and landmarks by name, nearest first, lik
   assert.ok(asked.searchParams.getAll("layer").includes("other"));
 });
 
+test("a hotel typed by name is suggested as a hotel near the trip's city, with its full address", async () => {
+  const feature = (properties, coordinates) => ({ properties, geometry: { coordinates } });
+  const suggest = createStreetSuggester({
+    minGapMs: 0,
+    fetchSource: async () => response({ features: [
+      feature({ type: "house", osm_key: "tourism", osm_value: "hotel", name: "Hotel Arts Barcelona", street: "Carrer de la Marina", housenumber: "19-21", postcode: "08005", city: "Barcelona", country: "Spain", countrycode: "ES" }, [2.196, 41.386]),
+      feature({ type: "other", osm_key: "tourism", osm_value: "hostel", name: "Arts Hostel", city: "Barcelona", countrycode: "ES" }, [2.17, 41.39]),
+      feature({ type: "house", osm_key: "tourism", osm_value: "hotel", name: "Hotel Arts", street: "Main", housenumber: "1", city: "Faraway", countrycode: "US" }, [-74, 40.7]),
+    ] }),
+  });
+  const places = await suggest.places("hotel arts", [41.39, 2.17]);
+  assert.deepEqual(places.map((place) => [place.label, place.kind]), [["Hotel Arts Barcelona", "hotel"], ["Arts Hostel, Barcelona", "hotel"]], "places to stay abroad only near the trip's city, the closest match first");
+  assert.equal(places[0].address, "Carrer de la Marina 19-21, 08005 Barcelona, Spain");
+  assert.deepEqual(places[0].point, [41.386, 2.196]);
+  const hostel = (await suggest.places("arts hostel", [41.39, 2.17]))[0];
+  assert.equal(hostel.kind, "hotel");
+  assert.equal(hostel.address, undefined, "without a street there is no address to fill in");
+});
+
 test("suggestions match every typed word, a station is marked as one, and streets abroad only near the searched city", async () => {
   const feature = (properties, coordinates) => ({ properties, geometry: { coordinates } });
   const features = [
