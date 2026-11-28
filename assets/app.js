@@ -6239,7 +6239,8 @@ function xaOpen(f, {id='', planId=''}={}){
   const ctx=xpCtx(c), st=ctx.home;
   const html=()=>{ const now=xpItems(findTrip(TRIPV.id)?.trip,key), i=d.planId?now.findIndex(x=>x.id===d.planId):now.findIndex(x=>x.wiki===d.id), inp=i>=0;
     const o=inp?PVX.originOf(now,i,ctx):st, item=inp?now[i]:null;
-    return PVX.detailHtml({...d, min:item?.min}, {inPlan:inp, edit:!f.shared, fromKm:d.lat!=null&&o?PVX.km(o,d):null, fromLabel:o?(o.kind==='prev'?o.label:o.kind==='centre'?'':o.label||L2('noclegu','your stay')):'', centre:ctx.centre, t:L2}); };
+    const wiki=new Set(now.map(x=>x.wiki).filter(Boolean)), inside=d.id?(XP.data.get(xpKey(c))?.attractions||[]).filter(x=>x.within===d.title).map(x=>({...x, inPlan:wiki.has(x.id)})):[];
+    return PVX.detailHtml({...d, min:item?.min}, {inside, inPlan:inp, edit:!f.shared, fromKm:d.lat!=null&&o?PVX.km(o,d):null, fromLabel:o?(o.kind==='prev'?o.label:o.kind==='centre'?'':o.label||L2('noclegu','your stay')):'', centre:ctx.centre, t:L2}); };
   XP.modal=PVUI.sheet.open({title:d.title, html:html(), size:'md', onClose:()=>{ XP.modal=null; }});
   XP.modal.refresh=()=>{ if(!d.planId){ const x=xpItems(findTrip(TRIPV.id)?.trip,key).find(y=>y.wiki===d.id); if(x) d.planId=x.id; } XP.modal?.setContent(html()); setTimeout(xpMiniMap,0); };
   setTimeout(xpMiniMap,0);
@@ -6249,7 +6250,9 @@ document.addEventListener('click', e=>{
   const b=e.target.closest('[data-xa-m]'); if(!b || !XP.modal) return;
   const f=findTrip(TRIPV.id), c=f&&aiCity(f), d=XP.modal.data; if(!c) return;
   const key=localKey(c), kind=b.dataset.xaM;
-  if(kind==='add'){ const a=xpAttraction(f,d.id); if(a) xpAddAttraction(f,a); XP.modal.refresh(); }
+  if(kind==='add'){ const a=xpAttraction(f,d.id); if(a) xpAddAttraction(f,a); XP.modal?.refresh(); }
+  if(kind==='open'){ XP.modal.close(); xaOpen(f,{id:b.dataset.id}); return; }
+  if(kind==='addin'){ const a=xpAttraction(f,b.dataset.id); if(a) xpAddAttraction(f,a); XP.modal?.refresh(); return; }
   if(kind==='remove'){ xpSave(f, key, xpItems(f.trip,key).filter(x=>!(d.planId?x.id===d.planId:x.wiki===d.id))); d.planId=d.id?'':d.planId; XP.modal.refresh(); if(!d.id) XP.modal.close(); }
   if(kind==='route'){ XP.modal.close(); if(d.planId) xpRoute(f, d.planId); else { const x=xpCtx(c), from=x.home||x.centre; xpRouteTo(f, from, d); } }
 });

@@ -19,7 +19,7 @@
   const fmtMin=(m,t=PL)=>m<60?`${m} min`:`${Math.floor(m/60)} ${t('godz.','h')}${m%60?` ${m%60} min`:''}`;
 
   // Czas zwiedzania według rodzaju miejsca (minuty), gdy podróżny nie ustawił własnego.
-  const VISIT={museum:90, sacral:30, castle:75, monument:15, park:45, square:20, building:30, heritage:30, sight:30};
+  const VISIT={area:90, museum:90, sacral:30, castle:75, monument:15, park:45, square:20, building:30, heritage:30, sight:30};
   const visitMin=x=>Number.isFinite(+x?.min)&&+x.min>0?+x.min:(VISIT[x?.kind]||30);
   // Kontekst trasy: centrum miasta i nocleg. Starszy zapis: sam punkt startu (nocleg).
   const ctxOf=c=>c&&('centre' in c||'home' in c)?c:{home:has(c)?c:null, centre:null};
@@ -95,7 +95,7 @@
     return 'https://www.google.com/maps/dir/?'+new URLSearchParams({api:'1', origin:all[0], destination:all[all.length-1], ...(mid.length?{waypoints:mid.join('|')}:{}), travelmode:'walking'}).toString();
   }
 
-  const KIND=[['','Wszystkie','All','star'],['museum','Muzea','Museums','building-columns'],['sacral','Kościoły i świątynie','Churches','church'],['castle','Zamki i pałace','Castles and palaces','chess-rook'],['monument','Pomniki','Monuments','monument'],['park','Parki i natura','Parks and nature','tree'],['square','Place i stare miasto','Squares','map'],['building','Budowle','Buildings','archway'],['heritage','Zabytki','Heritage','landmark'],['sight','Inne','Other','location-dot']];
+  const KIND=[['','Wszystkie','All','star'],['area','Dzielnice i okolice','Areas','map-location-dot'],['museum','Muzea','Museums','building-columns'],['sacral','Kościoły i świątynie','Churches','church'],['castle','Zamki i pałace','Castles and palaces','chess-rook'],['monument','Pomniki','Monuments','monument'],['park','Parki i natura','Parks and nature','tree'],['square','Place i stare miasto','Squares','map'],['building','Budowle','Buildings','archway'],['heritage','Zabytki','Heritage','landmark'],['sight','Inne','Other','location-dot']];
   const KIND_ICON=Object.fromEntries(KIND.map(([k,,,i])=>[k,i]));
 
   const kindLabel=(k,t=PL)=>{ const x=KIND.find(([kk])=>kk===k&&k); return x?t(x[1],x[2]):''; };
@@ -138,7 +138,7 @@
   }
 
   // Okno ze szczegółami atrakcji albo punktu planu: zdjęcie, opis, odległość, dodaj/usuń, dojazd, Wikipedia.
-  function detailHtml(a, {inPlan=false, edit=true, fromKm=null, fromLabel='', centre=null, t=PL}={}){
+  function detailHtml(a, {inPlan=false, edit=true, fromKm=null, fromLabel='', centre=null, inside=[], t=PL}={}){
     const meta=[kindLabel(a.kind,t), a.description, `${t('zwiedzanie ok.','visit about')} ${fmtMin(visitMin(a),t)}`].filter(Boolean);
     const where=[a.area, has(a)&&has(centre)?`${fmtKm(km(centre,a),t)} ${t('od centrum','from the centre')}`:'', fromKm!=null&&fromLabel?`${fmtKm(fromKm,t)} ${t('od','from')} ${fromLabel}`:''].filter(Boolean);
     const id=a.id||'', plan=a.planId||'';
@@ -147,6 +147,7 @@
       ${where.length?`<p class="xa-where xa-detail-where"><i class="fa-solid fa-location-dot" aria-hidden="true"></i> ${esc(where.join(' · '))}</p>`:''}
       ${has(a)?`<div class="xa-minimap" data-xa-minimap data-lat="${(+a.lat).toFixed(5)}" data-lon="${(+a.lon).toFixed(5)}" role="img" aria-label="${esc(t(`Mapa: ${a.title}`,`Map: ${a.title}`))}"></div>`:''}
       ${a.extract?`<p class="xa-detail-tx">${esc(a.extract)}</p>`:a.note?`<p class="xa-detail-tx">${esc(a.note)}</p>`:''}
+      ${inside.length?`<div class="xa-inside"><h5>${esc(t(`Do zobaczenia tutaj (${inside.length})`,`To see here (${inside.length})`))}</h5><ul>${inside.slice(0,30).map(x=>`<li><button type="button" class="xa-inside-open" data-xa-m="open" data-id="${esc(x.id)}"><i class="fa-solid fa-${KIND_ICON[x.kind]||'landmark'}" aria-hidden="true"></i> ${esc(x.title)}</button>${edit?(x.inPlan?`<span class="xp-in"><i class="fa-solid fa-check" aria-hidden="true"></i> ${esc(t('W planie','In plan'))}</span>`:`<button type="button" class="btn-ghost" data-xa-m="addin" data-id="${esc(x.id)}" aria-label="${esc(t(`Dodaj do planu: ${x.title}`,`Add to plan: ${x.title}`))}"><i class="fa-solid fa-plus" aria-hidden="true"></i></button>`):''}</li>`).join('')}</ul></div>`:''}
       ${a.lat==null?`<p class="xp-nogeo">${esc(t('Bez położenia na mapie: nie liczymy do niego odległości.','No map position: no distance is counted to it.'))}</p>`:''}
       <div class="xa-detail-act">${edit?(inPlan?`<button type="button" class="btn-ghost" data-xa-m="remove" data-id="${esc(id)}" data-plan="${esc(plan)}"><i class="fa-regular fa-trash-can" aria-hidden="true"></i> ${esc(t('Usuń z planu','Remove from plan'))}</button>`:`<button type="button" class="btn-grad" data-xa-m="add" data-id="${esc(id)}"><i class="fa-solid fa-plus" aria-hidden="true"></i> ${esc(t('Dodaj do planu','Add to plan'))}</button>`):''}
         ${a.lat!=null?`<button type="button" class="btn-ghost" data-xa-m="route" data-id="${esc(id)}" data-plan="${esc(plan)}"><i class="fa-solid fa-route" aria-hidden="true"></i> ${esc(t('Dojazd','Get there'))}</button><a class="btn-ghost" href="https://www.google.com/maps/search/?api=1&amp;query=${(+a.lat).toFixed(5)},${(+a.lon).toFixed(5)}" target="_blank" rel="noopener"><i class="fa-solid fa-map-location-dot" aria-hidden="true"></i> ${esc(t('Mapa','Map'))}</a>`:''}
