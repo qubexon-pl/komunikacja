@@ -353,6 +353,34 @@ test("an area inside the city (Watykan) is shown, and its own article is read fo
   assert.match(detail, /data-xa-m="addin"/);
 });
 
+test("whole country: best-known places from Wikidata with the distance from the city centre", async () => {
+  let sparql = "";
+  const fetchSource = async (url) => {
+    const u = new URL(url), q = u.searchParams;
+    if (u.hostname === "pl.wikipedia.org") return ok({ query: { pages: [{ title: "Rzym", pageprops: { wikibase_item: "Q220" } }] } });
+    if (u.hostname === "www.wikidata.org") return ok({ entities: { Q220: { claims: claimOf("P17", "Q38") } } });
+    if (u.hostname === "query.wikidata.org") { sparql = q.get("query"); return ok({ results: { bindings: [
+      { item: { value: "http://www.wikidata.org/entity/Q43332" }, itemLabel: { value: "Pompeje" }, itemDescription: { value: "starożytne miasto" }, coord: { value: "Point(14.4848 40.7489)" }, links: { value: "90" }, class: { value: "http://www.wikidata.org/entity/Q15661340" }, article: { value: "https://pl.wikipedia.org/wiki/Pompeje" }, countryLabel: { value: "Włochy" } },
+      { item: { value: "http://www.wikidata.org/entity/Q43332" }, itemLabel: { value: "Pompeje" }, coord: { value: "Point(14.4848 40.7489)" }, links: { value: "90" }, class: { value: "http://www.wikidata.org/entity/Q33506" } },
+      { item: { value: "http://www.wikidata.org/entity/Q10285" }, itemLabel: { value: "Koloseum" }, coord: { value: "Point(12.4922 41.8902)" }, links: { value: "150" } },
+      { item: { value: "http://www.wikidata.org/entity/Q1" }, itemLabel: { value: "Q1" }, coord: { value: "Point(10 44)" }, links: { value: "20" } },
+    ] } }); }
+    return { ok: false, status: 500, json: async () => ({}) };
+  };
+  const out = await createAttractions({ fetchSource }).country({ title: "Rzym", lat: 41.8933, lon: 12.4829 });
+  assert.match(sparql, /wdt:P17 wd:Q38/);
+  assert.equal(out.country, "Włochy");
+  assert.deepEqual(out.attractions.map((a) => a.title), ["Pompeje"]); // the city's own sights (under 2 km) and unnamed items are left out
+  assert.equal(out.attractions[0].kind, "museum");
+  assert.ok(out.attractions[0].km > 200 && out.attractions[0].km < 250);
+  const X = loadPVX();
+  const html = X.countryListHtml({ data: out, city: "Rzym" });
+  assert.match(html, /od centrum: Rzym/);
+  assert.match(html, /data-xp-daytrip="wd:Q43332"/);
+  assert.match(X.countryListHtml({ data: out, maxKm: 50, city: "Rzym" }), /W tej odległości nic nie ma/);
+  assert.match(X.dayTripHtml({ name: "Pompeje", base: "Rzym", km: 220 }), /Wycieczka jednodniowa: Pompeje · 220,0 km od: Rzym/);
+});
+
 test("after adding a place the app asks where you start; a finished plan can join the trip", () => {
   const X = loadPVX();
   const ask = X.fromAskHtml({ name: "Koloseum", prev: "Panteon", home: "Hotel Roma", centre: "Rzym", def: "prev" });

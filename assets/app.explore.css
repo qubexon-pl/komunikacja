@@ -115,3 +115,14 @@
 .xa-inside li{display:flex; align-items:center; justify-content:space-between; gap:8px; border-top:1px solid var(--card-border, #dbe3ee); padding-top:4px}
 .xa-inside-open{flex:1 1 auto; min-width:0; min-height:40px; display:flex; align-items:center; gap:8px; border:0; background:none; color:inherit; text-align:left; font:inherit; cursor:pointer} .xa-inside-open i{color:#2878D0; width:18px; text-align:center}
 .xa-inside .btn-ghost{min-height:40px; padding:6px 12px}
+
+/* Atrakcje całego kraju, wycieczki jednodniowe, ikony zwiedzania na karcie podróży */
+.xa-scope{display:flex; gap:6px; margin-bottom:10px; padding:4px; border-radius:999px; background:var(--soft, #eef2f7)}
+.xa-scope-b{flex:1 1 0; min-width:0; min-height:40px; padding:6px 10px; border:0; border-radius:999px; background:transparent; color:inherit; font-weight:700; font-size:.84rem; cursor:pointer; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.xa-scope-b.on{background:var(--bg, #fff); box-shadow:0 1px 4px rgba(0,0,0,.12)}
+.xa-row-act{flex:none; display:flex; align-items:center; gap:4px}
+.xa-daytrip{margin:0 0 10px; padding:10px 12px; border-radius:12px; background:color-mix(in srgb, #2b8a3e 8%, var(--bg, #fff))} .xa-daytrip p{margin:0 0 6px; font-weight:600; font-size:.88rem} .xa-daytrip i{color:#2b8a3e}
+.tl-tours{display:flex; flex-wrap:wrap; gap:6px; margin:6px 0 2px}
+.tl-tour{display:inline-flex; align-items:center; gap:6px; min-height:36px; padding:4px 12px; border:1px solid var(--card-border, #dbe3ee); border-radius:999px; background:var(--bg, #fff); color:inherit; font:inherit; font-size:.8rem; cursor:pointer; text-align:left}
+.tl-tour i{color:#2b8a3e} .tl-tour.on{border-color:#2b8a3e}
+.next-trip .tl-tours{margin:8px 0}

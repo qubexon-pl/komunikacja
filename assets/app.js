@@ -5369,6 +5369,7 @@ function tripTimeline(list, {booked=false, only=''}={}){
           ${when?`<span class="tl-when ${now?'now':''}">${when}</span>`:''}
           ${f.shared?'':`<button class="fav-card-remove" type="button" data-fav-remove="${key}" title="${booked?'Usuń podróż':'Usuń z ulubionych'}" aria-label="${booked?'Usuń podróż':'Usuń z ulubionych'}"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>`}</div>
         ${share||sharedText?`<div class="tl-actions">${share}${sharedText}</div>`:''}
+        ${tidOf(f)===MYT.nextTid?'':tourChips(f)}
         <div class="tl-sub"><span>${esc(routeText(f))}</span>${f.name?` · <span>${esc(f.name)}</span>`:''}${f.trip?.xfer?` · <span>${f.trip.xfer.skip?'odbiór z lotniska':esc(f.trip.xfer.name)}</span>`:''}${fl.noReturn&&!gone?` · <span class="tl-noreturn"><i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i> Nie wybrano powrotu</span>`:''}</div>
         ${gone||booked||fl.ground?'':savedPriceHtml(favKey(f), fl, f.flight?.price)}
       </div></div>`;
@@ -5436,7 +5437,7 @@ function findTrip(id){ return id?FAV.items.find(f=>f.type==='trip' && tidOf(f)==
 function warmTripOffline(id){
   if(navigator.onLine===false || document.body.classList.contains('guest') || !AIP.enabled) return;
   const f=findTrip(id), T=f?.trip; if(!f?.tid || !T || f.shared) return;
-  const cities=(T.airport||T.ground||T.multi)?tripCities(T,f):[];
+  const cities=(T.airport||T.ground||T.multi)?baseCities(T,f):[];
   for(const c of cities.slice(0,6)) fetch('/api/ai/city-plan?'+new URLSearchParams({tid:f.tid, city:c.label})).catch(()=>{});
 }
 function openTrip(id, opts={}){ setTimeout(()=>(window.requestIdleCallback||setTimeout)(()=>warmTripOffline(id)),1500); TRIPV.id=id; TRIPV.city=false; TRIPV.cityAt=undefined; TRIPV.step='go'; TRIPV.map=false; TRIPV.sheet=''; TRIPV.back=''; PEOPLE.invite=!!opts.invite; PEOPLE.open=!!opts.invite; PEOPLE.adding=!!opts.invite; goPage('podroz','trip'); }
@@ -5496,12 +5497,20 @@ function tripPhase(day, back, today=ymdOf(0)){
   if(today<=end) return {phase:'during', dayN:1-diff, of:Math.round((Date.parse(end)-Date.parse(day))/864e5)+1};
   return {phase:'after'};
 }
+// Ikony „Zwiedzanie” na karcie podróży w „Moje podróże”: każdy plan zwiedzania miasta (i wycieczka jednodniowa),
+// z dniem, gdy plan jest dodany do podróży. Otwierają podróż od razu na planie.
+function tourChips(f){
+  const T=f.trip; if(!T) return '';
+  const groups=xpGroups(T).filter(g=>g.items.length||g.trip); if(!groups.length) return '';
+  const n=k=>`${k} ${L2(k===1?'miejsce':k%10>=2&&k%10<=4&&(k%100<12||k%100>14)?'miejsca':'miejsc', k===1?'place':'places')}`;
+  return `<div class="tl-tours">${groups.map(g=>`<button type="button" class="tl-tour${g.inTrip?' on':''}" data-next-open="${esc(tidOf(f))}" data-next-sheet="city" data-xp-tour="${esc(g.city)}"><i class="fa-solid fa-${g.trip?'route':'person-walking'}" aria-hidden="true"></i> <span>${esc(g.trip?L2('Wycieczka','Day trip'):L2('Zwiedzanie','Sightseeing'))}: <b>${esc(g.name||String(g.city).split(',')[0])}</b> · ${esc(n(g.items.length))}${g.inTrip&&g.day?` · ${esc(longDay(g.day,{day:'numeric', month:'short'}))}`:''}</span></button>`).join('')}</div>`;
+}
 function nextTripCard(all){
   const today=ymdOf(0);
   const dated=all.filter(f=>!tripIsPast(f)).map(f=>{ const fl=savedFlight(f)||groundDates(f); return {f, day:fl?.day||'', back:fl?.back||''}; }).filter(x=>x.day).sort((a,b)=>a.day.localeCompare(b.day));
-  const x=dated[0]; if(!x) return '';
+  const x=dated[0]; MYT.nextTid=x?tidOf(x.f):''; if(!x) return '';
   const {f, day, back}=x, T=f.trip||{}, ph=tripPhase(day, back, today), tid=tidOf(f);
-  const city=T.airport||T.ground||T.multi?tripCities(T,f)[0]:null, hotel=T.hotel?.name||'', points=T?allLocalItems(T).length:0;
+  const city=T.airport||T.ground||T.multi?tripCities(T,f)[0]:null, hotel=T.hotel?.name||'', points=T?allLocalItems(T).length+xpGroups(T).reduce((k,g)=>k+g.items.length,0):0;
   const when=ph.phase==='before'?(ph.days===1?L2('jutro','tomorrow'):L2(`za ${ph.days} dni`,`in ${ph.days} days`))
     :ph.phase==='travel'?L2('dziś wyjazd','leaving today'):ph.phase==='during'?L2(`dzień ${ph.dayN} z ${ph.of}`,`day ${ph.dayN} of ${ph.of}`):'';
   const btn=(sheet,icon,label,primary)=>`<button type="button" class="${primary?'btn-grad':'btn-ghost'}" data-next-open="${esc(tid)}" data-next-sheet="${esc(sheet)}"><i class="fa-solid fa-${icon}" aria-hidden="true"></i> ${label}</button>`;
@@ -5517,11 +5526,11 @@ function nextTripCard(all){
     <div class="nt-head"><small>${L2('Najbliższa podróż','Next trip')}</small>${when?`<span class="nt-when">${esc(when)}</span>`:''}</div>
     <h3>${f.title?esc(f.title):`${esc(f.from)} <span class="txt-red">→</span> ${esc(f.to)}`}</h3>
     <div class="nt-meta"><span><i class="fa-regular fa-calendar" aria-hidden="true"></i> ${esc(longDay(day,{weekday:'short', day:'numeric', month:'short'}))}${back?` – ${esc(longDay(back,{weekday:'short', day:'numeric', month:'short'}))}`:''}</span>${hotel?`<span><i class="fa-solid fa-bed" aria-hidden="true"></i> ${esc(hotel)}</span>`:''}${wx?`<span class="nt-wx">${wx}</span>`:''}</div>
-    <div class="nt-acts">${acts.join('')}</div></section>`;
+    ${tourChips(f)}<div class="nt-acts">${acts.join('')}</div></section>`;
 }
 document.getElementById('myTripsPage')?.addEventListener('click', e=>{
   const b=e.target.closest('[data-next-open]');
-  if(b){ const sheet=b.dataset.nextSheet; openTrip(b.dataset.nextOpen); if(sheet) setTimeout(()=>openTripSheet(sheet),0); return; }
+  if(b){ const sheet=b.dataset.nextSheet; if(b.dataset.xpTour){ XP.tab='plan'; XP.scope='city'; XP.openCity=b.dataset.xpTour; } openTrip(b.dataset.nextOpen); if(sheet) setTimeout(()=>openTripSheet(sheet),0); return; }
   const a=e.target.closest('[data-next-about]');
   if(a){ const f=findTrip(a.dataset.nextAbout), c=f?.trip?tripCities(f.trip,f)[0]:null; if(c?.centre) openAbout({name:c.label, lat:c.centre.lat, lon:c.centre.lon}); }
 });
@@ -6127,6 +6136,13 @@ function cityGuess(name){
   return null;
 }
 function tripCities(T, f){
+  const base=baseCities(T, f); if(!base.length) return base;
+  const trips=xpGroups(T).filter(g=>g.trip && g.lat!=null).map(g=>({label:g.city, centre:{lat:+g.lat, lon:+g.lon}, zone:base[0].zone, home:null, dayTrip:true}));
+  return [...base, ...trips];
+}
+// Domyślnie wybrane miasto: ostatnie miasto podróży (nie wycieczka jednodniowa).
+const cityAtOf=cities=>{ let i=cities.length-1; while(i>0 && cities[i].dayTrip) i--; return Math.min(TRIPV.cityAt??i, cities.length-1); };
+function baseCities(T, f){
   const pt=x=>x?.lat!=null?{lat:x.lat, lon:x.lon}:null, hotel=T.hotel?.lat!=null?{lat:T.hotel.lat, lon:T.hotel.lon, label:T.hotel.name}:null;
   if(T.airport && !T.ground && !T.multi){
     // Każda podróż ma plan zwiedzania: bez zapisanego położenia miasta szukamy go po nazwie, bez strefy czasowej
@@ -6165,7 +6181,8 @@ function localItemHtml(x, canEdit, i=0, n=1){
 // Sekcja „Komunikacja i plan zwiedzania” na stronie podróży: wybór miasta, zapisane przejazdy i planer po mieście.
 function cityExploreBox(f, T){
   const cities=tripCities(T,f); if(!cities.length) return '';
-  const at=Math.min(TRIPV.cityAt??cities.length-1, cities.length-1), c=cities[at], list=localList(T,c), edit=!f.shared;
+  if(XP.openCity){ const i=cities.findIndex(x=>localKey(x)===XP.openCity); if(i>=0) TRIPV.cityAt=i; XP.openCity=''; }
+  const at=cityAtOf(cities), c=cities[at], list=localList(T,c), edit=!f.shared;
   const tabs=cities.length>1?`<div class="lp-tabs" role="tablist">${cities.map((x,i)=>`<button type="button" role="tab" class="lp-tab ${i===at?'on':''}" aria-selected="${i===at}" data-lp-city="${i}">${esc(xpCityName(x))}</button>`).join('')}</div>`:'';
   // „Dojazdy”: przejazdy komunikacją zapisane w planie, wyszukiwarka połączeń, miejsca w okolicy (OSM) i plan od AI.
   const more=()=>`<div class="tp-city-head"><div><h4><i class="fa-solid fa-bus" aria-hidden="true"></i> ${L2('Przejazdy po mieście','Rides around the city')}</h4><small>${L2('Wyszukaj połączenie komunikacją i dodaj przejazd do planu.','Find a public transport connection and save the ride.')}</small></div>
@@ -6177,7 +6194,7 @@ function cityExploreBox(f, T){
 /* ---------- Trasa zwiedzania: o mieście z Wikipedii, atrakcje z Wikipedii z opisami, własna trasa (atrakcje i miejsca
    dodane ręcznie) w wybranej kolejności z odległościami, i pytania do AI. HTML w app.explore.js (PVX). Trasa jest
    zapisana w podróży jako lista {city, items} pod „explore”, tak jak przejazdy po mieście pod „local”. ---------- */
-const XP={tab:'', info:new Map(), data:new Map(), err:new Map(), busy:new Set(), kind:'', sort:'popular', limit:20, open:new Set(), adding:false, chats:new Map(), asking:'', askErr:'', draft:'', addDraft:'', focus:'', fromEdit:'', sugg:null};
+const XP={tab:'', info:new Map(), data:new Map(), err:new Map(), busy:new Set(), kind:'', sort:'popular', limit:20, open:new Set(), adding:false, chats:new Map(), asking:'', askErr:'', draft:'', addDraft:'', focus:'', fromEdit:'', sugg:null, scope:'city', country:new Map(), countryBusy:new Set(), countryErr:new Map(), maxKm:0, countryLimit:30, tripForm:false};
 const XP_MAX=20; // punktów trasy w jednym mieście (limit długości list przy zapisie)
 const xpLang=()=>isEn()?'en':'pl';
 const xpKey=c=>`${(+c.centre.lat).toFixed(2)},${(+c.centre.lon).toFixed(2)}|${xpLang()}`;
@@ -6186,8 +6203,8 @@ function xpItems(T, key){ return (xpGroups(T).find(x=>x.city===key)?.items||[]).
 function xpSave(f, key, items, extra){
   const was=xpGroups(f.trip).find(x=>x.city===key)||{}, meta={};
   // Ustawienia planu: godzina startu, czy plan jest etapem podróży, jego dzień i nazwa miasta.
-  for(const k of ['start','inTrip','day','name']){ const v=extra&&k in extra?extra[k]:was[k]; if(v!=null && v!=='' && v!==false) meta[k]=v; }
-  const groups=xpGroups(f.trip).filter(x=>x.city!==key); if(items.length) groups.push({city:key, items:items.slice(0,XP_MAX), ...meta});
+  for(const k of ['start','inTrip','day','name','trip','lat','lon','wiki']){ const v=extra&&k in extra?extra[k]:was[k]; if(v!=null && v!=='' && v!==false) meta[k]=v; }
+  const groups=xpGroups(f.trip).filter(x=>x.city!==key); if(items.length||meta.trip) groups.push({city:key, items:items.slice(0,XP_MAX), ...meta});
   f.trip={...f.trip, explore:groups}; saveFavorites().catch(e=>console.warn('Nie zapisano trasy zwiedzania', e)); renderTripPage();
 }
 const xpStart=c=>c.home?.lat!=null?{lat:c.home.lat, lon:c.home.lon, label:c.home.label||L2('nocleg','your stay')}:null;
@@ -6205,7 +6222,8 @@ function xpTripDays(f){
 }
 // Ikony „Zwiedzanie” w przebiegu podróży: plany miast dodane do podróży. Otwierają plan zwiedzania.
 function tourFlowPoints(T){
-  return xpGroups(T).filter(g=>g.inTrip && g.items.length).map(g=>`<button type="button" class="tp-point tp-tour" data-tp-sheet="city" data-xp-tour="${esc(g.city)}"><i class="fa-solid fa-person-walking" aria-hidden="true"></i><small>${L2('Zwiedzanie','Sightseeing')}</small><b>${esc(`${g.day?fmtDay(g.day)+' ':''}${g.start||'09:00'}`)}</b><span>${esc(`${g.name||String(g.city).split(',')[0]} · ${g.items.length} ${L2(g.items.length===1?'miejsce':g.items.length%10>=2&&g.items.length%10<=4&&(g.items.length%100<12||g.items.length%100>14)?'miejsca':'miejsc', g.items.length===1?'place':'places')}`)}</span></button>`);
+  const n=k=>`${k} ${L2(k===1?'miejsce':k%10>=2&&k%10<=4&&(k%100<12||k%100>14)?'miejsca':'miejsc', k===1?'place':'places')}`;
+  return xpGroups(T).filter(g=>g.inTrip && (g.items.length||g.trip)).sort((a,b)=>String(a.day||'').localeCompare(String(b.day||''))).map(g=>`<button type="button" class="tp-point tp-tour" data-tp-sheet="city" data-xp-tour="${esc(g.city)}"><i class="fa-solid fa-${g.trip?'route':'person-walking'}" aria-hidden="true"></i><small>${g.trip?L2('Wycieczka','Day trip'):L2('Zwiedzanie','Sightseeing')}</small><b>${esc(`${g.day?fmtDay(g.day)+' ':''}${g.start||'09:00'}`)}</b><span>${esc(`${g.name||String(g.city).split(',')[0]} · ${n(g.items.length)}`)}</span></button>`);
 }
 const xpStartTime=(f,c)=>{ const v=xpGroups(f.trip).find(x=>x.city===localKey(c))?.start; return /^\d\d:\d\d$/.test(v||'')?v:'09:00'; };
 // Propozycja trasy na wybrany czas z atrakcji Wikipedii (bez tych, które już są w planie).
@@ -6229,7 +6247,7 @@ async function xpLoad(c){
   XP.busy.delete(key); if(TRIPV.sheet==='city') renderTripPage();
 }
 // Nazwa miasta do pokazania: tytuł artykułu z Wikipedii („Rzym”), a bez niego nazwa z podróży bez lotniska i kraju.
-function xpCityName(c){ const i=c?.centre&&XP.info.get(xpKey(c)); return i?.found&&i.title?i.title:String(c?.label||'').split(',')[0].replace(/\s*\([A-Z]{3}\)$/,'').trim(); }
+function xpCityName(c){ if(c?.dayTrip) return c.label; const i=c?.centre&&XP.info.get(xpKey(c)); return i?.found&&i.title?i.title:String(c?.label||'').split(',')[0].replace(/\s*\([A-Z]{3}\)$/,'').trim(); }
 function exploreBox(f, c, more){
   if(!c?.centre || !window.PVX) return more();
   const key=xpKey(c), edit=!f.shared, items=xpItems(f.trip, localKey(c)), data=XP.data.get(key);
@@ -6242,8 +6260,52 @@ function exploreBox(f, c, more){
   const panel=XP.tab==='plan'?PVX.planHtml({items, ctx:xpCtx(c), edit, t:L2, adding:XP.adding, startTime:xpStartTime(f,c), fromEdit:XP.fromEdit, sugg:edit?XP.sugg:null, trip:xpTripState(f,c)})
     :XP.tab==='ask'?PVX.askHtml({thread:XP.chats.get(`${f.tid}|${localKey(c)}`)||[], busy:XP.asking===`${f.tid}|${localKey(c)}`, err:XP.askErr, byId, inPlan, edit, t:L2, city:xpCityName(c)})
     :XP.tab==='more'?more()
-    :PVX.attrListHtml({data, kind:XP.kind, limit:XP.limit, inPlan, edit, err:XP.err.get(key)||'', t:L2})+(edit&&data?.attractions?.length?`<button type="button" class="btn-grad xa-suggbtn" data-xp-sugg-open><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> ${esc(L2('Zaproponuj trasę na mój czas','Suggest a route for my time'))}</button>`:'');
-  return `<div class="xa">${PVX.headHtml(xpCityName(c), XP.info.get(key), L2)}${PVX.tabsHtml(XP.tab, {attr:data?.attractions?.length||0, plan:items.length, ask}, L2)}<div class="xa-panel" role="tabpanel">${panel}</div></div>`;
+    :PVX.scopeHtml(XP.scope, XP.country.get(xpCountryKey(c))?.country||XP.info.get(key)?.facts?.country||'', L2)+(XP.scope==='country'?xpCountryList(f,c,inPlan,edit)
+      :PVX.attrListHtml({data, kind:XP.kind, limit:XP.limit, inPlan, edit, err:XP.err.get(key)||'', t:L2})+(edit&&data?.attractions?.length?`<button type="button" class="btn-grad xa-suggbtn" data-xp-sugg-open><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> ${esc(L2('Zaproponuj trasę na mój czas','Suggest a route for my time'))}</button>`:''));
+  const g=xpGroups(f.trip).find(x=>x.city===localKey(c)), base=c.dayTrip?tripCities(f.trip,f).find(x=>!x.dayTrip):null;
+  const trip=c.dayTrip?PVX.dayTripHtml({name:xpCityName(c), base:base?xpCityName(base):'', km:base?PVX.km(base.centre,c.centre):null, day:g?.day||'', days:xpTripDays(f), edit, t:L2}):'';
+  const dayForm=edit&&XP.tab==='plan'&&!c.dayTrip?PVX.dayTripFormHtml({open:XP.tripForm, t:L2}):'';
+  return `<div class="xa">${PVX.headHtml(xpCityName(c), XP.info.get(key), L2)}${trip}${PVX.tabsHtml(XP.tab, {attr:data?.attractions?.length||0, plan:items.length, ask}, L2)}<div class="xa-panel" role="tabpanel">${panel}${dayForm}</div></div>`;
+}
+// Atrakcje całego kraju miasta podróży (Wikidata), z odległością od centrum: na wycieczki jednodniowe.
+const xpCountryKey=c=>`${(+c.centre.lat).toFixed(1)},${(+c.centre.lon).toFixed(1)}|${xpLang()}`;
+async function xpLoadCountry(c){
+  const key=xpCountryKey(c); if(XP.countryBusy.has(key)) return;
+  XP.countryBusy.add(key); XP.countryErr.delete(key);
+  try{
+    const info=XP.info.get(xpKey(c)), ctr=xpCtx(c).centre;
+    const r=await fetch('/api/places/country?'+new URLSearchParams({title:info?.found?info.title:xpCityName(c), lat:(+ctr.lat).toFixed(4), lon:(+ctr.lon).toFixed(4), lang:xpLang()})), body=await r.json().catch(()=>({}));
+    if(!r.ok) throw new Error(body.error||'');
+    XP.country.set(key, body);
+  }catch(e){ XP.countryErr.set(key, e.message||L2('Atrakcje kraju są chwilowo niedostępne.','Country attractions are unavailable right now.')); }
+  XP.countryBusy.delete(key); if(TRIPV.sheet==='city') renderTripPage();
+}
+function xpCountryList(f, c, inPlan, edit){
+  const key=xpCountryKey(c);
+  if(!XP.country.has(key) && !XP.countryBusy.has(key) && !XP.countryErr.has(key) && XP.info.has(xpKey(c))) setTimeout(()=>xpLoadCountry(c),0);
+  const trips=new Set(xpGroups(f.trip).filter(g=>g.trip&&g.wiki).map(g=>g.wiki));
+  return PVX.countryListHtml({data:XP.country.get(key), maxKm:XP.maxKm, limit:XP.countryLimit, inPlan, trips, edit, err:XP.countryErr.get(key)||'', city:xpCityName(c), t:L2});
+}
+// Wycieczka jednodniowa: osobne „miasto” w podróży (zakładka obok miasta podróży), z własnymi atrakcjami i planem,
+// w przebiegu podróży jako ikona na wybrany dzień. `a`: atrakcja kraju (zostaje pierwszym punktem) albo miejsce.
+function xpAddDayTrip(f, {name, lat, lon, wiki='', first=null}){
+  const groups=xpGroups(f.trip), key=String(name).slice(0,80);
+  if(groups.some(g=>g.city===key)){ xpOpenCity(f, key); return; }
+  const days=xpTripDays(f), used=new Set(groups.filter(g=>g.inTrip&&g.day).map(g=>g.day)), day=(days.slice(1).find(d=>!used.has(d.value))||days[0])?.value||'';
+  const item=first?[{id:xpId(), wiki:first.id, name:first.title, note:String(first.description||'').slice(0,160), lat:first.lat, lon:first.lon, url:first.url, kind:first.kind, min:PVX.visitMin(first)}]:[];
+  const g={city:key, name:key, trip:true, lat:+(+lat).toFixed(5), lon:+(+lon).toFixed(5), inTrip:true, ...(day?{day}:{}), ...(wiki?{wiki}:{}), items:item};
+  f.trip={...f.trip, explore:[...groups, g]}; saveFavorites().catch(e=>console.warn('Nie zapisano wycieczki', e));
+  XP.scope='city'; XP.tab='plan'; xpOpenCity(f, key);
+  toast(L2(`Dodano wycieczkę jednodniową: ${key}${day?` (${longDay(day,{weekday:'short', day:'numeric', month:'long'})})`:''}`,`Day trip added: ${key}`));
+}
+function xpOpenCity(f, key){ const i=tripCities(f.trip,f).findIndex(x=>localKey(x)===key); if(i>=0) TRIPV.cityAt=i; renderTripPage(); }
+async function xpDayTripByName(f, form){
+  const c=aiCity(f), name=form.name.value.trim(); if(!c || !name) return;
+  let at=XP.tripPick&&XP.tripPick.label===name?XP.tripPick.point:null;
+  if(!at){ const r=await fetch('/api/geocode?'+new URLSearchParams({q:name, scope:'world'})).then(x=>x.ok?x.json():null).catch(()=>null); at=r?.places?.[0]?.points?.[0]||null; }
+  if(!at){ toast(L2(`Nie znaleźliśmy na mapie: ${name}`,`Not found on the map: ${name}`)); return; }
+  XP.tripForm=false; XP.tripPick=null;
+  xpAddDayTrip(f, {name:name.split(',')[0].trim(), lat:at[0], lon:at[1]});
 }
 function xpTripState(f, c){ const g=xpGroups(f.trip).find(x=>x.city===localKey(c))||{}, days=xpTripDays(f); return {inTrip:!!g.inTrip, day:g.day||days[0]?.value||'', days, city:xpCityName(c)}; }
 // Okno ze szczegółami atrakcji (id z Wikipedii) albo punktu planu (planId).
@@ -6303,12 +6365,14 @@ function xpMount(){
   }
   const from=document.getElementById('xpFromName');
   if(from && !from.dataset.sugg){ from.dataset.sugg='1'; attachSuggest(from, {streets:true, local:()=>[], near:()=>{ const f=findTrip(TRIPV.id), c=f&&aiCity(f); return c?.centre?[c.centre.lat,c.centre.lon]:null; }, onPick:it=>{ XP.fromPick=it.point?{label:it.label, point:it.point}:null; }}); }
+  const trip=document.getElementById('xpTripName');
+  if(trip && !trip.dataset.sugg){ trip.dataset.sugg='1'; attachSuggest(trip, {streets:false, local:()=>[], near:()=>{ const f=findTrip(TRIPV.id), c=f&&aiCity(f); return c?.centre?[c.centre.lat,c.centre.lon]:null; }, onPick:it=>{ XP.tripPick=it.point?{label:it.label, point:it.point}:null; }}); }
   xpPlanMap();
   const el=XP.focus&&document.getElementById(XP.focus); if(el && document.activeElement!==el){ el.focus({preventScroll:true}); try{ el.setSelectionRange(el.value.length, el.value.length); }catch(e){} }
 }
 document.addEventListener('input', e=>{ if(e.target.id==='xpAskQ') XP.draft=e.target.value; if(e.target.id==='xpAddName'){ XP.addDraft=e.target.value; XP.pick=null; } });
-document.addEventListener('focusin', e=>{ XP.focus=['xpAskQ','xpAddName','xpFromName'].includes(e.target.id)?e.target.id:''; });
-function xpAttraction(f, id){ const c=aiCity(f); return c&&XP.data.get(xpKey(c))?.attractions?.find(a=>a.id===id); }
+document.addEventListener('focusin', e=>{ XP.focus=['xpAskQ','xpAddName','xpFromName','xpTripName'].includes(e.target.id)?e.target.id:''; });
+function xpAttraction(f, id){ const c=aiCity(f); return c&&(XP.data.get(xpKey(c))?.attractions?.find(a=>a.id===id)||XP.country.get(xpCountryKey(c))?.attractions?.find(a=>a.id===id)); }
 function xpAddAttraction(f, a){
   const c=aiCity(f), key=localKey(c), items=xpItems(f.trip,key);
   if(items.some(x=>x.wiki===a.id)) return;
@@ -6424,6 +6488,14 @@ function xpClick(e, f){
   if((b=g('[data-xp-trip]'))){ const key=localKey(c), on=b.dataset.xpTrip==='on', st=xpTripState(f,c);
     xpSave(f, key, xpItems(f.trip,key), {inTrip:on, day:on?st.day:'', name:xpCityName(c)});
     toast(on?L2('Zwiedzanie dodane do podróży: ikona „Zwiedzanie” jest w przebiegu podróży.','Sightseeing added to the trip: see the “Sightseeing” icon in the trip’s stages.'):L2('Zwiedzanie usunięte z przebiegu podróży.','Sightseeing removed from the trip’s stages.')); return true; }
+  if((b=g('[data-xp-scope]'))){ XP.scope=b.dataset.xpScope==='country'?'country':'city'; renderTripPage(); return true; }
+  if((b=g('[data-xp-maxkm]'))){ XP.maxKm=+b.dataset.xpMaxkm||0; XP.countryLimit=30; renderTripPage(); return true; }
+  if(g('[data-xp-country-more]')){ XP.countryLimit+=30; renderTripPage(); return true; }
+  if(g('[data-xp-country-retry]')){ XP.countryErr.delete(xpCountryKey(c)); renderTripPage(); return true; }
+  if((b=g('[data-xp-daytrip]'))){ const a=xpAttraction(f,b.dataset.xpDaytrip); if(a) xpAddDayTrip(f, {name:a.title, lat:a.lat, lon:a.lon, wiki:a.id, first:a}); return true; }
+  if(g('[data-xp-daytrip-open]')){ XP.tripForm=true; XP.focus='xpTripName'; renderTripPage(); return true; }
+  if(g('[data-xp-daytrip-cancel]')){ XP.tripForm=false; XP.focus=''; renderTripPage(); return true; }
+  if(g('[data-xp-daytrip-remove]')){ const key=localKey(c); f.trip={...f.trip, explore:xpGroups(f.trip).filter(x=>x.city!==key)}; TRIPV.cityAt=null; saveFavorites().catch(e=>console.warn('Nie zapisano', e)); toast(L2('Usunięto wycieczkę jednodniową.','Day trip removed.')); renderTripPage(); return true; }
   if(g('[data-xp-from-cancel]')){ XP.fromEdit=''; renderTripPage(); return true; }
   if((b=g('[data-xa-tab]'))){ XP.tab=b.dataset.xaTab; if(XP.tab!=='more' && TRIPV.city){ TRIPV.city=false; } renderTripPage(); return true; }
   if((b=g('[data-xa-open]'))){ xaOpen(f,{id:b.dataset.xaOpen}); return true; }
@@ -6597,11 +6669,11 @@ function aiRoute(f, c, di, si){
   else { CITY.ends.to=null; form.to.value=`${s.name}, ${c.label}`; drawEnds(); cityPlan(); }
   CITY.el.scrollIntoView({behavior:'smooth', block:'start'});
 }
-function aiCity(f){ const cities=tripCities(f.trip,f); return cities[Math.min(TRIPV.cityAt??cities.length-1, cities.length-1)]; }
+function aiCity(f){ const cities=tripCities(f.trip,f); return cities[cityAtOf(cities)]; }
 function mountTripCity(f, T, day, back){
   const cities=tripCities(T,f);
   if(!TRIPV.city || !cities.length){ stopVehicles(); return; }
-  const c=cities[Math.min(TRIPV.cityAt??cities.length-1, cities.length-1)];
+  const c=cities[cityAtOf(cities)];
   CITY.want={code:`${c.code||'city'}:${tidOf(f)}:${c.label}`, tid:tidOf(f), city:c.label, local:localKey(c), canSave:!f.shared, zone:c.zone, centre:c.centre, airport:null, home:c.home, day, back:back||null};
   mountCity();
 }
@@ -7132,7 +7204,7 @@ document.getElementById('tripPage').addEventListener('click', e=>{
   const nr=e.target.closest('[data-near-route]'); if(nr){ const c=aiCity(f); if(c) nearRoute(f,c,nr.dataset.nearRoute); return; }
   const na=e.target.closest('[data-near-about]'); if(na){ const c=aiCity(f), p=c&&NEAR.data.get(nearKey(c))?.places?.find(x=>x.id===na.dataset.nearAbout); if(p) openAbout({name:String(p.wikipedia).replace(/^[a-z]{2,3}:/,''), lat:p.lat, lon:p.lon}); return; }
   if(e.target.closest('[data-tp-about]')){ const c=f.trip?tripCities(f.trip,f)[0]:null; if(c?.centre) openAbout({name:c.label, lat:c.centre.lat, lon:c.centre.lon}); return; }
-  const sh=e.target.closest('[data-tp-sheet]'); if(sh){ if(sh.dataset.xpTour){ XP.tab='plan'; TRIPV.city=false; } openTripSheet(sh.dataset.tpSheet); return; }
+  const sh=e.target.closest('[data-tp-sheet]'); if(sh){ if(sh.dataset.xpTour){ XP.tab='plan'; TRIPV.city=false; XP.openCity=sh.dataset.xpTour; } openTripSheet(sh.dataset.tpSheet); return; }
   if(e.target.closest('[data-tp-sheet-close]') || e.target.matches('[data-tp-sheet-layer]')){ closeTripSheet(); return; }
   if(e.target.closest('[data-tp-sheet-back]')){ openTripSheet(TRIPV.back||''); return; }
   const tm=e.target.closest('[data-tp-map]'); if(tm){ showOnTripMap(tm.dataset.tpMap, false, true); return; }
@@ -7158,6 +7230,7 @@ document.addEventListener('change', e=>{
   NEAR.radius=r; NEAR.limit=12; store('podavo.near.radius', r); renderTripPage();
 });
 document.getElementById('tripPage').addEventListener('submit', async e=>{
+  if(e.target.closest('[data-xp-daytrip-form]')){ e.preventDefault(); const f=findTrip(TRIPV.id); if(f) xpDayTripByName(f, e.target.closest('form')); return; }
   if(e.target.closest('[data-xp-from-form]')){ e.preventDefault(); const f=findTrip(TRIPV.id), form=e.target.closest('form'); if(f) xpFromCustom(f, form.dataset.xpFromForm, form); return; }
   if(e.target.closest('[data-xp-add-form]')){ e.preventDefault(); const f=findTrip(TRIPV.id); if(f) xpAddManual(f, e.target.closest('form')); return; }
   if(e.target.closest('[data-xp-ask-form]')){ e.preventDefault(); const f=findTrip(TRIPV.id); if(f) xpAsk(f, e.target.closest('form').q.value); return; }
