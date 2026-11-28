@@ -80,6 +80,30 @@ On a computer (mouse or touchpad), the app and the admin page sign the user out 
 
 The schema in [`database/schema.sql`](./database/schema.sql) separates agencies, routes, stops, services, service calendars, service exceptions, trips, stop times, shapes, shape points, and feed import metadata. Account data is separated into users, local credentials, external identities, sessions, and short-lived email challenges; pending registrations are stored separately and do not create an account before email verification. Composite primary and foreign keys keep IDs scoped to their agency and enforce the timetable relationships. The source URL is represented in storage only by a SHA-256 hash.
 
+## Database migrations from GitHub
+
+Schema changes are applied by GitHub Actions, so no computer with `az login` is needed:
+
+- **Automatically** after every merge to `main` (job "Database migration" in `build-after-merge.yml`, beside the deploy).
+- **By hand:** GitHub → Actions → "Database migration" → Run workflow, and pick `voyage` (`database/schema.sql`), `mdm` (`database/mdm/CalendarEvent.sql` in podavo-mdm) or `both`.
+
+The workflow ([`db-migrate.yml`](./.github/workflows/db-migrate.yml)) signs in as the `github-tidy-deploy` app registration (OIDC, no stored secrets), reads the database addresses from the web app's settings, opens the SQL firewall for the runner's IP only and closes it again. One-time setup, done by an Entra admin of each SQL server (Azure portal → the database → Query editor):
+
+```sql
+-- Voyage database
+CREATE USER [github-tidy-deploy] FROM EXTERNAL PROVIDER;
+ALTER ROLE db_ddladmin ADD MEMBER [github-tidy-deploy];
+ALTER ROLE db_datareader ADD MEMBER [github-tidy-deploy];
+ALTER ROLE db_datawriter ADD MEMBER [github-tidy-deploy];
+
+-- podavo-mdm (schema mdm only)
+CREATE USER [github-tidy-deploy] FROM EXTERNAL PROVIDER;
+GRANT CREATE TABLE TO [github-tidy-deploy];
+GRANT ALTER, SELECT, INSERT, UPDATE, DELETE, REFERENCES ON SCHEMA::mdm TO [github-tidy-deploy];
+```
+
+The app also needs a role that may change the firewall (Contributor or SQL Server Contributor) on both SQL servers. Without it the run warns and still tries, which works only if the server already allows the runner.
+
 ## Azure SQL
 
 The development database is `komunikacja` on `datateamserverdev.database.windows.net` in the `Data Team Subscription` (`rg_dataengineering_we_dev_001`, West Europe, Basic tier).
