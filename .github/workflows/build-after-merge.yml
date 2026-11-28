@@ -44,13 +44,6 @@ jobs:
       - name: Build web bundle (www/)
         run: npm run web:build
 
-      - uses: actions/upload-artifact@v4
-        if: github.event_name != 'pull_request'
-        with:
-          name: web-www
-          path: www/
-          retention-days: 14
-
       # Runs on pull requests too, so a broken package fails before merge; only uploads on main.
       - name: Package server (src, pages, assets, data, production node_modules)
         run: |
@@ -68,7 +61,8 @@ jobs:
         with:
           name: podavo-voyage
           path: podavo-voyage.zip
-          retention-days: 7
+          # Hand-over to the deploy job only; artifact storage is an account-wide quota shared with tidy.
+          retention-days: 1
 
   android:
     name: Build Android APK
