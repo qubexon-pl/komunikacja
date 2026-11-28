@@ -150,6 +150,19 @@ function alertPrice(flights, alert) {
   return back ? { price: Math.round((out.pricePln + back.pricePln) * 100) / 100, out, back } : null;
 }
 
+// What the app shows with an alert: today's cheapest price, when it was read and which airline sells it.
+function withPrice(alert, found) {
+  const read = [found?.out?.collectedAt, found?.back?.collectedAt].filter(Boolean).map((at) => new Date(at).getTime()).filter(Number.isFinite);
+  return {
+    ...alert,
+    email: undefined,
+    currentPrice: found?.price ?? null,
+    priceAirline: found ? alert.airline || found.out.airline || "" : "",
+    priceCheckedAt: read.length ? new Date(Math.min(...read)).toISOString() : null,
+    reached: found ? found.price <= alert.maxPrice : false,
+  };
+}
+
 // A user hears about a price once; a later, lower price is worth another message.
 const shouldNotify = (alert, price) => price != null && price <= alert.maxPrice && (alert.notifiedPrice == null || price < alert.notifiedPrice);
 
@@ -251,18 +264,14 @@ function createPriceAlerts({ db, flights, collector = null, sendEmail = null, se
 
   // What the API offers a signed-in user; each alert carries its current price.
   async function list(userId) {
-    return (await db.list(userId)).map((alert) => {
-      const found = alertPrice(flights, alert);
-      return { ...alert, email: undefined, currentPrice: found?.price ?? null, reached: found ? found.price <= alert.maxPrice : false };
-    });
+    return (await db.list(userId)).map((alert) => withPrice(alert, alertPrice(flights, alert)));
   }
 
   async function create(userId, input) {
     const alert = validateAlert(input, isoDay(now()));
     if ((await db.count(userId)) >= MAX_ALERTS_PER_USER) throw new AlertError(`Możesz mieć najwyżej ${MAX_ALERTS_PER_USER} alertów cenowych.`);
     const saved = await db.create(userId, alert);
-    const found = alertPrice(flights, saved);
-    return { ...saved, email: undefined, currentPrice: found?.price ?? null, reached: found ? found.price <= saved.maxPrice : false };
+    return withPrice(saved, alertPrice(flights, saved));
   }
 
   // Changing an alert: the most to pay, how often to check and its name. The route and days stay; a new trip needs a new alert.
@@ -273,8 +282,7 @@ function createPriceAlerts({ db, flights, collector = null, sendEmail = null, se
     const checked = validateAlert({ ...current, back: current.back || "", maxPrice: input.maxPrice ?? current.maxPrice, everyHours: input.everyHours ?? current.everyHours, label: input.label ?? current.label }, current.day);
     const saved = await db.update(userId, current.id, { maxPrice: checked.maxPrice, everyHours: checked.everyHours, label: checked.label });
     if (!saved) throw new AlertError("Nie znaleziono alertu.", 404);
-    const found = alertPrice(flights, saved);
-    return { ...saved, email: undefined, currentPrice: found?.price ?? null, reached: found ? found.price <= saved.maxPrice : false };
+    return withPrice(saved, alertPrice(flights, saved));
   }
 
   async function remove(userId, id) {

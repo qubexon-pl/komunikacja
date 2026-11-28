@@ -58,7 +58,7 @@ test("a due alert asks the tracker about its days, and the user is emailed once 
 });
 
 test("signed-in users list, add and remove their own alerts", async (t) => {
-  const flights = { cheapest: () => ({ pricePln: 120, priceType: "list" }), pairsFor: () => [] };
+  const flights = { cheapest: () => ({ pricePln: 120, priceType: "list", airline: "WIZZ", collectedAt: new Date("2026-11-28T06:00:00Z") }), pairsFor: () => [] };
   const alerts = createPriceAlerts({ db: memoryDb(), flights, now: () => new Date() });
   const server = createServer({
     database: {},
@@ -74,6 +74,8 @@ test("signed-in users list, add and remove their own alerts", async (t) => {
   assert.equal(created.status, 201);
   const { alert } = await created.json();
   assert.deepEqual([alert.currentPrice, alert.reached], [120, true]);
+  // today's price comes with the airline that sells it and when it was read, for the ticket link in the dialog
+  assert.deepEqual([alert.priceAirline, alert.priceCheckedAt], ["WIZZ", "2026-11-28T06:00:00.000Z"]);
   const bad = await fetch(`${base}/api/alerts`, { method: "POST", headers, body: JSON.stringify({ from: "KTW", to: "BCN", day, maxPrice: 0, everyHours: 24 }) });
   assert.equal(bad.status, 400);
   const list = await (await fetch(`${base}/api/alerts`, { headers })).json();

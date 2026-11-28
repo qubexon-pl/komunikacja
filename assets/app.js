@@ -1326,7 +1326,7 @@ const VIEWS={
 };
 function viewFromPath(){ return Object.keys(VIEWS).find(k=>VIEWS[k].path===location.pathname)||'podroz'; }
 // Podstrony: '' (wyszukiwarka), 'rozklad' (rozkład jazdy danej kategorii) i 'ulubione' (osobna strona ulubionych).
-const FAV_HASH={ztm:'buses', pks:'suburban', kolej:'trains', podroz:'trips'};
+const FAV_HASH={ztm:'buses', pks:'suburban', kolej:'trains', podroz:'trips', alerts:'price-alerts'};
 // Adresy sprzed zmiany na angielskie (#rozklad, #podroze…) wciąż działają.
 const OLD_HASH={'#rozklad':'#timetable', '#podroze':'#trips', '#autobusy':'#buses', '#pociagi':'#trains', '#pks':'#suburban'};
 const pageHash=()=>OLD_HASH[location.hash]||location.hash;
@@ -1341,7 +1341,7 @@ function pageFromLocation(){
   if(location.pathname==='/trip'){ TRIPV.id=new URLSearchParams(location.search).get('id')||''; return {view:'podroz', sub:'trip', kind:'all'}; }
   if(location.pathname==='/favourites'){
     const kind=Object.keys(FAV_HASH).find(k=>'#'+FAV_HASH[k]===pageHash())||'all';
-    return {view:kind==='all'||kind==='podroz'?'podroz':kind, sub:'ulubione', kind};
+    return {view:['all','podroz','alerts'].includes(kind)?'podroz':kind, sub:'ulubione', kind};
   }
   // Links from the welcome page inside the Android/iOS app, where every page is index.html.
   if(location.hash==='#destinations') return {view:'podroz', sub:'kierunki', kind:'all'};
@@ -1389,7 +1389,7 @@ function setView(view, push, sub='', kind=FAVF.kind){
   map.invalidateSize(); fitView();
 }
 // Rozkład jazdy i ulubione otwierają się z menu kategorii w miejscu wyszukiwarki.
-const FAV_TITLES={all:'Ulubione', podroz:'Ulubione podróże', ztm:'Ulubione autobusy', pks:'Ulubione podmiejskie', kolej:'Ulubione pociągi'};
+const FAV_TITLES={all:'Ulubione', alerts:'Alerty cenowe', podroz:'Ulubione podróże', ztm:'Ulubione autobusy', pks:'Ulubione podmiejskie', kolej:'Ulubione pociągi'};
 /* ---------- Komunikacja: autobusy miejskie, podmiejskie i pociągi pod jedną pozycją menu, z zakładkami na stronie ---------- */
 /* Wybór miasta: miasta to miejscowości ze stacjami z rozkładu PKP PLK (z bazy) i z krajowej listy stacji.
    Autobusy miejskie i podmiejskie mamy na razie dla Rzeszowa; pociągi dla każdego miasta. */
@@ -1598,7 +1598,7 @@ function setSubpage(sub){
   const tx=S.agency==='ztm'&&['','rozklad','linie'].includes(sub)?txCity():null;
   // Strony komunikacji zawsze w nagłówku podają wybrane miasto (ostatnie słowo tytułu jest złote).
   if(TRANSIT.includes(S.agency) && ['','rozklad','linie'].includes(sub)) [title,lead]=transitHead(S.agency, sub, TCITY.name, tx);
-  if(sub==='ulubione'){ title=FAV_TITLES[FAVF.kind]; lead='Zapisane trasy, przystanki, stacje i podróże.'; }
+  if(sub==='ulubione'){ title=FAV_TITLES[FAVF.kind]||FAV_TITLES.all; lead='Zapisane trasy, przystanki, stacje i podróże.'; }
   if(sub==='kierunki'){ title='Sprawdź kierunki'; lead=EXPLORE.summary||'Sprawdź, dokąd polecisz z polskich lotnisk.'; }
   if(sub==='moje'){ title='Moje podróże'; lead=MYT.tab==='archive'?'Archiwum: Twoje minione podróże, ich plany i zdjęcia.':MYT.tab==='calendar'?L2('Kalendarz: podróże, plany z ulubionych i Twoje wolne dni.','Calendar: trips, saved plans and your days off.'):'Twoje zaplanowane podróże w jednym miejscu.'; }
   if(sub==='trip'){ const t=findTrip(TRIPV.id); title='Szczegóły podróży'; lead=t?tripLead(t):'Twoja podróż krok po kroku.'; }
@@ -3129,7 +3129,8 @@ function alertButton(f){
   return `<button class="btn-ghost fl-update" type="button" data-alert-fare="${esc(fareKey(f))}"><i class="fa-solid fa-bell" aria-hidden="true"></i> Powiadom o cenie</button>`;
 }
 function alertFromFare(f){
-  return {from:f.from, to:f.to, day:f.day, back:f.ret?.day||'', airline:f.placeholder?'':f.airline, price:f.placeholder?null:fareTotal(f), label:`${f.fromLabel||f.from} → ${f.toLabel||f.to}`};
+  const read=[f.collectedAt, f.ret?.collectedAt].map(x=>Date.parse(x||'')).filter(Number.isFinite);
+  return {from:f.from, to:f.to, day:f.day, back:f.ret?.day||'', airline:f.placeholder?'':f.airline, price:f.placeholder?null:fareTotal(f), checkedAt:!f.placeholder&&read.length?new Date(Math.min(...read)).toISOString():null, label:`${f.fromLabel||f.from} → ${f.toLabel||f.to}`};
 }
 /* ---------- Alerty cenowe ---------- */
 const ALERTS={list:[], loaded:false, draft:null};
@@ -3143,6 +3144,30 @@ async function loadAlerts(){
   renderAlertsBtn();
   if(S.sub==='ulubione') renderFavorites(); else if(S.sub==='trip') renderTripPage();
 }
+// Bilety na stronie przewoźnika dla trasy i dni alertu (z powrotem, gdy alert jest na lot w obie strony).
+function alertTicketUrl(a, airline){
+  if(airline==='RYANAIR') return 'https://www.ryanair.com/pl/pl/trip/flights/select?'+new URLSearchParams({adults:1, teens:0, children:0, infants:0, dateOut:a.day, ...(a.back?{dateIn:a.back}:{}), isReturn:String(!!a.back), originIata:a.from, destinationIata:a.to});
+  if(airline==='WIZZ') return `https://www.wizzair.com/pl-pl/booking/select-flight/${encodeURIComponent(a.from)}/${encodeURIComponent(a.to)}/${a.day}/${a.back||'null'}/1/0/0/null`;
+  return '';
+}
+// Kiedy sprawdzono cenę: „dziś 18:55”, „wczoraj 07:10” albo data.
+function alertCheckedText(iso){
+  const t=new Date(iso||''); if(!Number.isFinite(t.getTime())) return '';
+  const day=d=>d.toLocaleDateString('sv-SE'), now=new Date(), y=new Date(now); y.setDate(now.getDate()-1);
+  const hm=t.toLocaleTimeString('pl-PL',{hour:'2-digit', minute:'2-digit'});
+  return day(t)===day(now)?L2(`dziś ${hm}`,`today ${hm}`):day(t)===day(y)?L2(`wczoraj ${hm}`,`yesterday ${hm}`):`${t.toLocaleDateString('pl-PL')} ${hm}`;
+}
+// Ramka w oknie alertu: dzisiejsza najniższa cena, kiedy ją sprawdziliśmy i link do biletów u przewoźnika.
+function renderAlertToday(a, price, checkedAt, airline){
+  const box=document.getElementById('alertToday'); if(!box) return;
+  const lines=airline?[airline]:['RYANAIR','WIZZ'];
+  const links=lines.map(x=>{ const url=alertTicketUrl(a,x); return url?`<a class="btn-ghost alert-ticket" href="${esc(url)}" target="_blank" rel="noopener"><i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i> ${esc(L2('Zobacz bilety na ','See tickets on ')+(x==='RYANAIR'?'ryanair.com':'wizzair.com'))}</a>`:''; }).join('');
+  const when=alertCheckedText(checkedAt);
+  const sub=[a.back?L2('w obie strony, za 1 osobę','return, for 1 person'):L2('w jedną stronę, za 1 osobę','one way, for 1 person'), airline?(AIRLINES[airline]?.name||airline):'', when?L2('sprawdzono ','checked ')+when:''].filter(Boolean).join(' · ');
+  const reached=price!=null && a.maxPrice!=null && price<=a.maxPrice;
+  box.innerHTML=`<div class="at-price"><span class="at-lbl">${esc(L2('Dzisiejsza cena','Today’s price'))}</span>${price!=null?`<b>${Math.round(price)} zł</b>${reached?` <span class="chip ok">${esc(L2('Poniżej limitu','Below your limit'))}</span>`:''}<small>${esc(sub)}</small>`:`<b class="at-none">${esc(L2('Jeszcze nieznana','Not known yet'))}</b><small>${esc(L2('Sprawdź aktualną cenę u przewoźnika.','Check the current price with the airline.'))}</small>`}</div>${links?`<div class="at-links">${links}</div>`:''}`;
+  box.hidden=false;
+}
 function openAlertDialog(a){
   if(document.body.classList.contains('guest')){ location.href=ONW.loginUrl(location.pathname); return; }
   // Alert, który już jest dla tego lotu, otwiera się do zmiany zamiast tworzyć drugi taki sam.
@@ -3151,7 +3176,8 @@ function openAlertDialog(a){
   ALERTS.draft=a; alertDialogMode(false);
   document.getElementById('alertInfo').textContent=`${alertName(a)} · ${fmtDay(a.day)}${a.back?' – '+fmtDay(a.back):''}${a.airline?' · '+(AIRLINES[a.airline]?.name||a.airline):''}`;
   document.getElementById('alertPrice').value=a.price?Math.max(1,Math.floor(a.price*0.9)):'';
-  document.getElementById('alertHint').textContent=a.price?`Obecnie najtaniej: ${a.price} zł${a.back?' w obie strony':''}. Proponujemy limit o 10% niższy.`:'Nie znamy jeszcze ceny tego lotu; pierwsze sprawdzenie nastąpi w ciągu kilku minut.';
+  renderAlertToday(a, a.price??null, a.checkedAt, a.airline||'');
+  document.getElementById('alertHint').textContent=a.price?'Proponujemy limit o 10% niższy od dzisiejszej ceny.':'Pierwsze sprawdzenie ceny nastąpi w ciągu kilku minut.';
   document.getElementById('alertErr').textContent='';
   alertModal.show();
 }
@@ -3162,7 +3188,8 @@ function editAlert(id){
   document.getElementById('alertInfo').textContent=`${alertName(a)} · ${fmtDay(a.day)}${a.back?' – '+fmtDay(a.back):''}${a.airline?' · '+(AIRLINES[a.airline]?.name||a.airline):''}`;
   document.getElementById('alertPrice').value=a.maxPrice??'';
   document.getElementById('alertEvery').value=String(a.everyHours||12);
-  document.getElementById('alertHint').textContent=a.currentPrice!=null?`Teraz najtaniej: ${Math.round(a.currentPrice)} zł${a.back?' w obie strony':''}.${a.notifiedAt?' Po zmianie limitu powiadomimy Cię ponownie, gdy cena go osiągnie.':''}`:'Nie znamy jeszcze ceny tego lotu.';
+  renderAlertToday(a, a.currentPrice??null, a.priceCheckedAt||a.lastCheckedAt, a.airline||a.priceAirline||'');
+  document.getElementById('alertHint').textContent=a.notifiedAt?'Po zmianie limitu powiadomimy Cię ponownie, gdy cena go osiągnie.':'';
   document.getElementById('alertErr').textContent='';
   alertModal.show();
 }
@@ -5304,7 +5331,8 @@ function tripName(f){ return f?.title || `${placeShort(f?.from)} → ${placeShor
 function alertTrip(a){ return FAV.items.find(f=>{ if(f.type!=='trip') return false; const fl=savedFlight(f); return fl && fl.from===a.from && fl.to===a.to && fl.day===a.day; }); }
 function alertName(a){ const t=alertTrip(a); return t ? tripName(t) : String(a.label||a.from+' → '+a.to).split(' → ').map(placeShort).join(' → '); }
 function alertCard(a){
-  const price=a.currentPrice!=null?`teraz ${Math.round(a.currentPrice)} zł`:'brak ceny';
+  const when=a.currentPrice!=null?alertCheckedText(a.priceCheckedAt||a.lastCheckedAt):'';
+  const price=a.currentPrice!=null?`teraz ${Math.round(a.currentPrice)} zł${when?` (${esc(when)})`:''}`:'brak ceny';
   return `<div class="fav-card fav-alert ${a.reached?'reached':''}"><span class="fav-ico"><i class="fa-solid fa-bell" aria-hidden="true"></i></span>
     <div class="fav-card-open"><b>${esc(alertName(a))}</b><small>${esc(a.from)} → ${esc(a.to)} · ${fmtDay(a.day)}${a.back?' – '+fmtDay(a.back):''} · do ${a.maxPrice} zł · ${ALERT_EVERY[a.everyHours]||''}</small>
       <small>${price}${a.reached?' · <span class="chip ok">Cena osiągnięta</span>':''}${a.notifiedAt?' · wysłano e-mail':''}</small></div>
