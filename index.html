@@ -370,10 +370,11 @@
             <option value="3">co 3 godziny</option><option value="6">co 6 godzin</option><option value="12" selected>co 12 godzin</option><option value="24">raz dziennie</option><option value="72">co 3 dni</option><option value="168">raz w tygodniu</option>
           </select></div></div>
         </div>
-        <p class="small text-soft mt-3 mb-2" id="alertHint"></p>
+        <div class="alert-today" id="alertToday" hidden></div>
+        <p class="small text-soft mb-2" id="alertHint"></p>
         <p class="small text-soft mb-0">Gdy cena spadnie do tej kwoty lub niżej, wyślemy e-mail na adres konta. Alert znajdziesz w Ulubionych.</p>
         <div class="txt-red small fw-semibold mt-2" id="alertErr"></div>
-        <div class="d-flex justify-content-end gap-2 mt-3"><button type="button" class="btn-ghost me-auto txt-red" id="alertDelete" hidden><i class="fa-regular fa-trash-can" aria-hidden="true"></i> Usuń</button><button type="button" class="btn-ghost" data-bs-dismiss="modal">Anuluj</button><button type="submit" class="btn-grad" id="alertSave"><i class="fa-solid fa-bell" aria-hidden="true"></i> Ustaw alert</button></div>
+        <div class="alert-actions mt-3"><button type="button" class="btn-ghost me-auto txt-red" id="alertDelete" hidden><i class="fa-regular fa-trash-can" aria-hidden="true"></i> Usuń</button><button type="button" class="btn-ghost" data-bs-dismiss="modal">Anuluj</button><button type="submit" class="btn-grad" id="alertSave"><i class="fa-solid fa-bell" aria-hidden="true"></i> Ustaw alert</button></div>
       </form>
     </div>
   </div>

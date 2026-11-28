@@ -232,6 +232,11 @@
   .modal-dialog-scrollable{height:100% !important; max-height:100%}
   .modal-content{width:100%; border-radius:0 0 22px 22px !important}
   .modal-dialog-scrollable .modal-content{max-height:100% !important}
+  /* With html{overflow-x:clip} the body's overflow:hidden from an open dialog (Bootstrap) or sheet (PVUI) does not reach
+     the page, so the body itself became the scroll box and the sticky top bar scrolled away with the page behind a
+     dialog opened lower down. The page is locked on <html> instead and the body stays as it is, so the bar stays put. */
+  html:has(> body.modal-open),html:has(> body.pv-sheet-open){overflow:hidden}
+  body.modal-open,body.pv-sheet-open{overflow:visible !important}
   .modal.fade .modal-dialog{transform:translateY(-24px)}
   .modal.show .modal-dialog{transform:none}
   /* typing in a dialog: room under the last field so it can scroll up to the top of the dialog */
@@ -250,6 +255,9 @@
   .modal-body{overflow-wrap:anywhere}
   .modal-footer{flex-wrap:wrap; gap:8px; padding-bottom:12px !important}
   .modal-footer > *{flex:1 1 auto; margin:0 !important; min-height:44px}
+  .alert-actions > button{min-height:44px}
+  .alert-actions > #alertSave{flex:1 1 auto}
+  .alert-today .at-links,.alert-ticket{width:100%}
   #pickMap,#tripMap{height:42vh !important}
   /* the route and stop-picker maps keep the same 12 px margin and rounded corners as the maps on the pages */
   .pick-map-wrap{padding:12px 12px 0}
