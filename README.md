@@ -56,6 +56,8 @@ The Podavo group page is `podavo.pl`, served by the Podavo Clean app (`qubexon-p
 
 - Visitors who are not signed in are sent from `/` to the group page. `/welcome`, `/login` and `/plan` still open directly, and the Android/iOS apps are unchanged.
 - The group page's podavo.voyage card opens `/sso#t=<ticket>&dalej=<path>`. The ticket is an `mdm.Session` row for app `voyage` that lives two minutes. `POST /api/auth/sso` takes it once (the row is deleted; a normal 30-day session token is refused) and starts a normal Voyage session.
+- **One sign-in page:** `/login` sends the browser to the group page (`/?aplikacja=voyage&dalej=<returnTo>`). After signing in there, or straight away when already signed in, it opens Voyage through `/sso`. A Google sign-in error is still shown on Voyage's own page. The Android/iOS apps keep their built-in sign-in.
+- **One sign-out:** "Wyloguj" (and the hour-without-activity sign-out on a computer) opens `/wyloguj`, which ends the Voyage session and goes on to `podavo.pl/wyloguj`, which signs out of Podavo Clean and shows the sign-in. Signing out on podavo.pl comes the other way, through `/wyloguj?z=clean`.
 - The way back: "Aplikacje Podavo" in the account menu, and "Wszystkie aplikacje Podavo" on the login page, open `GET /api/auth/sso/clean`, which writes a ticket for app `clean` and opens `podavo.pl/sso#t=…`, so the person stays signed in.
 
 On the Podavo Clean side set `TIDY_VOYAGE_URL` to this app's address (for example `https://voyage.podavo.pl`), which makes the voyage card live. Without `PODAVO_GROUP_URL` nothing changes: `/` shows the welcome page.

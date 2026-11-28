@@ -963,6 +963,19 @@ test("the Podavo group page is the start and signs in to Voyage with a single-us
   assert.deepEqual(handoffs, [["user-1", "clean"]]);
   const outside = await fetch(`${baseUrl}/api/auth/sso/clean?dalej=//evil.example`, { redirect: "manual" });
   assert.equal(outside.headers.get("location"), "https://podavo.example/");
+
+  // One sign-in page: /login goes to the group page, which opens Voyage at returnTo once signed in.
+  const login = await fetch(`${baseUrl}/login?returnTo=%2Fadmin`, { redirect: "manual" });
+  assert.equal(login.headers.get("location"), "https://podavo.example/?aplikacja=voyage&dalej=%2Fadmin");
+  assert.equal((await fetch(`${baseUrl}/login`, { redirect: "manual" })).headers.get("location"), "https://podavo.example/?aplikacja=voyage");
+  assert.equal((await fetch(`${baseUrl}/login?error=google_signin_failed`)).status, 200);
+
+  // One sign-out: Voyage, then podavo.pl/wyloguj; coming from there (z=clean), back to the group sign-in.
+  const out = await fetch(`${baseUrl}/wyloguj`, { redirect: "manual", headers: { cookie: "rzbus_session=test-session" } });
+  assert.equal(out.headers.get("location"), "https://podavo.example/wyloguj");
+  assert.match(out.headers.get("set-cookie"), /rzbus_session=; Path=\/; HttpOnly; SameSite=Lax; Max-Age=0/);
+  const fromClean = await fetch(`${baseUrl}/wyloguj?z=clean`, { redirect: "manual" });
+  assert.equal(fromClean.headers.get("location"), "https://podavo.example/");
 });
 
 test("without PODAVO_GROUP_URL Voyage keeps its own welcome page and has no way to the group page", async (t) => {
@@ -973,4 +986,6 @@ test("without PODAVO_GROUP_URL Voyage keeps its own welcome page and has no way 
   assert.match(await (await fetch(`${baseUrl}/`)).text(), /<title>Witaj · podavo\.voyage<\/title>/);
   assert.equal((await fetch(`${baseUrl}/api/auth/sso/clean`, { redirect: "manual" })).status, 404);
   assert.equal((await (await fetch(`${baseUrl}/api/auth/config`)).json()).groupUrl, null);
+  assert.equal((await fetch(`${baseUrl}/login`)).status, 200);
+  assert.equal((await fetch(`${baseUrl}/wyloguj`, { redirect: "manual" })).headers.get("location"), "/login");
 });
