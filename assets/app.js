@@ -7629,6 +7629,7 @@ document.getElementById('plRadius').addEventListener('change', e=>{ store('rzbus
 const PLAN_DAYS_AHEAD=366, RAIL_DAYS_AHEAD=90;
 function lastPlanDay(){ return ymdOf(PLAN_DAYS_AHEAD); }
 // Powrót w dniu wyjazdu też jest możliwy; domyślnie trzy dni później.
+let RET_GAP=null; // ostatnia znana liczba dni między wylotem a powrotem
 function syncReturn(){
   const round=plRound.checked && S.agency==='podroz';
   document.querySelectorAll('.trip-return-fields').forEach(e=>{ e.hidden=!round; });
@@ -7641,8 +7642,10 @@ function syncReturn(){
   plDate.min=ymdOf(0); plDate.max=lastPlanDay(); plBack.max=lastPlanDay();
   document.getElementById('trDate').min=ymdOf(0); document.getElementById('trDate').max=lastPlanDay();
   document.getElementById('plLimit').textContent='';
+  // Powrót nigdy przed wylotem: gdy wylot przeskoczy powrót, powrót przesuwa się razem z nim (ta sama długość podróży).
   const start=plDate.value||ymdOf(0);
-  plBack.min=start; if(plDate.value && (!plBack.value || plBack.value<start)) plBack.value=addDays(start,3);
+  plBack.min=start; if(plDate.value && (!plBack.value || plBack.value<start)){ const back=addDays(start, RET_GAP??3); plBack.value=back>lastPlanDay()?lastPlanDay():back; }
+  if(plDate.value && plBack.value>=plDate.value) RET_GAP=Math.round((Date.parse(plBack.value)-Date.parse(plDate.value))/86400000);
   if(typeof syncRange==='function') syncRange();
   if(typeof syncPrefer==='function') syncPrefer();
 }
@@ -7730,17 +7733,20 @@ function monthAdd(ym, n){ const [y,m]=ym.split('-').map(Number), d=new Date(Date
 function renderRange(){
   const pop=document.getElementById('rngPop'); if(!pop) return;
   const today=ymdOf(0), last=lastPlanDay(), lo=RNG.start, hi=RNG.end||(RNG.start&&RNG.hover>RNG.start?RNG.hover:'');
-  const prices=RNG.start&&!RNG.end?backPrices():planPrices();
-  const month=ym=>calMonthHtml(ym, {min:today, max:last, lo, hi, prices, attr:'data-rng-day'});
-  const step=RNG.start&&!RNG.end?'Teraz wybierz dzień powrotu':'Wybierz dzień wylotu';
-  pop.innerHTML=`<div class="rng-head"><button type="button" class="rng-nav" data-rng-move="-1" ${RNG.month<=today.slice(0,7)?'disabled':''} aria-label="Poprzedni miesiąc">‹</button><span>${step}</span><button type="button" class="rng-nav" data-rng-move="1" ${monthAdd(RNG.month,1)>=last.slice(0,7)?'disabled':''} aria-label="Następny miesiąc">›</button></div>
+  // Przy wyborze powrotu dni przed wylotem są zablokowane; wylot zmienia się przyciskiem „Zmień dzień wylotu”.
+  const backStep=!!(RNG.start&&!RNG.end), min=backStep?RNG.start:today;
+  const prices=backStep?backPrices():planPrices();
+  const month=ym=>calMonthHtml(ym, {min, max:last, lo, hi, prices, attr:'data-rng-day'});
+  const step=backStep?`Teraz wybierz dzień powrotu <small class="rng-hint">(${L2('od','from')} ${fmtDay(RNG.start)})</small>`:'Wybierz dzień wylotu';
+  pop.innerHTML=`<div class="rng-head"><button type="button" class="rng-nav" data-rng-move="-1" ${RNG.month<=min.slice(0,7)?'disabled':''} aria-label="Poprzedni miesiąc">‹</button><span>${step}</span><button type="button" class="rng-nav" data-rng-move="1" ${monthAdd(RNG.month,1)>=last.slice(0,7)?'disabled':''} aria-label="Następny miesiąc">›</button></div>
     <div class="rng-months">${month(RNG.month)}${month(monthAdd(RNG.month,1))}</div>
-    <div class="rng-foot"><span>${RNG.start?`${fmtDay(RNG.start)}${hi?` – ${fmtDay(hi)} · ${Math.round((Date.parse(hi)-Date.parse(RNG.start))/86400000)+1} dni`:''}`:''}</span><button type="button" class="btn-ghost" data-rng-close>Zamknij</button></div>`;
+    <div class="rng-foot"><span>${RNG.start?`${fmtDay(RNG.start)}${hi?` – ${fmtDay(hi)} · ${Math.round((Date.parse(hi)-Date.parse(RNG.start))/86400000)+1} dni`:''}`:''}</span><span class="rng-btns">${backStep?'<button type="button" class="btn-ghost" data-rng-restart><i class="fa-solid fa-plane-departure" aria-hidden="true"></i> Zmień dzień wylotu</button>':''}<button type="button" class="btn-ghost" data-rng-close>Zamknij</button></span></div>`;
   pop.hidden=false; document.getElementById('plRange')?.setAttribute('aria-expanded','true');
   placePop(pop, document.getElementById('plRange')?.closest('.pl-field'));
 }
 function pickRangeDay(day){
-  if(!RNG.start || RNG.end || day<RNG.start){ RNG.start=day; RNG.end=''; renderRange(); return; }
+  if(!RNG.start || RNG.end){ RNG.start=day; RNG.end=''; RNG.hover=''; renderRange(); return; }
+  if(day<RNG.start) return; // powrót nie może być przed wylotem
   RNG.end=day; plDate.value=RNG.start; plBack.value=RNG.end; syncReturn(); syncRange(); closeRange();
   document.getElementById('planErr').textContent='';
 }
@@ -7749,6 +7755,7 @@ document.getElementById('rngPop').addEventListener('click', e=>{
   e.stopPropagation();
   const d=e.target.closest('[data-rng-day]'); if(d){ pickRangeDay(d.dataset.rngDay); return; }
   const mv=e.target.closest('[data-rng-move]'); if(mv){ RNG.month=monthAdd(RNG.month,+mv.dataset.rngMove); renderRange(); return; }
+  if(e.target.closest('[data-rng-restart]')){ RNG.month=RNG.start.slice(0,7); RNG.start=''; RNG.end=''; RNG.hover=''; renderRange(); return; }
   if(e.target.closest('[data-rng-close]')) closeRange();
 });
 document.getElementById('rngPop').addEventListener('mouseover', e=>{
