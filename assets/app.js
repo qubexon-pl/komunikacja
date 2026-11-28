@@ -5547,7 +5547,7 @@ function renderMyTrips(){
 }
 /* ---------- Kalendarz podróży (assets/app.calendar.js): podróże, plany z ulubionych i zablokowane dni ----------
    Podróże i plany biorą daty z zapisanych ulubionych; zablokowane dni (wolne / zajęte) są na koncie, /api/calendar. */
-const CAL={month:'', selected:'', form:null, blocks:[], loaded:false, loading:null};
+const CAL={month:'', selected:'', form:null, blocks:[], shared:[], loaded:false, loading:null};
 function calTrips(){
   const mine=FAV.items.filter(f=>f.type==='trip').map(f=>({f, shared:false}));
   const shared=SHARED.items.map(x=>({f:{...x.trip, shared:{ownerId:x.ownerId, ownerName:x.ownerName}}, shared:true}));
@@ -5556,7 +5556,7 @@ function calTrips(){
 }
 function loadCalendar(){
   if(!FAV.user || CAL.loaded || CAL.loading) return CAL.loading;
-  CAL.loading=fetch('/api/calendar').then(r=>r.ok?r.json():null).then(x=>{ if(x){ CAL.blocks=x.blocks||[]; CAL.loaded=true; } })
+  CAL.loading=fetch('/api/calendar').then(r=>r.ok?r.json():null).then(x=>{ if(x){ CAL.blocks=x.blocks||[]; CAL.shared=Array.isArray(x.shared)?x.shared:[]; CAL.loaded=true; } })
     .catch(e=>console.warn('Nie wczytano kalendarza', e)).finally(()=>{ CAL.loading=null; if(S.sub==='moje'&&MYT.tab==='calendar') renderMyTrips(); });
   return CAL.loading;
 }
@@ -5572,8 +5572,8 @@ function tripCalendarHtml(){
   const today=ymdOf(0);
   if(!CAL.month){ CAL.month=today.slice(0,7); CAL.selected=today; }
   if(FAV.user && !CAL.loaded) loadCalendar();
-  if(CAL.form) CAL.form.conflicts=PVCAL.conflicts(CAL.form, calTrips(), CAL.blocks, L2);
-  return PVCAL.render({state:CAL, trips:calTrips(), blocks:CAL.blocks, today, signedIn:!!FAV.user, loaded:CAL.loaded, t:L2});
+  if(CAL.form) CAL.form.conflicts=PVCAL.conflicts(CAL.form, calTrips(), CAL.blocks, L2, CAL.shared);
+  return PVCAL.render({state:CAL, trips:calTrips(), blocks:CAL.blocks, shared:CAL.shared, today, signedIn:!!FAV.user, loaded:CAL.loaded, t:L2});
 }
 const calFormValues=()=>({...CAL.form, from:document.getElementById('calFrom')?.value||CAL.form.from, to:document.getElementById('calTo')?.value||CAL.form.to,
   note:document.getElementById('calNote')?.value??CAL.form.note, kind:document.querySelector('#calForm input[name="calKind"]:checked')?.value||CAL.form.kind});
@@ -5598,7 +5598,7 @@ document.getElementById('myTripsPage')?.addEventListener('change', e=>{
   // Bez przerysowania formularza (kliknięte właśnie pole daty musi zostać): tylko najwcześniejszy dzień „Do” i nakładki.
   const v=calFormValues(), to=document.getElementById('calTo');
   if(to){ to.min=v.from; if(v.to<v.from){ v.to=v.from; to.value=v.from; } }
-  v.conflicts=PVCAL.conflicts(v, calTrips(), CAL.blocks, L2);
+  v.conflicts=PVCAL.conflicts(v, calTrips(), CAL.blocks, L2, CAL.shared);
   CAL.form=v;
   const box=document.getElementById('calConflict'); if(box) box.innerHTML=PVCAL.conflictHtml(v.conflicts, L2);
 });

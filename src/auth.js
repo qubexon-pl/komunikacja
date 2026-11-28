@@ -3,6 +3,7 @@
 const crypto = require("node:crypto");
 const { promisify } = require("node:util");
 const sql = require("mssql");
+const { createSharedCalendar, voyageEvents } = require("./shared-calendar");
 const { AuthError, SESSION_TTL_SECONDS, createAccounts, mdmConfig } = require("./accounts");
 
 const scrypt = promisify(crypto.scrypt);
@@ -183,6 +184,16 @@ function createAuthService(pool, {
       `);
   }
 
+  // The calendar shared with the other Podavo apps (src/shared-calendar.js): booked trips and blocked days go out,
+  // the other apps' events come back. Errors never reach the person: their own calendar still works without it.
+  const shared = createSharedCalendar({ mdm: mdmConnection });
+  async function publishSharedCalendar(user) {
+    if (!user?.accountId) return false;
+    const [favorites, blocks] = await Promise.all([getFavorites(user.id), getCalendarBlocks(user.id)]);
+    return shared.publish(user.accountId, voyageEvents(favorites, blocks));
+  }
+  const readSharedCalendar = (user) => (user?.accountId ? shared.others(user.accountId) : Promise.resolve([]));
+
   // Voyage's own data of a person who leaves the app (the shared account is handled in accounts.js).
   async function deleteLocal(userId) {
     await pool.request().input("userId", sql.UniqueIdentifier, userId).query(`
@@ -203,7 +214,7 @@ function createAuthService(pool, {
 
   return {
     sendNotice,
-    getFavorites, saveFavorites, getPreferences, savePreferences, getCalendarBlocks, saveCalendarBlocks,
+    getFavorites, saveFavorites, getPreferences, savePreferences, getCalendarBlocks, saveCalendarBlocks, publishSharedCalendar, readSharedCalendar,
     resolveSession: accounts.resolveSession,
     revokeSession: accounts.revokeSession,
     startEmailLogin: accounts.startEmailLogin,

@@ -321,6 +321,7 @@ function createAccounts({ mdm, local, deliver, codePepper = process.env.AUTH_COD
     await (await m()).request().input("id", sql.VarChar(40), user.accountId).input("app", sql.VarChar(16), APP)
       .query(`DELETE FROM mdm.Session WHERE AccountId = @id AND AppCode = @app;
               DELETE FROM mdm.AccountApp WHERE AccountId = @id AND AppCode = @app;
+              IF OBJECT_ID(N'mdm.CalendarEvent', N'U') IS NOT NULL DELETE FROM mdm.CalendarEvent WHERE AccountId = @id AND AppCode = @app;
               IF NOT EXISTS (SELECT 1 FROM mdm.AccountApp WHERE AccountId = @id) DELETE FROM mdm.Account WHERE AccountId = @id;`);
   }
 
