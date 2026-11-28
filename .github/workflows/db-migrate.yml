@@ -70,23 +70,39 @@ jobs:
             mdm=$(get MDM_SQL_SERVER); echo "MDM_SQL_SERVER=${mdm:-sql-podavo-mdm.database.windows.net}"
             mdmdb=$(get MDM_SQL_DATABASE); echo "MDM_SQL_DATABASE=${mdmdb:-podavo-mdm}"
             echo "RUNNER_IP=$(curl -fsS https://api.ipify.org)"
+            echo "BASH_ENV=$RUNNER_TEMP/retry.sh"
           } >> "$GITHUB_ENV"
+          # retry CMD: runs CMD again (up to 6 times, 20 s apart, about 2 minutes) while Azure SQL still refuses this
+          # runner's IP because a new firewall rule is not active yet; any other error stops at once.
+          cat > "$RUNNER_TEMP/retry.sh" <<'SH'
+          retry() {
+            for i in 1 2 3 4 5 6; do
+              out=$("$@" 2>&1) && { echo "$out"; return 0; }
+              echo "$out"
+              echo "$out" | grep -q "is not allowed to access the server" && [ "$i" -lt 6 ] || return 1
+              echo "The firewall rule is not active yet, trying again in 20 s ($i/6)."; sleep 20
+            done
+          }
+          SH
 
       - name: Open the SQL firewall for this runner
         run: |
+          failed=""
           open() {
             host="$1"; [ -z "$host" ] && return 0
             found=$(az sql server list --query "[?fullyQualifiedDomainName=='$host' || name=='${host%%.*}'] | [0].[resourceGroup, name]" -o tsv)
             if [ -z "$found" ]; then
-              echo "::warning::$host is not visible to github-tidy-deploy in this subscription; trying without a firewall rule."
-              return 0
+              echo "::error::$host is not visible to github-tidy-deploy. Give the app the role \"SQL Server Contributor\" on that SQL server (README: Database migrations from GitHub)."
+              failed="$failed $host"; return 0
             fi
             read -r rg name <<< "$found"
             if az sql server firewall-rule create -g "$rg" -s "$name" -n "gh-${{ github.run_id }}" \
                  --start-ip-address "$RUNNER_IP" --end-ip-address "$RUNNER_IP" -o none; then
               echo "$rg $name" >> "$RUNNER_TEMP/opened"
+              echo "Opened $name for $RUNNER_IP."
             else
-              echo "::warning::Could not open the firewall of $host (github-tidy-deploy needs Contributor on that SQL server)."
+              echo "::error::github-tidy-deploy may not change the firewall of $name (resource group $rg). An Azure admin must give it the role \"SQL Server Contributor\" on that SQL server (Access control (IAM) → Add role assignment), then run this workflow again."
+              failed="$failed $host"
             fi
           }
           case "${{ inputs.target }}" in
@@ -94,7 +110,8 @@ jobs:
             mdm) open "$MDM_SQL_SERVER" ;;
             *) open "$VOYAGE_SQL_SERVER"; [ "$MDM_SQL_SERVER" != "$VOYAGE_SQL_SERVER" ] && open "$MDM_SQL_SERVER" ;;
           esac
-          sleep 20   # the rule takes a moment to apply
+          [ -z "$failed" ] || exit 1   # without the rule the database refuses this runner, so stop with the reason above
+          sleep 15   # the rule takes a moment to apply; the steps below also retry while it is not active yet
 
       - name: Voyage schema (database/schema.sql)
         if: inputs.target == 'voyage' || inputs.target == 'both'
@@ -103,11 +120,12 @@ jobs:
           AZURE_SQL_DATABASE: ${{ env.VOYAGE_SQL_DATABASE }}
         run: |
           [ -n "$AZURE_SQL_SERVER" ] && [ -n "$AZURE_SQL_DATABASE" ] || { echo "::error::AZURE_SQL_SERVER / AZURE_SQL_DATABASE are not set on $AZURE_WEBAPP_NAME."; exit 1; }
-          node src/migrate.js
+          retry node src/migrate.js
 
       - name: Shared calendar in podavo-mdm (database/mdm/CalendarEvent.sql)
         if: inputs.target == 'mdm' || inputs.target == 'both'
-        run: node scripts/db-apply.js database/mdm/CalendarEvent.sql "$MDM_SQL_SERVER" "$MDM_SQL_DATABASE"
+        run: |
+          retry node scripts/db-apply.js database/mdm/CalendarEvent.sql "$MDM_SQL_SERVER" "$MDM_SQL_DATABASE"
 
       - name: Close the SQL firewall again
         if: always()
