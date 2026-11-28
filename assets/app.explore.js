@@ -137,6 +137,39 @@
       <small class="cs-src xa-src">${esc(t('Atrakcje z artykułu o mieście i okolicznych artykułów Wikipedii (CC BY-SA 4.0); rodzaje: Wikidata (CC0).','Attractions from the city article and nearby Wikipedia articles (CC BY-SA 4.0); kinds: Wikidata (CC0).'))}</small>`;
   }
 
+  // Przełącznik listy atrakcji: w mieście albo w całym kraju (wycieczki jednodniowe).
+  function scopeHtml(scope, country, t=PL){
+    const b=(k,label,icon)=>`<button type="button" class="xa-scope-b${k===scope?' on':''}" data-xp-scope="${k}" aria-pressed="${k===scope}"><i class="fa-solid fa-${icon}" aria-hidden="true"></i> ${esc(label)}</button>`;
+    return `<div class="xa-scope" role="group" aria-label="${esc(t('Zakres atrakcji','Attractions scope'))}">${b('city',t('W mieście','In the city'),'city')}${b('country',country?t(`W całym kraju: ${country}`,`All of ${country}`):t('W całym kraju','Whole country'),'flag')}</div>`;
+  }
+  const RANGES=[[0,'Wszystkie','All'],[50,'do 50 km','up to 50 km'],[150,'do 150 km','up to 150 km'],[300,'do 300 km','up to 300 km']];
+  // Atrakcje całego kraju: najbardziej znane (UNESCO, parki narodowe, atrakcje turystyczne), każda z odległością od
+  // centrum miasta, z przyciskiem „Wycieczka jednodniowa” i „Dodaj do planu”.
+  function countryListHtml({data, maxKm=0, limit=30, inPlan=new Set(), trips=new Set(), edit=true, err='', city='', t=PL}={}){
+    if(err) return `<div class="empty-note">${esc(err)} <button type="button" class="btn-ghost" data-xp-country-retry>${esc(t('Spróbuj ponownie','Try again'))}</button></div>`;
+    if(!data) return `<div class="empty-note" role="status">${esc(t('Szukam atrakcji w całym kraju…','Looking for attractions across the country…'))}</div>`;
+    const all=data.attractions||[], list=all.filter(a=>!maxKm||a.km<=maxKm);
+    if(!all.length) return `<div class="empty-note">${esc(t('Wikidata nie zna atrakcji w tym kraju.','Wikidata lists no attractions in this country.'))}</div>`;
+    const chips=`<div class="xa-kinds" role="group" aria-label="${esc(t('Odległość od miasta','Distance from the city'))}">${RANGES.map(([k,pl,en])=>`<button type="button" class="xa-kind${k===maxKm?' on':''}" data-xp-maxkm="${k}" aria-pressed="${k===maxKm}">${esc(t(pl,en))}</button>`).join('')}</div>`;
+    const rows=list.slice(0,limit).map(a=>{ const inp=inPlan.has(a.id), trip=trips.has(a.id);
+      return `<li class="xa-row"><button type="button" class="xa-open" data-xa-open="${esc(a.id)}" aria-haspopup="dialog">${a.image?`<img src="${esc(a.image)}" alt="" loading="lazy" referrerpolicy="no-referrer">`:`<span class="xa-ic"><i class="fa-solid fa-${KIND_ICON[a.kind]||'landmark'}" aria-hidden="true"></i></span>`}<span class="xa-tx"><b>${esc(a.title)}</b>${a.description?`<small>${esc(a.description)}</small>`:''}<small class="xa-where"><i class="fa-solid fa-location-dot" aria-hidden="true"></i> ${esc(`${fmtKm(a.km,t)} ${t(`od centrum: ${city}`,`from ${city} centre`)}`)}</small></span></button>
+        ${edit?`<span class="xa-row-act">${trip?`<span class="xp-in"><i class="fa-solid fa-check" aria-hidden="true"></i> ${esc(t('Wycieczka','Day trip'))}</span>`:`<button type="button" class="xa-add" data-xp-daytrip="${esc(a.id)}" aria-label="${esc(t(`Wycieczka jednodniowa: ${a.title}`,`Day trip: ${a.title}`))}"><i class="fa-solid fa-route" aria-hidden="true"></i><span> ${esc(t('Wycieczka','Day trip'))}</span></button>`}${inp?'':`<button type="button" class="xa-icon" data-xp-add="${esc(a.id)}" aria-label="${esc(t(`Dodaj do planu: ${a.title}`,`Add to plan: ${a.title}`))}"><i class="fa-solid fa-plus" aria-hidden="true"></i></button>`}</span>`:''}</li>`; }).join('');
+    const rest=list.length-limit;
+    return `${chips}${list.length?`<ol class="xa-list">${rows}</ol>`:`<div class="empty-note">${esc(t('W tej odległości nic nie ma. Wybierz większą.','Nothing this close. Pick a larger range.'))}</div>`}${rest>0?`<button type="button" class="btn-ghost xa-more" data-xp-country-more>${esc(t(`Pokaż więcej (${rest})`,`Show more (${rest})`))}</button>`:''}
+      <small class="cs-src xa-src">${esc(t('Najbardziej znane miejsca kraju (UNESCO, parki narodowe, atrakcje turystyczne): Wikidata (CC0), opisy: Wikipedia. Odległość w linii prostej.','Best-known places in the country (UNESCO, national parks, tourist attractions): Wikidata (CC0), text: Wikipedia. Straight-line distance.'))}</small>`;
+  }
+  // Wycieczka jednodniowa: nagłówek z odległością od miasta podróży i przyciskiem usunięcia.
+  function dayTripHtml({name='', base='', km:d=null, day='', days=[], edit=true, t=PL}={}){
+    const opts=days.map(x=>`<option value="${esc(x.value)}" ${x.value===day?'selected':''}>${esc(x.label)}</option>`).join('');
+    return `<div class="xa-daytrip"><p><i class="fa-solid fa-route" aria-hidden="true"></i> ${esc(t(`Wycieczka jednodniowa: ${name}`,`Day trip: ${name}`))}${d!=null?` · ${esc(t(`${fmtKm(d,t)} od: ${base}`,`${fmtKm(d,t)} from ${base}`))}`:''}</p>
+      ${edit?`<div class="xa-addform-btns">${days.length?`<label class="xa-day"><span>${esc(t('Dzień','Day'))}</span><select data-xp-day>${opts}</select></label>`:''}<button type="button" class="btn-ghost" data-xp-daytrip-remove><i class="fa-regular fa-trash-can" aria-hidden="true"></i> ${esc(t('Usuń wycieczkę','Remove day trip'))}</button></div>`:''}</div>`;
+  }
+  // Formularz: inne miasto jako wycieczka jednodniowa.
+  function dayTripFormHtml({open=false, t=PL}={}){
+    return open?`<form class="xa-addform" data-xp-daytrip-form autocomplete="off"><label class="cp-field"><span>${esc(t('Miasto lub miejsce na jeden dzień','City or place for one day'))}</span><input id="xpTripName" name="name" required maxlength="120" placeholder="${esc(t('np. Florencja, Pompeje','e.g. Florence, Pompeii'))}"></label><span class="xa-addform-btns"><button type="submit" class="btn-grad"><i class="fa-solid fa-route" aria-hidden="true"></i> ${esc(t('Dodaj wycieczkę','Add day trip'))}</button><button type="button" class="btn-ghost" data-xp-daytrip-cancel>${esc(t('Anuluj','Cancel'))}</button></span></form>`
+      :`<button type="button" class="btn-ghost xa-own" data-xp-daytrip-open><i class="fa-solid fa-route" aria-hidden="true"></i> ${esc(t('Dodaj wycieczkę do innego miasta','Add a day trip to another city'))}</button>`;
+  }
+
   // Okno ze szczegółami atrakcji albo punktu planu: zdjęcie, opis, odległość, dodaj/usuń, dojazd, Wikipedia.
   function detailHtml(a, {inPlan=false, edit=true, fromKm=null, fromLabel='', centre=null, inside=[], t=PL}={}){
     const meta=[kindLabel(a.kind,t), a.description, `${t('zwiedzanie ok.','visit about')} ${fmtMin(visitMin(a),t)}`].filter(Boolean);
@@ -227,5 +260,5 @@
   }
 
 
-  root.PVX={esc, km, legs, totals, shortest, mapsUrl, walkMin, fmtKm, fmtMin, visitMin, originOf, schedule, suggest, whereHtml, suggestHtml, tripHtml, fromAskHtml, headHtml, tabsHtml, attrListHtml, detailHtml, planHtml, askHtml, KIND};
+  root.PVX={esc, km, legs, totals, shortest, mapsUrl, walkMin, fmtKm, fmtMin, visitMin, originOf, schedule, suggest, whereHtml, suggestHtml, tripHtml, fromAskHtml, scopeHtml, countryListHtml, dayTripHtml, dayTripFormHtml, headHtml, tabsHtml, attrListHtml, detailHtml, planHtml, askHtml, KIND};
 })(typeof window!=='undefined'?window:globalThis);

@@ -235,7 +235,59 @@ function createAttractions({ fetchSource = fetch } = {}) {
       fetchedAt: new Date().toISOString(),
     };
   }
-  return { list, version: VERSION };
+  // Attractions of the whole country the city is in, for day trips: UNESCO World Heritage sites, national parks and
+  // tourist attractions that Wikidata knows with a position, the best known first (number of Wikipedia languages),
+  // each with its distance from the city centre. The country comes from the city's Wikidata item (P17).
+  async function country({ title = "", lat, lon, lang = "pl" }) {
+    if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) throw bad("Podaj współrzędne miasta.");
+    if (!LANGS.includes(lang)) lang = "pl";
+    title = String(title || "").replace(/\s+/g, " ").trim().slice(0, 120);
+    if (!title) throw bad("Podaj nazwę miasta.");
+    const api = `https://${lang}.wikipedia.org/w/api.php?`, centre = { lat, lon };
+    const page = (await get(api + new URLSearchParams({ action: "query", titles: title, prop: "pageprops", ppprop: "wikibase_item", redirects: "1", format: "json", formatversion: "2" })))?.query?.pages?.[0];
+    const cityQ = page?.pageprops?.wikibase_item;
+    if (!/^Q\d+$/.test(cityQ || "")) return { title, lang, centre, country: null, attractions: [] };
+    const city = (await get("https://www.wikidata.org/w/api.php?" + new URLSearchParams({ action: "wbgetentities", ids: cityQ, props: "claims", format: "json" })))?.entities?.[cityQ];
+    const countryQ = ids(city, "P17")[0];
+    if (!/^Q\d+$/.test(countryQ || "")) return { title, lang, centre, country: null, attractions: [] };
+    const query = `SELECT ?item ?itemLabel ?itemDescription ?coord ?links ?article ?image ?class ?countryLabel WHERE {
+  { ?item wdt:P1435 wd:Q9259 } UNION { ?item wdt:P31 wd:Q46169 } UNION { ?item wdt:P31 wd:Q570116 } UNION { ?item wdt:P31 wd:Q2065736 } UNION { ?item wdt:P31 wd:Q33506 . ?item wikibase:sitelinks ?m . FILTER(?m > 40) }
+  ?item wdt:P17 wd:${countryQ}; wdt:P625 ?coord; wikibase:sitelinks ?links .
+  FILTER(?links >= 12)
+  OPTIONAL { ?item wdt:P31 ?class }
+  OPTIONAL { ?item wdt:P18 ?image }
+  OPTIONAL { ?article schema:about ?item; schema:isPartOf <https://${lang}.wikipedia.org/> }
+  wd:${countryQ} rdfs:label ?countryLabel . FILTER(LANG(?countryLabel) = "${lang}")
+  SERVICE wikibase:label { bd:serviceParam wikibase:language "${lang},en". }
+} ORDER BY DESC(?links) LIMIT 400`;
+    const body = await get("https://query.wikidata.org/sparql?" + new URLSearchParams({ query, format: "json" }), 30000);
+    const seen = new Map();
+    let countryName = "";
+    for (const b of body?.results?.bindings || []) {
+      const q = String(b.item?.value || "").split("/").pop(), m = /Point\(([-\d.]+) ([-\d.]+)\)/.exec(b.coord?.value || "");
+      countryName ||= b.countryLabel?.value || "";
+      if (!m || !/^Q\d+$/.test(q)) continue;
+      const cls = String(b.class?.value || "").split("/").pop();
+      const had = seen.get(q);
+      if (had) { if (!had.kind && KIND_OF.has(cls)) had.kind = KIND_OF.get(cls); continue; }
+      const label = b.itemLabel?.value || "";
+      if (!label || label === q) continue;
+      const at = { lat: +m[2], lon: +m[1] };
+      seen.set(q, {
+        id: `wd:${q}`, wikidata: q, title: label, description: b.itemDescription?.value || "", kind: KIND_OF.get(cls) || null,
+        lat: +at.lat.toFixed(5), lon: +at.lon.toFixed(5), km: +km(centre, at).toFixed(1), links: Number(b.links?.value) || 0,
+        url: b.article?.value || `https://www.wikidata.org/wiki/${q}`,
+        image: b.image?.value ? b.image.value.replace(/^http:/, "https:") + "?width=320" : null,
+      });
+    }
+    const attractions = [...seen.values()].filter((a) => a.km > 2).slice(0, 120).map((a) => ({ ...a, kind: a.kind || "heritage" }));
+    return {
+      title, lang, centre, country: countryName || null, attractions,
+      sources: [{ name: "Wikidata", url: "https://www.wikidata.org", license: "CC0" }, { name: "Wikipedia", url: `https://${lang}.wikipedia.org`, license: "CC BY-SA 4.0" }],
+      fetchedAt: new Date().toISOString(),
+    };
+  }
+  return { list, country, version: VERSION };
 }
 
 // Bumped whenever the way attractions are found changes, so cached lists from before are not served.
