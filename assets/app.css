@@ -1796,6 +1796,7 @@ body.explore-mode #exploreMap{height:clamp(420px,calc(100vh - 340px),760px)}
 .hotel-chosen{display:flex; flex-direction:column; gap:6px}
 .hotel-manual summary{cursor:pointer; font-size:.86rem; font-weight:600}
 .hotel-form{display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:8px; margin-top:8px}
+.hotel-form .hf-field{position:relative; display:grid}
 .hotel-form input{padding:7px 10px; border:1px solid var(--line); border-radius:8px; background:var(--bg); color:var(--ink)}
 
 /* Liczba osób w planerze */

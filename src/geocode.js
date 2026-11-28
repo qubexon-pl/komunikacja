@@ -230,6 +230,8 @@ const pointOf = (feature) => {
 const CITY_TYPES = new Set(["city", "town", "village"]);
 const AREA_TYPES = new Set(["district", "locality"]);
 const KIND_OF_KEY = { railway: "station", public_transport: "station", aeroway: "airport" };
+// Places to stay: a hotel picked from the suggestions also fills in its address in the "add a hotel by hand" form.
+const LODGING = new Set(["hotel", "hostel", "guest_house", "motel", "apartment", "apartments", "chalet", "camp_site"]);
 const ADDRESS_KEYS = new Set(["place", "building", "highway", "boundary", "landuse"]);
 const FOREIGN_RADIUS_KM = 100;
 
@@ -260,7 +262,7 @@ function toPlaceSuggestions(features, query, near = RZESZOW) {
   if (!textWords.length) return [];
   const found = new Map();
   (Array.isArray(features) ? features : []).forEach((feature, index) => {
-    const { type, name, street, housenumber: houseNumber, city, district, county, state, country, countrycode: countryCode, osm_key: osmKey, osm_value: osmValue } = feature.properties || {};
+    const { type, name, street, housenumber: houseNumber, postcode, city, district, county, state, country, countrycode: countryCode, osm_key: osmKey, osm_value: osmValue } = feature.properties || {};
     const point = pointOf(feature);
     const distance = point ? km(near, point) : null;
     const town = city && !` ${fold(name || "")} `.includes(` ${fold(city)} `) ? city : ""; // "Rzeszów Główny" already names its town
@@ -280,7 +282,13 @@ function toPlaceSuggestions(features, query, near = RZESZOW) {
       const road = roadName && type === "house" ? `${roadName} ${houseNumber}` : roadName;
       const poiMatch = isPoi ? textMatch(`${name} ${town}`, textWords) : null;
       if (poiMatch != null) {
-        place = { label: town ? `${name}, ${town}` : name, main: name, sub: [road || street, city].filter(Boolean).join(", "), kind: KIND_OF_KEY[osmKey] || "poi", point, score: poiMatch + distanceRank(distance) * 1.5 + 0.25 };
+        const lodging = osmKey === "tourism" && LODGING.has(osmValue);
+        const streetLine = street ? (houseNumber ? `${street} ${houseNumber}` : street) : "";
+        const cityLine = [postcode, city].filter(Boolean).join(" ");
+        place = { label: town ? `${name}, ${town}` : name, main: name, sub: [streetLine || road, city].filter(Boolean).join(", "), kind: lodging ? "hotel" : KIND_OF_KEY[osmKey] || "poi", point, score: poiMatch + distanceRank(distance) * 1.5 + 0.25 };
+        // The place's postal address, for forms that ask for one (a hotel added by hand).
+        const address = [streetLine, cityLine, country].filter(Boolean).join(", ");
+        if (streetLine) place.address = address;
       } else if (road) {
         const match = textMatch(`${roadName} ${city || ""}`, textWords);
         if (match == null) return;

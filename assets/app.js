@@ -6776,6 +6776,73 @@ function hotelCard(h, actions){
     <div class="hotel-meta">${h.score?`<span class="hotel-score">${h.score.toFixed?h.score.toFixed(1):h.score}</span>${h.reviews?` <small>${h.reviews} opinii</small>`:''}`:''}${h.price!=null?`<b class="hotel-price">${Math.round(h.price)} ${esc(h.currency||'zł')}</b><small>za cały pobyt</small>`:''}</div>
     <div class="acc-links">${actions}</div></div></div>`;
 }
+/* ---------- „Dodaj hotel ręcznie”: formularz przeżywa odświeżenia strony (pogoda, ceny, link do Booking.com przychodzą
+   w tle i rysują sekcję od nowa). Otwarcie, wpisany tekst i kursor trzymamy w HFORM i przywracamy po każdym rysowaniu,
+   więc formularz nie znika w trakcie pisania (także z klawiaturą na telefonie). Nazwa hotelu podpowiada hotele w mieście
+   podróży i po wyborze wpisuje ich adres; adres ma własne podpowiedzi. Wybrany punkt idzie prosto na mapę. ---------- */
+const HFORM={open:new Set(), draft:new Map(), pick:new Map(), focus:null, near:new Map()};
+const HF_FIELDS=['hname','address','price','url'];
+function hotelManualHtml(id, summary, submit, attr){
+  const d=HFORM.draft.get(id)||{}, v=k=>d[k]!=null?` value="${esc(d[k])}"`:'', fid=`hf-${id.replace(/[^\w-]/g,'_')}`;
+  return `<details class="hotel-manual" data-hf="${esc(id)}"${HFORM.open.has(id)?' open':''}><summary>${summary}</summary>
+      <form class="hotel-form" ${attr} data-hf-form="${esc(id)}" autocomplete="off">
+        <div class="hf-field"><input id="${fid}-hname" name="hname" placeholder="${L2('Nazwa hotelu','Hotel name')}" required maxlength="120" enterkeyhint="next"${v('hname')}></div>
+        <div class="hf-field"><input id="${fid}-address" name="address" placeholder="${L2('Adres (pokażemy go na mapie)','Address (shown on the map)')}" maxlength="160" enterkeyhint="next"${v('address')}></div>
+        <input id="${fid}-price" name="price" type="number" inputmode="numeric" min="0" step="1" placeholder="${L2('Cena za pobyt (zł)','Price for the stay (zł)')}"${v('price')}>
+        <input id="${fid}-url" name="url" type="url" inputmode="url" placeholder="${L2('Link do rezerwacji (opcjonalnie)','Booking link (optional)')}" maxlength="300"${v('url')}>
+        <button class="btn-grad" type="submit"><i class="fa-solid fa-plus" aria-hidden="true"></i> ${submit}</button></form></details>`;
+}
+function hotelFormDone(id){ HFORM.open.delete(id); HFORM.draft.delete(id); HFORM.pick.delete(id); if(HFORM.focus?.id===id) HFORM.focus=null; }
+// Punkt z podpowiedzi (adres albo hotel), jeśli adres w polu nadal jest tym wybranym.
+function hotelFormPoint(id, address){ const p=HFORM.pick.get(id); return p&&p.address===address?p.point:null; }
+function hotelFormNear(id){
+  if(HFORM.near.has(id)) return HFORM.near.get(id);
+  if(id==='tp'){ const T=findTrip(TRIPV.id)?.trip, c=T?.centre?.lat!=null?T.centre:T?.dest?.lat!=null?T.dest:T?.airport; return c?.lat!=null?[+c.lat,+c.lon]:null; }
+  const s=id.startsWith('stay:')&&STAY.holder?staySlot(id.slice(5)):null; return s?[s.lat,s.lon]:null;
+}
+function mountHotelForm(form){
+  const id=form.dataset.hfForm; if(form.dataset.hfReady) return; form.dataset.hfReady='1';
+  const name=form.elements.hname, addr=form.elements.address, near=()=>hotelFormNear(id);
+  const draft=()=>{ const d={}; HF_FIELDS.forEach(k=>{ d[k]=form.elements[k].value; }); HFORM.draft.set(id, d); };
+  attachSuggest(name, {streets:true, local:()=>[], near, onPick:it=>{
+    if(ADDRESS_KINDS.has(it.kind)){
+      // Z pola nazwy wybrano ulicę lub miasto: to adres, a nazwa zostaje taka, jaką wpisano.
+      name.value=HFORM.draft.get(id)?.hname||''; addr.value=it.label;
+    } else {
+      // Wybrany z listy hotel (albo inne miejsce): sama nazwa, bez miasta, i jego adres, jeśli go znamy.
+      if(it.main) name.value=it.main;
+      addr.value=it.address||it.sub||addr.value;
+    }
+    HFORM.pick.set(id, {address:addr.value, point:it.point||null}); draft();
+    (name.value?form.elements.price:name).focus();
+  }});
+  attachSuggest(addr, {streets:true, local:()=>[], near, onPick:it=>{ if(it.address) addr.value=it.address; HFORM.pick.set(id, {address:addr.value, point:it.point||null}); draft(); }});
+  const f=HFORM.focus; if(f?.id===id && form.elements[f.field] && document.activeElement!==form.elements[f.field]){
+    const el=form.elements[f.field]; el.focus({preventScroll:true}); try{ if(f.pos!=null) el.setSelectionRange(f.pos, f.pos); }catch(e){}
+  }
+}
+function mountHotelForms(root=document){ root.querySelectorAll?.('form[data-hf-form]:not([data-hf-ready])').forEach(mountHotelForm); }
+document.addEventListener('input', e=>{
+  const form=e.target.closest?.('form[data-hf-form]'); if(!form || !HF_FIELDS.includes(e.target.name)) return;
+  const id=form.dataset.hfForm, d=HFORM.draft.get(id)||{}; d[e.target.name]=e.target.value; HFORM.draft.set(id, d);
+  if(e.target.name==='address') HFORM.pick.delete(id);
+  HFORM.focus={id, field:e.target.name, pos:e.target.selectionStart??null};
+});
+document.addEventListener('focusin', e=>{
+  const form=e.target.closest?.('form[data-hf-form]');
+  if(form && HF_FIELDS.includes(e.target.name)){ HFORM.focus={id:form.dataset.hfForm, field:e.target.name, pos:null}; mountHotelForm(form); }
+});
+document.addEventListener('focusout', e=>{
+  // Fokus znika też wtedy, gdy sekcja rysuje się od nowa (pole wypada z dokumentu) — wtedy go nie zapominamy.
+  const form=e.target.closest?.('form[data-hf-form]'); if(!form) return;
+  setTimeout(()=>{ if(form.isConnected && !form.contains(document.activeElement) && HFORM.focus?.id===form.dataset.hfForm) HFORM.focus=null; }, 0);
+});
+document.addEventListener('toggle', e=>{
+  const d=e.target; if(!d?.matches?.('details[data-hf]')) return;
+  if(d.open){ HFORM.open.add(d.dataset.hf); mountHotelForms(d); } else HFORM.open.delete(d.dataset.hf);
+}, true);
+// Sekcje z formularzem rysują się w wielu miejscach (strona podróży, planer), więc nowe formularze łapiemy obserwatorem.
+new MutationObserver(muts=>{ if(muts.some(m=>m.addedNodes.length)) mountHotelForms(); }).observe(document.body, {childList:true, subtree:true});
 function hotelSection(f, T){
   const h=T.hotel, q=hotelQuery(T), st=HOT.get(tidOf(f));
   if(h){
@@ -6794,8 +6861,7 @@ function hotelSection(f, T){
   const link=st?.bookingUrl||`https://www.booking.com/searchresults.html?${new URLSearchParams({ss:q.city, checkin:q.checkin, checkout:q.checkout, group_adults:String(Math.min(8,Math.max(1,q.adults||1))), no_rooms:'1', group_children:'0'})}`;
   // Wyszukiwanie, Booking.com i „dodaj ręcznie” w jednym wierszu; wyniki i formularz pod nim.
   return `${body}<div class="hotel-bar">${search}${bookingSearchLink(link)}
-    <details class="hotel-manual"${TRIPV.manual?' open':''}><summary>Mam już hotel — dodaj go ręcznie</summary>
-      <form class="hotel-form" data-tp-hotel-form><input name="hname" placeholder="Nazwa hotelu" required maxlength="120"><input name="address" placeholder="Adres (pokażemy go na mapie)" maxlength="160"><input name="price" type="number" min="0" step="1" placeholder="Cena za pobyt (zł)"><input name="url" type="url" placeholder="Link do rezerwacji (opcjonalnie)" maxlength="300"><button class="btn-grad" type="submit"><i class="fa-solid fa-plus" aria-hidden="true"></i> Dodaj hotel</button></form></details></div>`;
+    ${hotelManualHtml('tp', 'Mam już hotel — dodaj go ręcznie', 'Dodaj hotel', 'data-tp-hotel-form')}</div>`;
 }
 async function searchHotels(f){
   const T=f.trip, q=hotelQuery(T); if(!q) return;
@@ -6878,8 +6944,7 @@ function staySlotHtml(H, s, people, many){
   else if(live && !live.hotels?.length){ body='<div class="empty-note">Booking.com nie znalazł wolnych pokoi w okolicy w tych dniach.</div>'; search=''; }
   else if(live){ search=''; body=`${live.sandbox?'<small class="text-soft">Dane z piaskownicy Booking.com (sandbox) — testowe.</small>':''}<div class="hotel-list">${live.hotels.slice(0,many?4:6).map(x=>hotelCard(x, `<button type="button" class="btn-grad" data-stay-add="${esc(s.key)}" data-stay-id="${esc(x.id)}"><i class="fa-solid fa-plus" aria-hidden="true"></i> Wybierz</button>${x.url?linkBtn(x.url,'arrow-up-right-from-square','Booking.com'):''}`)).join('')}</div>`; }
   return `<div class="stay-slot" data-stay-slot="${esc(s.key)}">${head}${body}<div class="hotel-bar">${search}${bookingSearchLink(link)}
-    <details class="hotel-manual"><summary>Mam już nocleg — dodaj ręcznie</summary>
-      <form class="hotel-form" data-stay-form="${esc(s.key)}"><input name="hname" placeholder="Nazwa hotelu" required maxlength="120"><input name="address" placeholder="Adres (pokażemy go na mapie)" maxlength="160"><input name="price" type="number" min="0" step="1" placeholder="Cena za pobyt (zł)"><input name="url" type="url" placeholder="Link do rezerwacji (opcjonalnie)" maxlength="300"><button class="btn-grad" type="submit"><i class="fa-solid fa-plus" aria-hidden="true"></i> Dodaj nocleg</button></form></details></div></div>`;
+    ${hotelManualHtml('stay:'+s.key, 'Mam już nocleg — dodaj ręcznie', 'Dodaj nocleg', `data-stay-form="${esc(s.key)}"`)}</div></div>`;
 }
 // Sekcja „Nocleg” na ostatnim kroku planera: kind 'flight' (H = etap z lotem), 'ground' (H = pierwszy etap) albo 'multi' (H = S.multi).
 function planStayBox(kind, H, ctx={}){
@@ -6943,8 +7008,10 @@ document.getElementById('planResults').addEventListener('submit', async e=>{
   const s=staySlot(form.dataset.stayForm); if(!s) return;
   const name=form.hname.value.trim(), address=form.address.value.trim(), price=form.price.value!==''?Number(form.price.value):null, url=form.url.value.trim();
   if(!name) return;
-  let lat=null, lon=null;
-  if(address){
+  const hid=form.dataset.hfForm, picked=hotelFormPoint(hid, address);
+  let lat=picked?picked[0]:null, lon=picked?picked[1]:null;
+  hotelFormDone(hid);
+  if(address && !picked){
     const r=await fetch('/api/geocode?'+new URLSearchParams({q:s.city&&!address.toLowerCase().includes(s.city.toLowerCase())?`${address}, ${s.city}`:address, scope:'world'})).then(x=>x.ok?x.json():null).catch(()=>null);
     const p=r?.places?.[0]?.points?.[0]; if(p){ lat=p[0]; lon=p[1]; }
   }
@@ -7147,8 +7214,10 @@ document.getElementById('tripPage').addEventListener('submit', async e=>{
   const f=findTrip(TRIPV.id); if(!f?.trip) return;
   const name=form.hname.value.trim(), address=form.address.value.trim(), price=form.price.value!==''?Number(form.price.value):null, url=form.url.value.trim();
   if(!name) return;
-  let lat=null, lon=null;
-  if(address){
+  const picked=hotelFormPoint('tp', address);
+  let lat=picked?picked[0]:null, lon=picked?picked[1]:null;
+  hotelFormDone('tp');
+  if(address && !picked){
     const city=f.trip.airport?.city||f.trip.centre?.label||'';
     const r=await fetch('/api/geocode?'+new URLSearchParams({q:city&&!address.toLowerCase().includes(city.toLowerCase())?`${address}, ${city}`:address, scope:'world'})).then(x=>x.ok?x.json():null).catch(()=>null);
     const p=r?.places?.[0]?.points?.[0]; if(p){ lat=p[0]; lon=p[1]; }
@@ -7324,7 +7393,7 @@ function myBias(){
   const me=PK.me; if(me?.length===2) return me;
   const spot=store('onward.wxSpot'); return spot && Number.isFinite(+spot.lat) && Number.isFinite(+spot.lon) ? [+spot.lat,+spot.lon] : null;
 }
-const SG_KIND={street:['fa-road','ulica'], address:['fa-location-dot','adres'], miejsce:['fa-location-dot','miejsce'], poi:['fa-location-dot','miejsce'], station:['fa-train','stacja'], airport:['fa-plane','lotnisko'], city:['fa-city','miasto'], area:['fa-map','okolica'], przystanek:['fa-bus-simple','przystanek'], lot:['fa-plane','lot']};
+const SG_KIND={hotel:['fa-hotel','hotel'], street:['fa-road','ulica'], address:['fa-location-dot','adres'], miejsce:['fa-location-dot','miejsce'], poi:['fa-location-dot','miejsce'], station:['fa-train','stacja'], airport:['fa-plane','lotnisko'], city:['fa-city','miasto'], area:['fa-map','okolica'], przystanek:['fa-bus-simple','przystanek'], lot:['fa-plane','lot']};
 function setBusy(input, on){
   const box=input.closest('.pl-inp'); if(!box) return; // np. pola planera po mieście: bez kółka
   let spin=box.querySelector('.pl-spin');
@@ -7372,7 +7441,7 @@ function attachSuggest(input, {streets, onPick, local:suggest, near, field, addr
         const {suggestions, places}=await r.json();
         if(my!==req) return;
         // Jak w mapach: najpierw prawdziwe miejsca (sklepy, dworce, ulice, miasta), potem najwyżej dwa pasujące przystanki z rozkładu.
-        const found=suggestions.map((label,i)=>({label, kind:places?.[i]?.kind||(onlyAddr?'address':'miejsce'), main:places?.[i]?.main, sub:places?.[i]?.sub, point:places?.[i]?.point||null}))
+        const found=suggestions.map((label,i)=>({label, kind:places?.[i]?.kind||(onlyAddr?'address':'miejsce'), main:places?.[i]?.main, sub:places?.[i]?.sub, point:places?.[i]?.point||null, address:places?.[i]?.address||''}))
           .filter(it=>!onlyAddr || ADDRESS_KINDS.has(it.kind));
         const seen=new Set(found.map(it=>foldText(it.label)));
         items=[...found, ...local.filter(it=>!seen.has(foldText(it.label))).slice(0,2)]; active=-1; draw();
