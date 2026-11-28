@@ -18,12 +18,15 @@
     plan:['star','Plan z ulubionych','Saved plan'],
     off:['umbrella-beach','Dzień wolny','Day off'],
     busy:['lock','Zajęty','Busy'],
+    clean:['broom','Z Podavo Clean','From Podavo Clean'],
   };
   const toneLabel=(tone,t)=>t(TONES[tone][1],TONES[tone][2]);
 
   /* Events of the calendar. trips: [{key, tid, title, route, from, to, status:'booked'|'planned', shared}] with
      from/to as YYYY-MM-DD (to may be empty for a one-day trip); blocks: [{id, from, to, kind, note}]. */
-  function events(trips, blocks, t){
+  /* shared: events of the other Podavo apps from the shared calendar, [{app, id, kind, from, to, start?, end?, title}];
+     shown read-only, with their hours when they have them. */
+  function events(trips, blocks, t, shared){
     const out=[];
     for(const x of trips||[]){
       if(!x||!x.from) continue;
@@ -36,8 +39,15 @@
       out.push({id:'b:'+b.id, blockId:b.id, tone:b.kind==='busy'?'busy':'off', from:b.from, to:b.to&&b.to>=b.from?b.to:b.from,
         title:b.note||toneLabel(b.kind==='busy'?'busy':'off',t), note:b.note||'', kind:b.kind==='busy'?'busy':'off'});
     }
+    for(const x of shared||[]){
+      if(!x||!x.from||x.app!=='clean') continue;
+      const hours=x.start&&x.end?`${x.start}–${x.end}`:'';
+      const what=x.kind==='job'?t('Sprzątanie','Cleaning'):t('Wydarzenie prywatne','Private event');
+      out.push({id:'s:'+x.app+':'+x.id, tone:'clean', from:x.from, to:x.to&&x.to>=x.from?x.to:x.from, title:x.title||what,
+        detail:[hours, x.title?what:''].filter(Boolean).join(' · '), external:true, allDay:!hours});
+    }
     // Longer events first, so a trip keeps its row across the week; then trips before blocked days.
-    const order={trip:0, plan:1, off:2, busy:3};
+    const order={trip:0, plan:1, off:2, busy:3, clean:4};
     return out.sort((a,b)=>a.from.localeCompare(b.from)||between(b.from,b.to)-between(a.from,a.to)||order[a.tone]-order[b.tone]||a.title.localeCompare(b.title));
   }
   const onDay=(list,day)=>list.filter(e=>e.from<=day&&day<=e.to);
@@ -77,10 +87,13 @@
     const span=between(e.from,e.to)+1;
     const when=span>1?`${fmt(e.from,t,{day:'numeric', month:'short'})} – ${fmt(e.to,t,{day:'numeric', month:'short'})} · ${span} ${t('dni','days')}`:t('Cały dzień','All day');
     const [icon]=TONES[e.tone];
-    const open=e.blockId?`<b>${esc(e.title)}</b>`
+    const open=e.blockId||e.external?`<b>${esc(e.title)}</b>`
       :`<button type="button" class="tcal-row-open" ${e.shared||!e.key?`data-trip-open="${esc(e.tid)}"`:`data-fav-open="${esc(e.key)}"`}><b>${esc(e.title)}</b></button>`;
     const acts=e.blockId&&canEdit?`<button type="button" class="icon-btn" data-cal-edit="${esc(e.blockId)}" title="${t('Zmień','Edit')}" aria-label="${esc(t('Zmień: ','Edit: ')+e.title)}"><i class="fa-solid fa-pen" aria-hidden="true"></i></button>
       <button type="button" class="icon-btn" data-cal-remove="${esc(e.blockId)}" title="${t('Usuń','Remove')}" aria-label="${esc(t('Usuń: ','Remove: ')+e.title)}"><i class="fa-solid fa-trash" aria-hidden="true"></i></button>`:'';
+    if(e.external) return `<li class="tcal-item tcal-item--clean"><span class="tcal-ico" aria-hidden="true"><i class="fa-solid fa-${icon}"></i></span>
+      <span class="tcal-item-text">${open}<span class="tcal-item-meta"><span class="tcal-status tcal-status--clean">Podavo Clean</span><small>${esc([span>1?when:'', e.detail||(span>1?'':when)].filter(Boolean).join(' · '))}</small></span></span>
+      <a class="icon-btn" href="/api/auth/sso/clean" title="${t('Otwórz w Podavo Clean','Open in Podavo Clean')}" aria-label="${esc(t('Otwórz w Podavo Clean: ','Open in Podavo Clean: ')+e.title)}"><i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i></a></li>`;
     return `<li class="tcal-item tcal-item--${e.tone}"><span class="tcal-ico" aria-hidden="true"><i class="fa-solid fa-${icon}"></i></span>
       <span class="tcal-item-text">${open}<span class="tcal-item-meta"><span class="tcal-status tcal-status--${e.tone}">${toneLabel(e.tone,t)}</span><small>${esc(when)}${e.detail?` · ${esc(e.detail)}`:''}</small></span></span>${acts}</li>`;
   }
@@ -103,11 +116,11 @@
 
   /* The whole calendar tab. state: {month, selected, form, saving}; trips/blocks as for events();
      signedIn: blocking days needs an account (they are kept on it, like the trips). */
-  function render({state, trips, blocks, today, signedIn, loaded, t}){
-    const list=events(trips, blocks, t), month=state.month||today.slice(0,7), selected=state.selected||today;
+  function render({state, trips, blocks, shared, today, signedIn, loaded, t}){
+    const list=events(trips, blocks, t, shared), month=state.month||today.slice(0,7), selected=state.selected||today;
     const dayList=onDay(list, selected);
     const title=fmt(month+'-15',t,{month:'long', year:'numeric'});
-    const legend=Object.keys(TONES).map(k=>`<li><span class="tcal-dot tcal-dot--${k}" aria-hidden="true"></span>${toneLabel(k,t)}</li>`).join('');
+    const legend=Object.keys(TONES).filter(k=>k!=='clean'||list.some(e=>e.tone==='clean')).map(k=>`<li><span class="tcal-dot tcal-dot--${k}" aria-hidden="true"></span>${toneLabel(k,t)}</li>`).join('');
     const upcoming=list.filter(e=>e.to>=today);
     const offDays=list.filter(e=>e.tone==='off'&&e.to>=today).reduce((n,e)=>n+between(e.from<today?today:e.from,e.to)+1,0);
     const blockSection=!signedIn
@@ -146,10 +159,10 @@
   }
 
   /* What a block form would overlap (not blocking, only pointed out). */
-  function conflicts(f, trips, blocks, t){
+  function conflicts(f, trips, blocks, t, shared){
     if(!f||!f.from) return [];
     const to=f.to&&f.to>=f.from?f.to:f.from;
-    return events(trips, blocks, t).filter(e=>!(f.id&&e.blockId===f.id) && e.from<=to && f.from<=e.to).map(e=>e.title);
+    return events(trips, blocks, t, shared).filter(e=>!(f.id&&e.blockId===f.id) && e.from<=to && f.from<=e.to).map(e=>e.title);
   }
 
   root.PVCAL={conflictHtml, events, monthDays, shiftMonth, render, conflicts, onDay, addDays};

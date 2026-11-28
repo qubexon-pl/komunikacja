@@ -1791,7 +1791,11 @@ function createServer({ database, auth, fetchSource = fetch, geocode = createGeo
             return;
           }
           if (req.method === "GET") {
-            json(res, 200, { blocks: await auth.getCalendarBlocks(req.user.id) });
+            // Events of the other Podavo apps (Clean) come with it; publishing here also fills the shared calendar
+            // for people whose trips were saved before it existed.
+            const [blocks, shared] = await Promise.all([auth.getCalendarBlocks(req.user.id), auth.readSharedCalendar ? auth.readSharedCalendar(req.user).catch(() => []) : []]);
+            auth.publishSharedCalendar?.(req.user).catch(() => {});
+            json(res, 200, { blocks, shared });
             return;
           }
           if (req.method === "PUT") {
@@ -1799,6 +1803,7 @@ function createServer({ database, auth, fetchSource = fetch, geocode = createGeo
             const { blocks } = await readJson(req, 64 * 1024);
             const saved = normalizeBlocks(blocks);
             await auth.saveCalendarBlocks(req.user.id, saved);
+            auth.publishSharedCalendar?.(req.user).catch(() => {});
             json(res, 200, { blocks: saved });
             return;
           }
@@ -1816,6 +1821,7 @@ function createServer({ database, auth, fetchSource = fetch, geocode = createGeo
             const { favorites } = await readJson(req, MAX_FAVORITES_BYTES);
             const saved = normalizeFavorites(favorites);
             await auth.saveFavorites(req.user.id, saved);
+            auth.publishSharedCalendar?.(req.user).catch(() => {}); // booked trips are part of the shared calendar
             json(res, 200, { favorites: saved });
             return;
           }

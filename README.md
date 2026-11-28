@@ -60,6 +60,12 @@ The Podavo group page is `podavo.pl`, served by the Podavo Clean app (`qubexon-p
 
 On the Podavo Clean side set `TIDY_VOYAGE_URL` to this app's address (for example `https://voyage.podavo.pl`), which makes the voyage card live. Without `PODAVO_GROUP_URL` nothing changes: `/` shows the welcome page.
 
+## Trip calendar and the shared Podavo calendar
+
+"Moje podróże" has a Kalendarz tab (`/my-trips#calendar`): booked and shared trips, dated plans from the favourites, and days the traveller blocks as a day off or busy (`dbo.CalendarBlock`, `GET/PUT /api/calendar`).
+
+The calendar is shared with Podavo Clean through `mdm.CalendarEvent` in podavo-mdm ([`database/mdm/CalendarEvent.sql`](./database/mdm/CalendarEvent.sql), applied in the podavo-mdm project). Each app replaces only its own rows and shows the other app's rows read-only. Voyage writes booked trips and blocked days whenever favourites or blocked days are saved, and when the calendar opens (`src/shared-calendar.js`); `GET /api/calendar` also returns Clean's agreed cleanings and private events as `shared`. Plans still in the favourites are not shared. Until the table exists nothing is written or read and the calendar works on its own.
+
 ## Admin page and shared settings
 
 Administrators open `/admin` (also from the Admin menu in the app). Everyone else is sent back to the app, and visitors who are not signed in to the login page. A person is an administrator when `dbo.AppUser.is_admin` is set or their e-mail is in `ADMIN_EMAILS`; the page lets an administrator grant or remove the first (not their own, and not for addresses in `ADMIN_EMAILS`).
