@@ -15,10 +15,13 @@ const UA = "podavo-voyage/1.0 (city attractions; https://podavo.voyage)";
 const LANGS = ["pl", "en"];
 const RADII = [2000, 5000, 10000]; // metres; 10 km is the most geosearch allows
 const SCAN = 200; // geosearch articles looked at around the centre
-const MAX = 60; // attractions returned
+const MAX = 80; // attractions returned
 const NEAR_KM = 30; // a linked article farther than this from the centre is about another place
 const MAX_SECTIONS = 10;
 const MAX_LINKS = 200;
+const AREA_KM = 6; // a state, enclave or district this close to the centre is a part of the city worth visiting
+const MAX_AREAS = 8; // areas shown
+const DEEP_AREAS = 3; // areas whose own article is read for its sights
 
 // Section titles about what to see (Polish and English Wikipedia).
 const SIGHT_SECTION = /znane miejsc|miejsca|godne uwagi|warte zobaczenia|zabyt|atrakcj|turysty|architektur|warto zobaczy|ciekaw|obiekty|budynk|fontann|pa[łl]ac|zamk|plac|ulic|mosty|wzg[óo]rz|muze|ko[śs]cio[łl]|[śs]wi[ąa]tyni|pomnik|parki|ogrody|place|budowle|sights|attraction|landmark|touris|architecture|places of interest|cityscape|museum|monument|churches|parks|squares|points of interest|notable places|famous places|what to see|buildings|fountains|palaces|bridges|streets/i;
@@ -41,6 +44,11 @@ const KIND_OF = new Map(Object.entries(KINDS).flatMap(([k, list]) => list.map((i
 const NOT_SIGHT_CLASS = new Set(["Q515", "Q486972", "Q1549591", "Q747074", "Q5119", "Q6256", "Q123705", "Q15284", "Q3957", "Q532", "Q4022",
   "Q55488", "Q1248784", "Q3918", "Q5", "Q1637706", "Q200250", "Q1907114", "Q7930989", "Q484170", "Q262166", "Q2074737", "Q1093829",
   "Q34442", "Q928830", "Q4830453", "Q43229", "Q178561", "Q1190554", "Q10864048", "Q13406463", "Q3624078", "Q2983893", "Q1394476"]);
+// Parts of a city that are worth a visit as a whole and have their own sights: a state or enclave inside the city
+// (Watykan in Rome), an old town, a district or quarter. Within AREA_KM of the centre they are shown as "area" and
+// their own articles are read one level deeper, so St Peter's or the Vatican Museums come with Watykan.
+const AREA_CLASS = new Set(["Q3624078", "Q6256", "Q51576574", "Q133442", "Q5119", "Q2983893", "Q123705", "Q4286337", "Q1394476",
+  "Q676050", "Q15661340", "Q2198484", "Q17343829", "Q1307276", "Q9842", "Q1549591"]);
 // Coordinate types ({{coord|type:…}}) that are never a sight: towns, districts, stations, schools, events, companies.
 const NOT_SIGHT = new Set(["city", "adm1st", "adm2nd", "adm3rd", "country", "railwaystation", "airport", "edu", "event", "pass", "isle"]);
 
@@ -141,12 +149,14 @@ function createAttractions({ fetchSource = fetch } = {}) {
     const placed = title ? (await linkedWithCoords(api, linked.page || title)).filter((x) => km(centre, x) <= NEAR_KM && !linked.titles.includes(x.title)) : [];
     linked.all = placed.map((x) => x.title).slice(0, 400);
     const pages = new Map(); // pageid → { p, listed, type }
-    const titled = async (list, listed) => {
+    const titled = async (list, listed, within = "") => {
       for (const part of await Promise.all(chunks(list, 50).map((group) => get(api + new URLSearchParams({ action: "query", titles: group.join("|"), redirects: "1", ...info })).catch(() => null)))) {
         for (const p of part?.query?.pages || []) {
           const c = p.coordinates?.[0];
           if (!p.pageid || p.missing || !c || (p.pageprops && "disambiguation" in p.pageprops) || km(centre, c) > NEAR_KM) continue;
-          if (!pages.has(p.pageid)) pages.set(p.pageid, { p, lat: c.lat, lon: c.lon, type: String(c.type || "").toLowerCase(), listed });
+          const had = pages.get(p.pageid);
+          if (!had) pages.set(p.pageid, { p, lat: c.lat, lon: c.lon, type: String(c.type || "").toLowerCase(), listed, within });
+          else if (within && !had.within) Object.assign(had, { within, listed: true });
         }
       }
     };
@@ -165,33 +175,52 @@ function createAttractions({ fetchSource = fetch } = {}) {
     }
     if (!pages.size) return { city: name, title, lang, radius, centre, attractions: [], sections: linked.sections, sources: [] };
 
-    const all = [...pages.values()].filter((x) => !NOT_SIGHT.has(x.type));
-    const qids = [...new Set(all.map((x) => x.p.pageprops?.wikibase_item).filter((q) => /^Q\d+$/.test(q || "")))];
     const entities = {};
-    for (const part of await Promise.all(chunks(qids, 25).map((group) => get("https://www.wikidata.org/w/api.php?" + new URLSearchParams({ action: "wbgetentities", ids: group.join("|"), props: "claims", format: "json" }), 20000).catch(() => null))))
-      Object.assign(entities, part?.entities || {});
-
+    const loadEntities = async () => {
+      const qids = [...new Set([...pages.values()].map((x) => x.p.pageprops?.wikibase_item).filter((q) => /^Q\d+$/.test(q || "") && !(q in entities)))];
+      for (const part of await Promise.all(chunks(qids, 25).map((group) => get("https://www.wikidata.org/w/api.php?" + new URLSearchParams({ action: "wbgetentities", ids: group.join("|"), props: "claims", format: "json" }), 20000).catch(() => null))))
+        Object.assign(entities, part?.entities || {});
+    };
+    await loadEntities();
     const views = (p) => Object.values(p.pageviews || {}).reduce((s, v) => s + (Number(v) || 0), 0);
+
+    // 3. Parts of the city with sights of their own (Watykan in Rome): shown as an area, and their articles are read
+    // like the city's, one level deeper, so their places come too.
+    const self = linked.page || title;
+    const isArea = (x) => x.p.title !== self && km(centre, x) <= AREA_KM && ids(entities[x.p.pageprops?.wikibase_item], "P31").some((id) => AREA_CLASS.has(id));
+    const areas = [...pages.values()].filter(isArea).sort((a, b) => (b.listed - a.listed) || views(b.p) - views(a.p)).slice(0, MAX_AREAS);
+    for (const area of areas.slice(0, DEEP_AREAS)) {
+      const inner = await linkedTitles(api, area.p.title).catch(() => ({ titles: [] }));
+      let list = inner.titles;
+      if (list.length < 15) list = [...list, ...(await linkedWithCoords(api, area.p.title)).filter((x) => km(area, x) <= 3 && !list.includes(x.title)).map((x) => x.title)];
+      await titled(list.filter((t) => t !== self).slice(0, 150), true, area.p.title);
+    }
+    await loadEntities();
+    const areaSet = new Set(areas);
+
+    const all = [...pages.values()];
+    const rank = (a) => (a.kind === "area" || (a.listed && !a.within) ? 2 : a.within ? 1 : 0);
     const kept = all
-      .map((x) => ({ ...x, kind: kindOf(entities[x.p.pageprops?.wikibase_item], x.type, x.listed) }))
+      .map((x) => ({ ...x, kind: areaSet.has(x) ? "area" : NOT_SIGHT.has(x.type) || isArea(x) ? null : kindOf(entities[x.p.pageprops?.wikibase_item], x.type, x.listed) }))
       .filter((x) => x.kind)
-      .map(({ p, lat: la, lon: lo, kind, listed }) => ({
-        id: `${lang}:${p.pageid}`, title: p.title, description: p.description || "", kind, listed,
+      .map(({ p, lat: la, lon: lo, kind, listed, within }) => ({
+        id: `${lang}:${p.pageid}`, title: p.title, description: p.description || "", kind, listed, ...(within ? { within } : {}),
         lat: +(+la).toFixed(5), lon: +(+lo).toFixed(5), km: +km(centre, { lat: la, lon: lo }).toFixed(2), views: views(p),
         image: p.thumbnail?.source || null,
         url: `https://${lang}.wikipedia.org/wiki/${encodeURIComponent(String(p.title).replace(/ /g, "_"))}`,
         wikidata: p.pageprops?.wikibase_item || null,
       }))
-      // The city article's own picks first, then the rest; each group by how much it is read.
-      .sort((a, b) => (b.listed - a.listed) || b.views - a.views || a.km - b.km)
+      // The city article's own picks and its areas first, then places inside those areas, then the rest; each group by
+      // how much it is read.
+      .sort((a, b) => rank(b) - rank(a) || b.views - a.views || a.km - b.km)
       .slice(0, MAX);
 
     // Where each place is: the district or town Wikidata puts it in (P131), e.g. "Rione Monti", "Watykan".
     const areaIds = [...new Set(kept.map((a) => ids(entities[a.wikidata], "P131")[0]).filter(Boolean))];
-    const areas = new Map();
+    const areaNames = new Map();
     for (const part of await Promise.all(chunks(areaIds, 50).map((group) => get("https://www.wikidata.org/w/api.php?" + new URLSearchParams({ action: "wbgetentities", ids: group.join("|"), props: "labels", languages: `${lang}|en`, format: "json" })).catch(() => null))))
-      for (const [id, e] of Object.entries(part?.entities || {})) { const l = e.labels?.[lang]?.value || e.labels?.en?.value; if (l) areas.set(id, l); }
-    for (const a of kept) { const area = areas.get(ids(entities[a.wikidata], "P131")[0]); if (area && area !== title && area !== linked.page) a.area = area; }
+      for (const [id, e] of Object.entries(part?.entities || {})) { const l = e.labels?.[lang]?.value || e.labels?.en?.value; if (l) areaNames.set(id, l); }
+    for (const a of kept) { const area = a.within || areaNames.get(ids(entities[a.wikidata], "P131")[0]); if (area && area !== title && area !== linked.page && area !== a.title) a.area = area; }
 
     // The opening sentences of each kept article (TextExtracts gives at most 20 intros a request).
     const texts = new Map();
@@ -210,6 +239,6 @@ function createAttractions({ fetchSource = fetch } = {}) {
 }
 
 // Bumped whenever the way attractions are found changes, so cached lists from before are not served.
-const VERSION = 3;
+const VERSION = 4;
 
 module.exports = { VERSION, createAttractions, kindOf, shortText, sightSections, KINDS };

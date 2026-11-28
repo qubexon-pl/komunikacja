@@ -311,6 +311,48 @@ test("places linked anywhere in the city article (e.g. a navigation box) count, 
   assert.ok(createAttractions({ fetchSource }).version >= 3); // a new lookup is not hidden behind old cached lists
 });
 
+test("an area inside the city (Watykan) is shown, and its own article is read for its places", async () => {
+  const P = {
+    "Koloseum": { pageid: 11, q: "Q10285", lat: 41.8902, lon: 12.4922, v: 900 },
+    "Watykan": { pageid: 50, q: "Q237", lat: 41.9029, lon: 12.4534, v: 5000, type: "country" },
+    "Bazylika św. Piotra na Watykanie": { pageid: 51, q: "Q12512", lat: 41.9022, lon: 12.4539, v: 3000 },
+    "Muzea Watykańskie": { pageid: 52, q: "Q182955", lat: 41.9065, lon: 12.4536, v: 2000 },
+    "Kaplica Sykstyńska": { pageid: 53, q: "Q48435", lat: 41.9029, lon: 12.4545, v: 2500 },
+    "Mediolan": { pageid: 60, q: "Q490", lat: 45.46, lon: 9.19, v: 1 },
+  };
+  const page = (t) => ({ pageid: P[t].pageid, title: t, pageprops: { wikibase_item: P[t].q }, coordinates: [{ lat: P[t].lat, lon: P[t].lon, type: P[t].type }], pageviews: { a: P[t].v } });
+  const SECTIONS = { Rzym: [{ index: "1", number: "1", line: "Znane miejsca w Rzymie" }], Watykan: [{ index: "1", number: "1", line: "Zabytki" }] };
+  const LINKS = { Rzym: ["Koloseum", "Watykan", "Mediolan"], Watykan: ["Bazylika św. Piotra na Watykanie", "Muzea Watykańskie", "Kaplica Sykstyńska", "Rzym"] };
+  const fetchSource = async (url) => {
+    const u = new URL(url), q = u.searchParams;
+    if (q.get("action") === "parse" && q.get("prop") === "sections") return ok({ parse: { title: q.get("page"), sections: SECTIONS[q.get("page")] || [] } });
+    if (q.get("action") === "parse" && q.get("prop") === "links") return ok({ parse: { links: (LINKS[q.get("page")] || []).map((title) => ({ ns: 0, title, exists: true })) } });
+    if (q.get("generator") === "links") return ok({ query: { pages: [] } });
+    if (q.get("titles") === "Rzym") return ok({ query: { pages: [{ title: "Rzym", coordinates: [{ lat: 41.8933, lon: 12.4829 }] }] } });
+    if (q.get("titles")) return ok({ query: { pages: q.get("titles").split("|").filter((t) => P[t]).map(page) } });
+    if (q.get("list") === "geosearch") return ok({ query: { geosearch: [] } });
+    if (u.hostname === "www.wikidata.org" && q.get("props") === "claims") return ok({ entities: {
+      Q10285: { claims: claimOf("P31", "Q54831") }, Q237: { claims: claimOf("P31", "Q3624078") }, Q12512: { claims: claimOf("P31", "Q2977") },
+      Q182955: { claims: claimOf("P31", "Q33506") }, Q48435: { claims: claimOf("P31", "Q108325") }, Q490: { claims: claimOf("P31", "Q515") },
+    } });
+    return { ok: false, status: 500, json: async () => ({}) };
+  };
+  const out = await createAttractions({ fetchSource }).list({ name: "Rzym", title: "Rzym", lat: 41.80, lon: 12.25 });
+  const by = Object.fromEntries(out.attractions.map((a) => [a.title, a]));
+  assert.equal(by.Watykan.kind, "area");
+  assert.equal(by["Bazylika św. Piotra na Watykanie"].within, "Watykan");
+  assert.equal(by["Bazylika św. Piotra na Watykanie"].area, "Watykan");
+  assert.equal(by["Muzea Watykańskie"].kind, "museum");
+  assert.ok(by["Kaplica Sykstyńska"]);
+  assert.ok(!by.Mediolan);
+  // The city's own picks and areas first, then the places inside the areas.
+  assert.deepEqual(out.attractions.slice(0, 2).map((a) => a.title).sort(), ["Koloseum", "Watykan"]);
+  const X = loadPVX();
+  const detail = X.detailHtml(by.Watykan, { inside: out.attractions.filter((a) => a.within === "Watykan") });
+  assert.match(detail, /Do zobaczenia tutaj \(3\)/);
+  assert.match(detail, /data-xa-m="addin"/);
+});
+
 test("after adding a place the app asks where you start; a finished plan can join the trip", () => {
   const X = loadPVX();
   const ask = X.fromAskHtml({ name: "Koloseum", prev: "Panteon", home: "Hotel Roma", centre: "Rzym", def: "prev" });
