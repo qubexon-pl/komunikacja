@@ -6061,7 +6061,7 @@ function restoreFields(root, keep){
 function renderTripPage(){
   const page=document.getElementById('tripPage'); if(!page) return;
   const f=findTrip(TRIPV.id);
-  TRIPV.lastHtml=TRIPV.lastHtml||''; const drawn=TRIPV.lastHtml; TRIPV.lastHtml='';
+  TRIPV.drawn=TRIPV.lastHtml||''; TRIPV.lastHtml='';
   if(!f){ page.innerHTML=`<div class="empty-note">Nie znaleźliśmy tej podróży. Zobacz <a href="/my-trips" data-go-mytrips>Moje podróże</a> albo <a href="/favourites#trips" data-fav-goto>ulubione</a>.</div>`; stopVehicles(); return; }
   const booked=f.status==='booked', T=f.trip||null, fl=savedFlight(f);
   setHeroTitle('Szczegóły podróży'); document.getElementById('heroLead').textContent=tripLead(f);
@@ -6153,7 +6153,7 @@ function paintTripPage(page, f, T, head, flow, stepPanel, costs, cityBox, day, b
       <div class="tp-sheet-body">${body}</div></div></div>`:'';
   const html=`<div class="tp">${head}${flow}${tripTools(f,T,costs,cityBox)}</div>${sheet}`;
   // Nic się nie zmieniło (np. odświeżenie ceny, alertów, udostępnień w tle): nie ruszamy strony — formularze i mapy zostają.
-  if(page.dataset.tid===String(f.tid||f.id||'') && drawn===html && page.firstElementChild){ TRIPV.lastHtml=html; return; }
+  if(page.dataset.tid===String(f.tid||f.id||'') && TRIPV.drawn===html && page.firstElementChild){ TRIPV.lastHtml=html; return; }
   const keep=keepFields(page);
   // Na czas podmiany strona trzyma swoją wysokość, żeby przeglądarka nie przycięła przewinięcia (skok na górę).
   page.style.minHeight=page.offsetHeight+'px';
@@ -6393,7 +6393,7 @@ async function xpFetchTour(key, mode, pts){
   XP_ROUTE_BUSY.delete(key);
   if(S.sub==='trip' && TRIPV.sheet==='city') renderTripPage();
 }
-function xpRoute(items, ctx, mode){
+function xpTourRoute(items, ctx, mode){
   const legs=[], lines=[];
   for(const ch of xpChains(items, ctx)){
     const key=xpTourKey(mode, ch.pts), r=XP.routes.get(key);
@@ -6405,7 +6405,7 @@ function xpRoute(items, ctx, mode){
 }
 // Wszystko, czego potrzebują plan i mapa: kontekst (nocleg, centrum, sposób, trasa), punkty i plany innych dni.
 function xpPlanCtx(f, c){
-  const key=localKey(c), items=xpItems(f.trip,key), mode=xpMode(f,c), base={...xpCtx(c), mode}, route=xpRoute(items, base, mode);
+  const key=localKey(c), items=xpItems(f.trip,key), mode=xpMode(f,c), base={...xpCtx(c), mode}, route=xpTourRoute(items, base, mode);
   const all=xpTripDays(f), others=xpOtherDays(f.trip,key).map((o,idx)=>{ const i=all.findIndex(d=>d.value===o.day); return {idx, day:o.day, items:o.items, label:L2(`Dzień ${i+1} · ${all[i]?.label||o.day}`,`Day ${i+1} · ${all[i]?.label||o.day}`)}; });
   return {key, items, mode, ctx:{...base, route:{legs:route.legs}}, lines:route.lines, others};
 }
