@@ -169,4 +169,23 @@ function createExplorePlans(pool) {
   };
 }
 
-module.exports = { MAX_PLACES, MAX_PLANS_PER_TRIP, createExplorePlans, normalizePlan, settingsOf };
+// What the trip dashboard shows about the sightseeing plans of a trip (all cities together): places collected, days
+// with a plan, places without a day, today's places and the next place of today's (or the next) planned day.
+function summarizePlans(plans, today = "") {
+  const places = (plans || []).flatMap((p) => (Array.isArray(p.places) ? p.places : []));
+  const days = [...new Set(places.filter((x) => x.day).map((x) => x.day))].sort();
+  const todayList = places.filter((x) => x.day === today && !x.skipped).sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+  const nextDay = todayList.length ? today : days.find((d) => d > today) || "";
+  const pending = places.filter((x) => x.day === nextDay && !x.visited && !x.skipped).sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+  return {
+    collected: places.length,
+    plannedDays: days.length,
+    unassigned: places.filter((x) => !x.day).length,
+    today: todayList.length,
+    todayDone: todayList.some((x) => x.visited),
+    next: pending[0]?.name || "",
+    nextDay,
+  };
+}
+
+module.exports = { MAX_PLACES, MAX_PLANS_PER_TRIP, createExplorePlans, normalizePlan, settingsOf, summarizePlans };
