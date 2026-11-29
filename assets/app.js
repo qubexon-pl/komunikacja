@@ -5373,7 +5373,7 @@ function groundDates(f){ const m=f.trip?.multi?f.trip.legs:null; if(m?.length){ 
 const tripEnd=f=>{ const fl=f.type==='trip'?(savedFlight(f)||groundDates(f)):null; return fl?.back||fl?.day||''; };
 const tripIsPast=f=>{ const end=tripEnd(f); return !!end && end<ymdOf(0); };
 // only: 'upcoming' (nadchodzące i bez dat), 'past' (archiwum, pogrupowane latami) albo nic (wszystko, minione na końcu).
-function tripTimeline(list, {booked=false, only=''}={}){
+function tripTimeline(list, {booked=false, only='', highlightNext=false}={}){
   const today=ymdOf(0), dated=[], rest=[];
   for(const f of list){ const fl=f.type==='trip'?(savedFlight(f)||groundDates(f)):null; (fl?.day?dated:rest).push({f, fl}); }
   const end=x=>x.fl.back||x.fl.day;
@@ -5390,7 +5390,8 @@ function tripTimeline(list, {booked=false, only=''}={}){
     const share=booked&&!f.shared&&f.tid&&FAV.user&&!gone?`<button type="button" class="tl-share" data-trip-share="${esc(f.tid)}" title="${L2('Udostępnij podróż znajomemu','Share the trip with a friend')}"><i class="fa-solid fa-user-group" aria-hidden="true"></i> ${L2('Udostępnij','Share')}${mine.length?` <small>${mine.length}</small>`:''}</button>`:'';
     const sharedText=f.shared?`<span class="tl-badge-shared"><i class="fa-solid fa-user-group" aria-hidden="true"></i> ${L2('Udostępnił(a)','Shared by')}: ${esc(f.shared.ownerName)}</span>`
       :mine.length?`<span class="tl-shared"><i class="fa-solid fa-user-group" aria-hidden="true"></i> ${L2('Udostępniona','Shared with')}: ${esc(mine.join(', '))}</span>`:'';
-    return `<div class="tl-item ${gone&&!archive?'past':''}">
+    const isNext=highlightNext && !!MYT.nextTid && tidOf(f)===MYT.nextTid;
+    return `<div class="tl-item ${gone&&!archive?'past':''}${isNext?' is-next':''}">
       <div class="tl-date"><b>${longDay(fl.day,{day:'numeric'})}</b><small>${longDay(fl.day,{month:'short'})}</small></div>
       <div class="tl-card">
         <div class="tl-head"><span class="fav-ico"><i class="fa-solid fa-${archive?'box-archive':'suitcase-rolling'}" aria-hidden="true"></i></span>
@@ -5399,7 +5400,8 @@ function tripTimeline(list, {booked=false, only=''}={}){
           ${when?`<span class="tl-when ${now?'now':''}">${when}</span>`:''}
           ${f.shared?'':`<button class="fav-card-remove" type="button" data-fav-remove="${key}" title="${booked?'Usuń podróż':'Usuń z ulubionych'}" aria-label="${booked?'Usuń podróż':'Usuń z ulubionych'}"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>`}</div>
         ${share||sharedText?`<div class="tl-actions">${share}${sharedText}</div>`:''}
-        ${tidOf(f)===MYT.nextTid?'':tourChips(f)}
+        ${isNext?MYT.nextHtml:''}
+        ${tourChips(f)}
         <div class="tl-sub"><span>${esc(routeText(f))}</span>${f.name?` · <span>${esc(f.name)}</span>`:''}${f.trip?.xfer?` · <span>${f.trip.xfer.skip?'odbiór z lotniska':esc(f.trip.xfer.name)}</span>`:''}${fl.noReturn&&!gone?` · <span class="tl-noreturn"><i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i> Nie wybrano powrotu</span>`:''}</div>
         ${gone||booked||fl.ground?'':savedPriceHtml(favKey(f), fl, f.flight?.price)}
       </div></div>`;
@@ -5535,10 +5537,12 @@ function tourChips(f){
   const n=k=>`${k} ${L2(k===1?'miejsce':k%10>=2&&k%10<=4&&(k%100<12||k%100>14)?'miejsca':'miejsc', k===1?'place':'places')}`;
   return `<div class="tl-tours">${groups.map(g=>`<button type="button" class="tl-tour${g.inTrip?' on':''}" data-next-open="${esc(tidOf(f))}" data-next-sheet="city" data-xp-tour="${esc(g.city)}"><i class="fa-solid fa-${g.trip?'route':'person-walking'}" aria-hidden="true"></i> <span>${esc(g.trip?L2('Wycieczka','Day trip'):L2('Zwiedzanie','Sightseeing'))}: <b>${esc(g.name||String(g.city).split(',')[0])}</b> · ${esc(n(g.items.length))}${g.inTrip&&g.day?` · ${esc(longDay(g.day,{day:'numeric', month:'short'}))}`:''}</span></button>`).join('')}</div>`;
 }
-function nextTripCard(all){
+/* 9a/9b: najbliższa podróż nie jest już osobną kartą nad listą (była wtedy dwa razy): to jej własny wiersz na osi
+   „Nadchodzące” jest wyróżniony i dostaje akcje dobrane do etapu podróży. Tu powstaje tylko ta wyróżniona część. */
+function nextTripExtras(all){
   const today=ymdOf(0);
   const dated=all.filter(f=>!tripIsPast(f)).map(f=>{ const fl=savedFlight(f)||groundDates(f); return {f, day:fl?.day||'', back:fl?.back||''}; }).filter(x=>x.day).sort((a,b)=>a.day.localeCompare(b.day));
-  const x=dated[0]; MYT.nextTid=x?tidOf(x.f):''; if(!x) return '';
+  const x=dated[0]; MYT.nextTid=x?tidOf(x.f):''; MYT.nextHtml=''; if(!x) return '';
   const {f, day, back}=x, T=f.trip||{}, ph=tripPhase(day, back, today), tid=tidOf(f);
   const city=T.airport||T.ground||T.multi?tripCities(T,f)[0]:null, hotel=T.hotel?.name||'', points=T?allLocalItems(T).length+xpGroups(T).reduce((k,g)=>k+g.items.length,0):0;
   const when=ph.phase==='before'?(ph.days===1?L2('jutro','tomorrow'):L2(`za ${ph.days} dni`,`in ${ph.days} days`))
@@ -5552,11 +5556,10 @@ function nextTripCard(all){
   if(city&&ph.phase!=='during') acts.push(btn('city','map-location-dot',points?L2(`Plan zwiedzania (${points})`,`Sightseeing plan (${points})`):L2('Zaplanuj zwiedzanie','Plan sightseeing')));
   if(city&&ph.phase==='during') acts.push(`<button type="button" class="btn-ghost" data-next-about="${esc(tid)}"><i class="fa-solid fa-landmark" aria-hidden="true"></i> ${L2('O miejscu','About')}</button>`);
   const wx=city?.centre?wxChip([city.centre.lat, city.centre.lon], ph.phase==='during'?today:day):'';
-  return `<section class="next-trip phase-${ph.phase}" aria-label="${L2('Najbliższa podróż','Next trip')}">
-    <div class="nt-head"><small>${L2('Najbliższa podróż','Next trip')}</small>${when?`<span class="nt-when">${esc(when)}</span>`:''}</div>
-    <h3>${f.title?esc(f.title):`${esc(f.from)} <span class="txt-red">→</span> ${esc(f.to)}`}</h3>
-    <div class="nt-meta"><span><i class="fa-regular fa-calendar" aria-hidden="true"></i> ${esc(longDay(day,{weekday:'short', day:'numeric', month:'short'}))}${back?` – ${esc(longDay(back,{weekday:'short', day:'numeric', month:'short'}))}`:''}</span>${hotel?`<span><i class="fa-solid fa-bed" aria-hidden="true"></i> ${esc(hotel)}</span>`:''}${wx?`<span class="nt-wx">${wx}</span>`:''}</div>
-    ${tourChips(f)}<div class="nt-acts">${acts.join('')}</div></section>`;
+  MYT.nextHtml=`<div class="tl-next phase-${ph.phase}" aria-label="${L2('Najbliższa podróż','Next trip')}">
+    <div class="tl-next-head"><span class="tl-next-badge"><i class="fa-solid fa-star" aria-hidden="true"></i> ${L2('Najbliższa podróż','Next trip')}</span>${when?`<span class="nt-when">${esc(when)}</span>`:''}${hotel?`<span class="tl-next-meta"><i class="fa-solid fa-bed" aria-hidden="true"></i> ${esc(hotel)}</span>`:''}${wx?`<span class="nt-wx">${wx}</span>`:''}</div>
+    <div class="nt-acts">${acts.join('')}</div></div>`;
+  return MYT.nextHtml;
 }
 document.getElementById('myTripsPage')?.addEventListener('click', e=>{
   const b=e.target.closest('[data-next-open]');
@@ -5580,7 +5583,7 @@ function renderMyTrips(){
   else if(!all.length) body=`<div class="empty-note">${stateIll(assetPaths.noTrips)}Nie masz jeszcze zapisanych podróży. Zaplanuj lot, a na ostatnim kroku „Z lotniska do centrum” kliknij „Zapisz moją podróż”. Plany, których nie jesteś pewien, zapisuj w ulubionych.</div>`;
   else if(archive) body=past.length?`<p class="mytrips-note">${L2('Podróże, które już się skończyły. Otwórz podróż, aby zobaczyć jej plan i dodać zdjęcia.','Trips that have already ended. Open a trip to see its plan and add photos.')}</p>${tripTimeline(past,{booked:true, only:'past'})}`
     :`<div class="empty-note">${L2('Archiwum jest puste. Podróże trafiają tu same, gdy minie dzień powrotu.','The archive is empty. Trips move here on their own once the return day has passed.')}</div>`;
-  else body=next?nextTripCard(all)+tripTimeline(all,{booked:true, only:'upcoming'})
+  else body=next?(nextTripExtras(all), tripTimeline(all,{booked:true, only:'upcoming', highlightNext:true}))
     :`<div class="empty-note">${stateIll(assetPaths.noTrips)}${L2('Nie masz nadchodzących podróży. Minione znajdziesz w zakładce „Archiwum”.','You have no upcoming trips. Past ones are in the “Archive” tab.')}</div>`;
   page.innerHTML=tabs+body;
 }

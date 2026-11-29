@@ -333,7 +333,18 @@
 @media (prefers-color-scheme:dark){ :root:not([data-theme="light"]) .ai-warn{color:#F2B84B} }
 :root[data-theme="dark"] .ai-warn{color:#F2B84B}
 
-/* 9a/9b: next trip on "Moje podróże" */
+/* 9a/9b: next trip on "Moje podróże": its own row on the timeline is highlighted (no separate card, no duplicate) */
+.tl-item.is-next .tl-date{background:var(--gold,#F2B84B); color:#173B70}
+.tl-item.is-next .tl-card{border:2px solid var(--gold,#F2B84B); background:linear-gradient(180deg,color-mix(in srgb,var(--gold,#F2B84B) 12%,var(--bg-alt)) 0,var(--bg-alt) 120px)}
+.tl-next{margin:10px 0 4px; padding-top:10px; border-top:1px dashed color-mix(in srgb,var(--gold,#F2B84B) 60%,var(--line))}
+.tl-next-head{display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px; font-size:.85rem}
+.tl-next-badge{display:inline-flex; align-items:center; gap:6px; font-size:.72rem; font-weight:800; letter-spacing:.05em; text-transform:uppercase; color:#8a5a00}
+.tl-next-badge i{color:var(--gold,#F2B84B)}
+.tl-next-meta{color:var(--ink-soft)}
+.tl-next.phase-during .nt-when,.tl-next.phase-travel .nt-when{background:#20A995; color:#fff}
+.tl-next .nt-acts{margin-top:10px}
+.tl-next .nt-acts .btn-ghost{color:var(--ink); border-color:var(--line)}
+:root[data-theme="dark"] .tl-next-badge{color:#F6CB7E}
 .next-trip{margin:0 0 18px; padding:16px 18px; border-radius:20px; color:#fff; background:radial-gradient(900px 300px at 10% -20%, rgba(40,120,208,.45), transparent 60%), linear-gradient(150deg,#173B70,#0F2A52); box-shadow:var(--shadow-soft)}
 .nt-head{display:flex; align-items:center; justify-content:space-between; gap:8px}
 .nt-head small{text-transform:uppercase; letter-spacing:.06em; font-weight:700; font-size:.72rem; color:rgba(255,255,255,.75)}

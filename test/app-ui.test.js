@@ -173,7 +173,7 @@ test("step 4 has one primary action, saving says it is not a booking, and purcha
 
 test("9a/9b: the next trip card picks its actions by the trip's phase", () => {
   const app = fs.readFileSync(path.resolve(__dirname, "..", "assets/app.js"), "utf8");
-  const src = app.slice(app.indexOf("function tripPhase("), app.indexOf("function nextTripCard("));
+  const src = app.slice(app.indexOf("function tripPhase("), app.indexOf("function nextTripExtras("));
   const ctx = {}; vm.runInNewContext(`${src}; this.tripPhase = tripPhase;`, ctx);
   const plain = (x) => JSON.parse(JSON.stringify(x));
   assert.deepEqual(plain(ctx.tripPhase("2026-12-04", "2026-12-07", "2026-11-28")), { phase: "before", days: 6 });
@@ -181,6 +181,9 @@ test("9a/9b: the next trip card picks its actions by the trip's phase", () => {
   assert.deepEqual(plain(ctx.tripPhase("2026-12-04", "2026-12-07", "2026-12-05")), { phase: "during", dayN: 2, of: 4 });
   assert.deepEqual(plain(ctx.tripPhase("2026-12-04", "", "2026-12-05")), { phase: "after" });
   assert.deepEqual(plain(ctx.tripPhase("", "", "2026-12-05")), { phase: "undated" });
-  assert.match(app, /nextTripCard\(all\)\+tripTimeline\(all/);
+  // shown once: highlighted in its own row of the timeline, not as a second card above it
+  assert.match(app, /body=next\?\(nextTripExtras\(all\), tripTimeline\(all,\{booked:true, only:'upcoming', highlightNext:true\}\)\)/);
+  assert.doesNotMatch(app, /nextTripCard\(/);
+  assert.match(app, /\$\{isNext\?MYT\.nextHtml:''\}/);
   assert.match(app, /data-next-sheet="\$\{esc\(sheet\)\}"/);
 });
