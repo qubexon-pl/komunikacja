@@ -219,7 +219,7 @@
     return `<li class="xa-leg">${sel||(label?`<span>${esc(label)}</span>`:'')}${dist?`<span class="xa-leg-d">${dist}</span>`:''}${link}${form}${ferry}</li>`;
   }
   // Mój plan: punkty po kolei, przed każdym skąd idziemy i ile; godziny dnia, czas zwiedzania i suma.
-  function planHtml({items=[], ctx=null, start=null, edit=true, t=PL, adding=false, startTime='09:00', fromEdit='', sugg=null, trip=null, day=null, others=[], mapFull=false, google=null}={}){
+  function planHtml({items=[], ctx=null, start=null, edit=true, t=PL, adding=false, startTime='09:00', fromEdit='', sugg=null, trip=null, day=null, others=[], mapFull=false, google=null, head:dayHead=''}={}){
     const C=ctx?ctxOf(ctx):ctxOf(start), T=totals(items, C), n=items.length, S=schedule(items, C, startTime);
     const minSel=x=>edit?`<label class="xa-min"><span class="visually-hidden">${esc(t(`Czas zwiedzania: ${x.name}`,`Visit time: ${x.name}`))}</span><select data-xp-min="${esc(x.id)}">${[...new Set([...MINS, visitMin(x)])].sort((a,b)=>a-b).map(m=>`<option value="${m}" ${m===visitMin(x)?'selected':''}>${esc(fmtMin(m,t))}</option>`).join('')}</select></label>`:`<span>${esc(fmtMin(visitMin(x),t))}</span>`;
     const rows=items.map((x,i)=>`${legHtml(x,i,T,C,{edit,t,fromEdit})}
@@ -237,13 +237,19 @@
         <label class="cp-field"><span>${esc(t('Notatka (opcjonalnie)','Note (optional)'))}</span><input name="note" maxlength="160" placeholder="${esc(t('np. obiad, bilety kupione','e.g. lunch, tickets bought'))}"></label>
         <span class="xa-addform-btns"><button type="submit" class="btn-grad"><i class="fa-solid fa-plus" aria-hidden="true"></i> ${esc(t('Dodaj do planu','Add to plan'))}</button><button type="button" class="btn-ghost" data-xp-add-cancel>${esc(t('Anuluj','Cancel'))}</button></span></form>`
       :`<div class="xa-planbtns"><button type="button" class="btn-ghost xa-own" data-xp-add-open><i class="fa-solid fa-plus" aria-hidden="true"></i> ${esc(t('Dodaj własne miejsce','Add your own place'))}</button>${sugg||day?'':`<button type="button" class="btn-grad" data-xp-sugg-open><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> ${esc(t('Zaproponuj trasę','Suggest a route'))}</button>`}</div>`):'';
-    return `${day?dayHtml({...day, startTime, edit, n, mode:modeOf(C), t}):''}${sugg?suggestHtml(sugg,C,{t,startTime,n}):''}${head}${n?`<ol class="xa-plan">${rows}</ol>${sum}${edit&&trip?tripHtml(trip,T,t):''}`:sugg?'':`<div class="empty-note">${esc(t('Plan tego dnia jest pusty. Ustaw start i czas, a potem „Ułóż plan na ten dzień” — albo dodaj miejsca z zakładki „Atrakcje” lub własne.','This day’s plan is empty. Set the start and time, then “Plan this day” — or add places from the Sights tab or your own.'))}</div>`}${form}`;
+    return `${day?dayHtml({...day, startTime, edit, n, mode:modeOf(C), t}):''}${dayHead}${sugg?suggestHtml(sugg,C,{t,startTime,n}):''}${head}${n?`<ol class="xa-plan">${rows}</ol>${sum}${edit&&trip?tripHtml(trip,T,t):''}`:sugg?'':`<div class="empty-note">${esc(t('Plan tego dnia jest pusty. Ustaw start i czas, a potem „Ułóż plan na ten dzień” — albo dodaj miejsca z zakładki „Atrakcje” lub własne.','This day’s plan is empty. Set the start and time, then “Plan this day” — or add places from the Sights tab or your own.'))}</div>`}${form}`;
   }
   // Plan dnia: dni pobytu (każdy z własnym planem), godzina startu, ile czasu na zwiedzanie, pieszo czy autem
   // i „Ułóż plan na ten dzień” (bez miejsc z innych dni).
   const DAY_BUDGETS=[60,120,180,240,300,360,480,600];
-  function dayHtml({days=[], day='', counts={}, budget=240, startTime='09:00', mode='walk', edit=true, n=0, canSuggest=true, t=PL, start=null}={}){
+  function dayHtml({days=[], day='', counts={}, budget=240, startTime='09:00', mode='walk', edit=true, n=0, canSuggest=true, t=PL, start=null, compact=false}={}){
     const chips=days.length>1?`<div class="xa-days" role="tablist" aria-label="${esc(t('Dzień zwiedzania','Sightseeing day'))}">${days.map((d,i)=>`<button type="button" role="tab" class="xa-dayc${d.value===day?' on':''}" data-xp-dayc="${esc(d.value)}" aria-selected="${d.value===day}"><b>${esc(t(`Dzień ${i+1}`,`Day ${i+1}`))}</b><small>${esc(d.label)}</small>${counts[d.value]?`<span class="xa-dayn" aria-label="${esc(plural(counts[d.value],t))}">${counts[d.value]}</span>`:''}</button>`).join('')}</div>`:'';
+    // Wersja zwięzła (Plan dni): ustawienia są w oknie „Ustawienia dnia”; tu tylko dni, ewentualnie adres startu
+    // (gdy go brakuje) i „Dopełnij wolny czas”.
+    if(compact){
+      const need=start&&((start.kind==='home'&&!start.hotelKnown)||(start.kind==='custom'&&!start.custom)||start.editing);
+      return `<section class="xa-dayplan" aria-label="${esc(t('Plan dnia','Day plan'))}">${chips}${edit&&need?`<div class="xa-dayform">${startHtml(start,t)}</div>`:''}</section>`;
+    }
     const mins=[...new Set([...DAY_BUDGETS, budget])].sort((a,b)=>a-b);
     const form=edit?`<div class="xa-dayform">
         <label class="xa-field"><span>${esc(t('Start o','Start at'))}</span><input type="time" data-xp-time value="${esc(startTime)}" step="900"></label>

@@ -1,0 +1,225 @@
+/* Lokalne zwiedzanie, etap 1 (docs/LOCAL_EXPLORING.md): Odkrywaj → Moje miejsca → Plan dni.
+   Plan zwiedzania to dokument: zebrane miejsca (bez dnia albo przypisane do dnia, z kolejnością), ustawienia całej
+   podróży i ustawienia dni. Ten moduł nie zna DOM ani serwera — tylko model, liczenie dnia, porządkowanie trasy
+   i HTML. app.js zapisuje dokument (serwer albo urządzenie) i odtwarza z niego dawne grupy trip.explore, z których
+   korzystają mapa, trasa po drogach i etapy podróży.
+   Uczciwość: czasy przejść i przejazdów pochodzą z trasy (PVX), gdy ją znamy; inaczej to szacunek i tak go opisujemy.
+   Niczego nie usuwamy bez prośby: miejsce zdjęte z dnia wraca do „Moich miejsc”. */
+(function(root){
+  'use strict';
+  const PVX=()=>root.PVX;
+  const PL=(pl)=>pl;
+  const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const has=p=>p&&Number.isFinite(+p.lat)&&Number.isFinite(+p.lon);
+  const MAX_DAY=20;
+  const DEFAULTS={start:'09:00', budget:480, startFrom:'home', returnHome:true, mode:'walk', pace:'normal', meal:true, mealMin:60, rest:false};
+  const PACE={easy:1.25, normal:1, fast:0.8};
+  const PRIO=[['must','Obowiązkowe','Must see'],['pref','Chcę zobaczyć','Preferred'],['opt','Jeśli starczy czasu','Optional']];
+  const id=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+  const toMin=t=>{ const [h,m]=String(t||'').split(':').map(Number); return Number.isFinite(h)?h*60+(m||0):null; };
+  const clock=m=>{ m=((Math.round(m)%1440)+1440)%1440; return `${String(Math.floor(m/60)).padStart(2,'0')}:${String(m%60).padStart(2,'0')}`; };
+  const fmtMin=(m,t=PL)=>PVX()?.fmtMin?PVX().fmtMin(m,t):`${Math.round(m)} min`;
+
+  // ---------- model ----------
+  function newPlan(city, title=''){ return {id:id(), city, title, places:[], days:{}, defaults:{}, version:0}; }
+  const placeFromItem=(x, day='', order=0)=>{ const p={id:x.id||id(), name:x.name, priority:x.priority||'pref', day, added:Date.now()};
+    for(const k of ['wiki','kind','note','desc','url','img','area','from','fromName','min','lat','lon','fromLat','fromLon']) if(x[k]!=null && x[k]!=='') p[k]=x[k];
+    if(day) p.order=order; return p; };
+  // Dawne plany dni (trip.explore: grupy {city, day, items, start, budget, mode, startFrom…}) → jeden dokument miasta.
+  function fromGroups(groups, city, firstDay=''){
+    const plan=newPlan(city); plan.migrated=true;
+    for(const g of groups||[]){
+      if(!g || g.city!==city || g.trip) continue;
+      const day=g.day||firstDay;
+      (g.items||[]).forEach((x,i)=>{ if(!plan.places.some(p=>p.id===x.id)) plan.places.push(placeFromItem(x, day, i)); });
+      const s={}; for(const k of ['start','budget','mode','startFrom','startLat','startLon','startName']) if(g[k]!=null&&g[k]!=='') s[k]=g[k];
+      if(day && Object.keys(s).length) plan.days[day]={...(plan.days[day]||{}), ...s};
+    }
+    return plan;
+  }
+  const dayPlaces=(plan, day)=>plan.places.filter(p=>p.day===day && !p.skipped).sort((a,b)=>(a.order??0)-(b.order??0));
+  const unassigned=plan=>plan.places.filter(p=>!p.day);
+  // Dokument → grupy trip.explore tego miasta (pozostałe grupy, np. wycieczki jednodniowe, zostają bez zmian).
+  function toGroups(plan, groups){
+    const others=(groups||[]).filter(g=>g.city!==plan.city || g.trip), days=[...new Set(plan.places.filter(p=>p.day).map(p=>p.day)), ...Object.keys(plan.days)];
+    const out=[...others];
+    for(const day of [...new Set(days)].sort()){
+      const items=dayPlaces(plan, day).slice(0,MAX_DAY).map(p=>{ const x={id:p.id, name:p.name}; for(const k of ['wiki','kind','note','url','lat','lon','min','from','fromName','fromLat','fromLon']) if(p[k]!=null&&p[k]!=='') x[k]=p[k]; return x; });
+      const s=plan.days[day]||{}, meta={};
+      for(const k of ['start','budget','mode','startLat','startLon','startName']) if(s[k]!=null&&s[k]!=='') meta[k]=s[k];
+      if(s.startFrom&&s.startFrom!=='home') meta.startFrom=s.startFrom;
+      const was=(groups||[]).find(g=>g.city===plan.city && !g.trip && g.day===day)||{};
+      for(const k of ['inTrip','name','lat','lon','wiki']) if(was[k]!=null) meta[k]=was[k];
+      if(items.length||Object.keys(meta).length) out.push({city:plan.city, day, items, ...meta});
+    }
+    return out;
+  }
+  // Zmiana w widoku dnia (kolejność, nowe miejsce, zdjęcie z dnia) → dokument. Zdjęte z dnia wraca do „Moich miejsc”.
+  function syncDay(plan, day, items, meta={}){
+    const ids=new Set(items.map(x=>x.id));
+    for(const p of plan.places) if(p.day===day && !ids.has(p.id) && !p.skipped){ p.day=''; delete p.order; }
+    items.forEach((x,i)=>{ let p=plan.places.find(q=>q.id===x.id);
+      if(!p){ p=placeFromItem(x, day, i); plan.places.push(p); }
+      Object.assign(p, {day, order:i}); for(const k of ['name','note','min','from','fromName','fromLat','fromLon','lat','lon']) if(x[k]!==undefined) p[k]=x[k];
+      for(const k of ['from','fromName','fromLat','fromLon']) if(x[k]===undefined) delete p[k]; });
+    const s={...(plan.days[day]||{})};
+    for(const k of ['start','budget','mode','startFrom','startLat','startLon','startName']) if(k in meta){ if(meta[k]===''||meta[k]==null) delete s[k]; else s[k]=meta[k]; }
+    if(Object.keys(s).length) plan.days[day]=s; else delete plan.days[day];
+    return plan;
+  }
+  function assign(plan, pid, day){
+    const p=plan.places.find(x=>x.id===pid); if(!p) return plan;
+    if(!day){ p.day=''; delete p.order; return plan; }
+    if(p.day===day) return plan;
+    const n=dayPlaces(plan, day).length; p.day=day; p.order=n; delete p.skipped; return plan;
+  }
+  function move(plan, pid, dir){
+    const p=plan.places.find(x=>x.id===pid); if(!p?.day) return plan;
+    const list=dayPlaces(plan, p.day), i=list.indexOf(p), j=i+dir; if(j<0||j>=list.length) return plan;
+    [list[i], list[j]]=[list[j], list[i]]; list.forEach((x,k)=>{ x.order=k; }); return plan;
+  }
+  const settingsFor=(plan, day)=>({...DEFAULTS, ...(plan.defaults||{}), ...((day&&plan.days?.[day])||{})});
+
+  // ---------- liczenie dnia ----------
+  // Czas zwiedzania z tempem; przejścia/przejazdy z PVX (trasa albo szacunek); przerwa na posiłek, gdy dzień ją obejmuje;
+  // powrót do noclegu (szacunek z odległości). Konflikty: brak czasu, spóźnienie na rezerwację, rezerwacja innego dnia.
+  function dayStats(plan, day, {ctx=null, mins=null, back=null}={}){
+    const s=settingsFor(plan, day), list=dayPlaces(plan, day), pace=PACE[s.pace]||1;
+    const visit=list.reduce((a,p)=>a+Math.round((p.min||PVX()?.visitMin?.(p)||60)*pace),0);
+    const travel=(mins||[]).reduce((a,m)=>a+(m||0),0);
+    const start=toMin(s.start)??540, avail=s.end?Math.max(0,(toMin(s.end)??0)-start):s.budget;
+    const meal=s.meal&&list.length&&start<14*60&&start+avail>12*60?(s.mealMin||60):0;
+    const ret=s.returnHome&&back!=null?back:0;
+    const total=visit+travel+meal+ret, conflicts=[];
+    if(list.length && total>avail) conflicts.push({kind:'time', over:total-avail});
+    // Rezerwacje: przyjście na miejsce o czasie (wg harmonogramu dnia).
+    let t=start; list.forEach((p,i)=>{ t+=(mins?.[i]||0); if(p.fixed?.day===day){ const want=toMin(p.fixed.time); if(t>want+5) conflicts.push({kind:'late', id:p.id, name:p.name, late:t-want}); else t=Math.max(t,want); } t+=Math.round((p.min||60)*pace); });
+    for(const p of plan.places) if(p.fixed && p.day && p.fixed.day!==p.day) conflicts.push({kind:'wrongday', id:p.id, name:p.name, day:p.fixed.day});
+    if(list.length>MAX_DAY) conflicts.push({kind:'many', n:list.length});
+    return {count:list.length, visit, travel, meal, ret, total, avail, free:avail-total, start, end:start+total, conflicts, settings:s};
+  }
+
+  // ---------- porządkowanie trasy (deterministyczne) ----------
+  // Najbliższy sąsiad od startu, potem 2-opt; miejsca z rezerwacją wstawiamy tam, gdzie zdążymy na ich godzinę.
+  const dist=(a,b)=>PVX()?.km?PVX().km(a,b):Math.hypot(a.lat-b.lat,a.lon-b.lon)*111;
+  function routeLen(seq, start){ let s=0, prev=start; for(const p of seq){ if(has(prev)&&has(p)) s+=dist(prev,p); prev=p; } return s; }
+  function optimise(list, start){
+    const free=list.filter(p=>!p.fixed && has(p)), fixed=list.filter(p=>p.fixed).sort((a,b)=>String(a.fixed.time).localeCompare(b.fixed.time)), loose=list.filter(p=>!p.fixed && !has(p));
+    const seq=[]; let cur=has(start)?start:free[0], rest=[...free];
+    while(rest.length){ rest.sort((a,b)=>dist(cur,a)-dist(cur,b)); cur=rest.shift(); seq.push(cur); }
+    for(let improved=true, guard=0; improved && guard<50; guard++){ improved=false;
+      for(let i=0;i<seq.length-1;i++) for(let j=i+1;j<seq.length;j++){ const next=[...seq.slice(0,i), ...seq.slice(i,j+1).reverse(), ...seq.slice(j+1)]; if(routeLen(next,start)+1e-9<routeLen(seq,start)){ seq.splice(0,seq.length,...next); improved=true; } } }
+    // Rezerwacje: wg godziny — przed pierwszym miejscem, które w kolejności „nie mieści się” przed nimi (proporcja dnia).
+    const out=[...seq];
+    for(const f of fixed){ const pos=Math.min(out.length, Math.round(out.length*Math.max(0,Math.min(1,((toMin(f.fixed.time)??720)-540)/480)))); out.splice(pos,0,f); }
+    return [...out, ...loose].map(p=>p.id);
+  }
+  // Rozplanowanie nieprzypisanych miejsc na dni: grupy blisko siebie (k-średnich po współrzędnych), obowiązkowe
+  // najpierw, każdy dzień w granicach swojego czasu. Nic nie jest usuwane: co się nie mieści, zostaje nieprzypisane.
+  function distribute(plan, days, {visitOf=p=>p.min||60}={}){
+    const pool=unassigned(plan).filter(has).sort((a,b)=>'mpo'.indexOf((a.priority||'pref')[0])-'mpo'.indexOf((b.priority||'pref')[0]));
+    if(!pool.length||!days.length) return {assign:{}, left:unassigned(plan).map(p=>p.id)};
+    // Najpierw do dni, które już mają miejsca w pobliżu (do 1,5 km od ich środka), jeśli starczy czasu.
+    const out0={}, near=[], load0=d=>dayPlaces(plan,d).reduce((a,p)=>a+visitOf(p)+20,0)+(out0[d]||[]).reduce((a,id)=>a+visitOf(plan.places.find(x=>x.id===id))+20,0);
+    const centre=d=>{ const l=dayPlaces(plan,d).filter(has); return l.length?{lat:l.reduce((a,p)=>a+ +p.lat,0)/l.length, lon:l.reduce((a,p)=>a+ +p.lon,0)/l.length}:null; };
+    for(const p of pool){ let best=null, bd=1.5; for(const d of days){ const c=centre(d); if(c&&dist(p,c)<bd&&load0(d)+visitOf(p)+20<=settingsFor(plan,d).budget){ best=d; bd=dist(p,c); } }
+      if(best){ (out0[best]=out0[best]||[]).push(p.id); near.push(p); } }
+    pool.splice(0, pool.length, ...pool.filter(p=>!near.includes(p)));
+    if(!pool.length) return {assign:out0, left:unassigned(plan).filter(p=>!has(p)).map(p=>p.id)};
+    const k=Math.min(days.length, pool.length); let cents=pool.slice(0,k).map(p=>({lat:+p.lat, lon:+p.lon})), groups=[];
+    for(let it=0; it<12; it++){ groups=cents.map(()=>[]); for(const p of pool){ let b=0; cents.forEach((c,i)=>{ if(dist(p,c)<dist(p,cents[b])) b=i; }); groups[b].push(p); }
+      cents=groups.map((g,i)=>g.length?{lat:g.reduce((a,p)=>a+ +p.lat,0)/g.length, lon:g.reduce((a,p)=>a+ +p.lon,0)/g.length}:cents[i]); }
+    // Najpierw dni z najmniejszym zajęciem dostają największe grupy.
+    const load=load0, order=[...days].sort((a,b)=>load(a)-load(b)), out=out0, left=[];
+    groups.sort((a,b)=>b.length-a.length).forEach((g,i)=>{ const day=order[i%order.length], cap=settingsFor(plan,day).budget-load(day); let used=0;
+      for(const p of g){ const need=visitOf(p)+20; if(used+need<=cap||p.priority==='must'&&used<cap){ (out[day]=out[day]||[]).push(p.id); used+=need; } else left.push(p.id); } });
+    unassigned(plan).filter(p=>!has(p)).forEach(p=>left.push(p.id));
+    return {assign:out, left};
+  }
+
+  // ---------- HTML ----------
+  function tabsHtml(tab, {saved=0, planned=0, ask=false}={}, t=PL){
+    const tabs=[['attr',t('Odkrywaj','Discover'),0,'compass'],['mine',t('Moje miejsca','My places'),saved,'bookmark'],['plan',t('Plan dni','Day plans'),planned,'calendar-days'],...(ask?[['ask',t('Zapytaj','Ask'),0,'comments']]:[])];
+    return `<div class="xa-tabs xp-tabs" role="tablist">${tabs.map(([k,l,n,i])=>`<button type="button" role="tab" class="xa-tab${k===tab?' on':''}" aria-selected="${k===tab}" data-xa-tab="${k}"><i class="fa-solid fa-${i}" aria-hidden="true"></i> ${esc(l)}${n?` <span class="xa-count">${n}</span>`:''}</button>`).join('')}</div>`;
+  }
+  const KIND_ICON={museum:'building-columns', church:'church', castle:'chess-rook', park:'tree', nature:'mountain-sun', view:'binoculars', beach:'umbrella-beach', square:'landmark', monument:'monument', food:'utensils'};
+  const dayLabel=(days, d, t)=>{ const i=days.findIndex(x=>x.value===d); return i<0?d:t(`Dzień ${i+1} · ${days[i].label}`,`Day ${i+1} · ${days[i].label}`); };
+  // Moje miejsca: zebrane miejsca (bez dnia albo z dniem), filtr, krótkie karty, szczegóły po rozwinięciu.
+  function collectionHtml(plan, {days=[], filter='all', open='', edit=true, t=PL, save='', proposal=null}={}){
+    const list=plan.places.filter(p=>filter==='all'||(filter==='none'?!p.day:p.day===filter)).sort((a,b)=>(a.day||'~').localeCompare(b.day||'~')||(a.order??0)-(b.order??0)||(b.added||0)-(a.added||0));
+    const cnt=d=>plan.places.filter(p=>d==='none'?!p.day:p.day===d).length;
+    const chips=[['all',t('Wszystkie','All'),plan.places.length],['none',t('Nieprzypisane','Unassigned'),cnt('none')],...days.map((d,i)=>[d.value,t(`Dzień ${i+1}`,`Day ${i+1}`),cnt(d.value)])];
+    const head=`<div class="xp-filter" role="group" aria-label="${esc(t('Pokaż','Show'))}">${chips.map(([v,l,n])=>`<button type="button" class="xa-kind${v===filter?' on':''}" data-xp-filter="${esc(v)}" aria-pressed="${v===filter}">${esc(l)}${n?` <span class="xa-count">${n}</span>`:''}</button>`).join('')}</div>`;
+    const bar=edit&&cnt('none')&&days.length?`<div class="xp-bulk"><span>${esc(t(`${cnt('none')} miejsc czeka na dzień.`,`${cnt('none')} places wait for a day.`))}</span><button type="button" class="btn-grad" data-xp-distribute><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> ${esc(t('Rozplanuj na dni','Spread over the days'))}</button></div>`:'';
+    if(!plan.places.length) return `${save}<div class="xa-empty"><i class="fa-regular fa-bookmark" aria-hidden="true"></i><p>${esc(t('Nie masz jeszcze zebranych miejsc. W „Odkrywaj” zapisz to, co chcesz zobaczyć — dni przypiszesz później.','No saved places yet. Save what you want to see in “Discover” — assign days later.'))}</p><button type="button" class="btn-ghost" data-xa-tab="attr">${esc(t('Odkrywaj','Discover'))}</button></div>`;
+    const card=p=>{ const isOpen=open===p.id, ic=KIND_ICON[p.kind]||'location-dot', pr=PRIO.find(x=>x[0]===(p.priority||'pref'));
+      const daySel=edit?`<select class="xp-daysel" data-xp-assign="${esc(p.id)}" aria-label="${esc(t(`Dzień dla: ${p.name}`,`Day for: ${p.name}`))}"><option value="">${esc(t('Bez dnia','No day'))}</option>${days.map((d,i)=>`<option value="${esc(d.value)}" ${p.day===d.value?'selected':''}>${esc(t(`Dzień ${i+1} · ${d.label}`,`Day ${i+1} · ${d.label}`))}</option>`).join('')}</select>`:(p.day?`<small>${esc(dayLabel(days,p.day,t))}</small>`:'');
+      const det=isOpen&&edit?`<div class="xp-det">
+          <div class="xp-prio" role="group" aria-label="${esc(t('Priorytet','Priority'))}">${PRIO.map(([k,pl,en])=>`<button type="button" class="xa-kind${(p.priority||'pref')===k?' on':''}" data-xp-prio="${esc(p.id)}" data-v="${k}" aria-pressed="${(p.priority||'pref')===k}">${esc(t(pl,en))}</button>`).join('')}</div>
+          <div class="xp-row2"><label class="xa-field"><span>${esc(t('Czas zwiedzania','Visit time'))}</span><select data-xp-pmin="${esc(p.id)}">${[15,30,45,60,90,120,150,180,240,300].map(m=>`<option value="${m}" ${Math.round(p.min||60)===m?'selected':''}>${esc(fmtMin(m,t))}</option>`).join('')}</select></label>
+          <label class="xa-field"><span>${esc(t('Rezerwacja: dzień','Booking: day'))}</span><select data-xp-fixday="${esc(p.id)}"><option value="">${esc(t('Brak','None'))}</option>${days.map((d,i)=>`<option value="${esc(d.value)}" ${p.fixed?.day===d.value?'selected':''}>${esc(t(`Dzień ${i+1}`,`Day ${i+1}`))}</option>`).join('')}</select></label>
+          <label class="xa-field"><span>${esc(t('godzina','time'))}</span><input type="time" step="900" data-xp-fixtime="${esc(p.id)}" value="${esc(p.fixed?.time||'')}"></label></div>
+          <label class="xa-field"><span>${esc(t('Notatka','Note'))}</span><textarea rows="2" maxlength="400" data-xp-pnote="${esc(p.id)}" placeholder="${esc(t('np. bilety online, wejście od strony portu','e.g. tickets online, enter from the harbour'))}">${esc(p.note||'')}</textarea></label>
+          <div class="xp-detbtns"><label class="xp-check"><input type="checkbox" data-xp-visited="${esc(p.id)}" ${p.visited?'checked':''}> ${esc(t('Odwiedzone','Visited'))}</label>${p.url?`<a class="btn-ghost" href="${esc(p.url)}" target="_blank" rel="noopener">${esc(t('Więcej','More'))}</a>`:''}<button type="button" class="btn-ghost xp-del" data-xp-forget="${esc(p.id)}"><i class="fa-regular fa-trash-can" aria-hidden="true"></i> ${esc(t('Usuń z moich miejsc','Remove from my places'))}</button></div>
+        </div>`:'';
+      return `<li class="xp-card${p.visited?' done':''}${isOpen?' open':''}"><div class="xp-card-main">
+          ${p.img?`<img class="xp-thumb" src="${esc(p.img)}" alt="" loading="lazy">`:`<span class="xp-thumb xp-ic"><i class="fa-solid fa-${ic}" aria-hidden="true"></i></span>`}
+          <button type="button" class="xp-name" data-xp-open="${esc(p.id)}" aria-expanded="${isOpen}"><b>${esc(p.name)}</b><small>${p.priority==='must'?`<span class="xp-must">${esc(t(pr[1],pr[2]))}</span> · `:''}${esc(fmtMin(p.min||60,t))}${p.fixed?` · <i class="fa-regular fa-clock" aria-hidden="true"></i> ${esc(p.fixed.time)}`:''}${p.visited?` · ${esc(t('odwiedzone','visited'))}`:''}</small></button>
+          ${daySel}</div>${det}</li>`; };
+    return `${save}${head}${bar}${proposal?proposalHtml(proposal,t):''}<ul class="xp-cards">${list.map(card).join('')||`<li class="xa-note">${esc(t('Nic tu nie ma.','Nothing here.'))}</li>`}</ul>`;
+  }
+  // Nagłówek dnia: tytuł, podsumowanie (start, czas, wolny czas), konflikty, ustawienia, „Ułóż kolejność”, nieprzypisane.
+  function dayHeadHtml(plan, day, stats, {days=[], edit=true, t=PL, waiting=[], proposal=null}={}){
+    const s=stats.settings, i=days.findIndex(d=>d.value===day), title=s.title||'';
+    const sum=[`<i class="fa-regular fa-clock" aria-hidden="true"></i> ${esc(s.start)}–${esc(clock(stats.end))}`, `${esc(t('plan','plan'))} ${esc(fmtMin(stats.total,t))} / ${esc(fmtMin(stats.avail,t))}`, stats.free>=0?`<span class="xp-free">${esc(t(`wolne ${fmtMin(stats.free,t)}`,`${fmtMin(stats.free,t)} free`))}</span>`:''].filter(Boolean).join(' · ');
+    const extra=[stats.meal?t(`posiłek ${fmtMin(stats.meal,t)}`,`meal ${fmtMin(stats.meal,t)}`):'', stats.ret?t(`powrót ${fmtMin(stats.ret,t)}`,`return ${fmtMin(stats.ret,t)}`):''].filter(Boolean).join(' · ');
+    const cf=stats.conflicts.map(c=>c.kind==='time'?t(`Za dużo na ten dzień o ${fmtMin(c.over,t)} — przenieś miejsce na inny dzień, skróć zwiedzanie albo wydłuż dzień.`,`Too much for this day by ${fmtMin(c.over,t)} — move a place to another day, shorten visits or extend the day.`)
+      :c.kind==='late'?t(`${c.name}: spóźnienie na rezerwację o ${fmtMin(c.late,t)} — ułóż kolejność albo zacznij wcześniej.`,`${c.name}: late for the booking by ${fmtMin(c.late,t)} — reorder or start earlier.`)
+      :c.kind==='wrongday'?t(`${c.name} ma rezerwację na ${dayLabel(days,c.day,t)}.`,`${c.name} is booked for ${dayLabel(days,c.day,t)}.`)
+      :t(`W jednym dniu mapa pokazuje do ${MAX_DAY} miejsc (masz ${c.n}).`,`The map shows up to ${MAX_DAY} places a day (you have ${c.n}).`));
+    const prop=proposal?proposalHtml(proposal,t):'';
+    const wait=edit&&waiting.length?`<details class="xp-waiting"><summary>${esc(t(`Nieprzypisane miejsca (${waiting.length})`,`Unassigned places (${waiting.length})`))}</summary><ul>${waiting.map(p=>`<li><span>${esc(p.name)}${p.priority==='must'?` <span class="xp-must">${esc(t('obowiązkowe','must'))}</span>`:''}</span><button type="button" class="btn-ghost" data-xp-assign-here="${esc(p.id)}"><i class="fa-solid fa-plus" aria-hidden="true"></i> ${esc(t('Do tego dnia','To this day'))}</button></li>`).join('')}</ul></details>`:'';
+    return `<section class="xp-dayhead">
+        <div class="xp-dayttl"><h4>${esc(i>=0?t(`Dzień ${i+1}`,`Day ${i+1}`):'')}${title?` · ${esc(title)}`:''}</h4>${edit?`<button type="button" class="xa-mapbtn xp-gear" data-xp-settings aria-label="${esc(t('Ustawienia dnia','Day settings'))}"><i class="fa-solid fa-sliders" aria-hidden="true"></i></button>`:''}</div>
+        <p class="xp-sum">${sum}${extra?`<br><small>${esc(extra)}</small>`:''}</p>
+        ${cf.length?`<ul class="xp-conf" role="alert">${cf.map(x=>`<li><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> ${esc(x)}</li>`).join('')}</ul>`:''}
+        <div class="xp-dayacts">${edit&&stats.free>=45?`<button type="button" class="btn-ghost" data-xp-fill="${Math.round(stats.free)}"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> ${esc(t(`Dopełnij wolny czas (${fmtMin(stats.free,t)})`,`Fill the free time (${fmtMin(stats.free,t)})`))}</button>`:''}
+        ${edit&&stats.count>1?`<button type="button" class="btn-ghost xp-opt" data-xp-optimise><i class="fa-solid fa-route" aria-hidden="true"></i> ${esc(t('Ułóż najkrótszą kolejność','Find the shortest order'))}</button>`:''}</div>
+        ${prop}${wait}
+      </section>`;
+  }
+  // Propozycja zmian (kolejność dnia, rozplanowanie na dni) — pokazana przed zastosowaniem.
+  function proposalHtml(proposal, t=PL){
+    return `<div class="xp-proposal" role="region" aria-label="${esc(proposal.title)}"><b>${esc(proposal.title)}</b><ol>${proposal.lines.map(l=>`<li>${esc(l)}</li>`).join('')}</ol>${proposal.note?`<small>${esc(proposal.note)}</small>`:''}<div class="xa-addform-btns"><button type="button" class="btn-grad" data-xp-apply>${esc(t('Zastosuj','Apply'))}</button><button type="button" class="btn-ghost" data-xp-discard>${esc(t('Zostaw jak jest','Keep as it is'))}</button></div></div>`;
+  }
+  // Ustawienia dnia (i domyślne dla całej podróży) w osobnym oknie.
+  function settingsHtml(s, {scope='day', t=PL, hotel='', dayName=''}={}){
+    const opt=(v,l,cur)=>`<option value="${esc(v)}" ${String(cur)===String(v)?'selected':''}>${esc(l)}</option>`;
+    const budgets=[120,180,240,300,360,420,480,540,600,720];
+    return `<form class="xp-settings" data-xp-settings-form="${scope}" autocomplete="off">
+      <div class="xp-row2">
+        ${scope==='day'?`<label class="xa-field xp-wide"><span>${esc(t('Nazwa dnia (opcjonalnie)','Day name (optional)'))}</span><input name="title" maxlength="80" value="${esc(s.title||'')}" placeholder="${esc(t('np. Stare Miasto i Lokrum','e.g. Old Town and Lokrum'))}"></label>`:''}
+        <label class="xa-field"><span>${esc(t('Start o','Start at'))}</span><input type="time" name="start" step="900" value="${esc(s.start)}"></label>
+        <label class="xa-field"><span>${esc(t('Koniec o (zamiast czasu)','End at (instead of time)'))}</span><input type="time" name="end" step="900" value="${esc(s.end||'')}"></label>
+        <label class="xa-field"><span>${esc(t('Czas na zwiedzanie','Time for sightseeing'))}</span><select name="budget">${[...new Set([...budgets,s.budget])].sort((a,b)=>a-b).map(m=>opt(m,fmtMin(m,t),s.budget)).join('')}</select></label>
+        <label class="xa-field"><span>${esc(t('Start z','Start from'))}</span><select name="startFrom">${opt('home',hotel?t(`Hotel: ${hotel}`,`Hotel: ${hotel}`):t('Nocleg','Your stay'),s.startFrom)}${opt('centre',t('Centrum','Centre'),s.startFrom)}${opt('custom',s.startName||t('Inne miejsce','Another place'),s.startFrom)}</select></label>
+        <label class="xa-field"><span>${esc(t('Poruszanie się','Getting around'))}</span><select name="mode">${opt('walk',t('Pieszo (+ łódź/prom, gdy trzeba)','On foot (+ boat when needed)'),s.mode)}${opt('car',t('Autem','By car'),s.mode)}</select></label>
+        <label class="xa-field"><span>${esc(t('Tempo','Pace'))}</span><select name="pace">${opt('easy',t('Spokojne','Relaxed'),s.pace)}${opt('normal',t('Zwykłe','Normal'),s.pace)}${opt('fast',t('Szybkie','Fast'),s.pace)}</select></label>
+        <label class="xa-field"><span>${esc(t('Maks. pieszo w dniu','Max walking a day'))}</span><select name="maxWalkKm">${opt('',t('bez limitu','no limit'),s.maxWalkKm||'')}${[3,5,8,10,15,20].map(k=>opt(k,`${k} km`,s.maxWalkKm||'')).join('')}</select></label>
+      </div>
+      <div class="xp-checks">
+        <label class="xp-check"><input type="checkbox" name="returnHome" ${s.returnHome?'checked':''}> ${esc(t('Wliczaj powrót do noclegu','Include the way back to the stay'))}</label>
+        <label class="xp-check"><input type="checkbox" name="meal" ${s.meal?'checked':''}> ${esc(t('Przerwa na posiłek','Meal break'))}</label>
+        <label class="xp-check"><input type="checkbox" name="stepFree" ${s.stepFree?'checked':''}> ${esc(t('Bez schodów, gdzie się da (uwagi)','Step-free where possible (notes)'))}</label>
+      </div>
+      <div class="xa-addform-btns"><button type="submit" class="btn-grad">${esc(t('Zapisz','Save'))}</button>${scope==='day'?`<button type="button" class="btn-ghost" data-xp-settings-default>${esc(t('Ustaw dla całej podróży','Use for the whole trip'))}</button>`:''}<button type="button" class="btn-ghost" data-xp-settings-close>${esc(t('Anuluj','Cancel'))}</button></div>
+    </form>`;
+  }
+  // Stan zapisu: „Zapisano”, „Zapisywanie…”, „Na tym urządzeniu” (bez konta albo serwer niedostępny), błąd.
+  function saveHtml(state, t=PL){
+    const m={saving:['rotate fa-spin',t('Zapisywanie…','Saving…')], saved:['check',t('Zapisano','Saved')], local:['mobile-screen',t('Zapisano na tym urządzeniu','Saved on this device')], error:['triangle-exclamation',t('Nie zapisano — spróbujemy ponownie','Not saved — will retry')], conflict:['triangle-exclamation',t('Plan zmieniono na innym urządzeniu — wczytano nowszy','Changed on another device — loaded the newer one')]}[state];
+    return m?`<p class="xp-savestate ${esc(state)}" role="status"><i class="fa-solid fa-${m[0]}" aria-hidden="true"></i> ${esc(m[1])}</p>`:'';
+  }
+
+  root.PVP={DEFAULTS, MAX_DAY, newPlan, fromGroups, toGroups, syncDay, assign, move, dayPlaces, unassigned, settingsFor, dayStats, optimise, distribute, routeLen, tabsHtml, collectionHtml, dayHeadHtml, settingsHtml, saveHtml, clock, toMin, id};
+})(typeof window!=='undefined'?window:globalThis);

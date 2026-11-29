@@ -193,3 +193,55 @@ a.xa-mapbtn{display:grid; place-items:center; text-decoration:none}
 .gm-nokey{display:grid; justify-items:center; gap:10px; padding:28px 18px; text-align:center; font-size:.86rem; color:var(--ink-soft)}
 .gm-nokey>i{font-size:1.8rem; color:#1a73e8} .gm-nokey p{margin:0; max-width:420px}
 @media (max-width:767px){ .gm-frame{height:56vh} }
+
+/* ===== Lokalne zwiedzanie v2: Odkrywaj · Moje miejsca · Plan dni (app.places.js) — zwięźle, mobile-first ===== */
+.xp-tabs .xa-tab{display:inline-flex; align-items:center; gap:6px; font-size:.84rem}
+.xp-tabs .xa-tab i{font-size:.8rem; opacity:.8}
+.xp-savestate{display:flex; align-items:center; gap:6px; margin:0 0 8px; font-size:.74rem; color:var(--ink-soft)}
+.xp-savestate.saved i{color:#2b8a3e} .xp-savestate.error i,.xp-savestate.conflict i{color:#e8590c}
+.xp-filter{display:flex; gap:6px; overflow-x:auto; padding-bottom:4px; margin-bottom:8px; scrollbar-width:none} .xp-filter::-webkit-scrollbar{display:none}
+.xp-filter .xa-kind{flex:0 0 auto}
+.xp-bulk{display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; padding:10px 12px; margin-bottom:10px; border-radius:12px; background:color-mix(in srgb, #f0b429 14%, var(--bg, #fff)); font-size:.82rem; font-weight:600}
+.xp-bulk .btn-grad{min-height:36px; font-size:.82rem}
+.xp-cards{list-style:none; margin:0; padding:0; display:grid; gap:8px}
+.xp-card{border:1px solid var(--card-border, #dbe3ee); border-radius:14px; background:var(--bg, #fff); overflow:hidden}
+.xp-card.done{opacity:.7}
+.xp-card-main{display:grid; grid-template-columns:48px 1fr auto; align-items:center; gap:10px; padding:8px 10px}
+.xp-thumb{width:48px; height:48px; border-radius:10px; object-fit:cover; background:#eef2f7}
+.xp-ic{display:grid; place-items:center; color:var(--navy, #1e3a6e); font-size:1.05rem; background:color-mix(in srgb, #f0b429 18%, #fff)}
+.xp-name{display:grid; gap:2px; min-width:0; padding:0; border:0; background:none; text-align:left; color:var(--ink); cursor:pointer}
+.xp-name b{font-size:.9rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.xp-name small{font-size:.74rem; color:var(--ink-soft)}
+.xp-must{color:#c2410c; font-weight:800}
+.xp-daysel{max-width:150px; min-height:34px; padding:2px 8px; border:1px solid var(--card-border, #dbe3ee); border-radius:10px; background:var(--bg, #fff); color:var(--ink); font-size:.76rem; font-weight:700}
+.xp-det{display:grid; gap:10px; padding:4px 12px 12px; border-top:1px solid var(--card-border, #e9eef5)}
+.xp-prio{display:flex; flex-wrap:wrap; gap:6px; padding-top:8px}
+.xp-row2{display:grid; grid-template-columns:repeat(auto-fit, minmax(140px, 1fr)); gap:8px 12px}
+.xp-row2 .xp-wide{grid-column:1/-1}
+.xp-det textarea,.xp-settings input,.xp-settings select{width:100%; min-height:38px; padding:6px 10px; border:1px solid var(--card-border, #dbe3ee); border-radius:10px; background:var(--bg, #fff); color:var(--ink); font:inherit; font-size:.86rem}
+.xp-detbtns{display:flex; flex-wrap:wrap; align-items:center; gap:8px}
+.xp-detbtns .btn-ghost{min-height:34px; font-size:.78rem}
+.xp-del{margin-left:auto; color:#b42318}
+.xp-check{display:inline-flex; align-items:center; gap:6px; font-size:.82rem; font-weight:600}
+.xp-dayhead{display:grid; gap:6px; margin:0 0 10px; padding:10px 12px; border:1px solid var(--card-border, #dbe3ee); border-radius:14px; background:color-mix(in srgb, var(--navy, #1e3a6e) 3%, var(--bg, #fff))}
+.xp-dayttl{display:flex; align-items:center; justify-content:space-between; gap:8px}
+.xp-dayttl h4{margin:0; font-size:1rem}
+.xp-gear{width:36px; height:36px; box-shadow:none; border:1px solid var(--card-border, #dbe3ee)}
+.xp-sum{margin:0; font-size:.82rem; font-weight:600} .xp-sum small{color:var(--ink-soft); font-weight:500}
+.xp-free{color:#2b8a3e}
+.xp-conf{list-style:none; margin:0; padding:8px 10px; border-radius:10px; background:#fff4e6; color:#9a3412; font-size:.78rem; display:grid; gap:4px}
+.xp-dayacts{display:flex; flex-wrap:wrap; gap:8px}
+.xp-dayacts .btn-ghost{min-height:34px; font-size:.78rem}
+.xp-proposal{padding:10px 12px; border-radius:12px; border:1.5px solid var(--navy, #1e3a6e); background:var(--bg, #fff); font-size:.82rem}
+.xp-proposal ol{margin:6px 0; padding-left:18px} .xp-proposal small{display:block; color:var(--ink-soft); margin-bottom:8px}
+.xp-waiting summary{cursor:pointer; font-size:.82rem; font-weight:700; color:var(--navy, #1e3a6e)}
+.xp-waiting ul{list-style:none; margin:6px 0 0; padding:0; display:grid; gap:6px}
+.xp-waiting li{display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:.82rem}
+.xp-waiting .btn-ghost{min-height:30px; font-size:.74rem}
+.xp-modal{position:fixed; inset:0; z-index:3100; display:grid; place-items:end center; background:rgba(15,25,45,.45)}
+.xp-modal-box{box-sizing:border-box; width:min(560px, 100%); max-height:88dvh; overflow:auto; padding:16px; border-radius:18px 18px 0 0; background:var(--bg, #fff); box-shadow:0 -8px 30px rgba(15,30,60,.25)}
+.xp-modal-box h4{margin:0 0 10px; font-size:1rem}
+.xp-settings{display:grid; gap:12px}
+.xp-checks{display:grid; gap:6px}
+.xp-transit,.xp-back{margin:4px 0 12px; min-height:36px; font-size:.82rem}
+@media (min-width:768px){ .xp-modal{place-items:center} .xp-modal-box{border-radius:18px} }
