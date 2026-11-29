@@ -197,7 +197,10 @@ if (ssoTicket) {
   showMessage("Logujemy Cię kontem Podavo…", "success");
   postJson("/api/auth/sso", { token: ssoTicket.token })
     .then(() => afterSsoSignIn(ssoTicket.next))
-    .catch((error) => showMessage(error.message || "Nie udało się zalogować kontem Podavo. Zaloguj się tutaj."));
+    .catch((error) => {
+      window.PVLOADER?.hide(); // back to the sign-in form, with the reason
+      showMessage(error.message || "Nie udało się zalogować kontem Podavo. Zaloguj się tutaj.");
+    });
 } else {
   fetch("/api/auth/me")
     .then((response) => (response.ok ? response.json() : null))
