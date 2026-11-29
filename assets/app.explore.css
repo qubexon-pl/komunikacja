@@ -282,3 +282,10 @@ a.xa-mapbtn{display:grid; place-items:center; text-decoration:none}
   .xp-mapcol{position:sticky; top:0}
   .xp-mapcol .xa-mapwrap .xa-planmap{height:min(70vh, 620px)}
 }
+/* Plan z AI */
+.xp-bulkbtns{display:flex; flex-wrap:wrap; gap:6px}
+.xp-ai{min-height:36px; font-size:.8rem; border-color:var(--pv-gold, #F4C75E) !important}
+.xp-ai i{color:#b7791f}
+.run .xp-ai{background:rgba(255,255,255,.12); color:#fff} .run .xp-ai i{color:var(--pv-gold, #F4C75E)}
+.run .xp-proposal{color:var(--ink)}
+.xp-proposal p{margin:6px 0; font-size:.82rem}
