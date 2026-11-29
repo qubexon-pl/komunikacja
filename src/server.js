@@ -24,7 +24,7 @@ const { createTransportDepartures } = require("./transport-adapters");
 const { createTransitous } = require("./transitous");
 const { publicCities } = require("./pl-cities");
 const { AGENCIES, createSnapshots, createSqlConfig, getSchedule, importedHash, readAirportFares, readAirportTransfers, readFlightFares, readFlightNetwork, readSchedule, readSetting, replaceAirportFares, replaceAirportTransfers, replaceFlightFares, appendFareHistory, replaceSchedule, saveFlightNetwork, saveSetting } = require("./database");
-const { MAX_WALK_TARGETS, PATH_URLS, createDrivingRouter, createPathRouter, createWalkTable, parsePoint } = require("./driving");
+const { MAX_WALK_TARGETS, PATH_URLS, createDrivingRouter, createPathRouter, createTourRouter, createWalkTable, parsePoint, parsePoints } = require("./driving");
 const { createFlightCollector, trackerDatabase } = require("./flight-collector");
 const { parseWizzMap, readNetwork } = require("./flight-network");
 const { createFlightStore } = require("./flights");
@@ -1310,7 +1310,24 @@ async function forwardToApi(req, res, url, fetchSource = fetch, maxBody = 64 * 1
   res.end(bytes);
 }
 
-function createServer({ database, auth, fetchSource = fetch, geocode = createGeocoder({ fetchSource }), suggestStreets = createStreetSuggester({ fetchSource }), timetables = null, snapshots = null, plk = null, flights = null, collector = null, drive = createDrivingRouter({ fetchSource }), findPath = createPathRouter({ fetchSource }), walkDistances = createWalkTable({ fetchSource }), alerts = null, fareRates = createRates({ fetchSource }), wizz = null, pksFares = createPksFares({ fetchSource }), tripWeather = createTripWeather({ fetchSource }), transfers = null, cityTransit = null, ryanair = null, duffel = null, hotels = createHotels({ fetchSource }), aiPlanner = null, push = null, knowledge = createKnowledge({ fetchSource }), nearbyPlaces = createNearby({ fetchSource }), cityAttractions = createAttractions({ fetchSource }), cityAsk = null, sharedSettings = null, adminUsers = null, staticRoot = ROOT }) {
+async function serveTour(res, url, tour) {
+  const mode = url.searchParams.get("mode");
+  const points = parsePoints(url.searchParams.get("pts"));
+  if (!Object.hasOwn(PATH_URLS, mode || "") || !points) {
+    json(res, 400, { error: "Podaj rodzaj trasy (pieszo lub autem) i od 2 do 26 punktów." });
+    return;
+  }
+  try {
+    const result = await tour(mode, points);
+    if (!result) { json(res, 404, { error: "Nie znaleźliśmy trasy między tymi miejscami." }); return; }
+    json(res, 200, result);
+  } catch (error) {
+    console.error("Tour route failed:", error.message);
+    json(res, 502, { error: "Wyznaczanie trasy jest chwilowo niedostępne." });
+  }
+}
+
+function createServer({ database, auth, fetchSource = fetch, geocode = createGeocoder({ fetchSource }), suggestStreets = createStreetSuggester({ fetchSource }), timetables = null, snapshots = null, plk = null, flights = null, collector = null, drive = createDrivingRouter({ fetchSource }), findPath = createPathRouter({ fetchSource }), tour = createTourRouter({ fetchSource }), walkDistances = createWalkTable({ fetchSource }), alerts = null, fareRates = createRates({ fetchSource }), wizz = null, pksFares = createPksFares({ fetchSource }), tripWeather = createTripWeather({ fetchSource }), transfers = null, cityTransit = null, ryanair = null, duffel = null, hotels = createHotels({ fetchSource }), aiPlanner = null, push = null, knowledge = createKnowledge({ fetchSource }), nearbyPlaces = createNearby({ fetchSource }), cityAttractions = createAttractions({ fetchSource }), cityAsk = null, sharedSettings = null, adminUsers = null, staticRoot = ROOT }) {
   // Database first: geocoding, driving routes, paths, walking times, weather, hotel and PKS prices are read from the
   // stored answers and only asked from the outside service when nothing fresh is stored.
   const keep = createStoredAnswers(snapshots);
@@ -1319,6 +1336,7 @@ function createServer({ database, auth, fetchSource = fetch, geocode = createGeo
   geocode = keep.wrap("geo", 30 * DAY_MS, geocode, (q, o) => [String(q || "").trim().toLowerCase(), !!o?.world], (v) => !!v?.places?.length);
   drive = keep.wrap("drive", 30 * DAY_MS, drive, (a, b) => [a, b]);
   findPath = keep.wrap("path", 30 * DAY_MS, findPath, (m, a, b) => [m, a, b], (v) => Array.isArray(v) && v.length > 1);
+  tour = keep.wrap("tour", 30 * DAY_MS, tour, (m, pts) => [m, pts], (v) => Array.isArray(v?.points) && v.points.length > 1);
   walkDistances = keep.wrap("walk", 30 * DAY_MS, walkDistances, (a, t) => [a, t], (v) => Array.isArray(v) && v.length > 0);
   if (tripWeather?.forecast) tripWeather = { ...tripWeather, forecast: keep.wrap("wx", 3 * 3600000, tripWeather.forecast.bind(tripWeather), (q) => [Number(q?.lat).toFixed(2), Number(q?.lon).toFixed(2), q?.from, q?.to], (v) => !!v?.days?.length) };
   if (hotels?.search) hotels = { ...hotels, search: keep.wrap("hotel", 6 * 3600000, hotels.search.bind(hotels), (q) => [q], (v) => v?.configured !== false && Array.isArray(v?.hotels) && v.hotels.length > 0) };
@@ -1390,6 +1408,7 @@ function createServer({ database, auth, fetchSource = fetch, geocode = createGeo
           || (segments[1] === "flights" && (segments.length === 2 || (segments.length === 3 && ["options", "status", "network"].includes(segments[2]))))
           || (segments[1] === "driving" && segments.length === 2)
           || (segments[1] === "path" && segments.length === 2)
+          || (segments[1] === "tour" && segments.length === 2)
           || (segments[1] === "walk" && segments.length === 2)
           || (segments[1] === "fuel" && segments.length === 2)
           || (segments[1] === "pks-price" && segments.length === 2)
@@ -1639,6 +1658,10 @@ function createServer({ database, auth, fetchSource = fetch, geocode = createGeo
         }
         if (publicRoute === "path") {
           await servePath(res, url, findPath);
+          return;
+        }
+        if (publicRoute === "tour") {
+          await serveTour(res, url, tour);
           return;
         }
         if (publicRoute === "walk") {

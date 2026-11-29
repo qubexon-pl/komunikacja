@@ -56,6 +56,36 @@ function createPathRouter({ fetchSource = fetch } = {}) {
   };
 }
 
+// A whole sightseeing day in one request: the line along footpaths or roads through every stop in order,
+// with the distance and time of each stretch (start → 1st stop, 1st → 2nd, …).
+const MAX_TOUR_POINTS = 26;
+function parsePoints(value) {
+  const points = String(value || "").split("|").map(parsePoint);
+  return points.length >= 2 && points.length <= MAX_TOUR_POINTS && points.every(Boolean) ? points : null;
+}
+function createTourRouter({ fetchSource = fetch } = {}) {
+  const cache = new Map();
+  return async function tour(mode, points) {
+    const key = [mode, ...points.map((p) => `${p.lat.toFixed(5)},${p.lon.toFixed(5)}`)].join("|");
+    const cached = cache.get(key);
+    if (cached && Date.now() - cached.at < CACHE_TTL_MS) return cached.result;
+    const url = new URL(`${PATH_URLS[mode]}${points.map((p) => `${p.lon},${p.lat}`).join(";")}`);
+    url.search = "overview=full&geometries=geojson&steps=false";
+    const response = await fetchSource(url, { headers: { "User-Agent": USER_AGENT }, signal: AbortSignal.timeout(10000) });
+    if (!response.ok) throw new Error(`Routing returned HTTP ${response.status}.`);
+    const route = (await response.json()).routes?.[0];
+    const line = route?.geometry?.coordinates;
+    if (!line?.length || !Array.isArray(route.legs) || route.legs.length !== points.length - 1) return null;
+    const result = {
+      points: line.map(([lon, lat]) => [Math.round(lat * 1e5) / 1e5, Math.round(lon * 1e5) / 1e5]),
+      legs: route.legs.map((leg) => ({ km: Math.round(leg.distance / 10) / 100, minutes: Math.max(1, Math.round(leg.duration / 60)) })),
+    };
+    if (cache.size >= CACHE_LIMIT) cache.delete(cache.keys().next().value);
+    cache.set(key, { at: Date.now(), result });
+    return result;
+  };
+}
+
 // Walking distance along real paths from one place to many stops, in one request.
 // The router is a free fair-use service: requests go one at a time with a gap, and a refusal pauses them.
 const WALK_GAP_MS = 1100;
@@ -104,4 +134,4 @@ function createWalkTable({ fetchSource = fetch, gapMs = WALK_GAP_MS, pauseMs = W
   };
 }
 
-module.exports = { MAX_WALK_TARGETS, PATH_URLS, createDrivingRouter, createPathRouter, createWalkTable, parsePoint };
+module.exports = { MAX_TOUR_POINTS, MAX_WALK_TARGETS, PATH_URLS, createDrivingRouter, createPathRouter, createTourRouter, createWalkTable, parsePoint, parsePoints };

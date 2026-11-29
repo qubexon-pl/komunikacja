@@ -126,3 +126,38 @@
 .tl-tour{display:inline-flex; align-items:center; gap:6px; min-height:36px; padding:4px 12px; border:1px solid var(--card-border, #dbe3ee); border-radius:999px; background:var(--bg, #fff); color:inherit; font:inherit; font-size:.8rem; cursor:pointer; text-align:left}
 .tl-tour i{color:#2b8a3e} .tl-tour.on{border-color:#2b8a3e}
 .next-trip .tl-tours{margin:8px 0}
+
+/* Plan dnia: dni pobytu, start, czas na zwiedzanie, pieszo/autem */
+.xa-dayplan{display:grid; gap:10px; margin-bottom:12px}
+.xa-days{display:flex; gap:8px; overflow-x:auto; padding:9px 8px 4px 2px; scrollbar-width:none} .xa-days::-webkit-scrollbar{display:none}
+.xa-dayc{position:relative; flex:0 0 auto; display:grid; gap:1px; min-width:96px; padding:7px 12px; border:1.5px solid var(--card-border, #dbe3ee); border-radius:12px; background:var(--bg, #fff); color:var(--ink); text-align:left; cursor:pointer}
+.xa-dayc b{font-size:.82rem} .xa-dayc small{color:var(--ink-soft); font-size:.72rem; white-space:nowrap}
+.xa-dayc.on{border-color:var(--navy, #1e3a6e); background:var(--navy, #1e3a6e); color:#fff} .xa-dayc.on small{color:rgba(255,255,255,.8)}
+.xa-dayn{position:absolute; top:-6px; right:-6px; min-width:20px; height:20px; padding:0 5px; border-radius:999px; background:#e8590c; color:#fff; font-size:.7rem; font-weight:800; display:grid; place-items:center; border:2px solid var(--bg, #fff)}
+.xa-dayform{display:grid; grid-template-columns:auto auto 1fr; align-items:end; gap:10px 14px; padding:12px; border:1px solid var(--card-border, #dbe3ee); border-radius:14px; background:color-mix(in srgb, var(--navy, #1e3a6e) 3%, var(--bg, #fff))}
+.xa-field{display:grid; gap:4px; font-size:.76rem; font-weight:700; color:var(--ink-soft)}
+.xa-field input,.xa-field select{min-height:40px; padding:4px 10px; border:1px solid var(--card-border, #dbe3ee); border-radius:10px; background:var(--bg, #fff); color:var(--ink); font:inherit; font-size:.9rem; font-weight:600}
+.xa-seg{display:inline-flex; padding:3px; border-radius:12px; background:var(--card-border, #e9eef5); gap:3px; justify-self:start}
+.xa-seg button{min-height:34px; padding:4px 12px; border:0; border-radius:9px; background:transparent; color:var(--ink); font-weight:700; font-size:.82rem; cursor:pointer}
+.xa-seg button.on{background:var(--bg, #fff); box-shadow:0 1px 3px rgba(15,30,60,.18)}
+.xa-daygo{grid-column:1/-1}
+/* Duża mapa planu: narzędzia na mapie, pełny ekran, trasa po drogach */
+.xa-mapwrap{position:relative; margin-bottom:12px; border-radius:14px; overflow:hidden; border:1px solid var(--card-border, #dbe3ee); background:#e9eef2}
+.xa-mapwrap .xa-planmap{height:min(62vh, 520px); border:0; border-radius:0}
+.xa-maptools{position:absolute; z-index:500; top:10px; left:10px; right:10px; display:flex; gap:8px; pointer-events:none}
+.xa-maptools>*{pointer-events:auto}
+.xa-mappick{flex:1 1 0; min-width:0; max-width:380px; display:flex; align-items:center; gap:8px; min-height:42px; padding:0 12px; border-radius:999px; background:var(--bg, #fff); box-shadow:0 2px 10px rgba(15,30,60,.22)}
+.xa-mappick i{color:#e8590c}
+.xa-mappick select{flex:1 1 auto; min-width:0; border:0; background:transparent; color:var(--ink); font:inherit; font-size:.9rem; font-weight:600; outline:none; appearance:none; cursor:pointer}
+.xa-mapbtn{flex:0 0 auto; width:42px; height:42px; border:0; border-radius:50%; background:var(--bg, #fff); color:var(--ink); box-shadow:0 2px 10px rgba(15,30,60,.22); cursor:pointer}
+.xa-mapbtn:first-of-type{margin-left:auto}
+.xa-mapsum{position:absolute; z-index:500; left:10px; bottom:22px; padding:6px 12px; border-radius:999px; background:var(--bg, #fff); box-shadow:0 2px 10px rgba(15,30,60,.2); font-size:.82rem; font-weight:700} .xa-mapsum:empty{display:none}
+.xa-mapwrap .leaflet-top.leaflet-left{top:56px}
+.xa-mapwrap.full{position:fixed; inset:0; z-index:1200; margin:0; border:0; border-radius:0}
+.xa-mapwrap.full .xa-planmap{height:100%; height:100dvh}
+.xa-mapwrap.full .xa-maptools{top:calc(10px + env(safe-area-inset-top, 0px))}
+.xa-pin-start i{display:grid; place-items:center; width:30px; height:30px; border-radius:50%; background:#e8590c; color:#fff; font-size:.8rem; border:2px solid #fff; box-shadow:0 1px 4px rgba(0,0,0,.35)}
+@media (max-width:767px){
+  .xa-dayform{grid-template-columns:1fr 1fr} .xa-dayform .xa-field:nth-child(3){grid-column:1/-1}
+  .xa-mapwrap .xa-planmap{height:56vh}
+}
