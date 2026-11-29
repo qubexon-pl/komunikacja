@@ -51,6 +51,7 @@
       if(x.xferNeeded && !x.xfer) add('xfer','bus',t('Zaplanuj dojazd z lotniska','Plan the airport transfer'), t('Autobus, pociąg albo taxi do noclegu','Bus, train or taxi to your stay'), 'data-tp-step="xfer"');
     }
     if(s==='IN_PROGRESS' && ex.today>0) add('explore', 'person-hiking', ex.todayDone?t('Kontynuuj zwiedzanie','Continue sightseeing'):t('Rozpocznij zwiedzanie','Start sightseeing'), ex.next?t(`Następne: ${ex.next}`,`Next: ${ex.next}`):'', 'data-dash-explore="today"', 'explore');
+    if(s==='RETURN_DAY' && x.hotel) add('checkout','door-open',t('Wymeldowanie z noclegu','Check out of your stay'), x.checkoutTime?t(`Do ${x.checkoutTime} — sprawdź pokój i klucze`,`By ${x.checkoutTime} — check the room and keys`):t('Sprawdź godzinę wymeldowania, pokój i klucze','Check the checkout time, the room and keys'), 'data-tp-sheet="hotel"', 'stay');
     if(s==='RETURN_DAY') add('return','plane-departure',t('Przygotuj powrót','Get ready to go home'), x.retTime?t(`Wylot ${x.retTime} · wymeldowanie i dojazd na lotnisko`,`Flight ${x.retTime} · checkout and getting to the airport`):t('Wymeldowanie i dojazd','Checkout and getting there'), 'data-tp-step="ret"', 'go');
     if(s==='COMPLETED'){ add('photos','images',t('Dodaj zdjęcia z podróży','Add your trip photos'), t('Wspomnienia w jednym miejscu','Memories in one place'), 'data-tp-sheet="photos"', 'memories'); return a; }
     if(x.stayNights>0 && !x.hotel) add('hotel','bed',t('Dodaj nocleg','Add your stay'), t('Hotel lub adres — start dnia i dojazdy liczymy od niego','Hotel or address — days and rides start there'), 'data-tp-sheet="hotel"', 'stay');
@@ -58,6 +59,8 @@
     if(!ex.collected) add('collect','compass',t('Zbierz atrakcje','Collect places to see'), t('Zapisz, co chcesz zobaczyć — dni przypiszesz później','Save what you want to see — assign days later'), 'data-dash-explore="attr"', 'explore');
     else if(ex.unassigned) add('assign','calendar-days',t(`Przypisz ${ex.unassigned} ${ex.unassigned===1?'miejsce':ex.unassigned<5?'miejsca':'miejsc'} do dni`,`Assign ${ex.unassigned} place${ex.unassigned===1?'':'s'} to days`), t('„Rozplanuj na dni” zrobi to za Ciebie','“Spread over the days” can do it for you'), 'data-dash-explore="mine"', 'explore');
     if(s==='PLANNING' && x.alertPossible && !x.alert) add('alert','bell',t('Ustaw alert cenowy','Set a price alert'), t('Damy znać, gdy lot stanieje','We’ll tell you when the flight gets cheaper'), x.alertAttrs||'', 'alert');
+    if((s==='PRE_DEPARTURE'||s==='DEPARTURE_DAY') && x.prep && x.prep.total && x.prep.done<x.prep.total && (s==='DEPARTURE_DAY'||x.daysLeft==null||x.daysLeft<=10)) add('pack','suitcase',t(`Dokończ pakowanie (${x.prep.done}/${x.prep.total})`,`Finish packing (${x.prep.done}/${x.prep.total})`), x.prep.docsLeft?t(`W tym dokumenty: ${x.prep.docsLeft}`,`Including documents: ${x.prep.docsLeft}`):'', 'data-tp-sheet="prep"', 'alert');
+    if((s==='PRE_DEPARTURE'||s==='PLANNING') && x.prep && !x.prep.total) add('pack','suitcase',t('Przygotuj listę pakowania','Make a packing list'), t('Propozycja z tej podróży: dokumenty, ubrania, elektronika','A suggestion for this trip: documents, clothes, electronics'), 'data-tp-sheet="prep"');
     if(s==='PRE_DEPARTURE' && x.daysLeft!=null && x.daysLeft<=7) add('check','list-check',t('Sprawdź przebieg podróży','Check the journey'), t(`Za ${x.daysLeft} ${x.daysLeft===1?'dzień':'dni'} — godziny, dojazdy, pogoda`,`In ${x.daysLeft} day${x.daysLeft===1?'':'s'} — times, rides, weather`), 'data-dash-journey');
     if(!a.length) add('plan','calendar-days',ex.plannedDays?t('Zobacz plan zwiedzania','See the sightseeing plan'):t('Zaplanuj zwiedzanie','Plan your sightseeing'), '', 'data-dash-explore="plan"', 'explore');
     return a;
@@ -148,5 +151,46 @@
     return {PLANNING:['explore','cards','journey'], PRE_DEPARTURE:['journey','explore','cards'], DEPARTURE_DAY:['journey','cards','explore'], IN_PROGRESS:['explore','cards','journey'], RETURN_DAY:['journey','cards','explore'], COMPLETED:['cards','explore','journey']}[state]||['explore','cards','journey'];
   }
 
-  root.PVD={STATES, STATE_LABEL, tzOffset, todayAt, daysBetween, lifecycle, nextActions, artUrl, fallbackArt, sceneSvg, heroHtml, stateMenuHtml, nextHtml, journeyHtml, exploreHtml, secondaryHtml, supportHtml, order, esc};
+  // ---------- Przygotowanie: lista pakowania i dokumenty (etap 6) ----------
+  /* Lista startowa z faktów o podróży (bez AI): samolot, kraj w UE czy poza, morze, zimno/deszcz w prognozie,
+     długość pobytu, dzieci w grupie… Zapisywana w podróży jako trip.prep = {pack:[{n, i:[{t, d}]}], docs:[{t, d, x}]}.
+     Użytkownik odhacza, dopisuje i usuwa; „Przywróć propozycje” dokłada brakujące, niczego nie kasuje. */
+  const EU=new Set(['austria','belgia','bułgaria','chorwacja','cypr','czechy','dania','estonia','finlandia','francja','grecja','hiszpania','holandia','niderlandy','irlandia','litwa','luksemburg','łotwa','malta','niemcy','polska','portugalia','rumunia','słowacja','słowenia','szwecja','węgry','włochy','austria','belgium','bulgaria','croatia','cyprus','czechia','czech republic','denmark','estonia','finland','france','greece','spain','netherlands','ireland','lithuania','luxembourg','latvia','malta','germany','poland','portugal','romania','slovakia','slovenia','sweden','hungary','italy']);
+  const PLUG_G=/(wielka brytania|zjednoczone królestwo|united kingdom|irlandia|ireland|malta|cypr|cyprus)/i;
+  const NON_PLN=c=>c&&!/^(polska|poland)$/i.test(c);
+  function prepDefaults({plane=false, country='', nights=0, coast=false, cold=false, rain=false, car=false, people=1}={}, t=PL){
+    const eu=EU.has(String(country).toLowerCase()), it=x=>({t:x, d:0});
+    const docs=[it(eu||!country?t('Dowód osobisty lub paszport','ID card or passport'):t('Paszport (sprawdź ważność i wizę)','Passport (check validity and visa)')),
+      ...(plane?[it(t('Karty pokładowe / odprawa online','Boarding passes / online check-in'))]:[]),
+      it(t('Potwierdzenie noclegu','Accommodation confirmation')),
+      it(eu?t('Karta EKUZ','EHIC card'):t('Ubezpieczenie podróżne','Travel insurance')),
+      ...(eu?[it(t('Ubezpieczenie podróżne (opcjonalnie)','Travel insurance (optional)'))]:[]),
+      ...(car?[it(t('Prawo jazdy i dokumenty auta','Driving licence and car papers'))]:[]),
+      it(t('Karta płatnicza (i zapasowa)','Payment card (and a spare)')),
+      ...(NON_PLN(country)?[it(t('Trochę gotówki w lokalnej walucie','Some cash in local currency'))]:[])];
+    const clothes=[it(t('Ubrania na zmianę','Change of clothes')), it(t('Bielizna i skarpety','Underwear and socks')), it(t('Wygodne buty do chodzenia','Comfortable walking shoes')),
+      ...(cold?[it(t('Ciepła kurtka, czapka','Warm jacket, hat'))]:[]), ...(rain?[it(t('Kurtka przeciwdeszczowa / parasol','Rain jacket / umbrella'))]:[]),
+      ...(coast?[it(t('Strój kąpielowy, ręcznik plażowy','Swimwear, beach towel')), it(t('Okulary i krem z filtrem','Sunglasses and sunscreen'))]:[]), it(t('Piżama','Pyjamas'))];
+    const tech=[it(t('Telefon i ładowarka','Phone and charger')), it(t('Powerbank','Power bank')), ...(PLUG_G.test(country)?[it(t('Przejściówka do gniazdek (typ G)','Plug adapter (type G)'))]:[]), it(t('Słuchawki','Headphones'))];
+    const care=[it(t('Kosmetyczka, szczoteczka do zębów','Toiletries, toothbrush')), it(t('Leki, które bierzesz','Your medicines')), it(t('Mała apteczka','Small first-aid kit')), ...(plane?[it(t('Płyny do 100 ml w woreczku','Liquids up to 100 ml in a bag'))]:[])];
+    const other=[...(people>1?[it(t('Przekąski i woda na drogę','Snacks and water for the way'))]:[]), ...(nights>=5?[it(t('Pranie: mały proszek / woreczek','Laundry: small detergent / bag'))]:[]), it(t('Klucze do domu','House keys'))];
+    return {pack:[{n:t('Ubrania','Clothes'), i:clothes}, {n:t('Elektronika','Electronics'), i:tech}, {n:t('Higiena i zdrowie','Toiletries and health'), i:care}, {n:t('Inne','Other'), i:other}], docs};
+  }
+  // Dokłada brakujące propozycje (po nazwie), zostawia odhaczone i dopisane przez użytkownika.
+  function prepMerge(cur, def){
+    if(!cur) return def;
+    const pack=(cur.pack||[]).map(g=>({...g, i:[...(g.i||[])]})), docs=[...(cur.docs||[])];
+    for(const g of def.pack){ let mine=pack.find(x=>x.n===g.n); if(!mine){ mine={n:g.n, i:[]}; pack.push(mine); } for(const x of g.i) if(!mine.i.some(y=>y.t===x.t) && mine.i.length<20) mine.i.push(x); }
+    for(const x of def.docs) if(!docs.some(y=>y.t===x.t) && docs.length<20) docs.push(x);
+    return {pack:pack.slice(0,20), docs};
+  }
+  function prepCount(prep){ const all=[...(prep?.pack||[]).flatMap(g=>g.i||[]), ...(prep?.docs||[])]; return {done:all.filter(x=>x.d).length, total:all.length, docsLeft:(prep?.docs||[]).filter(x=>!x.d).length}; }
+  function prepHtml(prep, {tab='pack', edit=true, t=PL}={}){
+    const c=prepCount(prep), box=(x, key)=>`<label class="pr-item${x.d?' done':''}"><input type="checkbox" data-prep-toggle="${esc(key)}" ${x.d?'checked':''} ${edit?'':'disabled'}><span>${esc(x.t)}${x.x?`<small>${esc(x.x)}</small>`:''}</span>${edit?`<button type="button" class="pr-del" data-prep-del="${esc(key)}" aria-label="${esc(t(`Usuń: ${x.t}`,`Remove: ${x.t}`))}"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>`:''}</label>`;
+    const tabs=`<div class="xa-seg pr-tabs" role="tablist"><button type="button" role="tab" data-prep-tab="pack" class="${tab==='pack'?'on':''}" aria-selected="${tab==='pack'}"><i class="fa-solid fa-suitcase" aria-hidden="true"></i> ${esc(t('Pakowanie','Packing'))}</button><button type="button" role="tab" data-prep-tab="docs" class="${tab==='docs'?'on':''}" aria-selected="${tab==='docs'}"><i class="fa-solid fa-id-card" aria-hidden="true"></i> ${esc(t('Dokumenty','Documents'))}${c.docsLeft?` <span class="xa-count">${c.docsLeft}</span>`:''}</button></div>`;
+    const body=tab==='docs'?`<div class="pr-group">${(prep.docs||[]).map((x,j)=>box(x,`d:${j}`)).join('')}${edit?`<form class="pr-add" data-prep-add="docs"><input name="t" maxlength="120" required placeholder="${esc(t('Dodaj dokument, np. bilet na prom','Add a document, e.g. ferry ticket'))}"><input name="x" maxlength="120" placeholder="${esc(t('Notatka, np. numer rezerwacji','Note, e.g. booking reference'))}"><button type="submit" class="btn-grad">${esc(t('Dodaj','Add'))}</button></form><p class="xa-note">${esc(t('Nie wpisuj tu numerów dokumentów ani kart — wystarczy, że wiesz, co zabrać.','Do not write document or card numbers here — a reminder is enough.'))}</p>`:''}</div>`
+      :(prep.pack||[]).map((g,gi)=>`<fieldset class="pr-group"><legend>${esc(g.n)} <small>${(g.i||[]).filter(x=>x.d).length}/${(g.i||[]).length}</small></legend>${(g.i||[]).map((x,j)=>box(x,`p:${gi}:${j}`)).join('')}${edit?`<form class="pr-add" data-prep-add="p:${gi}"><input name="t" maxlength="120" required placeholder="${esc(t('Dodaj rzecz','Add an item'))}"><button type="submit" class="btn-ghost" aria-label="${esc(t('Dodaj','Add'))}"><i class="fa-solid fa-plus" aria-hidden="true"></i></button></form>`:''}</fieldset>`).join('');
+    return `<section class="prep"><div class="run-prog pr-prog" role="progressbar" aria-valuemin="0" aria-valuemax="${c.total}" aria-valuenow="${c.done}"><span style="width:${c.total?Math.round(c.done/c.total*100):0}%"></span></div><p class="pr-sum">${esc(t(`Gotowe ${c.done} z ${c.total}`,`${c.done} of ${c.total} done`))}</p>${tabs}${body}${edit?`<button type="button" class="btn-ghost pr-reset" data-prep-suggest><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> ${esc(t('Dołóż propozycje dla tej podróży','Add suggestions for this trip'))}</button>`:''}</section>`;
+  }
+  root.PVD={prepDefaults, prepMerge, prepCount, prepHtml, STATES, STATE_LABEL, tzOffset, todayAt, daysBetween, lifecycle, nextActions, artUrl, fallbackArt, sceneSvg, heroHtml, stateMenuHtml, nextHtml, journeyHtml, exploreHtml, secondaryHtml, supportHtml, order, esc};
 })(typeof window!=='undefined'?window:globalThis);
