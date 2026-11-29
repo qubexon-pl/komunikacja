@@ -6133,7 +6133,7 @@ function tripSheetBody(f, T, flow, stepPanel, costs, cityBox){
   }
   if(k==='cost') return costCard(costs);
   if(k==='photos') return '<section class="tp-photos" id="tripPhotos" aria-live="polite"></section>';
-  if(k==='map') return `<section class="tp-map-box tp-map-sheet"><div class="tp-map-slot"></div><small class="text-soft">${L2('Kliknij etap podróży, a potem „Na mapie”, aby pokazać go na mapie.','Open a stage and press “On the map” to show it here.')}</small></section>`;
+  if(k==='map') return `<section class="tp-map-box tp-map-sheet">${gmToggle(TRIPV.gview)}${TRIPV.gview==='google'?tripGoogleHtml(T):'<div class="tp-map-slot"></div>'}<small class="text-soft">${L2('Kliknij etap podróży, a potem „Na mapie”, aby pokazać go na mapie.','Open a stage and press “On the map” to show it here.')}</small></section>`;
   if(k==='city') return cityBox;
   return '';
 }
@@ -6408,6 +6408,12 @@ function xpTourRoute(items, ctx, mode){
   }
   return {legs, lines};
 }
+// Widok „Google Maps” planu dnia: osadzona trasa Google przez wszystkie punkty (pieszo albo autem).
+function xpGoogle(P){
+  const pts=P.items.filter(x=>x.lat!=null), st=P.items.length?PVX.originOf(P.items,0,P.ctx):null, all=[...(st?[st]:[]), ...pts];
+  const mode=P.mode==='car'?'driving':'walking', src=all.length>=2?gmEmbedDir(all[0], all[all.length-1], mode, all.slice(1,-1)):'';
+  return {view:XP.gview||'podavo', toggle:gmToggle(XP.gview), frame:XP.gview==='google'?gmFrame(src, L2('Plan dnia w Google Maps','Day plan in Google Maps'), ''):'', boat:P.ctx.route.legs.some(l=>l?.ferry)};
+}
 // Wszystko, czego potrzebują plan i mapa: kontekst (nocleg, centrum, sposób, trasa), punkty i plany innych dni.
 // Start dnia z „Planu dnia”: centrum albo własne miejsce (nocleg jest domyślny).
 function xpFirst(f, c){
@@ -6447,7 +6453,7 @@ function exploreBox(f, c, more){
   if(TRIPV.city) XP.tab='more';
   const inPlan=new Set(items.map(x=>x.wiki).filter(Boolean)), byId=new Map((data?.attractions||[]).map(a=>[a.id,a]));
   const P=XP.tab==='plan'?xpPlanCtx(f,c):null;
-  const panel=XP.tab==='plan'?PVX.planHtml({items, ctx:P.ctx, edit, t:L2, adding:XP.adding, startTime:xpStartTime(f,c), fromEdit:XP.fromEdit, sugg:edit?XP.sugg:null, trip:xpTripState(f,c), day:xpDayInfo(f,c,data), others:P.others, mapFull:XP.mapFull})
+  const panel=XP.tab==='plan'?PVX.planHtml({items, ctx:P.ctx, edit, t:L2, adding:XP.adding, startTime:xpStartTime(f,c), fromEdit:XP.fromEdit, sugg:edit?XP.sugg:null, trip:xpTripState(f,c), day:xpDayInfo(f,c,data), others:P.others, mapFull:XP.mapFull, google:xpGoogle(P)})
     :XP.tab==='ask'?PVX.askHtml({thread:XP.chats.get(`${f.tid}|${localKey(c)}`)||[], busy:XP.asking===`${f.tid}|${localKey(c)}`, err:XP.askErr, byId, inPlan, edit, t:L2, city:xpCityName(c)})
     :XP.tab==='more'?more()
     :PVX.scopeHtml(XP.scope, XP.country.get(xpCountryKey(c))?.country||XP.info.get(key)?.facts?.country||'', L2)+(XP.scope==='country'?xpCountryList(f,c,inPlan,edit)
@@ -6702,6 +6708,7 @@ function xpClick(e, f){
     if(!XP.data.get(xpKey(c))?.attractions?.length){ toast(L2('Najpierw wczytuję atrakcje z Wikipedii… Spróbuj za chwilę.','Loading attractions from Wikipedia first… Try again in a moment.')); if(!XP.busy.has(xpKey(c))) xpLoad(c); return true; }
     xpSuggest(f, c, xpBudget(f,c)); renderTripPage();
     setTimeout(()=>document.querySelector('#tripPage .xa-sugg')?.scrollIntoView({behavior:'smooth', block:'nearest'}),60); return true; }
+  if((b=g('[data-gm-view]')) && b.closest('.xa-gmbar, .xa-gm')){ XP.gview=b.dataset.gmView==='google'?'google':'podavo'; renderTripPage(); return true; }
   if(g('[data-xp-hotel-fix]')){ XP.startEdit=true; XP.focus='xpStartName'; renderTripPage(); return true; }
   if(g('[data-xp-mapfit]')){ XPMAP.fit?.(); return true; }
   if(g('[data-xp-mapfull]')){ XP.mapFull=!XP.mapFull; document.body.classList.toggle('xa-map-full', XP.mapFull); renderTripPage(); setTimeout(()=>{ XPMAP.map?.invalidateSize(); XPMAP.fit?.(); },60); return true; }
@@ -7342,6 +7349,35 @@ document.getElementById('planResults').addEventListener('submit', async e=>{
 });
 /* ---------- Mapa podróży: dom, lotniska, dojazd do centrum i hotel ---------- */
 const TRIPMAP={el:null, map:null, layer:null, key:'', marks:{}, base:[], baseKey:null};
+/* Google Maps w aplikacji: osadzona mapa Google z trasą (Maps Embed API — bezpłatna, bez limitu; potrzebny klucz
+   Google z włączonym „Maps Embed API”, ten sam, który administrator wpisuje w panelu). Domyślnie zostaje mapa Podavo. */
+function gmToggle(view){
+  const b=(v,icon,l)=>`<button type="button" data-gm-view="${v}" class="${(view||'podavo')===v?'on':''}" aria-pressed="${(view||'podavo')===v}"><i class="fa-${v==='google'?'brands':'solid'} fa-${icon}" aria-hidden="true"></i> ${l}</button>`;
+  return `<div class="xa-seg gm-toggle" role="group" aria-label="${esc(L2('Rodzaj mapy','Map type'))}">${b('podavo','map','Podavo')}${b('google','google','Google Maps')}</div>`;
+}
+const gmLL=p=>`${(+p.lat).toFixed(6)},${(+p.lon).toFixed(6)}`;
+function gmEmbedDir(from, to, mode, via=[]){
+  if(!CFG.gkey || !from || !to) return '';
+  const q={key:CFG.gkey, origin:gmLL(from), destination:gmLL(to), mode, language:isEn()?'en':'pl'};
+  if(via.length && mode!=='transit') q.waypoints=via.slice(0,20).map(gmLL).join('|');
+  return 'https://www.google.com/maps/embed/v1/directions?'+new URLSearchParams(q).toString();
+}
+function gmFrame(src, title, fallback){
+  if(!CFG.gkey) return `<div class="gm-nokey" role="note"><i class="fa-brands fa-google" aria-hidden="true"></i><p>${esc(L2('Mapa Google w aplikacji potrzebuje klucza Google Maps (z włączonym „Maps Embed API”). Administrator wpisuje go w panelu administratora.','The Google map inside the app needs a Google Maps key (with the “Maps Embed API” enabled). An administrator adds it in the admin panel.'))}</p>${fallback?`<a class="btn-ghost" href="${esc(fallback)}" target="_blank" rel="noopener"><i class="fa-solid fa-diamond-turn-right" aria-hidden="true"></i> ${esc(L2('Otwórz w Google Maps','Open in Google Maps'))}</a>`:''}</div>`;
+  return `<iframe class="gm-frame" title="${esc(title)}" src="${esc(src)}" loading="lazy" allowfullscreen referrerpolicy="no-referrer-when-downgrade"></iframe>`;
+}
+// Trasa po ziemi w podróży dla mapy Google: z lotniska przylotu do hotelu (albo centrum) komunikacją albo autem;
+// podróż bez samolotu — z domu do celu autem.
+function tripGroundRoute(T){
+  const pt=x=>x?.lat!=null?{lat:+x.lat, lon:+x.lon}:null, h=hotelPoint(T), to=h||pt(T.centre)||pt(T.dest);
+  if(T.airport||T.out?.toPoint){ const a=T.out?.toPoint?{lat:T.out.toPoint[0]??T.out.toPoint.lat, lon:T.out.toPoint[1]??T.out.toPoint.lon}:pt(T.airport); const car=/car|taxi|rent/i.test(String(T.xfer?.kind||T.xfer?.mode||'')); return a&&to?{from:a, to, mode:car?'driving':'transit'}:null; }
+  const home=pt(T.home); return home&&to?{from:home, to, mode:'driving'}:null;
+}
+function tripGoogleHtml(T){
+  const r=T&&tripGroundRoute(T); if(!r) return `<div class="empty-note">${esc(L2('Brak trasy po ziemi do pokazania.','No ground route to show.'))}</div>`;
+  const open='https://www.google.com/maps/dir/?'+new URLSearchParams({api:'1', origin:gmLL(r.from), destination:gmLL(r.to), travelmode:r.mode}).toString();
+  return `<div class="gm-wrap">${gmFrame(gmEmbedDir(r.from, r.to, r.mode), L2('Trasa z lotniska w Google Maps','Route from the airport in Google Maps'), open)}</div><a class="btn-ghost gm-open" href="${esc(open)}" target="_blank" rel="noopener"><i class="fa-solid fa-diamond-turn-right" aria-hidden="true"></i> ${esc(L2('Prowadź w aplikacji Google Maps','Navigate in the Google Maps app'))}</a>`;
+}
 function mountTripMap(f, T){
   const slot=document.querySelector('#tripPage .tp-map-slot'); if(!slot) return;
   if(!TRIPMAP.el){ TRIPMAP.el=document.createElement('div'); TRIPMAP.el.className='tp-map'; }
@@ -7375,7 +7411,11 @@ function mountTripMap(f, T){
   }
   line(home,dep,{dash:'6 8', road:'car'});
   if(dep&&arr) line(dep,arr,{pts:exploreArc(dep,arr,1), color:'#2a5bd7', weight:2.5, dash:'2 6'});
-  line(arr,board,{dash:'2 6', color:'#1a7f4b'}); line(board||arr,centre,{color:'#1a7f4b', weight:4, road:'car'}); line(hotel?(board||arr):null,hotel,{dash:'4 6', color:'#b26b00', road:'car', roadDash:'1 0'});
+  // Transfer z lotniska: dojście do przystanku pieszo, dalej po drogach — do hotelu, gdy go znamy (i cienko z hotelu
+  // do centrum), a bez hotelu do centrum. Żadnych linii prostych, gdy trasa jest dostępna.
+  line(arr,board,{dash:'2 6', color:'#1a7f4b', road:'walk', roadDash:'2 6'});
+  if(hotel){ line(board||arr,hotel,{color:'#1a7f4b', weight:4, road:'car'}); line(hotel,centre,{dash:'4 6', color:'#b26b00', road:'car', roadDash:'4 6'}); }
+  else line(board||arr,centre,{color:'#1a7f4b', weight:4, road:'car'});
   if(pts.length) TRIPMAP.map.fitBounds(L.latLngBounds(pts),{padding:[30,30], maxZoom:13}); else TRIPMAP.map.setView([50,15],4);
 }
 // Mapa podróży wczytuje kafelki dopiero, gdy ktoś o nią poprosi (przycisk, „na mapie” przy kroku albo osoba).
@@ -7509,6 +7549,7 @@ document.getElementById('tripPage').addEventListener('click', e=>{
   const sh=e.target.closest('[data-tp-sheet]'); if(sh){ if(sh.dataset.xpTour){ XP.tab='plan'; TRIPV.city=false; XP.openCity=sh.dataset.xpTour; if(sh.dataset.xpTourDay) XP.days.set(`${TRIPV.id}|${sh.dataset.xpTour}`, sh.dataset.xpTourDay); } openTripSheet(sh.dataset.tpSheet); return; }
   if(e.target.closest('[data-tp-sheet-close]') || e.target.matches('[data-tp-sheet-layer]')){ closeTripSheet(); return; }
   if(e.target.closest('[data-tp-sheet-back]')){ openTripSheet(TRIPV.back||''); return; }
+  const gv=e.target.closest('[data-gm-view]'); if(gv && gv.closest('.tp-map-sheet')){ TRIPV.gview=gv.dataset.gmView==='google'?'google':'podavo'; TRIPMAP.key=''; TRIPMAP.el?.remove(); renderTripPage(); return; }
   const tm=e.target.closest('[data-tp-map]'); if(tm){ showOnTripMap(tm.dataset.tpMap, false, true); return; }
   if(e.target.closest('[data-tp-map-hide]')){ hideTripPageMap(); return; }
   if(e.target.closest('[data-tp-map-show]')){ showTripPageMap(); return; }

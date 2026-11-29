@@ -189,3 +189,27 @@ test("the trip map draws ground stretches along roads and shows a hotel found by
   assert.ok(q.includes("Setaliste Dr. Franje Tuđmana 17, Mlini"), "the local spelling is tried");
   assert.equal(q[q.length - 1], "Mlini", "the town is the last resort");
 });
+
+test("Google Maps inside the app: a Podavo / Google switch with Google's embedded route (Maps Embed API)", () => {
+  const PVX = loadPVX();
+  const google = { view: "google", toggle: '<div class="gm-toggle"></div>', frame: '<iframe class="gm-frame" src="https://www.google.com/maps/embed/v1/directions?x"></iframe>', boat: true };
+  const html = PVX.planHtml({ items: ITEMS, ctx: CTX, t, google });
+  assert.match(html, /maps\/embed\/v1\/directions/);
+  assert.doesNotMatch(html, /id="xpPlanMap"/, "Google view replaces our map");
+  assert.match(html, /Rejs na wyspę/);
+  const ours = PVX.planHtml({ items: ITEMS, ctx: CTX, t, google: { ...google, view: "podavo", frame: "" } });
+  assert.match(ours, /xa-gmbar/);
+  assert.match(ours, /id="xpPlanMap"/);
+  const src = read("assets/app.js");
+  assert.match(src, /function gmEmbedDir\(from, to, mode, via=\[\]\)/);
+  assert.match(src, /mode!=='transit'/, "no waypoints in transit mode");
+  assert.match(src, /function tripGoogleHtml\(T\)/);
+  assert.match(src, /TRIPV\.gview==='google'\?tripGoogleHtml\(T\)/);
+});
+
+test("the airport transfer on the trip map follows roads (to the hotel when known), never a straight line", () => {
+  const src = read("assets/app.js");
+  const map = src.slice(src.indexOf("function mountTripMap("), src.indexOf("function tripMapBox("));
+  assert.match(map, /line\(board\|\|arr,hotel,\{color:'#1a7f4b', weight:4, road:'car'\}\)/);
+  assert.match(map, /line\(arr,board,\{[^}]*road:'walk'/);
+});

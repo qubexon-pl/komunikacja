@@ -182,3 +182,14 @@ a.xa-mapbtn{display:grid; place-items:center; text-decoration:none}
 .xa-startform .cp-field{display:grid; gap:4px; font-size:.78rem; font-weight:700; color:var(--ink-soft)}
 .xa-startform .cp-field input{width:100%; min-height:42px; padding:6px 12px; border:1px solid var(--card-border, #dbe3ee); border-radius:10px; background:var(--bg, #fff); color:var(--ink); font:inherit; font-size:.92rem}
 .xa-startform .btn-grad{justify-self:start}
+
+/* Przełącznik Podavo / Google Maps i osadzona mapa Google */
+.xa-gmbar,.xa-gm>.gm-toggle,.tp-map-sheet>.gm-toggle{margin-bottom:8px}
+.gm-toggle{display:inline-flex}
+.gm-toggle .fa-google{color:#1a73e8}
+.gm-wrap{border-radius:14px; overflow:hidden; border:1px solid var(--card-border, #dbe3ee); background:#e9eef2; margin-bottom:10px}
+.gm-frame{display:block; width:100%; height:min(62vh, 520px); border:0}
+.gm-open{display:inline-flex; align-items:center; gap:6px; margin-bottom:12px}
+.gm-nokey{display:grid; justify-items:center; gap:10px; padding:28px 18px; text-align:center; font-size:.86rem; color:var(--ink-soft)}
+.gm-nokey>i{font-size:1.8rem; color:#1a73e8} .gm-nokey p{margin:0; max-width:420px}
+@media (max-width:767px){ .gm-frame{height:56vh} }

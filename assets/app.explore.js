@@ -219,7 +219,7 @@
     return `<li class="xa-leg">${sel||(label?`<span>${esc(label)}</span>`:'')}${dist?`<span class="xa-leg-d">${dist}</span>`:''}${link}${form}${ferry}</li>`;
   }
   // Mój plan: punkty po kolei, przed każdym skąd idziemy i ile; godziny dnia, czas zwiedzania i suma.
-  function planHtml({items=[], ctx=null, start=null, edit=true, t=PL, adding=false, startTime='09:00', fromEdit='', sugg=null, trip=null, day=null, others=[], mapFull=false}={}){
+  function planHtml({items=[], ctx=null, start=null, edit=true, t=PL, adding=false, startTime='09:00', fromEdit='', sugg=null, trip=null, day=null, others=[], mapFull=false, google=null}={}){
     const C=ctx?ctxOf(ctx):ctxOf(start), T=totals(items, C), n=items.length, S=schedule(items, C, startTime);
     const minSel=x=>edit?`<label class="xa-min"><span class="visually-hidden">${esc(t(`Czas zwiedzania: ${x.name}`,`Visit time: ${x.name}`))}</span><select data-xp-min="${esc(x.id)}">${[...new Set([...MINS, visitMin(x)])].sort((a,b)=>a-b).map(m=>`<option value="${m}" ${m===visitMin(x)?'selected':''}>${esc(fmtMin(m,t))}</option>`).join('')}</select></label>`:`<span>${esc(fmtMin(visitMin(x),t))}</span>`;
     const rows=items.map((x,i)=>`${legHtml(x,i,T,C,{edit,t,fromEdit})}
@@ -232,7 +232,7 @@
       <span class="xa-total-act">${edit&&items.filter(has).length>=3?`<button type="button" class="btn-ghost" data-xp-shortest><i class="fa-solid fa-shuffle" aria-hidden="true"></i> ${esc(t('Ułóż najkrócej','Shortest order'))}</button>`:''}${url?`<a class="btn-ghost" href="${esc(url)}" target="_blank" rel="noopener"><i class="fa-solid fa-diamond-turn-right" aria-hidden="true"></i> ${esc(t('Trasa w Google Maps','Route in Google Maps'))}</a>`:''}</span></div>
       <small class="xa-note">${esc(T.routed?(T.mode==='car'?t('Odległości i czasy po drogach (bez korków i szukania parkingu). Czas zwiedzania możesz zmienić przy każdym punkcie.','Distances and times along roads (without traffic or parking). Change the visit time at each stop.'):t('Odległości i czasy po chodnikach i ścieżkach. Czas zwiedzania możesz zmienić przy każdym punkcie.','Distances and times along footpaths. Change the visit time at each stop.')):t('Szukamy trasy po drogach… Do tego czasu odległości są szacunkowe (≈).','Finding the route along streets… Until then distances are estimates (≈).'))}</small>`:'';
     const time=!day&&edit&&n?`<label class="xa-start"><span>${esc(t('Start o','Start at'))}</span><input type="time" data-xp-time value="${esc(startTime)}" step="900"></label>`:'';
-    const head=`${time}${n&&items.some(has)?mapHtml({items, C, T, others, full:mapFull, t}):''}`;
+    const head=`${time}${n&&items.some(has)?mapHtml({items, C, T, others, full:mapFull, t, google}):''}`;
     const form=edit?(adding?`<form class="xa-addform" data-xp-add-form autocomplete="off"><label class="cp-field"><span>${esc(t('Miejsce lub adres','Place or address'))}</span><input id="xpAddName" name="name" required maxlength="120" placeholder="${esc(t('np. kawiarnia albo ulica i numer','e.g. a café or a street address'))}"></label>
         <label class="cp-field"><span>${esc(t('Notatka (opcjonalnie)','Note (optional)'))}</span><input name="note" maxlength="160" placeholder="${esc(t('np. obiad, bilety kupione','e.g. lunch, tickets bought'))}"></label>
         <span class="xa-addform-btns"><button type="submit" class="btn-grad"><i class="fa-solid fa-plus" aria-hidden="true"></i> ${esc(t('Dodaj do planu','Add to plan'))}</button><button type="button" class="btn-ghost" data-xp-add-cancel>${esc(t('Anuluj','Cancel'))}</button></span></form>`
@@ -264,11 +264,13 @@
     return `<div class="xa-startwrap">${sel}${fix}${form}</div>`;
   }
   // Duża mapa planu: numery punktów, start, trasa po drogach; lista „Moje punkty” (wszystkie dni) i pełny ekran.
-  function mapHtml({items, C, T, others=[], full=false, t=PL}){
+  function mapHtml({items, C, T, others=[], full=false, t=PL, google=null}){
+    // Widok Google Maps: osadzona trasa Google zamiast naszej mapy (przełącznik Podavo / Google Maps).
+    if(google?.view==='google') return `<div class="xa-gm">${google.toggle}<div class="gm-wrap">${google.frame}</div>${google.boat?`<p class="xa-note">${esc(t('Rejs na wyspę Google pokazuje tylko w trybie komunikacji — użyj „Połączenia w Google Maps” przy tym odcinku.','Google shows boat crossings only for public transport — use “Connections in Google Maps” at that stretch.'))}</p>`:''}${mapsUrl(items,C)?`<a class="btn-ghost gm-open" href="${esc(mapsUrl(items,C))}" target="_blank" rel="noopener"><i class="fa-solid fa-diamond-turn-right" aria-hidden="true"></i> ${esc(t('Prowadź w aplikacji Google Maps','Navigate in the Google Maps app'))}</a>`:''}</div>`;
     const st=items.length?originOf(items,0,C):null, opt=(v,l)=>`<option value="${esc(v)}">${esc(l)}</option>`;
     const mine=`<optgroup label="${esc(t('Ten dzień','This day'))}">${has(st)?opt('start', `${t('Start','Start')}: ${st.label||''}`):''}${items.map((x,i)=>has(x)?opt(`p${i}`, `${i+1}. ${x.name}`):'').join('')}</optgroup>`;
     const rest=others.map(o=>`<optgroup label="${esc(o.label)}">${o.items.map((x,j)=>has(x)?opt(`o${o.idx}:${j}`, x.name):'').join('')}</optgroup>`).join('');
-    return `<div class="xa-mapwrap${full?' full':''}" data-xa-mapwrap><div class="xa-maptools">
+    return `${google?`<div class="xa-gmbar">${google.toggle}</div>`:''}<div class="xa-mapwrap${full?' full':''}" data-xa-mapwrap><div class="xa-maptools">
         <label class="xa-mappick"><i class="fa-solid fa-location-dot" aria-hidden="true"></i><span class="visually-hidden">${esc(t('Pokaż na mapie','Show on the map'))}</span><select data-xp-mappick><option value="">${esc(t('Moje punkty…','My places…'))}</option>${mine}${rest}</select></label>
         ${mapsUrl(items,C)?`<a class="xa-mapbtn xa-mapg" href="${esc(mapsUrl(items,C))}" target="_blank" rel="noopener" aria-label="${esc(t('Cała trasa w Google Maps (nawigacja)','The whole route in Google Maps (navigation)'))}"><i class="fa-solid fa-diamond-turn-right" aria-hidden="true"></i></a>`:''}
         <button type="button" class="xa-mapbtn" data-xp-mapfit aria-label="${esc(t('Pokaż cały plan','Show the whole plan'))}"><i class="fa-solid fa-expand" aria-hidden="true"></i></button>
