@@ -50,7 +50,7 @@ test("Co dalej? is chosen from the trip's facts, most important first, without A
   assert.equal(today.id, "explore");
   assert.match(today.title, /Rozpocznij zwiedzanie/);
   assert.match(PVD.nextActions({ state: "IN_PROGRESS", hotel: true, explore: { collected: 4, today: 3, todayDone: true } }, t)[0].title, /Kontynuuj/);
-  assert.equal(ids({ state: "RETURN_DAY", retTime: "18:40", hotel: true, explore: { collected: 1 } })[0], "return");
+  assert.deepEqual(j(ids({ state: "RETURN_DAY", retTime: "18:40", hotel: true, explore: { collected: 1 } })).slice(0, 2), ["checkout", "return"]);
   assert.deepEqual(j(ids({ state: "COMPLETED" })), ["photos"]);
 });
 

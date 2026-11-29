@@ -99,3 +99,18 @@
 }
 /* Na pulpicie podróży bohater celu zastępuje ogólny nagłówek strony. */
 body.pv-trip-dash > .hero{display:none}
+/* Pakowanie i dokumenty */
+.prep{display:grid; gap:10px}
+.pr-prog{background:#e6ebf2} .pr-sum{margin:0; font-size:.82rem; font-weight:700; color:var(--ink-soft)}
+.pr-tabs{justify-self:start}
+.pr-group{display:grid; gap:4px; margin:0 0 6px; padding:8px 10px; border:1px solid var(--card-border, #dbe3ee); border-radius:12px}
+.pr-group legend{float:none; width:auto; margin:0; padding:0 4px; font-size:.84rem; font-weight:800; color:var(--pv-navy)} .pr-group legend small{font-weight:600; color:var(--ink-soft)}
+.pr-item{display:grid; grid-template-columns:22px 1fr 28px; align-items:center; gap:8px; min-height:38px; font-size:.88rem; cursor:pointer}
+.pr-item input{width:18px; height:18px; accent-color:var(--pv-navy)}
+.pr-item span{display:grid} .pr-item small{font-size:.74rem; color:var(--ink-soft)}
+.pr-item.done span{text-decoration:line-through; color:var(--ink-soft)}
+.pr-del{width:28px; height:28px; border:0; border-radius:50%; background:none; color:var(--ink-soft); cursor:pointer}
+.pr-add{display:flex; flex-wrap:wrap; gap:6px; margin-top:4px}
+.pr-add input{flex:1 1 160px; min-height:36px; padding:4px 10px; border:1px solid var(--card-border, #dbe3ee); border-radius:10px; background:var(--bg, #fff); color:var(--ink); font:inherit; font-size:.86rem}
+.pr-add .btn-grad,.pr-add .btn-ghost{min-height:36px}
+.pr-reset{justify-self:start; min-height:36px; font-size:.8rem}
