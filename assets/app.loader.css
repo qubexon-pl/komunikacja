@@ -46,3 +46,6 @@ html.pv-sso .login-layout{visibility:hidden}
 :root[data-theme="dark"] .pvl{background:#0F1B2E; color:#E8EEF7}
 :root[data-theme="dark"] .pvl h1 span{color:#9AA8BC}
 :root[data-theme="dark"] .pvl-bar{background:#22324A}
+
+/* Inside Podavo (assets/app.embed.js): the outer app has the install button and the switch to the other apps. */
+html.pv-embedded #installBtn, html.pv-embedded .install-item, html.pv-embedded #groupBtn{display:none !important}
