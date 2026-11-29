@@ -124,7 +124,7 @@ test("plans are kept per day and the map remembers where it was moved", () => {
 test("a redraw in the background does not move the page or wipe a form being filled", () => {
   const src = read("assets/app.js");
   const render = src.slice(src.indexOf("function renderTripPage(){"), src.indexOf("restoreFields(page, keep);") + 40);
-  assert.match(render, /drawn===html/, "identical redraws are skipped");
+  assert.match(render, /TRIPV\.drawn===html/, "identical redraws are skipped");
   assert.match(render, /keepFields\(page\)/);
   assert.match(render, /restoreFields\(page, keep\)/);
   assert.match(render, /page\.style\.minHeight=page\.offsetHeight/);
@@ -132,4 +132,17 @@ test("a redraw in the background does not move the page or wipe a form being fil
   assert.match(native, /\.tp-sheet-layer/, "pull-to-refresh never starts in a sheet");
   assert.match(native, /pv-sheet-open/);
   assert.match(native, /typing: never reload/);
+});
+
+test("app.js has no new function declared twice (a later one silently replaces the earlier)", () => {
+  const names = [...read("assets/app.js").matchAll(/^(?:async )?function ([A-Za-z0-9_]+)/gm)].map((m) => m[1]);
+  const twice = [...new Set(names.filter((n, i) => names.indexOf(n) !== i))];
+  assert.deepEqual(twice, ["savedNote"], "only the old, known duplicate");
+});
+
+test("the trip page draws: the identical-redraw check uses state shared by renderTripPage and paintTripPage", () => {
+  const src = read("assets/app.js");
+  const paint = src.slice(src.indexOf("function paintTripPage("), src.indexOf("restoreFields(page, keep);"));
+  assert.doesNotMatch(paint, /[^.]\bdrawn===/, "paintTripPage must not use a variable of renderTripPage");
+  assert.match(src, /TRIPV\.drawn=TRIPV\.lastHtml\|\|''/);
 });
