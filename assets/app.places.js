@@ -96,7 +96,7 @@
     let t=start; list.forEach((p,i)=>{ t+=(mins?.[i]||0); if(p.fixed?.day===day){ const want=toMin(p.fixed.time); if(t>want+5) conflicts.push({kind:'late', id:p.id, name:p.name, late:t-want}); else t=Math.max(t,want); } t+=Math.round((p.min||60)*pace); });
     for(const p of plan.places) if(p.fixed && p.day && p.fixed.day!==p.day) conflicts.push({kind:'wrongday', id:p.id, name:p.name, day:p.fixed.day});
     if(list.length>MAX_DAY) conflicts.push({kind:'many', n:list.length});
-    return {count:list.length, visit, travel, meal, ret, total, avail, free:avail-total, start, end:start+total, conflicts, settings:s};
+    return {count:list.length, visit, travel, meal, ret, total, avail, free:avail-total, start, end:start+total, conflicts, settings:s, runStarted:!!(plan.days?.[day]?.run?.started && !plan.days[day].run.done)};
   }
 
   // ---------- porządkowanie trasy (deterministyczne) ----------
@@ -160,11 +160,11 @@
           <label class="xa-field"><span>${esc(t('Rezerwacja: dzień','Booking: day'))}</span><select data-xp-fixday="${esc(p.id)}"><option value="">${esc(t('Brak','None'))}</option>${days.map((d,i)=>`<option value="${esc(d.value)}" ${p.fixed?.day===d.value?'selected':''}>${esc(t(`Dzień ${i+1}`,`Day ${i+1}`))}</option>`).join('')}</select></label>
           <label class="xa-field"><span>${esc(t('godzina','time'))}</span><input type="time" step="900" data-xp-fixtime="${esc(p.id)}" value="${esc(p.fixed?.time||'')}"></label></div>
           <label class="xa-field"><span>${esc(t('Notatka','Note'))}</span><textarea rows="2" maxlength="400" data-xp-pnote="${esc(p.id)}" placeholder="${esc(t('np. bilety online, wejście od strony portu','e.g. tickets online, enter from the harbour'))}">${esc(p.note||'')}</textarea></label>
-          <div class="xp-detbtns"><label class="xp-check"><input type="checkbox" data-xp-visited="${esc(p.id)}" ${p.visited?'checked':''}> ${esc(t('Odwiedzone','Visited'))}</label>${p.url?`<a class="btn-ghost" href="${esc(p.url)}" target="_blank" rel="noopener">${esc(t('Więcej','More'))}</a>`:''}<button type="button" class="btn-ghost xp-del" data-xp-forget="${esc(p.id)}"><i class="fa-regular fa-trash-can" aria-hidden="true"></i> ${esc(t('Usuń z moich miejsc','Remove from my places'))}</button></div>
+          <div class="xp-detbtns">${p.skipped?`<button type="button" class="btn-ghost" data-xp-unskip="${esc(p.id)}"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i> ${esc(t('Przywróć do planu dnia','Back to the day plan'))}</button>`:''}<label class="xp-check"><input type="checkbox" data-xp-visited="${esc(p.id)}" ${p.visited?'checked':''}> ${esc(t('Odwiedzone','Visited'))}</label>${p.url?`<a class="btn-ghost" href="${esc(p.url)}" target="_blank" rel="noopener">${esc(t('Więcej','More'))}</a>`:''}<button type="button" class="btn-ghost xp-del" data-xp-forget="${esc(p.id)}"><i class="fa-regular fa-trash-can" aria-hidden="true"></i> ${esc(t('Usuń z moich miejsc','Remove from my places'))}</button></div>
         </div>`:'';
       return `<li class="xp-card${p.visited?' done':''}${isOpen?' open':''}"><div class="xp-card-main">
           ${p.img?`<img class="xp-thumb" src="${esc(p.img)}" alt="" loading="lazy">`:`<span class="xp-thumb xp-ic"><i class="fa-solid fa-${ic}" aria-hidden="true"></i></span>`}
-          <button type="button" class="xp-name" data-xp-open="${esc(p.id)}" aria-expanded="${isOpen}"><b>${esc(p.name)}</b><small>${p.priority==='must'?`<span class="xp-must">${esc(t(pr[1],pr[2]))}</span> · `:''}${esc(fmtMin(p.min||60,t))}${p.fixed?` · <i class="fa-regular fa-clock" aria-hidden="true"></i> ${esc(p.fixed.time)}`:''}${p.visited?` · ${esc(t('odwiedzone','visited'))}`:''}</small></button>
+          <button type="button" class="xp-name" data-xp-open="${esc(p.id)}" aria-expanded="${isOpen}"><b>${esc(p.name)}</b><small>${p.priority==='must'?`<span class="xp-must">${esc(t(pr[1],pr[2]))}</span> · `:''}${esc(fmtMin(p.min||60,t))}${p.fixed?` · <i class="fa-regular fa-clock" aria-hidden="true"></i> ${esc(p.fixed.time)}`:''}${p.visited?` · ${esc(t('odwiedzone','visited'))}`:''}${p.skipped?` · ${esc(t('pominięte','skipped'))}`:''}</small></button>
           ${daySel}</div>${det}</li>`; };
     return `${save}${head}${bar}${proposal?proposalHtml(proposal,t):''}<ul class="xp-cards">${list.map(card).join('')||`<li class="xa-note">${esc(t('Nic tu nie ma.','Nothing here.'))}</li>`}</ul>`;
   }
@@ -183,6 +183,7 @@
         <div class="xp-dayttl"><h4>${esc(i>=0?t(`Dzień ${i+1}`,`Day ${i+1}`):'')}${title?` · ${esc(title)}`:''}</h4>${edit?`<button type="button" class="xa-mapbtn xp-gear" data-xp-settings aria-label="${esc(t('Ustawienia dnia','Day settings'))}"><i class="fa-solid fa-sliders" aria-hidden="true"></i></button>`:''}</div>
         <p class="xp-sum">${sum}${extra?`<br><small>${esc(extra)}</small>`:''}</p>
         ${cf.length?`<ul class="xp-conf" role="alert">${cf.map(x=>`<li><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> ${esc(x)}</li>`).join('')}</ul>`:''}
+        ${edit&&stats.count?`<button type="button" class="btn-grad xp-runbtn" data-run-start><i class="fa-solid fa-person-hiking" aria-hidden="true"></i> ${esc(stats.runStarted?t('Kontynuuj zwiedzanie','Continue sightseeing'):t('Rozpocznij zwiedzanie','Start sightseeing'))}</button>`:''}
         <div class="xp-dayacts">${edit&&stats.free>=45?`<button type="button" class="btn-ghost" data-xp-fill="${Math.round(stats.free)}"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> ${esc(t(`Dopełnij wolny czas (${fmtMin(stats.free,t)})`,`Fill the free time (${fmtMin(stats.free,t)})`))}</button>`:''}
         ${edit&&stats.count>1?`<button type="button" class="btn-ghost xp-opt" data-xp-optimise><i class="fa-solid fa-route" aria-hidden="true"></i> ${esc(t('Ułóż najkrótszą kolejność','Find the shortest order'))}</button>`:''}</div>
         ${prop}${wait}
@@ -228,5 +229,67 @@
     const pending=places.filter(x=>x.day===nextDay && !x.visited && !x.skipped).sort((a,b)=>(a.order??0)-(b.order??0));
     return {collected:places.length, plannedDays:days.length, unassigned:places.filter(x=>!x.day).length, today:todayList.length, todayDone:todayList.some(x=>x.visited), next:pending[0]?.name||'', nextDay};
   }
-  root.PVP={summary, DEFAULTS, MAX_DAY, newPlan, fromGroups, toGroups, syncDay, assign, move, dayPlaces, unassigned, settingsFor, dayStats, optimise, distribute, routeLen, tabsHtml, collectionHtml, dayHeadHtml, settingsHtml, saveHtml, clock, toMin, id};
+  // ---------- oś dnia (etap 3) ----------
+  /* Oś dnia: start → [odcinek → zwiedzanie]… → (przerwa na posiłek) → powrót. Każdy odcinek ma rodzaj (pieszo, autem,
+     łódź/prom), czas odjazdu i przyjazdu, długość, czas, źródło i to, czy jest sprawdzony (trasa po drogach) czy to
+     szacunek. Przeprawa przez wodę nigdy nie jest „pieszo”: to odcinek „łódź/prom” bez potwierdzonego rozkładu.
+     legs[i] = {km, min, routed, ferry:{km}}; opts.now (minuty) — tryb zwiedzania: reszta dnia liczona od teraz,
+     odwiedzone zostają ze swoimi godzinami. */
+  function buildTimeline(plan, day, {legs=[], startLabel='', back=null, backKm=null, mode='walk', now=null}={}){
+    const s=settingsFor(plan, day), list=dayPlaces(plan, day), pace=PACE[s.pace]||1, out=[];
+    let t=toMin(s.start)??540, meal=!!s.meal&&!!list.length, live=now!=null;
+    const extra=(plan.days?.[day]?.run?.breaks)||[];
+    out.push({type:'start', time:clock(t), label:startLabel});
+    for(const b of extra.filter(b=>b.after==='_start')){ out.push({type:'break', kind:'rest', start:clock(t), end:clock(t+b.min), min:b.min}); t+=b.min; }
+    list.forEach((p,i)=>{
+      const L=legs[i]||{}, done=p.visited&&Number.isFinite(p.visitedAt), skip=p.skipped;
+      if(live && !done && !skip && t<now) t=now;  // od teraz (reszta dnia)
+      if(L.min!=null && !skip){ const m=L.ferry?'ferry':mode==='car'?'car':'walk';
+        out.push({type:'move', mode:m, i, from:i?list[i-1].name:startLabel, to:p.name, dep:clock(t), arr:clock(t+L.min), km:L.km, min:L.min, verified:!!L.routed, ferryKm:L.ferry?.km||null, source:L.routed?'OSRM':''});
+        t+=L.min; }
+      const fixed=p.fixed?.day===day?toMin(p.fixed.time):null, wait=fixed!=null&&fixed>t?fixed-t:0;
+      if(wait) { out.push({type:'wait', i, start:clock(t), end:clock(fixed), min:wait}); t=fixed; }
+      const vm=Math.round((p.min||60)*pace), arrive=t;
+      out.push({type:'visit', i, id:p.id, name:p.name, arrive:clock(arrive), leave:clock(arrive+vm), min:vm, fixed:p.fixed?.day===day?p.fixed.time:'', late:fixed!=null&&arrive>fixed+5, visited:!!p.visited, skipped:!!skip, priority:p.priority});
+      if(!skip) t+=vm;
+      for(const b of extra.filter(b=>b.after===p.id)){ out.push({type:'break', kind:'rest', start:clock(t), end:clock(t+b.min), min:b.min}); t+=b.min; }
+      if(meal && t>=12*60 && i<list.length-1){ const mm=s.mealMin||60; out.push({type:'break', kind:'meal', start:clock(t), end:clock(t+mm), min:mm}); t+=mm; meal=false; }
+    });
+    if(s.returnHome && back!=null && list.length){ out.push({type:'move', mode:mode==='car'?'car':'walk', i:-1, from:list[list.length-1]?.name, to:startLabel, dep:clock(t), arr:clock(t+back), km:backKm, min:back, verified:false, source:'', back:true}); t+=back; }
+    out.push({type:'end', time:clock(t)});
+    return out;
+  }
+  const MODE_IC={walk:'person-walking', car:'car-side', ferry:'ferry', transit:'bus'};
+  const kmTx=(k,t)=>k==null?'':k<1?`${Math.round(k*1000)} m`:`${(Math.round(k*10)/10).toString().replace('.',t(',','.'))} km`;
+  function timelineHtml(entries, {sel=-1, t=PL, edit=true, gdir=()=>'', run=false}={}){
+    const row=e=>{
+      if(e.type==='start') return `<li class="tl-pt tl-start"><span class="tl-time">${esc(e.time)}</span><span class="tl-dot"><i class="fa-solid fa-flag" aria-hidden="true"></i></span><span class="tl-body"><b>${esc(t('Start','Start'))}</b>${e.label?`<small>${esc(e.label)}</small>`:''}</span></li>`;
+      if(e.type==='end') return `<li class="tl-pt tl-end"><span class="tl-time">${esc(e.time)}</span><span class="tl-dot"><i class="fa-solid fa-house" aria-hidden="true"></i></span><span class="tl-body"><b>${esc(t('Koniec dnia','End of the day'))}</b></span></li>`;
+      if(e.type==='move'){
+        const badge=e.mode==='ferry'?`<span class="dash-st st-estimated"><i class="fa-solid fa-ferry" aria-hidden="true"></i> ${esc(t('Rejs: sprawdź godziny','Boat: check times'))}</span>`:e.verified?`<span class="dash-st st-scheduled"><i class="fa-solid fa-route" aria-hidden="true"></i> ${esc(e.mode==='car'?t('po drogach','by road'):t('po chodnikach','on footpaths'))}</span>`:`<span class="dash-st st-missing">≈ ${esc(t('szacunek','estimate'))}</span>`;
+        const g=gdir(e);
+        return `<li class="tl-move m-${esc(e.mode)}"><span class="tl-time"><small>${esc(e.dep)}</small></span><span class="tl-line" aria-hidden="true"></span><span class="tl-body"><span class="tl-mv"><i class="fa-solid fa-${MODE_IC[e.mode]||'route'}" aria-hidden="true"></i> ${esc(e.mode==='ferry'?t('Łódź / prom','Boat / ferry'):e.mode==='car'?t('Autem','By car'):t('Pieszo','On foot'))} · ${esc(`${e.min} min`)}${e.km!=null?` · ${esc(kmTx(e.km,t))}`:''}${e.ferryKm?` · ${esc(t(`w tym ${kmTx(e.ferryKm,t)} po wodzie`,`incl. ${kmTx(e.ferryKm,t)} on water`))}`:''}${e.back?` · ${esc(t('powrót','back'))}`:''}</span>${badge}${g?`<a class="xa-gdir" href="${esc(g)}" target="_blank" rel="noopener"><i class="fa-solid fa-diamond-turn-right" aria-hidden="true"></i> ${esc(e.mode==='ferry'?t('Połączenia','Connections'):t('Prowadź','Directions'))}</a>`:''}</span></li>`;
+      }
+      if(e.type==='wait') return `<li class="tl-move m-wait"><span class="tl-time"><small>${esc(e.start)}</small></span><span class="tl-line" aria-hidden="true"></span><span class="tl-body"><span class="tl-mv"><i class="fa-regular fa-hourglass-half" aria-hidden="true"></i> ${esc(t(`Czekasz na rezerwację: ${e.min} min`,`Waiting for the booking: ${e.min} min`))}</span></span></li>`;
+      if(e.type==='break') return `<li class="tl-pt tl-break"><span class="tl-time">${esc(e.start)}</span><span class="tl-dot"><i class="fa-solid fa-${e.kind==='meal'?'utensils':'mug-hot'}" aria-hidden="true"></i></span><span class="tl-body"><b>${esc(e.kind==='meal'?t('Przerwa na posiłek','Meal break'):t('Przerwa','Break'))}</b><small>${esc(`${e.start}–${e.end} · ${e.min} min`)}</small></span></li>`;
+      return `<li class="tl-pt tl-visit${e.i===sel?' sel':''}${e.visited?' done':''}${e.skipped?' skip':''}" data-tl-i="${e.i}"><span class="tl-time">${esc(e.arrive)}</span><span class="tl-dot"><b>${e.visited?'✓':e.i+1}</b></span><button type="button" class="tl-body tl-pick" data-xp-tl="${e.i}" aria-pressed="${e.i===sel}"><b>${esc(e.name)}</b><small>${esc(`${e.arrive}–${e.leave} · ${e.min} min`)}${e.fixed?` · <i class="fa-regular fa-clock" aria-hidden="true"></i> ${esc(t(`rezerwacja ${e.fixed}`,`booked ${e.fixed}`))}`:''}${e.late?` · <span class="tl-late">${esc(t('spóźnienie','late'))}</span>`:''}${e.skipped?` · ${esc(t('pominięte','skipped'))}`:''}${e.visited?` · ${esc(t('odwiedzone','visited'))}`:''}</small></button></li>`;
+    };
+    return `<ol class="xp-tl${run?' live':''}" aria-label="${esc(t('Oś dnia','Day timeline'))}">${entries.map(row).join('')}</ol>`;
+  }
+  // ---------- tryb zwiedzania (etap 4) ----------
+  // Bieżące i następne miejsce, nawigacja i akcje: odwiedzone, pomiń, +15 min, przerwa, dodaj miejsce, zakończ.
+  function current(plan, day){ const list=dayPlaces(plan, day); return {cur:list.find(p=>!p.visited&&!p.skipped)||null, next:list.filter(p=>!p.visited&&!p.skipped)[1]||null, done:list.filter(p=>p.visited).length, total:list.length}; }
+  function runHtml(plan, day, entries, {t=PL, gdir=null}={}){
+    const {cur, next, done, total}=current(plan, day), e=cur?entries.find(x=>x.type==='visit'&&x.id===cur.id):null, mv=e?entries.find(x=>x.type==='move'&&x.i===e.i):null;
+    const prog=`<div class="run-prog" role="progressbar" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${done}"><span style="width:${total?Math.round(done/total*100):0}%"></span></div><small class="run-progtx">${esc(t(`${done} z ${total} miejsc`,`${done} of ${total} places`))}</small>`;
+    if(!cur) return `<section class="run run-done">${prog}<h4>${esc(t('Dzień zwiedzania zakończony','Sightseeing day done'))}</h4><p>${esc(t('Wszystkie miejsca odwiedzone albo pominięte.','All places visited or skipped.'))}</p><div class="run-acts"><button type="button" class="btn-grad" data-run-stop>${esc(t('Zakończ zwiedzanie','Finish sightseeing'))}</button></div></section>`;
+    const nav=gdir&&mv?gdir(mv):'';
+    return `<section class="run" aria-label="${esc(t('Zwiedzanie','Sightseeing'))}">${prog}
+      <div class="run-cur"><small>${esc(t('Teraz','Now'))}${e?` · ${esc(e.arrive)}–${esc(e.leave)}`:''}</small><h4>${esc(cur.name)}</h4>${mv?`<p class="run-mv"><i class="fa-solid fa-${MODE_IC[mv.mode]||'route'}" aria-hidden="true"></i> ${esc(t(`Dojście ${mv.min} min${mv.km!=null?` · ${kmTx(mv.km,t)}`:''}`,`Getting there ${mv.min} min${mv.km!=null?` · ${kmTx(mv.km,t)}`:''}`))}${mv.mode==='ferry'?` · ${esc(t('łódź/prom — sprawdź godziny','boat — check times'))}`:''}</p>`:''}${cur.note?`<p class="run-note">${esc(cur.note)}</p>`:''}
+        <div class="run-acts">${nav?`<a class="btn-grad" href="${esc(nav)}" target="_blank" rel="noopener"><i class="fa-solid fa-diamond-turn-right" aria-hidden="true"></i> ${esc(t('Prowadź','Navigate'))}</a>`:''}<button type="button" class="btn-grad run-ok" data-run-visited="${esc(cur.id)}"><i class="fa-solid fa-check" aria-hidden="true"></i> ${esc(t('Odwiedzone','Visited'))}</button></div>
+        <div class="run-more"><button type="button" class="btn-ghost" data-run-extend="${esc(cur.id)}">+15 min</button><button type="button" class="btn-ghost" data-run-break="15">${esc(t('Przerwa 15 min','Break 15 min'))}</button><button type="button" class="btn-ghost" data-run-break="30">${esc(t('Przerwa 30 min','Break 30 min'))}</button><button type="button" class="btn-ghost" data-run-skip="${esc(cur.id)}">${esc(t('Pomiń','Skip'))}</button><button type="button" class="btn-ghost" data-xp-add-open><i class="fa-solid fa-plus" aria-hidden="true"></i> ${esc(t('Dodaj miejsce','Add a place'))}</button></div></div>
+      ${next?`<p class="run-next"><i class="fa-solid fa-forward" aria-hidden="true"></i> ${esc(t('Dalej','Next'))}: <b>${esc(next.name)}</b>${(()=>{ const n=entries.find(x=>x.type==='visit'&&x.id===next.id); return n?` · ${esc(n.arrive)}`:''; })()}</p>`:''}
+      <button type="button" class="btn-ghost run-stop" data-run-stop>${esc(t('Wyjdź z trybu zwiedzania','Leave sightseeing mode'))}</button></section>`;
+  }
+  root.PVP={buildTimeline, timelineHtml, runHtml, current, summary, DEFAULTS, MAX_DAY, newPlan, fromGroups, toGroups, syncDay, assign, move, dayPlaces, unassigned, settingsFor, dayStats, optimise, distribute, routeLen, tabsHtml, collectionHtml, dayHeadHtml, settingsHtml, saveHtml, clock, toMin, id};
 })(typeof window!=='undefined'?window:globalThis);

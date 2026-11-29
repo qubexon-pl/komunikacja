@@ -45,7 +45,7 @@ function placeOf(p) {
   const order = num(p.order, 0, 10000);
   if (out.day && order !== null) out.order = Math.round(order);
   if (p.fixed && typeof p.fixed === "object" && DAY.test(p.fixed.day || "") && TIME.test(p.fixed.time || "")) out.fixed = { day: p.fixed.day, time: p.fixed.time };
-  if (p.visited === true) out.visited = true;
+  if (p.visited === true) { out.visited = true; const at = num(p.visitedAt, 0, 9e15); if (at !== null) out.visitedAt = Math.round(at); }
   if (p.skipped === true) out.skipped = true;
   if (p.custom === true) out.custom = true;
   const from = coord(p.fromLat, p.fromLon);
@@ -83,6 +83,18 @@ function settingsOf(s) {
   if (typeof s.stepFree === "boolean") out.stepFree = s.stepFree;
   const transport = num(s.transportBudget, 0, 100000);
   if (transport !== null) out.transportBudget = Math.round(transport);
+  // Sightseeing mode of the day: when it started and the extra breaks taken (after which place, how long).
+  if (s.run && typeof s.run === "object") {
+    const run = {};
+    const started = num(s.run.started, 0, 9e15);
+    if (started !== null) run.started = Math.round(started);
+    if (Array.isArray(s.run.breaks)) {
+      const breaks = s.run.breaks.filter((b) => b && (b.after === "_start" || ID.test(b.after || "")) && num(b.min, 5, 240) !== null).slice(0, 12).map((b) => ({ after: b.after, min: Math.round(b.min) }));
+      if (breaks.length) run.breaks = breaks;
+    }
+    if (s.run.done === true) run.done = true;
+    if (Object.keys(run).length) out.run = run;
+  }
   return out;
 }
 
