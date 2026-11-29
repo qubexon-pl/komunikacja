@@ -683,3 +683,23 @@ BEGIN
     CREATE INDEX IX_CalendarBlock_User ON dbo.CalendarBlock (user_id, starts_on);
 END;
 GO
+
+-- Local exploring plans (src/explore-plans.js, docs/LOCAL_EXPLORING.md): a traveller's collected places, their days and
+-- day settings for one destination of a saved trip. One JSON document per plan; version guards against overwriting a
+-- newer copy from another device. Plans used to live inside the saved trip (trip.explore) and are moved here by the app.
+IF OBJECT_ID(N'dbo.ExplorePlan', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.ExplorePlan (
+        user_id UNIQUEIDENTIFIER NOT NULL,
+        plan_id VARCHAR(24) NOT NULL,
+        trip_tid VARCHAR(24) NOT NULL,
+        doc NVARCHAR(MAX) NOT NULL,
+        version INT NOT NULL CONSTRAINT DF_ExplorePlan_Version DEFAULT (1),
+        created_at DATETIME2(0) NOT NULL CONSTRAINT DF_ExplorePlan_CreatedAt DEFAULT (SYSUTCDATETIME()),
+        updated_at DATETIME2(0) NOT NULL CONSTRAINT DF_ExplorePlan_UpdatedAt DEFAULT (SYSUTCDATETIME()),
+        CONSTRAINT PK_ExplorePlan PRIMARY KEY (user_id, plan_id),
+        CONSTRAINT FK_ExplorePlan_AppUser FOREIGN KEY (user_id) REFERENCES dbo.AppUser (user_id) ON DELETE CASCADE
+    );
+    CREATE INDEX IX_ExplorePlan_Trip ON dbo.ExplorePlan (user_id, trip_tid);
+END;
+GO

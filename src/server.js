@@ -42,6 +42,7 @@ const { createAttractions } = require("./attractions");
 const { createCityAsk } = require("./city-ask");
 const { createLlm } = require("./llm");
 const { createAiPlanner, createPlanStore, createAnthropicClient } = require("./ai-planner");
+const { createExplorePlans } = require("./explore-plans");
 const { createPksFares } = require("./pks-fares");
 const { createRates } = require("./rates");
 const { createStoredAnswers } = require("./stored");
@@ -624,6 +625,36 @@ async function serveCityAsk(req, res, cityAsk) {
     const status = error.expose ? error.status : [400, 403, 413].includes(error.statusCode) ? error.statusCode : 502;
     if (status === 502) console.error("City question failed:", error.message);
     json(res, status, { error: status === 502 ? "AI jest chwilowo niedostępne. Spróbuj ponownie za chwilę." : error.message });
+  }
+}
+
+// Local exploring plans of a saved trip: GET ?trip=TID lists them, PUT /:id saves one (with the version it was made
+// from), DELETE /:id removes it. Answers 503 code "not-migrated" until dbo.ExplorePlan exists.
+async function serveExplorePlans(req, res, url, explorePlans, segments) {
+  if (!explorePlans) { json(res, 503, { error: "Plany zwiedzania są niedostępne na tym serwerze.", code: "not-migrated" }); return; }
+  try {
+    if (segments.length === 2 && req.method === "GET") {
+      json(res, 200, { plans: await explorePlans.list(req.user.id, url.searchParams.get("trip") || "") });
+      return;
+    }
+    if (segments.length === 3 && req.method === "PUT") {
+      requireSameOrigin(req);
+      const body = await readJson(req, 256 * 1024);
+      json(res, 200, { plan: await explorePlans.save(req.user.id, segments[2], String(body?.trip || ""), body?.plan, body?.version) });
+      return;
+    }
+    if (segments.length === 3 && req.method === "DELETE") {
+      requireSameOrigin(req);
+      await explorePlans.remove(req.user.id, segments[2]);
+      json(res, 200, { ok: true });
+      return;
+    }
+    res.setHeader("Allow", segments.length === 2 ? "GET" : "PUT, DELETE");
+    json(res, 405, { error: "Method not allowed." });
+  } catch (error) {
+    if (error.status && error.status < 600) { json(res, error.status, { error: error.message, ...(error.code ? { code: error.code } : {}) }); return; }
+    console.error("Explore plan failed:", error.message);
+    json(res, 500, { error: "Nie udało się zapisać planu. Spróbuj ponownie." });
   }
 }
 
@@ -1327,7 +1358,7 @@ async function serveTour(res, url, tour) {
   }
 }
 
-function createServer({ database, auth, fetchSource = fetch, geocode = createGeocoder({ fetchSource }), suggestStreets = createStreetSuggester({ fetchSource }), timetables = null, snapshots = null, plk = null, flights = null, collector = null, drive = createDrivingRouter({ fetchSource }), findPath = createPathRouter({ fetchSource }), tour = createTourRouter({ fetchSource }), walkDistances = createWalkTable({ fetchSource }), alerts = null, fareRates = createRates({ fetchSource }), wizz = null, pksFares = createPksFares({ fetchSource }), tripWeather = createTripWeather({ fetchSource }), transfers = null, cityTransit = null, ryanair = null, duffel = null, hotels = createHotels({ fetchSource }), aiPlanner = null, push = null, knowledge = createKnowledge({ fetchSource }), nearbyPlaces = createNearby({ fetchSource }), cityAttractions = createAttractions({ fetchSource }), cityAsk = null, sharedSettings = null, adminUsers = null, staticRoot = ROOT }) {
+function createServer({ database, auth, fetchSource = fetch, geocode = createGeocoder({ fetchSource }), suggestStreets = createStreetSuggester({ fetchSource }), timetables = null, snapshots = null, plk = null, flights = null, collector = null, drive = createDrivingRouter({ fetchSource }), findPath = createPathRouter({ fetchSource }), tour = createTourRouter({ fetchSource }), walkDistances = createWalkTable({ fetchSource }), alerts = null, fareRates = createRates({ fetchSource }), wizz = null, pksFares = createPksFares({ fetchSource }), tripWeather = createTripWeather({ fetchSource }), transfers = null, cityTransit = null, ryanair = null, duffel = null, hotels = createHotels({ fetchSource }), aiPlanner = null, explorePlans = null, push = null, knowledge = createKnowledge({ fetchSource }), nearbyPlaces = createNearby({ fetchSource }), cityAttractions = createAttractions({ fetchSource }), cityAsk = null, sharedSettings = null, adminUsers = null, staticRoot = ROOT }) {
   // Database first: geocoding, driving routes, paths, walking times, weather, hotel and PKS prices are read from the
   // stored answers and only asked from the outside service when nothing fresh is stored.
   const keep = createStoredAnswers(snapshots);
@@ -1780,6 +1811,10 @@ function createServer({ database, auth, fetchSource = fetch, geocode = createGeo
           await servePreferences(req, res, auth);
           return;
         }
+        if (segments[1] === "explore-plans" && segments.length <= 3) {
+          await serveExplorePlans(req, res, url, explorePlans, segments);
+          return;
+        }
         if (segments[1] === "ai" && segments.length === 3 && segments[2] === "ask") {
           await serveCityAsk(req, res, cityAsk);
           return;
@@ -2114,6 +2149,7 @@ async function main() {
       places: (() => { const osm = createNearby(); return (q) => osm.nearby(q); })(),
     }),
     cityAsk: createCityAsk({ llm: createLlm() }),
+    explorePlans: createExplorePlans(pool),
     database: {
       health: async () => pool.request().query("SELECT 1 AS ok"),
       getSchedule: (agency, sourceKey) => getSchedule(pool, agency, sourceKey),
