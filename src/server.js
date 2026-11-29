@@ -180,11 +180,16 @@ function appendCookie(res, cookie) {
 function setSessionCookie(res, token) {
   const secure = isSecureRequest() ? "; Secure" : "";
   appendCookie(res, `${SESSION_COOKIE}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${SESSION_TTL_SECONDS}${secure}`);
+  // The same session as a partitioned cookie (CHIPS): it is kept and sent only while Voyage is shown inside another
+  // site's page — Podavo (podavo.pl/voyage) — when Voyage runs on an address of its own (podavo-voyage.azurewebsites.net).
+  // The Lax cookie above never reaches such a frame, so without this Voyage could not stay signed in there.
+  if (secure) appendCookie(res, `${SESSION_COOKIE}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=None; Secure; Partitioned; Max-Age=${SESSION_TTL_SECONDS}`);
 }
 
 function clearSessionCookie(res) {
   const secure = isSecureRequest() ? "; Secure" : "";
   appendCookie(res, `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secure}`);
+  if (secure) appendCookie(res, `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=None; Secure; Partitioned; Max-Age=0`);
 }
 
 function setOAuthCookie(res, state) {
