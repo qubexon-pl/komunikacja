@@ -245,3 +245,40 @@ a.xa-mapbtn{display:grid; place-items:center; text-decoration:none}
 .xp-checks{display:grid; gap:6px}
 .xp-transit,.xp-back{margin:4px 0 12px; min-height:36px; font-size:.82rem}
 @media (min-width:768px){ .xp-modal{place-items:center} .xp-modal-box{border-radius:18px} }
+
+/* ===== Oś dnia (etap 3) i tryb zwiedzania (etap 4) ===== */
+.xp-split{display:grid; gap:12px}
+.xp-mapcol{min-width:0}
+.xp-tl{list-style:none; margin:0 0 10px; padding:0; position:relative}
+.xp-tl li{display:grid; grid-template-columns:46px 28px 1fr; align-items:start; gap:0 8px}
+.tl-time{font-size:.78rem; font-weight:800; color:var(--pv-navy, #173B65); text-align:right; padding-top:6px} .tl-time small{font-weight:600; color:var(--ink-soft)}
+.tl-dot{position:relative; display:grid; place-items:center; width:28px; height:28px; margin-top:2px; border-radius:50%; background:var(--pv-navy, #173B65); color:#fff; font-size:.72rem; z-index:1}
+.tl-start .tl-dot,.tl-end .tl-dot{background:#e8590c} .tl-break .tl-dot{background:var(--pv-gold, #F4C75E); color:var(--pv-navy, #173B65)}
+.tl-visit.done .tl-dot{background:#2b8a3e} .tl-visit.skip{opacity:.55}
+.tl-line{justify-self:center; width:3px; min-height:100%; background:repeating-linear-gradient(to bottom, #b9c6d6 0 6px, transparent 6px 10px)}
+.m-walk .tl-line{background:repeating-linear-gradient(to bottom, #2b8a3e 0 4px, transparent 4px 8px)} .m-car .tl-line{background:#1c7ed6} .m-ferry .tl-line{background:repeating-linear-gradient(to bottom, #1c7ed6 0 10px, #9cc8ef 10px 14px)}
+.tl-body{display:grid; gap:2px; min-width:0; padding:6px 0 10px; text-align:left}
+.tl-body b{font-size:.9rem; overflow-wrap:anywhere} .tl-body small{font-size:.76rem; color:var(--ink-soft)}
+.tl-move .tl-body{display:flex; flex-wrap:wrap; align-items:center; gap:6px; padding:2px 0 8px; font-size:.76rem; color:var(--ink-soft)}
+.tl-mv{display:inline-flex; align-items:center; gap:5px; font-weight:600}
+.tl-pick{border:0; background:none; cursor:pointer; color:var(--ink); border-radius:10px; padding:6px 8px; margin-left:-8px}
+.tl-visit.sel .tl-pick{background:var(--pv-explore-bg, #FFF5DE); box-shadow:inset 0 0 0 1.5px var(--pv-gold, #F4C75E)}
+.tl-late{color:#c2410c; font-weight:800}
+.xp-edit{margin:4px 0 10px; border:1px solid var(--card-border, #dbe3ee); border-radius:12px; padding:6px 10px}
+.xp-edit>summary{cursor:pointer; font-size:.82rem; font-weight:700; color:var(--pv-navy, #173B65); padding:4px 0}
+.xp-runbtn{justify-self:start; min-height:40px}
+.run{display:grid; gap:10px; margin-bottom:12px; padding:14px; border-radius:16px; background:var(--pv-navy, #173B65); color:#fff}
+.run-prog{height:6px; border-radius:99px; background:rgba(255,255,255,.2); overflow:hidden} .run-prog span{display:block; height:100%; background:var(--pv-gold, #F4C75E)}
+.run-progtx{font-size:.74rem; opacity:.8}
+.run-cur{display:grid; gap:6px; padding:12px; border-radius:12px; background:rgba(255,255,255,.1)}
+.run-cur small{font-size:.74rem; opacity:.85} .run-cur h4{margin:0; font-size:1.2rem; color:#fff} .run-mv,.run-note{margin:0; font-size:.84rem}
+.run-acts{display:flex; flex-wrap:wrap; gap:8px} .run-acts .btn-grad{min-height:44px; display:inline-flex; align-items:center; gap:6px; text-decoration:none}
+.run-ok{background:#2b8a3e !important}
+.run-more{display:flex; flex-wrap:wrap; gap:6px} .run-more .btn-ghost,.run-stop{min-height:34px; font-size:.78rem; background:rgba(255,255,255,.12); color:#fff; border:1px solid rgba(255,255,255,.3)}
+.run-next{margin:0; font-size:.84rem} .run-stop{justify-self:start}
+.run-done h4{color:#fff; margin:0}
+@media (min-width:1024px){
+  .xp-split{grid-template-columns:minmax(0,1fr) minmax(0,1.1fr); align-items:start}
+  .xp-mapcol{position:sticky; top:0}
+  .xp-mapcol .xa-mapwrap .xa-planmap{height:min(70vh, 620px)}
+}
