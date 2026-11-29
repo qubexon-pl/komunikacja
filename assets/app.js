@@ -28,7 +28,8 @@ async function initializeUserMenu(){
       // Plus the switch to podavo.clean under the account (signed in there through a single-use ticket).
       window.PODAVO_GROUP=config.groupUrl||null;
       window.PVEMBED?.setParent(config.groupUrl); // shown inside Podavo (podavo.pl/voyage): talk to it
-      if(config.groupUrl&&!window.ONWARD?.native) document.querySelectorAll('.group-item').forEach(li=>{ li.hidden=false; });
+      if(config.groupUrl&&!window.ONWARD?.native){ document.querySelectorAll('.group-item').forEach(li=>{ li.hidden=false; });
+        document.body.classList.add('has-podavo-menu'); document.querySelector('.brand-chev')?.removeAttribute('hidden'); }
       if(!config.emailEnabled) deleteAccountBtn.title='Usuwanie konta wymaga skonfigurowanej usługi e-mail.';
     })
     .catch(error=>console.error('Błąd konfiguracji usuwania konta',error));
@@ -1935,9 +1936,12 @@ function setMapOpen(on, area){
   if(on){ map.invalidateSize(); if(area) map.fitBounds(area,{padding:[40,40], maxZoom:15, animate:false}); else fitView(); document.getElementById('map-sec').scrollIntoView({behavior:'smooth'}); }
 }
 document.getElementById('mapToggle').addEventListener('click', ()=>setMapOpen(!document.body.classList.contains('map-open')));
-document.querySelectorAll('.view-tab:not(.dropdown-toggle):not([data-go]), [data-brand], .topbar a.brand').forEach(a=>a.addEventListener('click', e=>{
+document.querySelectorAll('.view-tab:not(.dropdown-toggle):not([data-go]), [data-brand], .topbar a.brand, [data-brand-home]').forEach(a=>a.addEventListener('click', e=>{
   if(e.ctrlKey||e.metaKey||e.shiftKey) return;
   e.preventDefault();
+  // Z grupą Podavo logo otwiera menu usług (jak w Podavo Clean): podavo.voyage ✓ / podavo.clean / wszystkie usługi.
+  if(a.matches('.topbar a.brand') && document.body.classList.contains('has-podavo-menu')){ bootstrap.Dropdown.getOrCreateInstance(a).toggle(); return; }
+  if(a.hasAttribute('data-brand-home')) bootstrap.Dropdown.getInstance(document.querySelector('.topbar a.brand'))?.hide();
   goPage(a.dataset.view||'podroz');
 }));
 // Autobusy podmiejskie mamy tylko w Rzeszowie: w innym mieście /suburban otwiera jego komunikację (albo pociągi).

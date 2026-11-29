@@ -48,11 +48,11 @@
 
   // Links to Podavo Clean (through the single sign-on) switch the outer app.
   document.addEventListener('click', function(e){
-    var a=e.target.closest && e.target.closest('a[href^="/api/auth/sso/clean"], #cleanBtn, #groupBtn');
+    var a=e.target.closest && e.target.closest('a[href^="/api/auth/sso/clean"], #cleanBtn, #groupBtn, [data-podavo-switch]');
     if(!a || e.ctrlKey || e.metaKey || e.shiftKey || e.button>0) return;
     var path='/';
     try{ path=new URL(a.getAttribute('href')||'/', location.href).searchParams.get('dalej')||'/'; }catch(err){}
-    if(a.id==='groupBtn') path='/';
+    if(a.id==='groupBtn' || a.hasAttribute('data-podavo-all')) path='/';
     if(post({type:'podavo:switch', app:'clean', path:path})){ e.preventDefault(); e.stopPropagation(); }
   }, true);
 })();

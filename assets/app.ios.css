@@ -77,3 +77,15 @@
 .app-switch-txt b{font-weight:600}
 .app-switch-txt small{font-size:.74rem; color:var(--ios-label2)}
 #cleanBtn::after{content:"\f054"; font:900 .7rem "Font Awesome 6 Free"; margin-left:auto; color:var(--ios-label2)}
+
+/* The logo opens the Podavo service menu (with PODAVO_GROUP_URL): podavo.voyage ✓ / podavo.clean / all services */
+.brand-drop{display:inline-flex; position:relative}
+.topbar a.brand{display:inline-flex; align-items:center; gap:6px}
+.brand-chev{color:rgba(255,255,255,.75); font-size:.7rem; transition:transform .15s}
+.topbar a.brand[aria-expanded="true"] .brand-chev{transform:rotate(180deg)}
+.brand-menu{min-width:280px; margin-top:8px !important}
+.brand-menu .app-switch-row{min-height:56px}
+.brand-menu .is-here .app-switch-txt small{color:var(--ios-tint)}
+.brand-tick{margin-left:auto; color:var(--ios-tint)}
+.app-switch-ico.all{background:#eef2f6; color:#4a5a70}
+.brand-menu .app-switch-row.is-here::after{display:none}

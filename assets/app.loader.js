@@ -58,9 +58,9 @@
   // Leaving for Podavo Clean or the group page from the account menu.
   // Inside Podavo (app.embed.js) the outer app switches instead: no loader here.
   document.addEventListener('click', function(e){
-    var a=e.target.closest && e.target.closest('#cleanBtn, #groupBtn');
+    var a=e.target.closest && e.target.closest('#cleanBtn, #groupBtn, [data-podavo-switch]');
     if(!a || e.defaultPrevented || (window.PVEMBED && window.PVEMBED.embedded) || e.ctrlKey || e.metaKey || e.shiftKey || e.button>0) return;
-    show({app:'clean', title:a.id==='cleanBtn'?T('Przechodzę do podavo.clean…','Opening podavo.clean…'):T('Otwieram aplikacje Podavo…','Opening Podavo apps…')});
+    show({app:'clean', title:(a.id==='cleanBtn'||(a.hasAttribute('data-podavo-switch')&&!a.hasAttribute('data-podavo-all')))?T('Przechodzę do podavo.clean…','Opening podavo.clean…'):T('Otwieram aplikacje Podavo…','Opening Podavo apps…')});
   });
   // Never left over: back from the other app (page restored from the cache), the other app opened as a separate window
   // (an installed Podavo app on the phone) and this one shown again, or the page simply not leaving.

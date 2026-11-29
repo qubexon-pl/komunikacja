@@ -26,7 +26,7 @@ test("the /sso page shows the travel loader at once instead of the sign-in form"
 });
 
 test("switching to Podavo Clean from the account menu shows the loader; assets are public and cached", () => {
-  assert.match(read("assets/app.loader.js"), /closest\('#cleanBtn, #groupBtn'\)/);
+  assert.match(read("assets/app.loader.js"), /closest\('#cleanBtn, #groupBtn, \[data-podavo-switch\]'\)/);
   const html = read("index.html");
   assert.ok(html.includes('<script src="/assets/app.loader.js"></script>') && html.includes("/assets/app.loader.css"));
   assert.match(read("assets/app.sw.js"), /'\/assets\/app\.loader\.js', '\/assets\/app\.loader\.css'/);
