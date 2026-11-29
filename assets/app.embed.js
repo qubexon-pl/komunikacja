@@ -26,6 +26,12 @@
   if(!embedded) return;
   document.documentElement.classList.add('pv-embedded');
 
+  // Signals with no data in them (safe for any origin; Podavo checks who sent them): "Voyage is here" on every page,
+  // and "not signed in here" on the sign-in page, so Podavo can sign in again or offer to open Voyage on its own.
+  function signal(type){ try{ window.parent.postMessage({type:type}, '*'); }catch(e){} }
+  signal('podavo:hello');
+  if(location.pathname==='/login') signal('podavo:signin-needed');
+
   // Page changes → the outer address. Not for the sign-in hand-over pages.
   var last='';
   function report(){

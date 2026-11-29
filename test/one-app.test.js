@@ -34,9 +34,10 @@ test("standalone Voyage is not embedded and posts nothing", () => {
 test("inside Podavo: page changes go only to the configured Podavo origin, after it is known", () => {
   const { ctx, sent } = runEmbed({ top: {} });
   assert.equal(ctx.PVEMBED.embedded, true);
-  assert.equal(sent.length, 0, "waits for the group address");
+  // only the data-free "hello" goes out before the group address is known
+  assert.deepEqual(JSON.parse(JSON.stringify(sent)), [[{ type: "podavo:hello" }, "*"]]);
   ctx.PVEMBED.setParent("https://podavo.pl");
-  assert.deepEqual(JSON.parse(JSON.stringify(sent)), [[{ type: "podavo:path", path: "/start" }, "https://podavo.pl"]]);
+  assert.deepEqual(JSON.parse(JSON.stringify(sent.at(-1))), [{ type: "podavo:path", path: "/start" }, "https://podavo.pl"]);
   ctx.history.pushState(null, "", "/my-trips");
   assert.deepEqual(JSON.parse(JSON.stringify(sent.at(-1))), [{ type: "podavo:path", path: "/my-trips" }, "https://podavo.pl"]);
 });
@@ -51,9 +52,17 @@ test("inside Podavo: links to Podavo Clean switch the outer app instead of navig
   assert.deepEqual(JSON.parse(JSON.stringify(sent.at(-1))), [{ type: "podavo:switch", app: "clean", path: "/clean" }, "https://podavo.pl"]);
 });
 
+test("inside Podavo the sign-in page says so, instead of loading the group page into the frame", () => {
+  const { sent } = runEmbed({ top: {}, href: "https://voyage.podavo.pl/login" });
+  assert.deepEqual(JSON.parse(JSON.stringify(sent)), [[{ type: "podavo:hello" }, "*"], [{ type: "podavo:signin-needed" }, "*"]]);
+  const server = read("src/server.js");
+  assert.match(server, /if \(!user && group && inFrame\(req\)\) \{\n\s+serveStatic\(res, "\/login"/);
+  assert.match(server, /!url\.searchParams\.has\("error"\) && !inFrame\(req\)/);
+});
+
 test("Voyage may be framed only by the Podavo group page; pages load the embed script first", () => {
   const server = read("src/server.js");
-  assert.match(server, /podavoGroupUrl\(\) \? \{ "Content-Security-Policy": `frame-ancestors 'self' \$\{podavoGroupUrl\(\)\}` \} : \{ "X-Frame-Options": "DENY" \}/);
+  assert.match(server, /frameAncestors\(\)\.length \? \{ "Content-Security-Policy": `frame-ancestors 'self' \$\{frameAncestors\(\)\.join\(" "\)\}` \} : \{ "X-Frame-Options": "DENY" \}/);
   for (const page of ["index.html", "login.html"]) {
     const html = read(page);
     assert.ok(html.indexOf("/assets/app.embed.js") > 0 && html.indexOf("/assets/app.embed.js") < html.indexOf("/assets/app.loader.js"), page);
@@ -68,4 +77,16 @@ test("the switching loader never stays: it goes when the page is shown again or 
   assert.match(js, /visibilitychange[^\n]*hide\(\)/);
   assert.match(js, /setTimeout\(function\(\)\{ if\(el===r\) hide\(\); \}, 12000\)/);
   assert.match(js, /window\.PVEMBED && window\.PVEMBED\.embedded/);
+});
+
+test("frame-ancestors: the group address with and without www, plus extra configured origins", () => {
+  let server;
+  try { server = require("../src/server.js"); } catch { return; } // needs the app's packages (mssql …)
+  const { frameAncestors, inFrame } = server;
+  assert.deepEqual(frameAncestors({}), []);
+  assert.deepEqual(frameAncestors({ PODAVO_GROUP_URL: "https://podavo.pl" }), ["https://podavo.pl", "https://www.podavo.pl"]);
+  assert.deepEqual(frameAncestors({ PODAVO_GROUP_URL: "https://www.podavo.pl/", PODAVO_FRAME_ANCESTORS: "https://podavo-jm.azurewebsites.net javascript:x" }),
+    ["https://www.podavo.pl", "https://podavo.pl", "https://podavo-jm.azurewebsites.net"]);
+  assert.equal(inFrame({ headers: { "sec-fetch-dest": "iframe" } }), true);
+  assert.equal(inFrame({ headers: { "sec-fetch-dest": "document" } }), false);
 });
