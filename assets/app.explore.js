@@ -3,8 +3,9 @@
    punktami i sumą) oraz pytania do AI. Czyste funkcje zwracające HTML i liczące odległości; app.js pobiera dane,
    zapisuje trasę w podróży i podpina przyciski.
 
-   Uczciwość: odległości są w linii prostej i tak je opisujemy; czas pieszo to szacunek (trasa ok. 1,25 × dłuższa niż
-   linia prosta, 4,8 km/h). Opisy pochodzą z Wikipedii (CC BY-SA 4.0) i mają przy sobie źródło. */
+   Uczciwość: gdy app.js dostanie prawdziwą trasę (chodnikami albo drogami, /api/tour), odległości i czasy są z niej;
+   do tego czasu to szacunek z linii prostej (pieszo ok. 1,25 × dłużej, 4,8 km/h; autem 1,35 ×, 40 km/h + parkowanie)
+   i tak go opisujemy. Opisy pochodzą z Wikipedii (CC BY-SA 4.0) i mają przy sobie źródło. */
 (function(root){
   'use strict';
   const esc=s=>String(s==null?'':s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -15,6 +16,8 @@
     return 12742*Math.asin(Math.sqrt(Math.sin(dLat/2)**2+Math.cos(r(a.lat))*Math.cos(r(b.lat))*Math.sin(dLon/2)**2));
   }
   const walkMin=k=>Math.max(1, Math.round(k*1.25/4.8*60));
+  const carMin=k=>Math.max(2, Math.round(k*1.35/40*60)+3);
+  const moveMin=(k, mode)=>mode==='car'?carMin(k):walkMin(k);
   const fmtKm=(k,t=PL)=>k<1?`${Math.max(10,Math.round(k*1000/10)*10)} m`:`${k.toFixed(1).replace('.',t(',','.'))} km`;
   const fmtMin=(m,t=PL)=>m<60?`${m} min`:`${Math.floor(m/60)} ${t('godz.','h')}${m%60?` ${m%60} min`:''}`;
 
@@ -23,6 +26,9 @@
   const visitMin=x=>Number.isFinite(+x?.min)&&+x.min>0?+x.min:(VISIT[x?.kind]||30);
   // Kontekst trasy: centrum miasta i nocleg. Starszy zapis: sam punkt startu (nocleg).
   const ctxOf=c=>c&&('centre' in c||'home' in c)?c:{home:has(c)?c:null, centre:null};
+  // Prawdziwa trasa (z app.js): c.route.legs[i] = {km, minutes} dla dojścia do punktu i, gdy już ją znamy.
+  const routed=(c, i)=>{ const r=ctxOf(c)?.route?.legs?.[i]; return r&&Number.isFinite(+r.km)&&Number.isFinite(+r.minutes)?r:null; };
+  const modeOf=c=>ctxOf(c)?.mode==='car'?'car':'walk';
   // Skąd idziemy do punktu i: „prev” poprzedni punkt (domyślnie od drugiego), „home” nocleg, „centre” centrum,
   // „custom” własne miejsce. Pierwszy punkt domyślnie od noclegu, a bez noclegu od centrum.
   function originOf(items, i, c){
@@ -34,24 +40,27 @@
     return has(ctx.centre)?{...ctx.centre, kind:'centre'}:has(ctx.home)?{...ctx.home, kind:'home'}:null;
   }
   // Odległość do każdego punktu od jego punktu startu; null, gdy któregoś położenia nie znamy.
-  function legs(items, c){ return items.map((x,i)=>{ const o=originOf(items,i,c); return has(o)&&has(x)?km(o,x):null; }); }
+  function legs(items, c){ return items.map((x,i)=>{ const o=originOf(items,i,c), r=routed(c,i); return r?+r.km:has(o)&&has(x)?km(o,x):null; }); }
+  // Czas dojścia/dojazdu do punktu i: z prawdziwej trasy, a bez niej szacunek z odległości.
+  function legMins(items, c){ const L=legs(items,c), m=modeOf(c); return L.map((d,i)=>{ const r=routed(c,i); return r?Math.round(+r.minutes):d!=null?moveMin(d,m):null; }); }
   function totals(items, c){
-    const L=legs(items, c), known=L.filter(x=>x!=null), sum=known.reduce((s,x)=>s+x,0), walk=L.reduce((s,d)=>s+(d!=null?walkMin(d):0),0), visit=items.reduce((s,x)=>s+visitMin(x),0);
-    return {km:sum, walkMin:known.length?walk:0, visitMin:visit, totalMin:walk+visit, legs:L, origins:items.map((x,i)=>originOf(items,i,c)), missing:items.filter(x=>!has(x)).length, fromStart:items.length&&L[0]!=null?L[0]:null};
+    const L=legs(items, c), M=legMins(items, c), known=L.filter(x=>x!=null), sum=known.reduce((s,x)=>s+x,0), walk=M.reduce((s,d)=>s+(d||0),0), visit=items.reduce((s,x)=>s+visitMin(x),0);
+    const isRouted=known.length>0 && L.every((d,i)=>d==null||!!routed(c,i));
+    return {km:sum, walkMin:known.length?walk:0, moveMin:known.length?walk:0, mins:M, mode:modeOf(c), routed:isRouted, visitMin:visit, totalMin:walk+visit, legs:L, origins:items.map((x,i)=>originOf(items,i,c)), missing:items.filter(x=>!has(x)).length, fromStart:items.length&&L[0]!=null?L[0]:null};
   }
   const clock=m=>`${String(Math.floor(m/60)%24).padStart(2,'0')}:${String(Math.round(m)%60).padStart(2,'0')}`;
   // Godziny dnia: dojście, zwiedzanie, kolejne dojście… od godziny startu („09:00”).
   function schedule(items, c, start='09:00'){
-    const [h,m]=String(start).split(':').map(Number); let t=(h||0)*60+(m||0); const L=legs(items,c);
-    return items.map((x,i)=>{ t+=L[i]!=null?walkMin(L[i]):0; const arrive=t; t+=visitMin(x); return {arrive:clock(arrive), leave:clock(t), walk:L[i]!=null?walkMin(L[i]):0, visit:visitMin(x)}; });
+    const [h,m]=String(start).split(':').map(Number); let t=(h||0)*60+(m||0); const M=legMins(items,c);
+    return items.map((x,i)=>{ t+=M[i]||0; const arrive=t; t+=visitMin(x); return {arrive:clock(arrive), leave:clock(t), walk:M[i]||0, visit:visitMin(x)}; });
   }
   // Propozycja trasy na zadany czas: najwięcej znanych i różnych miejsc, które zmieszczą się w czasie (zwiedzanie +
   // dojścia pieszo). Zachłannie: miejsce o najlepszym stosunku wartości (popularność, a za każde kolejne miejsce tego
   // samego rodzaju mniej) do dodanego czasu (zwiedzanie + najtańsze wstawienie w trasę), potem najkrótsza kolejność.
   function suggest(attractions, {ctx, budget=240, max=10, have=[]}={}){
-    const c=ctxOf(ctx), start=c.home||c.centre, pool=(attractions||[]).filter(has).filter(a=>!have.includes(a.id)).slice().sort((a,b)=>(b.views||0)-(a.views||0)).slice(0,40);
+    const c=ctxOf(ctx), mode=modeOf(c), start=c.home||c.centre, pool=(attractions||[]).filter(has).filter(a=>!have.includes(a.id)).slice().sort((a,b)=>(b.views||0)-(a.views||0)).slice(0,40);
     const value=(a,kinds)=>Math.log10((a.views||0)+10)*(a.listed?1.3:1)*Math.pow(.55, kinds[a.kind]||0);
-    const pathMin=list=>list.reduce((s,x,i)=>{ const o=i?list[i-1]:start; return s+(has(o)?walkMin(km(o,x)):0); },0)+list.reduce((s,x)=>s+visitMin(x),0);
+    const pathMin=list=>list.reduce((s,x,i)=>{ const o=i?list[i-1]:start; return s+(has(o)?moveMin(km(o,x),mode):0); },0)+list.reduce((s,x)=>s+visitMin(x),0);
     let tour=[]; const kinds={};
     while(tour.length<max){
       let best=null;
@@ -92,7 +101,7 @@
     const all=has(start)?[`${(+start.lat).toFixed(5)},${(+start.lon).toFixed(5)}`, ...pts]:pts;
     if(all.length<2) return '';
     const mid=all.slice(1,-1).slice(0,9);
-    return 'https://www.google.com/maps/dir/?'+new URLSearchParams({api:'1', origin:all[0], destination:all[all.length-1], ...(mid.length?{waypoints:mid.join('|')}:{}), travelmode:'walking'}).toString();
+    return 'https://www.google.com/maps/dir/?'+new URLSearchParams({api:'1', origin:all[0], destination:all[all.length-1], ...(mid.length?{waypoints:mid.join('|')}:{}), travelmode:modeOf(c)==='car'?'driving':'walking'}).toString();
   }
 
   const KIND=[['','Wszystkie','All','star'],['area','Dzielnice i okolice','Areas','map-location-dot'],['museum','Muzea','Museums','building-columns'],['sacral','Kościoły i świątynie','Churches','church'],['castle','Zamki i pałace','Castles and palaces','chess-rook'],['monument','Pomniki','Monuments','monument'],['park','Parki i natura','Parks and nature','tree'],['square','Place i stare miasto','Squares','map'],['building','Budowle','Buildings','archway'],['heritage','Zabytki','Heritage','landmark'],['sight','Inne','Other','location-dot']];
@@ -197,11 +206,12 @@
     const label=o?(o.kind==='prev'?t(`od: ${o.label}`,`from ${o.label}`):o.kind==='home'?t(`od: ${o.label||'nocleg'}`,`from ${o.label||'your stay'}`):o.kind==='centre'?t(`od: ${o.label||'centrum'}`,`from ${o.label||'the centre'}`):t(`od: ${o.label}`,`from ${o.label}`)):'';
     const sel=edit?`<label class="xa-from"><span>${esc(t('Skąd:','From:'))}</span><span class="visually-hidden">${esc(t(` skąd idziesz do: ${x.name}`,` where you start for: ${x.name}`))}</span><select data-xp-from="${esc(x.id)}">${opts.map(([k,pl,en])=>`<option value="${k}" ${k===cur?'selected':''}>${esc(k==='custom'&&cur==='custom'&&x.fromName?x.fromName:t(pl,en))}</option>`).join('')}</select></label>`:'';
     const form=edit&&fromEdit===x.id?`<form class="xa-fromform" data-xp-from-form="${esc(x.id)}" autocomplete="off"><label class="cp-field"><span>${esc(t('Skąd zaczynasz','Where you start'))}</span><input id="xpFromName" name="name" required maxlength="120" placeholder="${esc(t('np. dworzec, kawiarnia, adres','e.g. station, café, address'))}"></label><span class="xa-addform-btns"><button type="submit" class="btn-grad">${esc(t('Ustaw','Set'))}</button><button type="button" class="btn-ghost" data-xp-from-cancel>${esc(t('Anuluj','Cancel'))}</button></span></form>`:'';
-    const dist=d!=null?`<i class="fa-solid fa-person-walking" aria-hidden="true"></i> ${esc(fmtKm(d,t))} · ${esc(fmtMin(walkMin(d),t))}`:'';
+    const car=T.mode==='car', est=!routed(ctx,i);
+    const dist=d!=null?`<i class="fa-solid fa-${car?'car-side':'person-walking'}" aria-hidden="true"></i> ${est?'≈ ':''}${esc(fmtKm(d,t))} · ${esc(fmtMin(T.mins[i]||0,t))}`:'';
     return `<li class="xa-leg">${sel||(label?`<span>${esc(label)}</span>`:'')}${dist?`<span class="xa-leg-d">${dist}</span>`:''}${form}</li>`;
   }
   // Mój plan: punkty po kolei, przed każdym skąd idziemy i ile; godziny dnia, czas zwiedzania i suma.
-  function planHtml({items=[], ctx=null, start=null, edit=true, t=PL, adding=false, startTime='09:00', fromEdit='', sugg=null, trip=null}={}){
+  function planHtml({items=[], ctx=null, start=null, edit=true, t=PL, adding=false, startTime='09:00', fromEdit='', sugg=null, trip=null, day=null, others=[], mapFull=false}={}){
     const C=ctx?ctxOf(ctx):ctxOf(start), T=totals(items, C), n=items.length, S=schedule(items, C, startTime);
     const minSel=x=>edit?`<label class="xa-min"><span class="visually-hidden">${esc(t(`Czas zwiedzania: ${x.name}`,`Visit time: ${x.name}`))}</span><select data-xp-min="${esc(x.id)}">${[...new Set([...MINS, visitMin(x)])].sort((a,b)=>a-b).map(m=>`<option value="${m}" ${m===visitMin(x)?'selected':''}>${esc(fmtMin(m,t))}</option>`).join('')}</select></label>`:`<span>${esc(fmtMin(visitMin(x),t))}</span>`;
     const rows=items.map((x,i)=>`${legHtml(x,i,T,C,{edit,t,fromEdit})}
@@ -210,15 +220,42 @@
           <span class="xa-time"><i class="fa-regular fa-clock" aria-hidden="true"></i> ${S[i].arrive}–${S[i].leave} ${minSel(x)}</span></span>
         ${edit?`<span class="xa-item-act">${n>1?`<button type="button" class="xa-icon" data-xp-move="${esc(x.id)}" data-dir="-1" ${i===0?'disabled':''} aria-label="${esc(t(`Przesuń wyżej: ${x.name}`,`Move up: ${x.name}`))}"><i class="fa-solid fa-arrow-up" aria-hidden="true"></i></button><button type="button" class="xa-icon" data-xp-move="${esc(x.id)}" data-dir="1" ${i===n-1?'disabled':''} aria-label="${esc(t(`Przesuń niżej: ${x.name}`,`Move down: ${x.name}`))}"><i class="fa-solid fa-arrow-down" aria-hidden="true"></i></button>`:''}<button type="button" class="xa-icon" data-xp-remove="${esc(x.id)}" aria-label="${esc(t(`Usuń z planu: ${x.name}`,`Remove from plan: ${x.name}`))}"><i class="fa-regular fa-trash-can" aria-hidden="true"></i></button></span>`:''}</li>`).join('');
     const url=mapsUrl(items,C);
-    const sum=n?`<div class="xa-total" role="status"><span><i class="fa-regular fa-hourglass-half" aria-hidden="true"></i> ${esc(t('Cały plan','Whole plan'))}: <b>${esc(fmtMin(T.totalMin,t))}</b> (${esc(t('zwiedzanie','visits'))} ${esc(fmtMin(T.visitMin,t))}${T.walkMin?` + ${esc(t('dojścia','walking'))} ${esc(fmtMin(T.walkMin,t))}, ${esc(fmtKm(T.km,t))}`:''}) · ${esc(t('koniec ok.','ends about'))} ${n?S[n-1].leave:''}</span>
+    const sum=n?`<div class="xa-total" role="status"><span><i class="fa-regular fa-hourglass-half" aria-hidden="true"></i> ${esc(t('Cały plan','Whole plan'))}: <b>${esc(fmtMin(T.totalMin,t))}</b> (${esc(t('zwiedzanie','visits'))} ${esc(fmtMin(T.visitMin,t))}${T.walkMin?` + ${esc(T.mode==='car'?t('dojazdy','driving'):t('dojścia','walking'))} ${esc(fmtMin(T.walkMin,t))}, ${esc(fmtKm(T.km,t))}`:''}) · ${esc(t('koniec ok.','ends about'))} ${n?S[n-1].leave:''}</span>
       <span class="xa-total-act">${edit&&items.filter(has).length>=3?`<button type="button" class="btn-ghost" data-xp-shortest><i class="fa-solid fa-shuffle" aria-hidden="true"></i> ${esc(t('Ułóż najkrócej','Shortest order'))}</button>`:''}${url?`<a class="btn-ghost" href="${esc(url)}" target="_blank" rel="noopener"><i class="fa-solid fa-diamond-turn-right" aria-hidden="true"></i> ${esc(t('Trasa w Google Maps','Route in Google Maps'))}</a>`:''}</span></div>
-      <small class="xa-note">${esc(t('Odległości w linii prostej, czas pieszo z zapasem na ulice. Czas zwiedzania możesz zmienić przy każdym punkcie.','Straight-line distances, walking time with an allowance for streets. Change the visit time at each stop.'))}</small>`:'';
-    const head=n?`<div class="xa-planhead">${edit?`<label class="xa-start"><span>${esc(t('Start o','Start at'))}</span><input type="time" data-xp-time value="${esc(startTime)}" step="900"></label>`:''}${items.some(has)?`<div class="xa-planmap" id="xpPlanMap" role="img" aria-label="${esc(t('Mapa planu z numerami punktów','Plan map with numbered stops'))}"></div>`:''}</div>`:'';
+      <small class="xa-note">${esc(T.routed?(T.mode==='car'?t('Odległości i czasy po drogach (bez korków i szukania parkingu). Czas zwiedzania możesz zmienić przy każdym punkcie.','Distances and times along roads (without traffic or parking). Change the visit time at each stop.'):t('Odległości i czasy po chodnikach i ścieżkach. Czas zwiedzania możesz zmienić przy każdym punkcie.','Distances and times along footpaths. Change the visit time at each stop.')):t('Szukamy trasy po drogach… Do tego czasu odległości są szacunkowe (≈).','Finding the route along streets… Until then distances are estimates (≈).'))}</small>`:'';
+    const time=!day&&edit&&n?`<label class="xa-start"><span>${esc(t('Start o','Start at'))}</span><input type="time" data-xp-time value="${esc(startTime)}" step="900"></label>`:'';
+    const head=`${time}${n&&items.some(has)?mapHtml({items, C, T, others, full:mapFull, t}):''}`;
     const form=edit?(adding?`<form class="xa-addform" data-xp-add-form autocomplete="off"><label class="cp-field"><span>${esc(t('Miejsce lub adres','Place or address'))}</span><input id="xpAddName" name="name" required maxlength="120" placeholder="${esc(t('np. kawiarnia albo ulica i numer','e.g. a café or a street address'))}"></label>
         <label class="cp-field"><span>${esc(t('Notatka (opcjonalnie)','Note (optional)'))}</span><input name="note" maxlength="160" placeholder="${esc(t('np. obiad, bilety kupione','e.g. lunch, tickets bought'))}"></label>
         <span class="xa-addform-btns"><button type="submit" class="btn-grad"><i class="fa-solid fa-plus" aria-hidden="true"></i> ${esc(t('Dodaj do planu','Add to plan'))}</button><button type="button" class="btn-ghost" data-xp-add-cancel>${esc(t('Anuluj','Cancel'))}</button></span></form>`
-      :`<div class="xa-planbtns"><button type="button" class="btn-ghost xa-own" data-xp-add-open><i class="fa-solid fa-plus" aria-hidden="true"></i> ${esc(t('Dodaj własne miejsce','Add your own place'))}</button>${sugg?'':`<button type="button" class="btn-grad" data-xp-sugg-open><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> ${esc(t('Zaproponuj trasę','Suggest a route'))}</button>`}</div>`):'';
-    return `${sugg?suggestHtml(sugg,C,{t,startTime,n}):''}${head}${n?`<ol class="xa-plan">${rows}</ol>${sum}${edit&&trip?tripHtml(trip,T,t):''}`:sugg?'':`<div class="empty-note">${esc(t('Plan jest pusty. Dodaj miejsca z zakładki „Atrakcje”, dodaj własne miejsce albo poproś o propozycję trasy na wybrany czas.','The plan is empty. Add places from the Sights tab, add your own, or ask for a route suggestion for the time you have.'))}</div>`}${form}`;
+      :`<div class="xa-planbtns"><button type="button" class="btn-ghost xa-own" data-xp-add-open><i class="fa-solid fa-plus" aria-hidden="true"></i> ${esc(t('Dodaj własne miejsce','Add your own place'))}</button>${sugg||day?'':`<button type="button" class="btn-grad" data-xp-sugg-open><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> ${esc(t('Zaproponuj trasę','Suggest a route'))}</button>`}</div>`):'';
+    return `${day?dayHtml({...day, startTime, edit, n, mode:modeOf(C), t}):''}${sugg?suggestHtml(sugg,C,{t,startTime,n}):''}${head}${n?`<ol class="xa-plan">${rows}</ol>${sum}${edit&&trip?tripHtml(trip,T,t):''}`:sugg?'':`<div class="empty-note">${esc(t('Plan tego dnia jest pusty. Ustaw start i czas, a potem „Ułóż plan na ten dzień” — albo dodaj miejsca z zakładki „Atrakcje” lub własne.','This day’s plan is empty. Set the start and time, then “Plan this day” — or add places from the Sights tab or your own.'))}</div>`}${form}`;
+  }
+  // Plan dnia: dni pobytu (każdy z własnym planem), godzina startu, ile czasu na zwiedzanie, pieszo czy autem
+  // i „Ułóż plan na ten dzień” (bez miejsc z innych dni).
+  const DAY_BUDGETS=[60,120,180,240,300,360,480,600];
+  function dayHtml({days=[], day='', counts={}, budget=240, startTime='09:00', mode='walk', edit=true, n=0, canSuggest=true, t=PL}={}){
+    const chips=days.length>1?`<div class="xa-days" role="tablist" aria-label="${esc(t('Dzień zwiedzania','Sightseeing day'))}">${days.map((d,i)=>`<button type="button" role="tab" class="xa-dayc${d.value===day?' on':''}" data-xp-dayc="${esc(d.value)}" aria-selected="${d.value===day}"><b>${esc(t(`Dzień ${i+1}`,`Day ${i+1}`))}</b><small>${esc(d.label)}</small>${counts[d.value]?`<span class="xa-dayn" aria-label="${esc(plural(counts[d.value],t))}">${counts[d.value]}</span>`:''}</button>`).join('')}</div>`:'';
+    const mins=[...new Set([...DAY_BUDGETS, budget])].sort((a,b)=>a-b);
+    const form=edit?`<div class="xa-dayform">
+        <label class="xa-field"><span>${esc(t('Start o','Start at'))}</span><input type="time" data-xp-time value="${esc(startTime)}" step="900"></label>
+        <label class="xa-field"><span>${esc(t('Czas na zwiedzanie','Time for sightseeing'))}</span><select data-xp-daybudget>${mins.map(m=>`<option value="${m}" ${m===budget?'selected':''}>${esc(fmtMin(m,t))}</option>`).join('')}</select></label>
+        <div class="xa-field"><span>${esc(t('Jak się poruszasz','Getting around'))}</span><div class="xa-seg" role="group" aria-label="${esc(t('Jak się poruszasz','Getting around'))}"><button type="button" data-xp-mode="walk" class="${mode==='walk'?'on':''}" aria-pressed="${mode==='walk'}"><i class="fa-solid fa-person-walking" aria-hidden="true"></i> ${esc(t('Pieszo','Walk'))}</button><button type="button" data-xp-mode="car" class="${mode==='car'?'on':''}" aria-pressed="${mode==='car'}"><i class="fa-solid fa-car-side" aria-hidden="true"></i> ${esc(t('Autem','Car'))}</button></div></div>
+        ${canSuggest?`<button type="button" class="btn-grad xa-daygo" data-xp-dayplan><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> ${esc(n?t('Ułóż plan od nowa','Plan this day again'):t('Ułóż plan na ten dzień','Plan this day'))}</button>`:''}
+      </div>`:'';
+    return `<section class="xa-dayplan" aria-label="${esc(t('Plan dnia','Day plan'))}">${chips}${form}</section>`;
+  }
+  // Duża mapa planu: numery punktów, start, trasa po drogach; lista „Moje punkty” (wszystkie dni) i pełny ekran.
+  function mapHtml({items, C, T, others=[], full=false, t=PL}){
+    const st=items.length?originOf(items,0,C):null, opt=(v,l)=>`<option value="${esc(v)}">${esc(l)}</option>`;
+    const mine=`<optgroup label="${esc(t('Ten dzień','This day'))}">${has(st)?opt('start', `${t('Start','Start')}: ${st.label||''}`):''}${items.map((x,i)=>has(x)?opt(`p${i}`, `${i+1}. ${x.name}`):'').join('')}</optgroup>`;
+    const rest=others.map(o=>`<optgroup label="${esc(o.label)}">${o.items.map((x,j)=>has(x)?opt(`o${o.idx}:${j}`, x.name):'').join('')}</optgroup>`).join('');
+    return `<div class="xa-mapwrap${full?' full':''}" data-xa-mapwrap><div class="xa-maptools">
+        <label class="xa-mappick"><i class="fa-solid fa-location-dot" aria-hidden="true"></i><span class="visually-hidden">${esc(t('Pokaż na mapie','Show on the map'))}</span><select data-xp-mappick><option value="">${esc(t('Moje punkty…','My places…'))}</option>${mine}${rest}</select></label>
+        <button type="button" class="xa-mapbtn" data-xp-mapfit aria-label="${esc(t('Pokaż cały plan','Show the whole plan'))}"><i class="fa-solid fa-expand" aria-hidden="true"></i></button>
+        <button type="button" class="xa-mapbtn" data-xp-mapfull aria-pressed="${full}" aria-label="${esc(full?t('Zamknij pełny ekran','Exit full screen'):t('Mapa na pełny ekran','Full-screen map'))}"><i class="fa-solid fa-${full?'compress':'up-right-and-down-left-from-center'}" aria-hidden="true"></i></button>
+      </div><div class="xa-planmap" id="xpPlanMap" role="img" aria-label="${esc(t('Mapa planu z numerami punktów','Plan map with numbered stops'))}"></div>
+      <div class="xa-mapsum">${T.walkMin?`<i class="fa-solid fa-${T.mode==='car'?'car-side':'person-walking'}" aria-hidden="true"></i> ${T.routed?'':'≈ '}${esc(fmtKm(T.km,t))} · ${esc(fmtMin(T.walkMin,t))}`:''}</div></div>`;
   }
   // Gotowy plan jako etap podróży: wybór dnia, a w przebiegu podróży pojawia się ikona „Zwiedzanie”.
   function tripHtml({inTrip=false, day='', days=[], city=''}, T, t=PL){
@@ -235,14 +272,12 @@
       <form class="xa-fromform" data-xp-askfrom-form autocomplete="off" hidden><label class="cp-field"><span>${esc(t('Skąd zaczynasz','Where you start'))}</span><input id="xpAskFromName" name="name" required maxlength="120" placeholder="${esc(t('np. dworzec, kawiarnia, adres','e.g. station, café, address'))}"></label><span class="xa-addform-btns"><button type="submit" class="btn-grad">${esc(t('Ustaw','Set'))}</button></span></form></div>`;
   }
   // Propozycja trasy: wybór czasu, lista z godzinami i rodzajami, „Użyj tej trasy”.
-  const BUDGETS=[120,240,360,480];
   function suggestHtml({budget=240, list=[]}, C, {t=PL, startTime='09:00', n=0}={}){
     const T=totals(list, C), S=schedule(list, C, startTime), kinds=[...new Set(list.map(x=>kindLabel(x.kind,t)).filter(Boolean))];
     return `<section class="xa-sugg" aria-labelledby="xaSuggH"><div class="xa-sugg-head"><h5 id="xaSuggH"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> ${esc(t('Propozycja trasy','Suggested route'))}</h5><button type="button" class="xa-icon" data-xp-sugg-close aria-label="${esc(t('Zamknij propozycję','Close the suggestion'))}"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>
-      <p class="xa-sugg-tx">${esc(t('Ile masz czasu? Dobieramy najciekawsze miejsca różnego rodzaju tak, żeby zwiedzanie i dojścia zmieściły się w tym czasie.','How much time do you have? We pick the best-known places of different kinds so that visits and walking fit in it.'))}</p>
-      <div class="xa-kinds" role="group" aria-label="${esc(t('Czas na zwiedzanie','Time for sightseeing'))}">${BUDGETS.map(b=>`<button type="button" class="xa-kind${b===budget?' on':''}" data-xp-budget="${b}" aria-pressed="${b===budget}">${esc(fmtMin(b,t))}</button>`).join('')}</div>
-      ${list.length?`<ol class="xa-sugg-list">${list.map((x,i)=>`<li><span class="xa-num" aria-hidden="true">${i+1}</span><span><b>${esc(x.title||x.name)}</b><small>${S[i].arrive}–${S[i].leave} · ${esc([kindLabel(x.kind,t), fmtMin(visitMin(x),t), T.legs[i]!=null?`${t('dojście','walk')} ${fmtMin(walkMin(T.legs[i]),t)}`:''].filter(Boolean).join(' · '))}</small></span></li>`).join('')}</ol>
-        <p class="xa-sugg-sum">${esc(t(`Razem ${fmtMin(T.totalMin,t)}: ${plural(list.length,t)}${kinds.length?` (${kinds.join(', ')})`:''}, ${fmtKm(T.km,t)} pieszo.`,`Total ${fmtMin(T.totalMin,t)}: ${plural(list.length,t)}${kinds.length?` (${kinds.join(', ')})`:''}, ${fmtKm(T.km,t)} on foot.`))}</p>
+      <p class="xa-sugg-tx">${esc(t(`Najciekawsze miejsca różnego rodzaju na ${fmtMin(budget,t)} — razem ze zwiedzaniem i dojściami. Bez miejsc zaplanowanych na inne dni. Czas zmienisz wyżej.`,`The best-known places of different kinds for ${fmtMin(budget,t)}, visits and travel included. Places planned for other days are left out. Change the time above.`))}</p>
+      ${list.length?`<ol class="xa-sugg-list">${list.map((x,i)=>`<li><span class="xa-num" aria-hidden="true">${i+1}</span><span><b>${esc(x.title||x.name)}</b><small>${S[i].arrive}–${S[i].leave} · ${esc([kindLabel(x.kind,t), fmtMin(visitMin(x),t), T.legs[i]!=null?`${T.mode==='car'?t('dojazd','drive'):t('dojście','walk')} ${fmtMin(T.mins[i]||0,t)}`:''].filter(Boolean).join(' · '))}</small></span></li>`).join('')}</ol>
+        <p class="xa-sugg-sum">${esc(t(`Razem ${fmtMin(T.totalMin,t)}: ${plural(list.length,t)}${kinds.length?` (${kinds.join(', ')})`:''}, ≈ ${fmtKm(T.km,t)} ${T.mode==='car'?'autem':'pieszo'}.`,`Total ${fmtMin(T.totalMin,t)}: ${plural(list.length,t)}${kinds.length?` (${kinds.join(', ')})`:''}, ≈ ${fmtKm(T.km,t)} ${T.mode==='car'?'by car':'on foot'}.`))}</p>
         <div class="xa-addform-btns"><button type="button" class="btn-grad" data-xp-sugg-use="replace"><i class="fa-solid fa-check" aria-hidden="true"></i> ${esc(n?t('Zastąp mój plan','Replace my plan'):t('Użyj tej trasy','Use this route'))}</button>${n?`<button type="button" class="btn-ghost" data-xp-sugg-use="append">${esc(t('Dopisz do planu','Add to my plan'))}</button>`:''}</div>`
       :`<div class="empty-note">${esc(t('Brak atrakcji z położeniem, które zmieszczą się w tym czasie.','No attractions with a map position fit in this time.'))}</div>`}</section>`;
   }
@@ -260,5 +295,5 @@
   }
 
 
-  root.PVX={esc, km, legs, totals, shortest, mapsUrl, walkMin, fmtKm, fmtMin, visitMin, originOf, schedule, suggest, whereHtml, suggestHtml, tripHtml, fromAskHtml, scopeHtml, countryListHtml, dayTripHtml, dayTripFormHtml, headHtml, tabsHtml, attrListHtml, detailHtml, planHtml, askHtml, KIND};
+  root.PVX={esc, km, legs, legMins, moveMin, carMin, dayHtml, mapHtml, totals, shortest, mapsUrl, walkMin, fmtKm, fmtMin, visitMin, originOf, schedule, suggest, whereHtml, suggestHtml, tripHtml, fromAskHtml, scopeHtml, countryListHtml, dayTripHtml, dayTripFormHtml, headHtml, tabsHtml, attrListHtml, detailHtml, planHtml, askHtml, KIND};
 })(typeof window!=='undefined'?window:globalThis);

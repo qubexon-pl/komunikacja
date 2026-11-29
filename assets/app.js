@@ -5544,7 +5544,7 @@ function tourChips(f){
   const T=f.trip; if(!T) return '';
   const groups=xpGroups(T).filter(g=>g.items.length||g.trip); if(!groups.length) return '';
   const n=k=>`${k} ${L2(k===1?'miejsce':k%10>=2&&k%10<=4&&(k%100<12||k%100>14)?'miejsca':'miejsc', k===1?'place':'places')}`;
-  return `<div class="tl-tours">${groups.map(g=>`<button type="button" class="tl-tour${g.inTrip?' on':''}" data-next-open="${esc(tidOf(f))}" data-next-sheet="city" data-xp-tour="${esc(g.city)}"><i class="fa-solid fa-${g.trip?'route':'person-walking'}" aria-hidden="true"></i> <span>${esc(g.trip?L2('Wycieczka','Day trip'):L2('Zwiedzanie','Sightseeing'))}: <b>${esc(g.name||String(g.city).split(',')[0])}</b> · ${esc(n(g.items.length))}${g.inTrip&&g.day?` · ${esc(longDay(g.day,{day:'numeric', month:'short'}))}`:''}</span></button>`).join('')}</div>`;
+  return `<div class="tl-tours">${groups.map(g=>`<button type="button" class="tl-tour${g.inTrip?' on':''}" data-next-open="${esc(tidOf(f))}" data-next-sheet="city" data-xp-tour="${esc(g.city)}" data-xp-tour-day="${esc(g.day||'')}"><i class="fa-solid fa-${g.trip?'route':'person-walking'}" aria-hidden="true"></i> <span>${esc(g.trip?L2('Wycieczka','Day trip'):L2('Zwiedzanie','Sightseeing'))}: <b>${esc(g.name||String(g.city).split(',')[0])}</b> · ${esc(n(g.items.length))}${g.inTrip&&g.day?` · ${esc(longDay(g.day,{day:'numeric', month:'short'}))}`:''}</span></button>`).join('')}</div>`;
 }
 /* 9a/9b: najbliższa podróż nie jest już osobną kartą nad listą (była wtedy dwa razy): to jej własny wiersz na osi
    „Nadchodzące” jest wyróżniony i dostaje akcje dobrane do etapu podróży. Tu powstaje tylko ta wyróżniona część. */
@@ -6029,9 +6029,39 @@ async function setLocationViewer(f, viewerId, on, input){
   } finally { input.disabled=false; }
 }
 document.addEventListener('visibilitychange', ()=>{ if(!document.hidden) sendMyLocation(); });
+// Odświeżenie strony w tle nie kasuje tego, co ktoś właśnie wpisuje: zmienione pola i kursor wracają na miejsce,
+// o ile zapisany stan pola (wartość domyślna) się nie zmienił.
+function fieldKey(el, i){ return el.id?'#'+el.id:el.name?`${el.closest('form')?.className||''}|${el.name}|${i}`:''; }
+function keepFields(root){
+  const out=new Map(), seen=new Map();
+  root.querySelectorAll('input, textarea, select').forEach(el=>{
+    const n=(seen.get(el.name)||0); seen.set(el.name, n+1);
+    const k=fieldKey(el, n); if(!k || el.type==='hidden' || el.type==='file') return;
+    const def=el.tagName==='SELECT'?[...el.options].map(o=>o.defaultSelected?'1':'0').join(''):el.type==='checkbox'||el.type==='radio'?String(el.defaultChecked):el.defaultValue;
+    const cur=el.tagName==='SELECT'?[...el.options].map(o=>o.selected?'1':'0').join(''):el.type==='checkbox'||el.type==='radio'?String(el.checked):el.value;
+    const focus=document.activeElement===el;
+    if(cur!==def || focus) out.set(k,{def, cur, focus, sel:focus&&typeof el.selectionStart==='number'?[el.selectionStart, el.selectionEnd]:null});
+  });
+  return out;
+}
+function restoreFields(root, keep){
+  if(!keep?.size) return;
+  const seen=new Map();
+  root.querySelectorAll('input, textarea, select').forEach(el=>{
+    const n=(seen.get(el.name)||0); seen.set(el.name, n+1);
+    const v=keep.get(fieldKey(el, n)); if(!v) return;
+    const def=el.tagName==='SELECT'?[...el.options].map(o=>o.defaultSelected?'1':'0').join(''):el.type==='checkbox'||el.type==='radio'?String(el.defaultChecked):el.defaultValue;
+    if(def===v.def && v.cur!==v.def){
+      if(el.tagName==='SELECT') [...el.options].forEach((o,i)=>{ o.selected=v.cur[i]==='1'; });
+      else if(el.type==='checkbox'||el.type==='radio') el.checked=v.cur==='true'; else el.value=v.cur;
+    }
+    if(v.focus && document.activeElement!==el){ el.focus({preventScroll:true}); if(v.sel) try{ el.setSelectionRange(v.sel[0], v.sel[1]); }catch(e){} }
+  });
+}
 function renderTripPage(){
   const page=document.getElementById('tripPage'); if(!page) return;
   const f=findTrip(TRIPV.id);
+  TRIPV.lastHtml=TRIPV.lastHtml||''; const drawn=TRIPV.lastHtml; TRIPV.lastHtml='';
   if(!f){ page.innerHTML=`<div class="empty-note">Nie znaleźliśmy tej podróży. Zobacz <a href="/my-trips" data-go-mytrips>Moje podróże</a> albo <a href="/favourites#trips" data-fav-goto>ulubione</a>.</div>`; stopVehicles(); return; }
   const booked=f.status==='booked', T=f.trip||null, fl=savedFlight(f);
   setHeroTitle('Szczegóły podróży'); document.getElementById('heroLead').textContent=tripLead(f);
@@ -6121,8 +6151,16 @@ function paintTripPage(page, f, T, head, flow, stepPanel, costs, cityBox, day, b
   const sheet=TRIPV.sheet?`<div class="tp-sheet-layer${was?' show':''}" data-tp-sheet-layer><div class="tp-sheet tp-sheet-${TRIPV.sheet}" data-sheet="${esc(key)}" data-pv-trap role="dialog" aria-modal="true" aria-label="${esc(TRIPV.sheet==='step'?L2('Etap podróży','Trip stage'):TP_SHEETS[TRIPV.sheet]?.[1]||'')}">
       <div class="tp-sheet-bar">${TRIPV.back?`<button type="button" class="btn-ghost tp-sheet-back" data-tp-sheet-back><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> ${L2('Wróć','Back')}</button>`:''}${TRIPV.sheet!=='step'&&TP_SHEETS[TRIPV.sheet]?`<h4><i class="fa-solid fa-${TP_SHEETS[TRIPV.sheet][0]}" aria-hidden="true"></i> ${TP_SHEETS[TRIPV.sheet][1]}</h4>`:'<span></span>'}<button type="button" class="tp-sheet-x" data-tp-sheet-close aria-label="${L2('Zamknij','Close')}"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>
       <div class="tp-sheet-body">${body}</div></div></div>`:'';
-  page.innerHTML=`<div class="tp">${head}${flow}${tripTools(f,T,costs,cityBox)}</div>${sheet}`;
+  const html=`<div class="tp">${head}${flow}${tripTools(f,T,costs,cityBox)}</div>${sheet}`;
+  // Nic się nie zmieniło (np. odświeżenie ceny, alertów, udostępnień w tle): nie ruszamy strony — formularze i mapy zostają.
+  if(page.dataset.tid===String(f.tid||f.id||'') && drawn===html && page.firstElementChild){ TRIPV.lastHtml=html; return; }
+  const keep=keepFields(page);
+  // Na czas podmiany strona trzyma swoją wysokość, żeby przeglądarka nie przycięła przewinięcia (skok na górę).
+  page.style.minHeight=page.offsetHeight+'px';
+  page.innerHTML=html; TRIPV.lastHtml=html; page.dataset.tid=String(f.tid||f.id||'');
+  restoreFields(page, keep);
   if(window.scrollY!==y) window.scrollTo(0,y);
+  requestAnimationFrame(()=>{ page.style.minHeight=''; if(Math.abs(window.scrollY-y)>2 && document.documentElement.scrollHeight-innerHeight>=y) window.scrollTo(0,y); });
   // Na telefonie przebieg podróży to poziomy pasek: przewijamy go do bieżącego kroku (bez przewijania strony).
   const strip=page.querySelector('.tp-flow'), cur=strip?.querySelector('.tp-point.on');
   if(strip && cur && strip.scrollWidth>strip.clientWidth) strip.scrollLeft=Math.max(0, cur.offsetLeft-strip.offsetLeft-(strip.clientWidth-cur.offsetWidth)/2);
@@ -6179,14 +6217,50 @@ function tripCities(T, f){
 }
 // Domyślnie wybrane miasto: ostatnie miasto podróży (nie wycieczka jednodniowa).
 const cityAtOf=cities=>{ let i=cities.length-1; while(i>0 && cities[i].dayTrip) i--; return Math.min(TRIPV.cityAt??i, cities.length-1); };
+// Hotel bez współrzędnych (np. dodany ręcznie, a adresu nie znaleźliśmy od razu): szukamy go po adresie, zanim
+// plan zwiedzania pokaże start. Znalezione położenie zapisujemy w podróży, żeby nie szukać przy każdym otwarciu.
+const HOTEL_GEO=new Map();
+async function geocodeFirst(queries){
+  for(const q of queries){
+    if(!q || q.length<3) continue;
+    const r=await fetch('/api/geocode?'+new URLSearchParams({q, scope:'world'})).then(x=>x.ok?x.json():null).catch(()=>null);
+    const p=r?.places?.[0]?.points?.[0]; if(p) return {lat:+p[0], lon:+p[1]};
+  }
+  return null;
+}
+// Kolejne próby: pełny adres, sam adres bez kraju, ulica z kodem i miejscowością, nazwa hotelu z miastem.
+function hotelQueries(h, city=''){
+  const a=String(h?.address||'').trim(), parts=a.split(',').map(x=>x.trim()).filter(Boolean);
+  const town=parts.find(x=>/^\d{2}[-\s]?\d{3}\s+\S/.test(x))?.replace(/^\d{2}[-\s]?\d{3}\s+/,'')||'';
+  const out=[a, parts.length>2?parts.slice(0,-1).join(', '):'', town&&parts[0]?`${parts[0]}, ${town}`:'', h?.name&&(town||city)?`${h.name}, ${town||city}`:'', city&&a&&!a.toLowerCase().includes(city.toLowerCase())?`${a}, ${city}`:''];
+  return [...new Set(out.filter(Boolean))];
+}
+function hotelPoint(T){
+  const h=T?.hotel; if(!h) return null;
+  if(h.lat!=null && h.lon!=null) return {lat:+h.lat, lon:+h.lon, label:h.name||L2('Nocleg','Your stay'), stay:true};
+  const key=`${h.name||''}|${h.address||''}`; if(!h.address && !h.name) return null;
+  if(HOTEL_GEO.has(key)) return HOTEL_GEO.get(key);
+  HOTEL_GEO.set(key, null);
+  geocodeFirst(hotelQueries(h, T.airport?.city||T.centre?.label||T.dest?.label||'')).then(p=>{
+    if(!p) return;
+    HOTEL_GEO.set(key, {...p, label:h.name||L2('Nocleg','Your stay'), stay:true});
+    const f=findTrip(TRIPV.id);
+    if(f?.trip?.hotel && `${f.trip.hotel.name||''}|${f.trip.hotel.address||''}`===key && f.trip.hotel.lat==null && !f.shared){
+      f.trip={...f.trip, hotel:{...f.trip.hotel, lat:p.lat, lon:p.lon}}; saveFavorites().catch(()=>{});
+    }
+    if(S.sub==='trip') renderTripPage();
+  });
+  return null;
+}
 function baseCities(T, f){
-  const pt=x=>x?.lat!=null?{lat:x.lat, lon:x.lon}:null, hotel=T.hotel?.lat!=null?{lat:T.hotel.lat, lon:T.hotel.lon, label:T.hotel.name}:null;
+  const pt=x=>x?.lat!=null?{lat:x.lat, lon:x.lon}:null, hotel=hotelPoint(T);
   if(T.airport && !T.ground && !T.multi){
     // Każda podróż ma plan zwiedzania: bez zapisanego położenia miasta szukamy go po nazwie, bez strefy czasowej
     // lotniska bierzemy strefę urządzenia (wyszukiwarka przejazdów i tak pyta o godzinę).
     const name=T.centre?.label||T.airport.city||f.to, centre=pt(T.centre)||pt(T.dest)||pt(T.airport)||cityGuess(name); if(!centre) return [];
     return [{label:name, centre, zone:T.airport.zone||Intl.DateTimeFormat().resolvedOptions().timeZone||'Europe/Warsaw', code:T.airport.code,
-      home:hotel||(T.dest?.lat!=null&&T.centre&&T.dest.lat!==T.centre.lat?{lat:T.dest.lat, lon:T.dest.lon, label:T.dest.label}:null)}];
+      // Start „Nocleg” to wyłącznie hotel. Bez hotelu — cel dojazdu z lotniska, ale nigdy samo lotnisko.
+      home:hotel||(!T.hotel&&T.dest?.lat!=null&&T.centre&&T.dest.lat!==T.centre.lat&&!(T.airport?.lat!=null&&window.PVX&&PVX.km(T.dest,T.airport)<3)?{lat:T.dest.lat, lon:T.dest.lon, label:T.dest.label}:null)}];
   }
   // Bez samolotu jedziemy po Polsce; miasto osiągnięte lotem w podróży w etapach ma strefę swojego lotniska.
   const zoneOf=label=>(T.legs||[]).find(L=>L.kind==='flight' && L.to===label)?.snap?.airport?.zone || 'Europe/Warsaw';
@@ -6231,17 +6305,36 @@ function cityExploreBox(f, T){
 /* ---------- Trasa zwiedzania: o mieście z Wikipedii, atrakcje z Wikipedii z opisami, własna trasa (atrakcje i miejsca
    dodane ręcznie) w wybranej kolejności z odległościami, i pytania do AI. HTML w app.explore.js (PVX). Trasa jest
    zapisana w podróży jako lista {city, items} pod „explore”, tak jak przejazdy po mieście pod „local”. ---------- */
-const XP={tab:'', info:new Map(), data:new Map(), err:new Map(), busy:new Set(), kind:'', sort:'popular', limit:20, open:new Set(), adding:false, chats:new Map(), asking:'', askErr:'', draft:'', addDraft:'', focus:'', fromEdit:'', sugg:null, scope:'city', country:new Map(), countryBusy:new Set(), countryErr:new Map(), maxKm:0, countryLimit:30, tripForm:false};
+const XP={days:new Map(), routes:new Map(), mapFull:false, mapView:null, tab:'', info:new Map(), data:new Map(), err:new Map(), busy:new Set(), kind:'', sort:'popular', limit:20, open:new Set(), adding:false, chats:new Map(), asking:'', askErr:'', draft:'', addDraft:'', focus:'', fromEdit:'', sugg:null, scope:'city', country:new Map(), countryBusy:new Set(), countryErr:new Map(), maxKm:0, countryLimit:30, tripForm:false};
 const XP_MAX=20; // punktów trasy w jednym mieście (limit długości list przy zapisie)
 const xpLang=()=>isEn()?'en':'pl';
 const xpKey=c=>`${(+c.centre.lat).toFixed(2)},${(+c.centre.lon).toFixed(2)}|${xpLang()}`;
 function xpGroups(T){ return Array.isArray(T?.explore)?T.explore.filter(x=>x?.city&&Array.isArray(x.items)):[]; }
-function xpItems(T, key){ return (xpGroups(T).find(x=>x.city===key)?.items||[]).slice(); }
+/* Plan zwiedzania na dni: każdy dzień pobytu ma własny plan — osobna grupa {city, day, items, start, budget, mode}.
+   Starszy zapis bez dnia jest planem pierwszego dnia. Wycieczka jednodniowa (grupa z „trip”) ma jeden plan. */
+const xpDayOf=(g, days)=>g.day||days[0]?.value||'';
+function xpDaysFor(T){ const f=findTrip(TRIPV.id); return f&&f.trip===T?xpTripDays(f):[]; }
+function xpIsDayTrip(T, key){ return xpGroups(T).some(g=>g.city===key && g.trip); }
+function xpActiveDay(T, key){
+  const days=xpDaysFor(T); if(!days.length || xpIsDayTrip(T,key)) return '';
+  const want=XP.days.get(`${TRIPV.id}|${key}`); if(want && days.some(d=>d.value===want)) return want;
+  const today=ymdOf(0), planned=xpGroups(T).filter(g=>g.city===key && g.items.length).map(g=>xpDayOf(g,days)).filter(d=>days.some(x=>x.value===d)).sort();
+  return days.some(d=>d.value===today)?today:planned[0]||days[0].value;
+}
+function xpGroupOf(T, key){
+  const day=xpActiveDay(T,key), days=xpDaysFor(T);
+  return xpGroups(T).find(g=>g.city===key && (!day || xpDayOf(g,days)===day));
+}
+function xpItems(T, key){ return (xpGroupOf(T,key)?.items||[]).slice(); }
+// Miejsca z planów innych dni tego miasta: nie proponujemy ich ponownie, a na mapie są szare.
+function xpOtherDays(T, key){ const day=xpActiveDay(T,key), days=xpDaysFor(T); return day?xpGroups(T).filter(g=>g.city===key && !g.trip && xpDayOf(g,days)!==day && g.items.length).map(g=>({day:xpDayOf(g,days), items:g.items})).sort((a,b)=>a.day.localeCompare(b.day)):[]; }
 function xpSave(f, key, items, extra){
-  const was=xpGroups(f.trip).find(x=>x.city===key)||{}, meta={};
-  // Ustawienia planu: godzina startu, czy plan jest etapem podróży, jego dzień i nazwa miasta.
-  for(const k of ['start','inTrip','day','name','trip','lat','lon','wiki']){ const v=extra&&k in extra?extra[k]:was[k]; if(v!=null && v!=='' && v!==false) meta[k]=v; }
-  const groups=xpGroups(f.trip).filter(x=>x.city!==key); if(items.length||meta.trip) groups.push({city:key, items:items.slice(0,XP_MAX), ...meta});
+  const day=xpActiveDay(f.trip,key), days=xpTripDays(f), was=xpGroupOf(f.trip,key)||{}, meta={};
+  // Ustawienia planu: godzina startu, czas na zwiedzanie, sposób poruszania się, czy plan jest etapem podróży, dzień i nazwa miasta.
+  for(const k of ['start','budget','mode','inTrip','day','name','trip','lat','lon','wiki']){ const v=extra&&k in extra?extra[k]:was[k]; if(v!=null && v!=='' && v!==false) meta[k]=v; }
+  if(day) meta.day=day;
+  const groups=xpGroups(f.trip).filter(x=>!(x.city===key && (!day || xpDayOf(x,days)===day)));
+  if(items.length||meta.trip||meta.start||meta.budget||meta.mode) groups.push({city:key, items:items.slice(0,XP_MAX), ...meta});
   f.trip={...f.trip, explore:groups}; saveFavorites().catch(e=>console.warn('Nie zapisano trasy zwiedzania', e)); renderTripPage();
 }
 const xpStart=c=>c.home?.lat!=null?{lat:c.home.lat, lon:c.home.lon, label:c.home.label||L2('nocleg','your stay')}:null;
@@ -6262,13 +6355,60 @@ function tourFlowPoints(T){
   const n=k=>`${k} ${L2(k===1?'miejsce':k%10>=2&&k%10<=4&&(k%100<12||k%100>14)?'miejsca':'miejsc', k===1?'place':'places')}`;
   return xpGroups(T).filter(g=>g.inTrip && (g.items.length||g.trip)).sort((a,b)=>String(a.day||'').localeCompare(String(b.day||''))).map(g=>`<button type="button" class="tp-point tp-tour" data-tp-sheet="city" data-xp-tour="${esc(g.city)}"><i class="fa-solid fa-${g.trip?'route':'person-walking'}" aria-hidden="true"></i><small>${g.trip?L2('Wycieczka','Day trip'):L2('Zwiedzanie','Sightseeing')}</small><b>${esc(`${g.day?fmtDay(g.day)+' ':''}${g.start||'09:00'}`)}</b><span>${esc(`${g.name||String(g.city).split(',')[0]} · ${n(g.items.length)}`)}</span></button>`);
 }
-const xpStartTime=(f,c)=>{ const v=xpGroups(f.trip).find(x=>x.city===localKey(c))?.start; return /^\d\d:\d\d$/.test(v||'')?v:'09:00'; };
-// Propozycja trasy na wybrany czas z atrakcji Wikipedii (bez tych, które już są w planie).
+const xpStartTime=(f,c)=>{ const v=xpGroupOf(f.trip,localKey(c))?.start; return /^\d\d:\d\d$/.test(v||'')?v:'09:00'; };
+const xpBudget=(f,c)=>{ const v=+xpGroupOf(f.trip,localKey(c))?.budget; return v>=30&&v<=720?v:240; };
+const xpMode=(f,c)=>xpGroupOf(f.trip,localKey(c))?.mode==='car'?'car':'walk';
+// Propozycja trasy na wybrany czas z atrakcji Wikipedii — bez tych, które już są w planie tego dnia i w planach innych dni.
 function xpSuggest(f, c, budget){
-  const items=xpItems(f.trip,localKey(c)), have=items.map(x=>x.wiki).filter(Boolean);
-  XP.sugg={budget, list:PVX.suggest(XP.data.get(xpKey(c))?.attractions||[], {ctx:xpCtx(c), budget, max:XP_MAX, have})};
+  const key=localKey(c), items=xpItems(f.trip,key), have=[...items, ...xpOtherDays(f.trip,key).flatMap(d=>d.items)].map(x=>x.wiki).filter(Boolean);
+  XP.sugg={budget, list:PVX.suggest(XP.data.get(xpKey(c))?.attractions||[], {ctx:{...xpCtx(c), mode:xpMode(f,c)}, budget, max:XP_MAX, have})};
 }
 const xpId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,5);
+// Dane do „Planu dnia”: dni pobytu z liczbą zaplanowanych miejsc, wybrany dzień, czas i sposób poruszania się.
+function xpDayInfo(f, c, data){
+  const key=localKey(c), day=xpActiveDay(f.trip,key), all=xpTripDays(f), days=day?all:[], counts={};
+  xpGroups(f.trip).filter(g=>g.city===key && !g.trip).forEach(g=>{ const d=xpDayOf(g,all); counts[d]=(counts[d]||0)+g.items.length; });
+  return {days, day, counts, budget:xpBudget(f,c), canSuggest:!!data?.attractions?.length || !XP.info.has(xpKey(c))};
+}
+/* Prawdziwa trasa planu: punkty idące po kolei („z poprzedniego miejsca”) to jeden odcinek zapytania /api/tour
+   (chodnikami albo drogami); punkt z innym startem zaczyna nowy odcinek. Bez odpowiedzi — szacunek i linia prosta. */
+function xpChains(items, ctx){
+  const chains=[]; let cur=null;
+  items.forEach((x,i)=>{ const o=PVX.originOf(items,i,ctx);
+    if(x.lat==null || !o){ cur=null; return; }
+    if(o.kind==='prev' && cur){ cur.pts.push(x); cur.idx.push(i); }
+    else { cur={pts:[o,x], idx:[i], origin:o}; chains.push(cur); }
+  });
+  return chains;
+}
+const xpTourKey=(mode, pts)=>mode+'|'+pts.map(p=>`${(+p.lat).toFixed(5)},${(+p.lon).toFixed(5)}`).join('|');
+const XP_ROUTE_BUSY=new Set();
+async function xpFetchTour(key, mode, pts){
+  if(XP_ROUTE_BUSY.has(key)) return; XP_ROUTE_BUSY.add(key);
+  try{
+    const r=await fetch('/api/tour?'+new URLSearchParams({mode, pts:pts.map(p=>`${(+p.lat).toFixed(5)},${(+p.lon).toFixed(5)}`).join('|')}));
+    const d=r.ok?await r.json():null;
+    XP.routes.set(key, d&&Array.isArray(d.points)&&Array.isArray(d.legs)&&d.legs.length===pts.length-1?d:null);
+  }catch(e){ XP.routes.set(key, null); }
+  XP_ROUTE_BUSY.delete(key);
+  if(S.sub==='trip' && TRIPV.sheet==='city') renderTripPage();
+}
+function xpRoute(items, ctx, mode){
+  const legs=[], lines=[];
+  for(const ch of xpChains(items, ctx)){
+    const key=xpTourKey(mode, ch.pts), r=XP.routes.get(key);
+    if(r===undefined) xpFetchTour(key, mode, ch.pts);
+    if(r){ ch.idx.forEach((i,j)=>{ legs[i]=r.legs[j]; }); lines.push({pts:r.points, ok:true, origin:ch.origin}); }
+    else lines.push({pts:ch.pts.map(p=>[+p.lat,+p.lon]), ok:false, origin:ch.origin});
+  }
+  return {legs, lines};
+}
+// Wszystko, czego potrzebują plan i mapa: kontekst (nocleg, centrum, sposób, trasa), punkty i plany innych dni.
+function xpPlanCtx(f, c){
+  const key=localKey(c), items=xpItems(f.trip,key), mode=xpMode(f,c), base={...xpCtx(c), mode}, route=xpRoute(items, base, mode);
+  const all=xpTripDays(f), others=xpOtherDays(f.trip,key).map((o,idx)=>{ const i=all.findIndex(d=>d.value===o.day); return {idx, day:o.day, items:o.items, label:L2(`Dzień ${i+1} · ${all[i]?.label||o.day}`,`Day ${i+1} · ${all[i]?.label||o.day}`)}; });
+  return {key, items, mode, ctx:{...base, route:{legs:route.legs}}, lines:route.lines, others};
+}
 async function xpLoad(c){
   const key=xpKey(c); if(XP.busy.has(key)) return;
   XP.busy.add(key); XP.err.delete(key);
@@ -6294,7 +6434,8 @@ function exploreBox(f, c, more){
   if(!XP.tab || (XP.tab==='ask'&&!ask)) XP.tab=items.length?'plan':'attr';
   if(TRIPV.city) XP.tab='more';
   const inPlan=new Set(items.map(x=>x.wiki).filter(Boolean)), byId=new Map((data?.attractions||[]).map(a=>[a.id,a]));
-  const panel=XP.tab==='plan'?PVX.planHtml({items, ctx:xpCtx(c), edit, t:L2, adding:XP.adding, startTime:xpStartTime(f,c), fromEdit:XP.fromEdit, sugg:edit?XP.sugg:null, trip:xpTripState(f,c)})
+  const P=XP.tab==='plan'?xpPlanCtx(f,c):null;
+  const panel=XP.tab==='plan'?PVX.planHtml({items, ctx:P.ctx, edit, t:L2, adding:XP.adding, startTime:xpStartTime(f,c), fromEdit:XP.fromEdit, sugg:edit?XP.sugg:null, trip:xpTripState(f,c), day:xpDayInfo(f,c,data), others:P.others, mapFull:XP.mapFull})
     :XP.tab==='ask'?PVX.askHtml({thread:XP.chats.get(`${f.tid}|${localKey(c)}`)||[], busy:XP.asking===`${f.tid}|${localKey(c)}`, err:XP.askErr, byId, inPlan, edit, t:L2, city:xpCityName(c)})
     :XP.tab==='more'?more()
     :PVX.scopeHtml(XP.scope, XP.country.get(xpCountryKey(c))?.country||XP.info.get(key)?.facts?.country||'', L2)+(XP.scope==='country'?xpCountryList(f,c,inPlan,edit)
@@ -6344,7 +6485,7 @@ async function xpDayTripByName(f, form){
   XP.tripForm=false; XP.tripPick=null;
   xpAddDayTrip(f, {name:name.split(',')[0].trim(), lat:at[0], lon:at[1]});
 }
-function xpTripState(f, c){ const g=xpGroups(f.trip).find(x=>x.city===localKey(c))||{}, days=xpTripDays(f); return {inTrip:!!g.inTrip, day:g.day||days[0]?.value||'', days, city:xpCityName(c)}; }
+function xpTripState(f, c){ const key=localKey(c), g=xpGroupOf(f.trip,key)||{}, days=xpTripDays(f), day=xpActiveDay(f.trip,key); return {inTrip:!!g.inTrip, day:day||g.day||days[0]?.value||'', days:day?[]:days, city:xpCityName(c)}; }
 // Okno ze szczegółami atrakcji (id z Wikipedii) albo punktu planu (planId).
 function xaOpen(f, {id='', planId=''}={}){
   const c=aiCity(f); if(!c || !window.PVUI) return;
@@ -6381,16 +6522,29 @@ function xpMiniMap(){
 function xpPlanMap(){
   const el=document.getElementById('xpPlanMap'); if(!el || !window.L) return;
   const f=findTrip(TRIPV.id), c=f&&aiCity(f); if(!c?.centre) return;
-  const ctx=xpCtx(c), items=xpItems(f.trip,localKey(c)), T=PVX.totals(items, ctx);
-  if(XPMAP.el!==el){ XPMAP.map?.remove(); XPMAP.el=el; XPMAP.base=[]; XPMAP.baseKey=''; XPMAP.map=L.map(el,{zoomControl:true, maxZoom:18, scrollWheelZoom:false}); XPMAP.map.attributionControl.setPrefix(false); XPMAP.layer=L.layerGroup().addTo(XPMAP.map); }
-  pickBaseLayer(XPMAP.map, XPMAP); XPMAP.layer.clearLayers();
-  const pts=[];
-  items.forEach((x,i)=>{ const o=T.origins[i];
-    if(o && x.lat!=null){ L.polyline([[o.lat,o.lon],[x.lat,x.lon]],{color:'#2b8a3e', weight:3, opacity:.8, dashArray:o.kind==='prev'?null:'6 6'}).addTo(XPMAP.layer); if(o.kind!=='prev'){ L.circleMarker([o.lat,o.lon],{radius:6, color:'#fff', weight:2, fillColor:'#495057', fillOpacity:1}).bindTooltip(o.label||'').addTo(XPMAP.layer); pts.push([o.lat,o.lon]); } }
-    if(x.lat!=null){ L.marker([x.lat,x.lon],{icon:L.divIcon({className:'xa-pin', html:`<span>${i+1}</span>`, iconSize:[26,26], iconAnchor:[13,13]}), title:x.name, keyboard:false}).addTo(XPMAP.layer); pts.push([x.lat,x.lon]); }
+  const P=xpPlanCtx(f,c), {items, ctx}=P;
+  // Ten sam plan po odświeżeniu strony: mapa zostaje tam, gdzie ją przesunięto, zamiast wracać do widoku całego planu.
+  const sig=[TRIPV.id, P.key, xpActiveDay(f.trip,P.key), ...items.map(x=>`${x.lat},${x.lon}`)].join('|'), prev=XPMAP.map&&XPMAP.sig===sig?{c:XPMAP.map.getCenter(), z:XPMAP.map.getZoom()}:null;
+  if(XPMAP.el!==el){ XPMAP.map?.remove(); XPMAP.el=el; XPMAP.base=[]; XPMAP.baseKey=''; XPMAP.map=L.map(el,{zoomControl:true, maxZoom:19, scrollWheelZoom:XP.mapFull, tap:true}); XPMAP.map.attributionControl.setPrefix(false); XPMAP.layer=L.layerGroup().addTo(XPMAP.map); }
+  pickBaseLayer(XPMAP.map, XPMAP); XPMAP.layer.clearLayers(); XPMAP.marks=new Map();
+  const pts=[], color=P.mode==='car'?'#1c7ed6':'#2b8a3e';
+  // Plany innych dni: małe szare punkty, żeby było widać, co już jest zaplanowane.
+  P.others.forEach(o=>o.items.forEach((x,j)=>{ if(x.lat==null) return; const m=L.circleMarker([x.lat,x.lon],{radius:5, color:'#fff', weight:1.5, fillColor:'#868e96', fillOpacity:.9}).bindTooltip(`${x.name} — ${o.label}`).addTo(XPMAP.layer); XPMAP.marks.set(`o${o.idx}:${j}`, m); }));
+  P.lines.forEach(ln=>{
+    if(ln.pts.length>1) L.polyline(ln.pts,{color, weight:ln.ok?5:3, opacity:ln.ok?.85:.6, dashArray:ln.ok?null:'6 8', lineJoin:'round'}).addTo(XPMAP.layer);
+    const o=ln.origin; if(o && o.kind!=='prev'){ const m=L.marker([o.lat,o.lon],{icon:L.divIcon({className:'xa-pin xa-pin-start', html:`<i class="fa-solid fa-${o.kind==='home'?'bed':o.kind==='centre'?'city':'location-dot'}"></i>`, iconSize:[30,30], iconAnchor:[15,15]}), title:o.label||'', keyboard:false}).bindTooltip(`${o.kind==='home'?L2('Start (nocleg)','Start (your stay)'):L2('Start','Start')}: ${o.label||''}`).addTo(XPMAP.layer); if(!XPMAP.marks.has('start')) XPMAP.marks.set('start', m); pts.push([o.lat,o.lon]); }
   });
-  if(pts.length) XPMAP.map.fitBounds(L.latLngBounds(pts).pad(.15), {maxZoom:16}); else XPMAP.map.setView([ctx.centre.lat, ctx.centre.lon], 14);
+  items.forEach((x,i)=>{ if(x.lat==null) return; const m=L.marker([x.lat,x.lon],{icon:L.divIcon({className:'xa-pin', html:`<span>${i+1}</span>`, iconSize:[28,28], iconAnchor:[14,14]}), title:x.name, keyboard:false}).bindPopup(`<b>${esc(x.name)}</b>${x.note?`<br><small>${esc(x.note)}</small>`:''}`).addTo(XPMAP.layer); XPMAP.marks.set(`p${i}`, m); pts.push([x.lat,x.lon]); });
+  XPMAP.fit=()=>{ if(pts.length) XPMAP.map.fitBounds(L.latLngBounds(pts).pad(.12), {maxZoom:16}); else XPMAP.map.setView([ctx.centre.lat, ctx.centre.lon], 14); };
+  XPMAP.sig=sig;
+  if(prev) XPMAP.map.setView(prev.c, prev.z, {animate:false}); else XPMAP.fit();
   setTimeout(()=>XPMAP.map?.invalidateSize(),0);
+}
+// „Moje punkty…”: pokazuje wybrany punkt na mapie (także z planów innych dni).
+function xpMapPick(v){
+  const m=XPMAP.marks?.get(v); if(!m || !XPMAP.map) return;
+  XPMAP.map.flyTo(m.getLatLng(), Math.max(XPMAP.map.getZoom(), 16), {duration:.6});
+  setTimeout(()=>{ m.openPopup?.(); m.openTooltip?.(); }, 650);
 }
 // Po każdym odświeżeniu strony: podpowiedzi miejsc w polu „Dodaj własne miejsce”, wpisany tekst i kursor wracają.
 function xpMount(){
@@ -6407,6 +6561,7 @@ function xpMount(){
   xpPlanMap();
   const el=XP.focus&&document.getElementById(XP.focus); if(el && document.activeElement!==el){ el.focus({preventScroll:true}); try{ el.setSelectionRange(el.value.length, el.value.length); }catch(e){} }
 }
+document.addEventListener('keydown', e=>{ if(e.key==='Escape' && XP.mapFull && document.querySelector('[data-xa-mapwrap].full')){ e.stopPropagation(); XP.mapFull=false; renderTripPage(); } }, true);
 document.addEventListener('input', e=>{ if(e.target.id==='xpAskQ') XP.draft=e.target.value; if(e.target.id==='xpAddName'){ XP.addDraft=e.target.value; XP.pick=null; } });
 document.addEventListener('focusin', e=>{ XP.focus=['xpAskQ','xpAddName','xpFromName','xpTripName'].includes(e.target.id)?e.target.id:''; });
 function xpAttraction(f, id){ const c=aiCity(f); return c&&(XP.data.get(xpKey(c))?.attractions?.find(a=>a.id===id)||XP.country.get(xpCountryKey(c))?.attractions?.find(a=>a.id===id)); }
@@ -6511,13 +6666,22 @@ function xpClick(e, f){
   const g=s=>e.target.closest(s);
   let b;
   if((b=g('[data-xp-add]'))){ const a=xpAttraction(f,b.dataset.xpAdd); if(a) xpAddAttraction(f,a); return true; }
+  // Plan dnia: wybór dnia, pieszo/autem, „Ułóż plan na ten dzień”, mapa (cały plan, pełny ekran).
+  if((b=g('[data-xp-dayc]'))){ XP.days.set(`${TRIPV.id}|${localKey(c)}`, b.dataset.xpDayc); XP.sugg=null; XP.adding=false; XP.fromEdit=''; renderTripPage(); return true; }
+  if((b=g('[data-xp-mode]'))){ if(f.shared) return true; const key=localKey(c), m=b.dataset.xpMode==='car'?'car':'walk'; if(xpMode(f,c)!==m){ xpSave(f, key, xpItems(f.trip,key), {mode:m}); if(XP.sugg){ xpSuggest(f,c,XP.sugg.budget); renderTripPage(); } } return true; }
+  if(g('[data-xp-dayplan]')){
+    if(!XP.data.get(xpKey(c))?.attractions?.length){ toast(L2('Najpierw wczytuję atrakcje z Wikipedii… Spróbuj za chwilę.','Loading attractions from Wikipedia first… Try again in a moment.')); if(!XP.busy.has(xpKey(c))) xpLoad(c); return true; }
+    xpSuggest(f, c, xpBudget(f,c)); renderTripPage();
+    setTimeout(()=>document.querySelector('#tripPage .xa-sugg')?.scrollIntoView({behavior:'smooth', block:'nearest'}),60); return true; }
+  if(g('[data-xp-mapfit]')){ XPMAP.fit?.(); return true; }
+  if(g('[data-xp-mapfull]')){ XP.mapFull=!XP.mapFull; renderTripPage(); setTimeout(()=>{ XPMAP.map?.invalidateSize(); XPMAP.fit?.(); },60); return true; }
   if((b=g('[data-xp-unadd]'))){ const key=localKey(c); xpSave(f, key, xpItems(f.trip,key).filter(x=>x.wiki!==b.dataset.xpUnadd)); return true; }
   if((b=g('[data-xp-remove]'))){ const key=localKey(c); xpSave(f, key, xpItems(f.trip,key).filter(x=>x.id!==b.dataset.xpRemove)); return true; }
   if((b=g('[data-xp-move]'))){ xpMove(f, b.dataset.xpMove, +b.dataset.dir); return true; }
   if((b=g('[data-xp-route]'))){ xpRoute(f, b.dataset.xpRoute); return true; }
   if(g('[data-xp-shortest]')){ const key=localKey(c), before=xpItems(f.trip,key), ctx=xpCtx(c), st=before.length?PVX.originOf(before,0,ctx):null, next=PVX.shortest(before, st), was=PVX.totals(before,ctx).km, now=PVX.totals(next,ctx).km;
     xpSave(f, key, next); toast(was-now>0.05?L2(`Ułożono trasę: ${PVX.fmtKm(was-now,L2)} krócej.`,`Route ordered: ${PVX.fmtKm(was-now,L2)} shorter.`):L2('Ta kolejność była już najkrótsza.','This order was already the shortest.')); return true; }
-  if(g('[data-xp-sugg-open]')){ if(!XP.data.get(xpKey(c))?.attractions?.length){ toast(L2('Najpierw wczytuję atrakcje z Wikipedii…','Loading attractions from Wikipedia first…')); return true; } XP.tab='plan'; xpSuggest(f, c, XP.sugg?.budget||240); renderTripPage(); return true; }
+  if(g('[data-xp-sugg-open]')){ if(!XP.data.get(xpKey(c))?.attractions?.length){ toast(L2('Najpierw wczytuję atrakcje z Wikipedii…','Loading attractions from Wikipedia first…')); return true; } XP.tab='plan'; xpSuggest(f, c, xpBudget(f,c)); renderTripPage(); return true; }
   if((b=g('[data-xp-budget]'))){ xpSuggest(f, c, +b.dataset.xpBudget); renderTripPage(); return true; }
   if(g('[data-xp-sugg-close]')){ XP.sugg=null; renderTripPage(); return true; }
   if((b=g('[data-xp-sugg-use]'))){ const key=localKey(c), now=xpItems(f.trip,key), list=(XP.sugg?.list||[]).map(a=>({id:xpId(), wiki:a.id, name:a.title, note:String(a.description||'').slice(0,160), lat:a.lat, lon:a.lon, url:a.url, kind:a.kind, min:a.min}));
@@ -7308,7 +7472,7 @@ document.getElementById('tripPage').addEventListener('click', e=>{
   const nr=e.target.closest('[data-near-route]'); if(nr){ const c=aiCity(f); if(c) nearRoute(f,c,nr.dataset.nearRoute); return; }
   const na=e.target.closest('[data-near-about]'); if(na){ const c=aiCity(f), p=c&&NEAR.data.get(nearKey(c))?.places?.find(x=>x.id===na.dataset.nearAbout); if(p) openAbout({name:String(p.wikipedia).replace(/^[a-z]{2,3}:/,''), lat:p.lat, lon:p.lon}); return; }
   if(e.target.closest('[data-tp-about]')){ const c=f.trip?tripCities(f.trip,f)[0]:null; if(c?.centre) openAbout({name:c.label, lat:c.centre.lat, lon:c.centre.lon}); return; }
-  const sh=e.target.closest('[data-tp-sheet]'); if(sh){ if(sh.dataset.xpTour){ XP.tab='plan'; TRIPV.city=false; XP.openCity=sh.dataset.xpTour; } openTripSheet(sh.dataset.tpSheet); return; }
+  const sh=e.target.closest('[data-tp-sheet]'); if(sh){ if(sh.dataset.xpTour){ XP.tab='plan'; TRIPV.city=false; XP.openCity=sh.dataset.xpTour; if(sh.dataset.xpTourDay) XP.days.set(`${TRIPV.id}|${sh.dataset.xpTour}`, sh.dataset.xpTourDay); } openTripSheet(sh.dataset.tpSheet); return; }
   if(e.target.closest('[data-tp-sheet-close]') || e.target.matches('[data-tp-sheet-layer]')){ closeTripSheet(); return; }
   if(e.target.closest('[data-tp-sheet-back]')){ openTripSheet(TRIPV.back||''); return; }
   const tm=e.target.closest('[data-tp-map]'); if(tm){ showOnTripMap(tm.dataset.tpMap, false, true); return; }
@@ -7322,6 +7486,9 @@ document.getElementById('tripPage').addEventListener('click', e=>{
 });
 // W okolicy: promień wyszukiwania (1–5 km), zapamiętany na tym urządzeniu.
 document.addEventListener('change', e=>{
+  const mp=e.target.closest('[data-xp-mappick]'); if(mp){ if(mp.value) xpMapPick(mp.value); mp.value=''; return; }
+  const db=e.target.closest('[data-xp-daybudget]');
+  if(db){ const f=findTrip(TRIPV.id), c=f&&aiCity(f); if(!c || f.shared) return; const key=localKey(c), v=+db.value; if(v>=30&&v<=720){ xpSave(f, key, xpItems(f.trip,key), {budget:v}); if(XP.sugg){ xpSuggest(f,c,v); renderTripPage(); } } return; }
   const xf=e.target.closest('[data-xp-from],[data-xp-min],[data-xp-time],[data-xp-day]');
   if(xf){ const f=findTrip(TRIPV.id), c=f&&aiCity(f); if(!c || f.shared) return; const key=localKey(c);
     if(xf.dataset.xpFrom){ if(xf.value==='custom'){ XP.fromEdit=xf.dataset.xpFrom; XP.focus='xpFromName'; renderTripPage(); } else { XP.fromEdit=''; xpSetFrom(f, xf.dataset.xpFrom, xf.value); } return; }
@@ -7348,8 +7515,7 @@ document.getElementById('tripPage').addEventListener('submit', async e=>{
   hotelFormDone('tp');
   if(address && !picked){
     const city=f.trip.airport?.city||f.trip.centre?.label||'';
-    const r=await fetch('/api/geocode?'+new URLSearchParams({q:city&&!address.toLowerCase().includes(city.toLowerCase())?`${address}, ${city}`:address, scope:'world'})).then(x=>x.ok?x.json():null).catch(()=>null);
-    const p=r?.places?.[0]?.points?.[0]; if(p){ lat=p[0]; lon=p[1]; }
+    const p=await geocodeFirst(hotelQueries({name, address}, city)); if(p){ lat=p.lat; lon=p.lon; }
   }
   const q=hotelQuery(f.trip);
   setTripHotel(f,{id:'manual', manual:true, name, address, lat, lon, price, currency:'PLN', url:/^https:\/\//.test(url)?url:'', checkin:q?.checkin||'', checkout:q?.checkout||''});
