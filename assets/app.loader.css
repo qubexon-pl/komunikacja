@@ -1,19 +1,18 @@
 /* Full-screen loader between Podavo apps (assets/app.loader.js). Painted scene on top, mark, title, rotating message,
    indeterminate bar — the Podavo Clean loader's layout in podavo.voyage colours. */
 html.pv-sso .login-layout{visibility:hidden}
-.pvl{position:fixed; inset:0; z-index:2147483000; display:flex; flex-direction:column; background:#F3F6FA; color:#172B49;
+.pvl{position:fixed; inset:0; z-index:2147483000; display:flex; flex-direction:column; background:#FBF6EC; color:#172B49;
   font-family:Archivo,system-ui,-apple-system,"Segoe UI",sans-serif; animation:pvl-in .25s ease-out}
 .pvl-art{position:relative; flex:1 1 52%; min-height:200px; overflow:hidden;
   -webkit-mask-image:linear-gradient(to bottom,#000 82%,transparent); mask-image:linear-gradient(to bottom,#000 82%,transparent)}
-.pvl-art-svg{position:absolute; inset:0; width:100%; height:100%; display:block}
+.pvl-art-svg,.pvl-art-img{position:absolute; inset:0; width:100%; height:100%; display:block; object-fit:cover}
+.pvl-mark{width:80px; height:80px; animation:pvl-pop 2.4s ease-in-out infinite}
 .pvl-body{flex:1 1 48%; display:flex; flex-direction:column; align-items:center; justify-content:flex-start; gap:14px; padding:8px 24px calc(32px + env(safe-area-inset-bottom,0px)); text-align:center}
 .pvl h1{margin:6px 0 0; font-size:clamp(22px,3.2vw,30px); font-weight:800; letter-spacing:-.02em; line-height:1.15}
-.pvl h1 span{color:#64748B; font-weight:700}
-.pvl-msg{margin:0; min-height:1.5em; color:#2D80CD; font-size:16px; font-weight:600}
-.pvl-bar{position:relative; width:min(320px,70vw); height:6px; overflow:hidden; border-radius:3px; background:#DCE6F2}
-.pvl-bar i{position:absolute; top:0; bottom:0; left:-40%; width:40%; border-radius:3px; background:linear-gradient(90deg,#2D80CD,#F3BD52); animation:pvl-bar 1.3s ease-in-out infinite}
-.pvl--clean .pvl-bar i{background:linear-gradient(90deg,#2BB39A,#F6C85F)}
-.pvl--clean .pvl-msg{color:#1f8f7a}
+.pvl h1 span{color:#5A6A80; font-weight:700}
+.pvl-msg{margin:0; min-height:1.5em; color:#3E4E64; font-size:16px; font-weight:600}
+.pvl-bar{position:relative; width:min(320px,70vw); height:6px; overflow:hidden; border-radius:3px; background:#E6EBF1}
+.pvl-bar i{position:absolute; top:0; bottom:0; left:-40%; width:40%; border-radius:3px; background:linear-gradient(90deg,#2BB39A,#2878D0,#F3BD52); animation:pvl-bar 1.3s ease-in-out infinite}
 
 /* motion: the plane flies the dashed route, the train rolls, the route in the mark draws */
 .pvl-plane{offset-path:path("M90 250 C220 120 420 110 560 190 S720 250 740 180"); offset-rotate:auto; animation:pvl-fly 3.2s ease-in-out infinite}
@@ -21,6 +20,7 @@ html.pv-sso .login-layout{visibility:hidden}
 .pvl-path{animation:pvl-dash 1.2s linear infinite}
 .pvl-route{animation:pvl-dash 1.2s linear infinite}
 .pvl-pin{transform-origin:44px 30px; animation:pvl-bob 1.6s ease-in-out infinite}
+@keyframes pvl-pop{0%,55%{transform:scale(1)} 65%{transform:scale(1.08)} 75%,100%{transform:scale(1)}}
 .pvl-sun{transform-origin:650px 96px; animation:pvl-sun 4s ease-in-out infinite alternate}
 @keyframes pvl-fly{0%{offset-distance:0%; opacity:0} 8%{opacity:1} 92%{opacity:1} 100%{offset-distance:100%; opacity:0}}
 @keyframes pvl-train{from{transform:translateX(0)} to{transform:translateX(380px)}}
@@ -31,7 +31,7 @@ html.pv-sso .login-layout{visibility:hidden}
 @keyframes pvl-in{from{opacity:0} to{opacity:1}}
 @media (prefers-reduced-motion: reduce){
   .pvl-plane{animation:none; offset-distance:55%}
-  .pvl-train,.pvl-path,.pvl-route,.pvl-pin,.pvl-sun{animation:none}
+  .pvl-train,.pvl-path,.pvl-route,.pvl-pin,.pvl-sun,.pvl-mark{animation:none}
   .pvl-bar i{animation-duration:3s}
 }
 @media (min-width:900px){

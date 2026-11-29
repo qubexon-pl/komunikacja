@@ -14,7 +14,12 @@ test("the /sso page shows the travel loader at once instead of the sign-in form"
   assert.match(html, /\/assets\/app\.loader\.css/);
   const js = read("assets/app.loader.js");
   assert.match(js, /location\.pathname==='\/sso'[\s\S]{0,120}classList\.add\('pv-sso'\)/);
-  assert.match(js, /'Szukam połączeń…','Ogarniam miejscówkę…'/);
+  // the Podavo group's loader, the same as Podavo Clean's: group scene, group mark, messages from every service
+  assert.match(js, /'Szukam połączeń…','Zamiatam okruszki z serwera…','Ogarniam miejscówkę…'/);
+  assert.match(js, /\/assets\/onward\/illustrations\/podavo-group\.svg/);
+  assert.match(js, /\/assets\/onward\/logos\/podavo-paint-mark\.svg/);
+  assert.ok(fs.existsSync(path.resolve(__dirname, '..', 'assets/onward/illustrations/podavo-group.svg')));
+  assert.ok(fs.existsSync(path.resolve(__dirname, '..', 'assets/onward/logos/podavo-paint-mark.svg')));
   assert.match(read("assets/app.loader.css"), /html\.pv-sso \.login-layout\{visibility:hidden\}/);
   // a failed ticket hides the loader and shows the reason on the sign-in form
   assert.match(read("assets/login.js"), /window\.PVLOADER\?\.hide\(\);/);
