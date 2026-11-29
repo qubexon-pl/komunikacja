@@ -46,7 +46,7 @@ test("inside Podavo: links to Podavo Clean switch the outer app instead of navig
   const { ctx, sent, docListeners } = runEmbed({ top: {} });
   ctx.PVEMBED.setParent("https://podavo.pl");
   let prevented = false;
-  const a = { id: "cleanBtn", getAttribute: () => "/api/auth/sso/clean?dalej=%2Fclean" };
+  const a = { id: "cleanBtn", getAttribute: () => "/api/auth/sso/clean?dalej=%2Fclean", hasAttribute: () => false };
   docListeners.click({ target: { closest: () => a }, preventDefault() { prevented = true; }, stopPropagation() {}, button: 0 });
   assert.equal(prevented, true);
   assert.deepEqual(JSON.parse(JSON.stringify(sent.at(-1))), [{ type: "podavo:switch", app: "clean", path: "/clean" }, "https://podavo.pl"]);
@@ -89,4 +89,18 @@ test("frame-ancestors: the group address with and without www, plus extra config
     ["https://www.podavo.pl", "https://podavo.pl", "https://podavo-jm.azurewebsites.net"]);
   assert.equal(inFrame({ headers: { "sec-fetch-dest": "iframe" } }), true);
   assert.equal(inFrame({ headers: { "sec-fetch-dest": "document" } }), false);
+});
+
+test("the Voyage logo opens the Podavo service menu, the same as in Podavo Clean", () => {
+  const html = read("index.html");
+  const menu = html.slice(html.indexOf('<div class="dropdown brand-drop">'), html.indexOf("</ul>", html.indexOf('<div class="dropdown brand-drop">')));
+  assert.match(menu, /<b>podavo\.voyage<\/b><small>Tu jesteś<\/small>/);
+  assert.match(menu, /href="\/api\/auth\/sso\/clean\?dalej=%2Fclean" data-podavo-switch/);
+  assert.match(menu, /<b>Wszystkie usługi Podavo<\/b>/);
+  const app = read("assets/app.js");
+  assert.match(app, /document\.body\.classList\.contains\('has-podavo-menu'\)\)\{ bootstrap\.Dropdown\.getOrCreateInstance\(a\)\.toggle\(\); return; \}/);
+  assert.match(app, /document\.body\.classList\.add\('has-podavo-menu'\)/);
+  // inside Podavo the menu switches the outer app; standalone it shows the loader while leaving
+  assert.match(read("assets/app.embed.js"), /\[data-podavo-switch\]/);
+  assert.match(read("assets/app.loader.js"), /\[data-podavo-switch\]/);
 });
