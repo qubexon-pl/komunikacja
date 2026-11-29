@@ -784,7 +784,9 @@ function serveStatic(res, pathname, root, search = "") {
     const base = {
       "Content-Type": MIME_TYPES.get(ext) || "application/octet-stream",
       "X-Content-Type-Options": "nosniff",
-      "X-Frame-Options": "DENY",
+      // One Podavo app: the Podavo group page (PODAVO_GROUP_URL) may show podavo.voyage inside itself (podavo.pl/voyage);
+      // nobody else may frame it.
+      ...(podavoGroupUrl() ? { "Content-Security-Policy": `frame-ancestors 'self' ${podavoGroupUrl()}` } : { "X-Frame-Options": "DENY" }),
       "Referrer-Policy": "strict-origin-when-cross-origin",
       "Cache-Control": "no-cache",
       ETag: etag,

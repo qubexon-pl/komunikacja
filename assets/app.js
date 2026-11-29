@@ -27,6 +27,7 @@ async function initializeUserMenu(){
       // The Podavo group page (podavo.pl): back to every Podavo app, still signed in (single sign-on through /api/auth/sso/clean).
       // Plus the switch to podavo.clean under the account (signed in there through a single-use ticket).
       window.PODAVO_GROUP=config.groupUrl||null;
+      window.PVEMBED?.setParent(config.groupUrl); // shown inside Podavo (podavo.pl/voyage): talk to it
       if(config.groupUrl&&!window.ONWARD?.native) document.querySelectorAll('.group-item').forEach(li=>{ li.hidden=false; });
       if(!config.emailEnabled) deleteAccountBtn.title='Usuwanie konta wymaga skonfigurowanej usługi e-mail.';
     })
@@ -36,7 +37,10 @@ async function initializeUserMenu(){
 document.getElementById('logoutBtn').addEventListener('click',async()=>{
   try{ await window.PVPUSH?.disable(false); }catch(e){}
   const response=await fetch('/api/auth/logout',{method:'POST'});
-  if(response.ok){ forgetActivity(); store('rzbus.favs', []); store('onward.user', null); store('onward.favsPending', false); try{ await caches?.delete('onward-api'); }catch(e){} location.assign(ONW.native?ONW.loginUrl():'/wyloguj'); }
+  if(response.ok){ forgetActivity(); store('rzbus.favs', []); store('onward.user', null); store('onward.favsPending', false); try{ await caches?.delete('onward-api'); }catch(e){}
+    // Inside Podavo: the outer app signs out (and Voyage with it), so nothing more opens inside the frame.
+    if(window.PVEMBED?.embedded && window.PODAVO_GROUP && window.PVEMBED.post({type:'podavo:logout'})) return;
+    location.assign(ONW.native?ONW.loginUrl():'/wyloguj'); }
 });
 const deleteAccountModalElement=document.getElementById('deleteAccountModal');
 const deleteAccountModal=bootstrap.Modal.getOrCreateInstance(deleteAccountModalElement);
@@ -161,6 +165,7 @@ async function idleSignOut(){
   try{ await fetch('/api/auth/logout',{method:'POST'}); }catch(e){}
   store('onward.user', null); store('rzbus.favs', []); try{ await caches?.delete('onward-api'); }catch(e){}
   // Z kontem Podavo (PODAVO_GROUP_URL) /wyloguj wylogowuje też z podavo.pl i pokazuje wspólną stronę logowania.
+  if(window.PVEMBED?.embedded && window.PODAVO_GROUP && window.PVEMBED.post({type:'podavo:logout'})) return;
   location.assign(window.PODAVO_GROUP?'/wyloguj':'/login?powod=bezczynnosc&returnTo='+encodeURIComponent(location.pathname));
 }
 function checkIdle(){

@@ -84,11 +84,16 @@
     if(document.body) start(); else document.addEventListener('DOMContentLoaded', start, {once:true});
   }
   // Leaving for Podavo Clean or the group page from the account menu.
+  // Inside Podavo (app.embed.js) the outer app switches instead: no loader here.
   document.addEventListener('click', function(e){
     var a=e.target.closest && e.target.closest('#cleanBtn, #groupBtn');
-    if(!a || e.ctrlKey || e.metaKey || e.shiftKey || e.button>0) return;
+    if(!a || e.defaultPrevented || (window.PVEMBED && window.PVEMBED.embedded) || e.ctrlKey || e.metaKey || e.shiftKey || e.button>0) return;
     show({app:'clean', title:a.id==='cleanBtn'?T('Przechodzę do podavo.clean…','Opening podavo.clean…'):T('Otwieram aplikacje Podavo…','Opening Podavo apps…')});
   });
-  // Back button from the other app (page restored from the cache): no loader left over.
+  // Never left over: back from the other app (page restored from the cache), the other app opened as a separate window
+  // (an installed Podavo app on the phone) and this one shown again, or the page simply not leaving.
   window.addEventListener('pageshow', function(e){ if(e.persisted && location.pathname!=='/sso') hide(); });
+  document.addEventListener('visibilitychange', function(){ if(document.visibilityState==='visible' && el && location.pathname!=='/sso') hide(); });
+  var _show=show; show=function(o){ var r=_show(o); if(location.pathname!=='/sso') setTimeout(function(){ if(el===r) hide(); }, 12000); return r; };
+  window.PVLOADER.show=show;
 })();
