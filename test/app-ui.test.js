@@ -185,5 +185,11 @@ test("9a/9b: the next trip card picks its actions by the trip's phase", () => {
   assert.match(app, /body=next\?\(nextTripExtras\(all\), tripTimeline\(all,\{booked:true, only:'upcoming', highlightNext:true\}\)\)/);
   assert.doesNotMatch(app, /nextTripCard\(/);
   assert.match(app, /\$\{isNext\?MYT\.nextHtml:''\}/);
-  assert.match(app, /data-next-sheet="\$\{esc\(sheet\)\}"/);
+  // no duplicates of what the row already has (title opens the trip, chips show the sightseeing plan):
+  // only a small "Dodaj nocleg" next to the weather when there is no stay yet
+  const from = app.indexOf("function nextTripExtras(");
+  const extras = app.slice(from, app.indexOf("return MYT.nextHtml;", from));
+  assert.match(extras, /const stay=!hotel&&!f\.shared&&ph\.phase!=='during'\?`<button type="button" class="tl-next-stay"[^`]*data-next-sheet="hotel"/);
+  assert.match(extras, /\$\{wx\?`<span class="nt-wx">\$\{wx\}<\/span>`:''\}\$\{stay\}<\/div>/);
+  assert.doesNotMatch(extras, /Otwórz podróż|Plan zwiedzania|nt-acts/);
 });

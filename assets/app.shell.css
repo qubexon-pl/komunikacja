@@ -648,3 +648,15 @@ body.trip-mode .hero-right{display:none !important}
   body:not([data-view="podroz"])[data-banner] main.shell{ position:relative; z-index:5; margin-top:-64px; }
   body:not([data-view="podroz"])[data-banner] main.shell > #transitTabs{ min-height:64px; align-items:center; }
 }
+/* Next trip: just a small "Dodaj nocleg" next to the weather (the row's title opens the trip, its chips the sightseeing plan) */
+.tl-next-stay{display:inline-flex; align-items:center; gap:6px; min-height:32px; padding:0 12px; border:1px solid color-mix(in srgb,var(--gold,#F2B84B) 60%,var(--line)); border-radius:999px; background:var(--bg-alt); color:var(--ink); font-size:.78rem; font-weight:700}
+.tl-next-stay i{color:#B07A12}
+.tl-next-stay:hover,.tl-next-stay:focus-visible{border-color:var(--gold,#F2B84B); outline:none}
+/* Trip tools: long one-word titles ("Accommodation", "Zakwaterowanie") stay inside the tile */
+.tp-tool-tx{flex:1 1 auto}
+.tp-tool-tx b{overflow-wrap:anywhere; hyphens:auto}
+@media (max-width:480px){
+  .tp-tool{gap:10px; padding:10px 12px}
+  .tp-tool-ic{width:36px; height:36px; border-radius:10px; font-size:1rem}
+  .tp-tool-tx b{font-size:.86rem}
+}

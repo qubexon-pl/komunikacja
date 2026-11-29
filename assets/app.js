@@ -5556,18 +5556,13 @@ function nextTripExtras(all){
   const city=T.airport||T.ground||T.multi?tripCities(T,f)[0]:null, hotel=T.hotel?.name||'', points=T?allLocalItems(T).length+xpGroups(T).reduce((k,g)=>k+g.items.length,0):0;
   const when=ph.phase==='before'?(ph.days===1?L2('jutro','tomorrow'):L2(`za ${ph.days} dni`,`in ${ph.days} days`))
     :ph.phase==='travel'?L2('dziś wyjazd','leaving today'):ph.phase==='during'?L2(`dzień ${ph.dayN} z ${ph.of}`,`day ${ph.dayN} of ${ph.of}`):'';
-  const btn=(sheet,icon,label,primary)=>`<button type="button" class="${primary?'btn-grad':'btn-ghost'}" data-next-open="${esc(tid)}" data-next-sheet="${esc(sheet)}"><i class="fa-solid fa-${icon}" aria-hidden="true"></i> ${label}</button>`;
-  const acts=[];
-  if(ph.phase==='travel') acts.push(btn('step:go','route',L2('Przebieg podróży','Journey'),true));
-  if(ph.phase==='during'&&city) acts.push(btn('city','compass',L2('W okolicy','Nearby'),true));
-  if(ph.phase!=='during') acts.push(btn('','suitcase-rolling',L2('Otwórz podróż','Open trip'),ph.phase!=='travel'));
-  if(ph.phase==='before'&&!hotel&&!f.shared) acts.push(btn('hotel','bed',L2('Dodaj nocleg','Add a stay')));
-  if(city&&ph.phase!=='during') acts.push(btn('city','map-location-dot',points?L2(`Plan zwiedzania (${points})`,`Sightseeing plan (${points})`):L2('Zaplanuj zwiedzanie','Plan sightseeing')));
-  if(city&&ph.phase==='during') acts.push(`<button type="button" class="btn-ghost" data-next-about="${esc(tid)}"><i class="fa-solid fa-landmark" aria-hidden="true"></i> ${L2('O miejscu','About')}</button>`);
+  // Bez powtórek: podróż otwiera jej tytuł, plan zwiedzania pokazują chipy pod nią. Tu tylko „Dodaj nocleg”, gdy go brak —
+  // mały przycisk obok pogody.
+  const stay=!hotel&&!f.shared&&ph.phase!=='during'?`<button type="button" class="tl-next-stay" data-next-open="${esc(tid)}" data-next-sheet="hotel"><i class="fa-solid fa-bed" aria-hidden="true"></i> ${L2('Dodaj nocleg','Add a stay')}</button>`:'';
   const wx=city?.centre?wxChip([city.centre.lat, city.centre.lon], ph.phase==='during'?today:day):'';
   MYT.nextHtml=`<div class="tl-next phase-${ph.phase}" aria-label="${L2('Najbliższa podróż','Next trip')}">
-    <div class="tl-next-head"><span class="tl-next-badge"><i class="fa-solid fa-star" aria-hidden="true"></i> ${L2('Najbliższa podróż','Next trip')}</span>${when?`<span class="nt-when">${esc(when)}</span>`:''}${hotel?`<span class="tl-next-meta"><i class="fa-solid fa-bed" aria-hidden="true"></i> ${esc(hotel)}</span>`:''}${wx?`<span class="nt-wx">${wx}</span>`:''}</div>
-    <div class="nt-acts">${acts.join('')}</div></div>`;
+    <div class="tl-next-head"><span class="tl-next-badge"><i class="fa-solid fa-star" aria-hidden="true"></i> ${L2('Najbliższa podróż','Next trip')}</span>${when?`<span class="nt-when">${esc(when)}</span>`:''}${hotel?`<span class="tl-next-meta"><i class="fa-solid fa-bed" aria-hidden="true"></i> ${esc(hotel)}</span>`:''}${wx?`<span class="nt-wx">${wx}</span>`:''}${stay}</div>
+</div>`;
   return MYT.nextHtml;
 }
 document.getElementById('myTripsPage')?.addEventListener('click', e=>{
@@ -6078,7 +6073,7 @@ function renderTripPage(){
    Etap i każdy przycisk otwierają okno ze szczegółami na środku ekranu (na telefonie na cały ekran), więc strona
    nie przewija się w dół ani nie skacze. Okno jest częścią strony podróży: gdy strona się odświeża (zapis hotelu,
    plan od AI), okno zostaje otwarte w tym samym miejscu. ---------- */
-const TP_SHEETS={get cost(){ return ['wallet',L2('Koszt podróży','Trip cost')]; }, get photos(){ return ['images',L2('Zdjęcia z podróży','Trip photos')]; }, get hotel(){ return ['bed',L2('Nocleg','Accommodation')]; }, get map(){ return ['map',L2('Mapa podróży','Trip map')]; }, get city(){ return ['landmark',L2('Plan zwiedzania','Sightseeing plan')]; }};
+const TP_SHEETS={get cost(){ return ['wallet',L2('Koszt podróży','Trip cost')]; }, get photos(){ return ['images',L2('Zdjęcia z podróży','Trip photos')]; }, get hotel(){ return ['bed',L2('Nocleg','Stay')]; }, get map(){ return ['map',L2('Mapa podróży','Trip map')]; }, get city(){ return ['landmark',L2('Plan zwiedzania','Sightseeing plan')]; }};
 function tripTools(f, T, costs, cityBox){
   const tool=(key,sub,extra='')=>{ const [icon,label]=TP_SHEETS[key], on=TRIPV.sheet===key||(key==='hotel'&&TRIPV.sheet==='step'&&TRIPV.step==='hotel');
     return `<button type="button" class="tp-tool ${on?'on':''}" data-tp-sheet="${key}" aria-haspopup="dialog"><span class="tp-tool-ic"><i class="fa-solid fa-${icon}" aria-hidden="true"></i></span><span class="tp-tool-tx"><b>${label}</b><small${extra}>${sub}</small></span></button>`; };
