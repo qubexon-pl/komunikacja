@@ -145,12 +145,13 @@
   const KIND_ICON={museum:'building-columns', church:'church', castle:'chess-rook', park:'tree', nature:'mountain-sun', view:'binoculars', beach:'umbrella-beach', square:'landmark', monument:'monument', food:'utensils'};
   const dayLabel=(days, d, t)=>{ const i=days.findIndex(x=>x.value===d); return i<0?d:t(`Dzień ${i+1} · ${days[i].label}`,`Day ${i+1} · ${days[i].label}`); };
   // Moje miejsca: zebrane miejsca (bez dnia albo z dniem), filtr, krótkie karty, szczegóły po rozwinięciu.
-  function collectionHtml(plan, {days=[], filter='all', open='', edit=true, t=PL, save='', proposal=null}={}){
+  function collectionHtml(plan, {days=[], filter='all', open='', edit=true, t=PL, save='', proposal=null, ai=false, aiBusy=false}={}){
     const list=plan.places.filter(p=>filter==='all'||(filter==='none'?!p.day:p.day===filter)).sort((a,b)=>(a.day||'~').localeCompare(b.day||'~')||(a.order??0)-(b.order??0)||(b.added||0)-(a.added||0));
     const cnt=d=>plan.places.filter(p=>d==='none'?!p.day:p.day===d).length;
     const chips=[['all',t('Wszystkie','All'),plan.places.length],['none',t('Nieprzypisane','Unassigned'),cnt('none')],...days.map((d,i)=>[d.value,t(`Dzień ${i+1}`,`Day ${i+1}`),cnt(d.value)])];
     const head=`<div class="xp-filter" role="group" aria-label="${esc(t('Pokaż','Show'))}">${chips.map(([v,l,n])=>`<button type="button" class="xa-kind${v===filter?' on':''}" data-xp-filter="${esc(v)}" aria-pressed="${v===filter}">${esc(l)}${n?` <span class="xa-count">${n}</span>`:''}</button>`).join('')}</div>`;
-    const bar=edit&&cnt('none')&&days.length?`<div class="xp-bulk"><span>${esc(t(`${cnt('none')} miejsc czeka na dzień.`,`${cnt('none')} places wait for a day.`))}</span><button type="button" class="btn-grad" data-xp-distribute><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> ${esc(t('Rozplanuj na dni','Spread over the days'))}</button></div>`:'';
+    const aiBtn=ai?aiButton('all', aiBusy, t('Zaplanuj wszystkie dni z AI','Plan all days with AI'), t):'';
+    const bar=edit&&days.length&&(cnt('none')||ai)?`<div class="xp-bulk"><span>${esc(cnt('none')?t(`${cnt('none')} miejsc czeka na dzień.`,`${cnt('none')} places wait for a day.`):t('Ułóż dni od nowa?','Rearrange the days?'))}</span><span class="xp-bulkbtns">${cnt('none')?`<button type="button" class="btn-grad" data-xp-distribute><i class="fa-solid fa-object-group" aria-hidden="true"></i> ${esc(t('Rozplanuj na dni','Spread over the days'))}</button>`:''}${aiBtn}</span></div>`:'';
     if(!plan.places.length) return `${save}<div class="xa-empty"><i class="fa-regular fa-bookmark" aria-hidden="true"></i><p>${esc(t('Nie masz jeszcze zebranych miejsc. W „Odkrywaj” zapisz to, co chcesz zobaczyć — dni przypiszesz później.','No saved places yet. Save what you want to see in “Discover” — assign days later.'))}</p><button type="button" class="btn-ghost" data-xa-tab="attr">${esc(t('Odkrywaj','Discover'))}</button></div>`;
     const card=p=>{ const isOpen=open===p.id, ic=KIND_ICON[p.kind]||'location-dot', pr=PRIO.find(x=>x[0]===(p.priority||'pref'));
       const daySel=edit?`<select class="xp-daysel" data-xp-assign="${esc(p.id)}" aria-label="${esc(t(`Dzień dla: ${p.name}`,`Day for: ${p.name}`))}"><option value="">${esc(t('Bez dnia','No day'))}</option>${days.map((d,i)=>`<option value="${esc(d.value)}" ${p.day===d.value?'selected':''}>${esc(t(`Dzień ${i+1} · ${d.label}`,`Day ${i+1} · ${d.label}`))}</option>`).join('')}</select>`:(p.day?`<small>${esc(dayLabel(days,p.day,t))}</small>`:'');
@@ -169,7 +170,7 @@
     return `${save}${head}${bar}${proposal?proposalHtml(proposal,t):''}<ul class="xp-cards">${list.map(card).join('')||`<li class="xa-note">${esc(t('Nic tu nie ma.','Nothing here.'))}</li>`}</ul>`;
   }
   // Nagłówek dnia: tytuł, podsumowanie (start, czas, wolny czas), konflikty, ustawienia, „Ułóż kolejność”, nieprzypisane.
-  function dayHeadHtml(plan, day, stats, {days=[], edit=true, t=PL, waiting=[], proposal=null}={}){
+  function dayHeadHtml(plan, day, stats, {days=[], edit=true, t=PL, waiting=[], proposal=null, ai=false, aiBusy=false}={}){
     const s=stats.settings, i=days.findIndex(d=>d.value===day), title=s.title||'';
     const sum=[`<i class="fa-regular fa-clock" aria-hidden="true"></i> ${esc(s.start)}–${esc(clock(stats.end))}`, `${esc(t('plan','plan'))} ${esc(fmtMin(stats.total,t))} / ${esc(fmtMin(stats.avail,t))}`, stats.free>=0?`<span class="xp-free">${esc(t(`wolne ${fmtMin(stats.free,t)}`,`${fmtMin(stats.free,t)} free`))}</span>`:''].filter(Boolean).join(' · ');
     const extra=[stats.meal?t(`posiłek ${fmtMin(stats.meal,t)}`,`meal ${fmtMin(stats.meal,t)}`):'', stats.ret?t(`powrót ${fmtMin(stats.ret,t)}`,`return ${fmtMin(stats.ret,t)}`):''].filter(Boolean).join(' · ');
@@ -185,13 +186,16 @@
         ${cf.length?`<ul class="xp-conf" role="alert">${cf.map(x=>`<li><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> ${esc(x)}</li>`).join('')}</ul>`:''}
         ${edit&&stats.count?`<button type="button" class="btn-grad xp-runbtn" data-run-start><i class="fa-solid fa-person-hiking" aria-hidden="true"></i> ${esc(stats.runStarted?t('Kontynuuj zwiedzanie','Continue sightseeing'):t('Rozpocznij zwiedzanie','Start sightseeing'))}</button>`:''}
         <div class="xp-dayacts">${edit&&stats.free>=45?`<button type="button" class="btn-ghost" data-xp-fill="${Math.round(stats.free)}"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> ${esc(t(`Dopełnij wolny czas (${fmtMin(stats.free,t)})`,`Fill the free time (${fmtMin(stats.free,t)})`))}</button>`:''}
+        ${edit&&ai?aiButton('day', aiBusy, t('Ułóż ten dzień z AI','Plan this day with AI'), t):''}
         ${edit&&stats.count>1?`<button type="button" class="btn-ghost xp-opt" data-xp-optimise><i class="fa-solid fa-route" aria-hidden="true"></i> ${esc(t('Ułóż najkrótszą kolejność','Find the shortest order'))}</button>`:''}</div>
         ${prop}${wait}
       </section>`;
   }
+  // Przycisk planowania z AI: wszystkie dni, ten dzień, reszta dzisiejszego dnia.
+  function aiButton(scope, busy, label, t=PL){ return `<button type="button" class="btn-ghost xp-ai" data-xp-ai="${scope}" ${busy?'disabled aria-busy="true"':''}><i class="fa-solid fa-${busy?'spinner fa-spin':'wand-magic-sparkles'}" aria-hidden="true"></i> ${esc(busy?t('AI układa plan…','AI is planning…'):label)}</button>`; }
   // Propozycja zmian (kolejność dnia, rozplanowanie na dni) — pokazana przed zastosowaniem.
   function proposalHtml(proposal, t=PL){
-    return `<div class="xp-proposal" role="region" aria-label="${esc(proposal.title)}"><b>${esc(proposal.title)}</b><ol>${proposal.lines.map(l=>`<li>${esc(l)}</li>`).join('')}</ol>${proposal.note?`<small>${esc(proposal.note)}</small>`:''}<div class="xa-addform-btns"><button type="button" class="btn-grad" data-xp-apply>${esc(t('Zastosuj','Apply'))}</button><button type="button" class="btn-ghost" data-xp-discard>${esc(t('Zostaw jak jest','Keep as it is'))}</button></div></div>`;
+    return `<div class="xp-proposal" role="region" aria-label="${esc(proposal.title)}"><b>${esc(proposal.title)}</b>${proposal.intro?`<p>${esc(proposal.intro)}</p>`:''}<ol>${proposal.lines.map(l=>`<li>${esc(l)}</li>`).join('')}</ol>${proposal.note?`<small>${esc(proposal.note)}</small>`:''}<div class="xa-addform-btns"><button type="button" class="btn-grad" data-xp-apply>${esc(t('Zastosuj','Apply'))}</button><button type="button" class="btn-ghost" data-xp-discard>${esc(t('Zostaw jak jest','Keep as it is'))}</button></div></div>`;
   }
   // Ustawienia dnia (i domyślne dla całej podróży) w osobnym oknie.
   function settingsHtml(s, {scope='day', t=PL, hotel='', dayName=''}={}){
@@ -279,7 +283,7 @@
   // ---------- tryb zwiedzania (etap 4) ----------
   // Bieżące i następne miejsce, nawigacja i akcje: odwiedzone, pomiń, +15 min, przerwa, dodaj miejsce, zakończ.
   function current(plan, day){ const list=dayPlaces(plan, day); return {cur:list.find(p=>!p.visited&&!p.skipped)||null, next:list.filter(p=>!p.visited&&!p.skipped)[1]||null, done:list.filter(p=>p.visited).length, total:list.length}; }
-  function runHtml(plan, day, entries, {t=PL, gdir=null}={}){
+  function runHtml(plan, day, entries, {t=PL, gdir=null, ai=false, aiBusy=false, proposal=null}={}){
     const {cur, next, done, total}=current(plan, day), e=cur?entries.find(x=>x.type==='visit'&&x.id===cur.id):null, mv=e?entries.find(x=>x.type==='move'&&x.i===e.i):null;
     const prog=`<div class="run-prog" role="progressbar" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${done}"><span style="width:${total?Math.round(done/total*100):0}%"></span></div><small class="run-progtx">${esc(t(`${done} z ${total} miejsc`,`${done} of ${total} places`))}</small>`;
     if(!cur) return `<section class="run run-done">${prog}<h4>${esc(t('Dzień zwiedzania zakończony','Sightseeing day done'))}</h4><p>${esc(t('Wszystkie miejsca odwiedzone albo pominięte.','All places visited or skipped.'))}</p><div class="run-acts"><button type="button" class="btn-grad" data-run-stop>${esc(t('Zakończ zwiedzanie','Finish sightseeing'))}</button></div></section>`;
@@ -289,6 +293,7 @@
         <div class="run-acts">${nav?`<a class="btn-grad" href="${esc(nav)}" target="_blank" rel="noopener"><i class="fa-solid fa-diamond-turn-right" aria-hidden="true"></i> ${esc(t('Prowadź','Navigate'))}</a>`:''}<button type="button" class="btn-grad run-ok" data-run-visited="${esc(cur.id)}"><i class="fa-solid fa-check" aria-hidden="true"></i> ${esc(t('Odwiedzone','Visited'))}</button></div>
         <div class="run-more"><button type="button" class="btn-ghost" data-run-extend="${esc(cur.id)}">+15 min</button><button type="button" class="btn-ghost" data-run-break="15">${esc(t('Przerwa 15 min','Break 15 min'))}</button><button type="button" class="btn-ghost" data-run-break="30">${esc(t('Przerwa 30 min','Break 30 min'))}</button><button type="button" class="btn-ghost" data-run-skip="${esc(cur.id)}">${esc(t('Pomiń','Skip'))}</button><button type="button" class="btn-ghost" data-xp-add-open><i class="fa-solid fa-plus" aria-hidden="true"></i> ${esc(t('Dodaj miejsce','Add a place'))}</button></div></div>
       ${next?`<p class="run-next"><i class="fa-solid fa-forward" aria-hidden="true"></i> ${esc(t('Dalej','Next'))}: <b>${esc(next.name)}</b>${(()=>{ const n=entries.find(x=>x.type==='visit'&&x.id===next.id); return n?` · ${esc(n.arrive)}`:''; })()}</p>`:''}
+      ${ai?aiButton('rest', aiBusy, t('Przelicz resztę dnia z AI','Replan the rest of the day with AI'), t):''}${proposal?proposalHtml(proposal,t):''}
       <button type="button" class="btn-ghost run-stop" data-run-stop>${esc(t('Wyjdź z trybu zwiedzania','Leave sightseeing mode'))}</button></section>`;
   }
   root.PVP={buildTimeline, timelineHtml, runHtml, current, summary, DEFAULTS, MAX_DAY, newPlan, fromGroups, toGroups, syncDay, assign, move, dayPlaces, unassigned, settingsFor, dayStats, optimise, distribute, routeLen, tabsHtml, collectionHtml, dayHeadHtml, settingsHtml, saveHtml, clock, toMin, id};

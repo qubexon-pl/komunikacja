@@ -43,6 +43,7 @@ const { createCityAsk } = require("./city-ask");
 const { createLlm } = require("./llm");
 const { createAiPlanner, createPlanStore, createAnthropicClient } = require("./ai-planner");
 const { createExplorePlans, summarizePlans } = require("./explore-plans");
+const { createDayPlanner } = require("./day-planner");
 const { createPksFares } = require("./pks-fares");
 const { createRates } = require("./rates");
 const { createStoredAnswers } = require("./stored");
@@ -1374,7 +1375,7 @@ async function serveTour(res, url, tour) {
   }
 }
 
-function createServer({ database, auth, fetchSource = fetch, geocode = createGeocoder({ fetchSource }), suggestStreets = createStreetSuggester({ fetchSource }), timetables = null, snapshots = null, plk = null, flights = null, collector = null, drive = createDrivingRouter({ fetchSource }), findPath = createPathRouter({ fetchSource }), tour = createTourRouter({ fetchSource }), walkDistances = createWalkTable({ fetchSource }), alerts = null, fareRates = createRates({ fetchSource }), wizz = null, pksFares = createPksFares({ fetchSource }), tripWeather = createTripWeather({ fetchSource }), transfers = null, cityTransit = null, ryanair = null, duffel = null, hotels = createHotels({ fetchSource }), aiPlanner = null, explorePlans = null, push = null, knowledge = createKnowledge({ fetchSource }), nearbyPlaces = createNearby({ fetchSource }), cityAttractions = createAttractions({ fetchSource }), cityAsk = null, sharedSettings = null, adminUsers = null, staticRoot = ROOT }) {
+function createServer({ database, auth, fetchSource = fetch, geocode = createGeocoder({ fetchSource }), suggestStreets = createStreetSuggester({ fetchSource }), timetables = null, snapshots = null, plk = null, flights = null, collector = null, drive = createDrivingRouter({ fetchSource }), findPath = createPathRouter({ fetchSource }), tour = createTourRouter({ fetchSource }), walkDistances = createWalkTable({ fetchSource }), alerts = null, fareRates = createRates({ fetchSource }), wizz = null, pksFares = createPksFares({ fetchSource }), tripWeather = createTripWeather({ fetchSource }), transfers = null, cityTransit = null, ryanair = null, duffel = null, hotels = createHotels({ fetchSource }), aiPlanner = null, explorePlans = null, dayPlanner = null, push = null, knowledge = createKnowledge({ fetchSource }), nearbyPlaces = createNearby({ fetchSource }), cityAttractions = createAttractions({ fetchSource }), cityAsk = null, sharedSettings = null, adminUsers = null, staticRoot = ROOT }) {
   // Database first: geocoding, driving routes, paths, walking times, weather, hotel and PKS prices are read from the
   // stored answers and only asked from the outside service when nothing fresh is stored.
   const keep = createStoredAnswers(snapshots);
@@ -1835,6 +1836,17 @@ function createServer({ database, auth, fetchSource = fetch, geocode = createGeo
           await serveExplorePlans(req, res, url, explorePlans, segments);
           return;
         }
+        if (segments[1] === "ai" && segments.length === 3 && segments[2] === "day-plan") {
+          if (req.method !== "POST") { res.setHeader("Allow", "POST"); json(res, 405, { error: "Method not allowed." }); return; }
+          if (!dayPlanner?.enabled()) { json(res, 503, { error: "Planowanie z AI nie jest włączone na tym serwerze." }); return; }
+          try {
+            requireSameOrigin(req);
+            json(res, 200, { plan: await dayPlanner.plan(req.user.id, await readJson(req, 96 * 1024)) });
+          } catch (error) {
+            json(res, error.status && error.status < 600 ? error.status : 500, { error: error.expose || (error.status && error.status < 500) ? error.message : "Nie udało się ułożyć planu." });
+          }
+          return;
+        }
         if (segments[1] === "ai" && segments.length === 3 && segments[2] === "ask") {
           await serveCityAsk(req, res, cityAsk);
           return;
@@ -2170,6 +2182,7 @@ async function main() {
     }),
     cityAsk: createCityAsk({ llm: createLlm() }),
     explorePlans: createExplorePlans(pool),
+    dayPlanner: createDayPlanner({ llm: createLlm() }),
     database: {
       health: async () => pool.request().query("SELECT 1 AS ok"),
       getSchedule: (agency, sourceKey) => getSchedule(pool, agency, sourceKey),
