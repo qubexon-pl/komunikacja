@@ -38,7 +38,7 @@ test("the server answers /api/tour and refuses an unknown mode", () => {
   const src = read("src/server.js");
   assert.match(src, /segments\[1\] === "tour"/);
   assert.match(src, /async function serveTour/);
-  assert.match(src, /keep\.wrap\("tour"/);
+  assert.match(src, /keep\.wrap\("tour2"/);
 });
 
 test("with a real route the plan uses its distances and times, and the car is timed as a car", () => {
@@ -145,4 +145,71 @@ test("the trip page draws: the identical-redraw check uses state shared by rende
   const paint = src.slice(src.indexOf("function paintTripPage("), src.indexOf("restoreFields(page, keep);"));
   assert.doesNotMatch(paint, /[^.]\bdrawn===/, "paintTripPage must not use a variable of renderTripPage");
   assert.match(src, /TRIPV\.drawn=TRIPV\.lastHtml\|\|''/);
+});
+
+test("a boat stretch (island) is flagged by the router and the plan says how to get there, with Google Maps links", async () => {
+  const tour = createTourRouter({ fetchSource: async () => ({ ok: true, json: async () => ({ routes: [{ geometry: { coordinates: [[18.11, 42.64], [18.12, 42.62]] }, legs: [{ distance: 1800, duration: 1500, steps: [{ mode: "walking", distance: 300 }, { mode: "ferry", distance: 1500, name: "Dubrovnik – Lokrum" }] }] }] }) }) });
+  const out = await tour("walk", parsePoints("42.64,18.11|42.62,18.12"));
+  assert.deepEqual(out.legs[0].ferry, { km: 1.5, from: "Dubrovnik – Lokrum" });
+  const PVX = loadPVX();
+  const items = [{ id: "l", name: "Lokrum", lat: 42.62, lon: 18.12 }];
+  const html = PVX.planHtml({ items, ctx: { ...CTX, route: { legs: [out.legs[0]] } }, t });
+  assert.match(html, /xa-ferry/);
+  assert.match(html, /łodzią lub promem/);
+  assert.match(html, /travelmode=transit/);
+  assert.match(html, /class="xa-gdir"/);
+  assert.match(html, /data-xp-mapfull/);
+});
+
+test("the day can start at the hotel (address set right there), the centre or another place", () => {
+  const PVX = loadPVX();
+  const need = PVX.startHtml({ kind: "home", hotel: "Hotel Mlini", hotelKnown: false }, t);
+  assert.match(need, /data-xp-daystart-form="home"/);
+  assert.match(need, /Gdzie jest Hotel Mlini\?/);
+  const known = PVX.startHtml({ kind: "home", hotel: "Hotel Mlini", hotelKnown: true }, t);
+  assert.match(known, /data-xp-hotel-fix/);
+  assert.doesNotMatch(known, /<form/);
+  const first = { lat: 42.64, lon: 18.11, label: "Pile", kind: "custom" };
+  const o = PVX.originOf([{ id: "a", name: "X", lat: 42.641, lon: 18.11 }], 0, { ...CTX, first });
+  assert.equal(o.label, "Pile");
+  const src = read("assets/app.js");
+  assert.match(src, /async function xpDayStart\(f, kind, form\)/);
+  assert.match(src, /xa-map-full/);
+});
+
+test("the trip map draws ground stretches along roads and shows a hotel found by its address", () => {
+  const src = read("assets/app.js");
+  const map = src.slice(src.indexOf("function mountTripMap("), src.indexOf("function tripMapBox("));
+  assert.match(map, /\/api\/path\?mode=\$\{opt\.road\}/);
+  assert.match(map, /road:'car'/);
+  assert.match(map, /hotelPoint\(T\)/);
+  const body = src.slice(src.indexOf("function hotelQueries"), src.indexOf("function hotelPoint"));
+  const hotelQueries = vm.runInNewContext(`(${body.slice(body.indexOf("function")).trim()})`);
+  const q = hotelQueries({ address: "Setaliste Dr. Franje Tudjmana 17, 20207 Mlini, Chorwacja" }, "Dubrovnik");
+  assert.ok(q.includes("Setaliste Dr. Franje Tuđmana 17, Mlini"), "the local spelling is tried");
+  assert.equal(q[q.length - 1], "Mlini", "the town is the last resort");
+});
+
+test("Google Maps inside the app: a Podavo / Google switch with Google's embedded route (Maps Embed API)", () => {
+  const PVX = loadPVX();
+  const google = { view: "google", toggle: '<div class="gm-toggle"></div>', frame: '<iframe class="gm-frame" src="https://www.google.com/maps/embed/v1/directions?x"></iframe>', boat: true };
+  const html = PVX.planHtml({ items: ITEMS, ctx: CTX, t, google });
+  assert.match(html, /maps\/embed\/v1\/directions/);
+  assert.doesNotMatch(html, /id="xpPlanMap"/, "Google view replaces our map");
+  assert.match(html, /Rejs na wyspę/);
+  const ours = PVX.planHtml({ items: ITEMS, ctx: CTX, t, google: { ...google, view: "podavo", frame: "" } });
+  assert.match(ours, /xa-gmbar/);
+  assert.match(ours, /id="xpPlanMap"/);
+  const src = read("assets/app.js");
+  assert.match(src, /function gmEmbedDir\(from, to, mode, via=\[\]\)/);
+  assert.match(src, /mode!=='transit'/, "no waypoints in transit mode");
+  assert.match(src, /function tripGoogleHtml\(T\)/);
+  assert.match(src, /TRIPV\.gview==='google'\?tripGoogleHtml\(T\)/);
+});
+
+test("the airport transfer on the trip map follows roads (to the hotel when known), never a straight line", () => {
+  const src = read("assets/app.js");
+  const map = src.slice(src.indexOf("function mountTripMap("), src.indexOf("function tripMapBox("));
+  assert.match(map, /line\(board\|\|arr,hotel,\{color:'#1a7f4b', weight:4, road:'car'\}\)/);
+  assert.match(map, /line\(arr,board,\{[^}]*road:'walk'/);
 });

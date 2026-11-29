@@ -1336,7 +1336,7 @@ function createServer({ database, auth, fetchSource = fetch, geocode = createGeo
   geocode = keep.wrap("geo", 30 * DAY_MS, geocode, (q, o) => [String(q || "").trim().toLowerCase(), !!o?.world], (v) => !!v?.places?.length);
   drive = keep.wrap("drive", 30 * DAY_MS, drive, (a, b) => [a, b]);
   findPath = keep.wrap("path", 30 * DAY_MS, findPath, (m, a, b) => [m, a, b], (v) => Array.isArray(v) && v.length > 1);
-  tour = keep.wrap("tour", 30 * DAY_MS, tour, (m, pts) => [m, pts], (v) => Array.isArray(v?.points) && v.points.length > 1);
+  tour = keep.wrap("tour2", 30 * DAY_MS, tour, (m, pts) => [m, pts], (v) => Array.isArray(v?.points) && v.points.length > 1);
   walkDistances = keep.wrap("walk", 30 * DAY_MS, walkDistances, (a, t) => [a, t], (v) => Array.isArray(v) && v.length > 0);
   if (tripWeather?.forecast) tripWeather = { ...tripWeather, forecast: keep.wrap("wx", 3 * 3600000, tripWeather.forecast.bind(tripWeather), (q) => [Number(q?.lat).toFixed(2), Number(q?.lon).toFixed(2), q?.from, q?.to], (v) => !!v?.days?.length) };
   if (hotels?.search) hotels = { ...hotels, search: keep.wrap("hotel", 6 * 3600000, hotels.search.bind(hotels), (q) => [q], (v) => v?.configured !== false && Array.isArray(v?.hotels) && v.hotels.length > 0) };

@@ -161,3 +161,35 @@
   .xa-dayform{grid-template-columns:1fr 1fr} .xa-dayform .xa-field:nth-child(3){grid-column:1/-1}
   .xa-mapwrap .xa-planmap{height:56vh}
 }
+
+/* Mapa na pełnym ekranie: nad paskiem górnym i dolnym menu, z wyraźnym „Zamknij mapę” */
+body.xa-map-full .topbar, body.xa-map-full .bottom-nav{visibility:hidden}
+body.xa-map-full .tp-sheet-layer{z-index:3000}
+.xa-mapwrap.full{z-index:3001}
+.xa-mapclose{position:absolute; z-index:600; left:50%; bottom:calc(22px + env(safe-area-inset-bottom, 0px)); transform:translateX(-50%); display:inline-flex; align-items:center; gap:8px; min-height:48px; padding:0 22px; border:0; border-radius:999px; background:var(--navy, #1e3a6e); color:#fff; font-weight:800; box-shadow:0 6px 20px rgba(15,30,60,.35); cursor:pointer}
+.xa-mapwrap.full .xa-mapsum{bottom:calc(84px + env(safe-area-inset-bottom, 0px))}
+a.xa-mapbtn{display:grid; place-items:center; text-decoration:none}
+.xa-mapg{color:#1a73e8 !important}
+/* Wskazówki Google Maps przy odcinku i rejs na wyspę */
+.xa-gdir{display:inline-flex; align-items:center; gap:5px; min-height:32px; padding:2px 10px; border-radius:999px; border:1px solid var(--card-border, #dbe3ee); color:#1a73e8; font-size:.76rem; font-weight:700; text-decoration:none}
+.xa-ferry{flex:1 1 100%; display:grid; grid-template-columns:auto 1fr; gap:6px 10px; margin:6px 0 2px; padding:10px 12px; border-radius:12px; background:color-mix(in srgb, #1c7ed6 8%, var(--bg, #fff)); border:1px solid #b9d4f5; font-size:.8rem; line-height:1.4}
+.xa-ferry>i{color:#1c7ed6; margin-top:3px} .xa-ferry .btn-ghost{grid-column:2; justify-self:start; min-height:34px; font-size:.78rem}
+/* Start dnia */
+.xa-startwrap{grid-column:1/-1; display:grid; gap:6px}
+.xa-startwrap .xa-startfrom{max-width:420px}
+.xa-startform{display:grid; gap:8px}
+.xa-linkbtn{justify-self:start; padding:0; border:0; background:none; color:var(--navy, #1e3a6e); font-size:.78rem; font-weight:700; text-decoration:underline; cursor:pointer}
+.xa-startform .cp-field{display:grid; gap:4px; font-size:.78rem; font-weight:700; color:var(--ink-soft)}
+.xa-startform .cp-field input{width:100%; min-height:42px; padding:6px 12px; border:1px solid var(--card-border, #dbe3ee); border-radius:10px; background:var(--bg, #fff); color:var(--ink); font:inherit; font-size:.92rem}
+.xa-startform .btn-grad{justify-self:start}
+
+/* Przełącznik Podavo / Google Maps i osadzona mapa Google */
+.xa-gmbar,.xa-gm>.gm-toggle,.tp-map-sheet>.gm-toggle{margin-bottom:8px}
+.gm-toggle{display:inline-flex}
+.gm-toggle .fa-google{color:#1a73e8}
+.gm-wrap{border-radius:14px; overflow:hidden; border:1px solid var(--card-border, #dbe3ee); background:#e9eef2; margin-bottom:10px}
+.gm-frame{display:block; width:100%; height:min(62vh, 520px); border:0}
+.gm-open{display:inline-flex; align-items:center; gap:6px; margin-bottom:12px}
+.gm-nokey{display:grid; justify-items:center; gap:10px; padding:28px 18px; text-align:center; font-size:.86rem; color:var(--ink-soft)}
+.gm-nokey>i{font-size:1.8rem; color:#1a73e8} .gm-nokey p{margin:0; max-width:420px}
+@media (max-width:767px){ .gm-frame{height:56vh} }

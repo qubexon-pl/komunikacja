@@ -70,7 +70,7 @@ function createTourRouter({ fetchSource = fetch } = {}) {
     const cached = cache.get(key);
     if (cached && Date.now() - cached.at < CACHE_TTL_MS) return cached.result;
     const url = new URL(`${PATH_URLS[mode]}${points.map((p) => `${p.lon},${p.lat}`).join(";")}`);
-    url.search = "overview=full&geometries=geojson&steps=false";
+    url.search = "overview=full&geometries=geojson&steps=true";
     const response = await fetchSource(url, { headers: { "User-Agent": USER_AGENT }, signal: AbortSignal.timeout(10000) });
     if (!response.ok) throw new Error(`Routing returned HTTP ${response.status}.`);
     const route = (await response.json()).routes?.[0];
@@ -78,7 +78,13 @@ function createTourRouter({ fetchSource = fetch } = {}) {
     if (!line?.length || !Array.isArray(route.legs) || route.legs.length !== points.length - 1) return null;
     const result = {
       points: line.map(([lon, lat]) => [Math.round(lat * 1e5) / 1e5, Math.round(lon * 1e5) / 1e5]),
-      legs: route.legs.map((leg) => ({ km: Math.round(leg.distance / 10) / 100, minutes: Math.max(1, Math.round(leg.duration / 60)) })),
+      // A stretch over water (boat to an island, a ferry) is flagged so the plan can say how to get there.
+      legs: route.legs.map((leg) => {
+        const boat = (leg.steps || []).filter((step) => step.mode === "ferry");
+        const out = { km: Math.round(leg.distance / 10) / 100, minutes: Math.max(1, Math.round(leg.duration / 60)) };
+        if (boat.length) out.ferry = { km: Math.round(boat.reduce((sum, step) => sum + step.distance, 0) / 10) / 100, from: boat[0].name || "", };
+        return out;
+      }),
     };
     if (cache.size >= CACHE_LIMIT) cache.delete(cache.keys().next().value);
     cache.set(key, { at: Date.now(), result });

@@ -32,8 +32,11 @@
   // Skąd idziemy do punktu i: „prev” poprzedni punkt (domyślnie od drugiego), „home” nocleg, „centre” centrum,
   // „custom” własne miejsce. Pierwszy punkt domyślnie od noclegu, a bez noclegu od centrum.
   function originOf(items, i, c){
-    const ctx=ctxOf(c), x=items[i]; let f=x?.from||(i>0?'prev':ctx.home?'home':'centre');
-    if(f==='prev' && i===0) f=ctx.home?'home':'centre';
+    const ctx=ctxOf(c), x=items[i]; let f=x?.from||(i>0?'prev':'');
+    if(f==='prev' && i===0) f='';
+    // Start dnia wybrany w „Planie dnia” (nocleg, centrum albo własne miejsce) dla pierwszego punktu bez własnego startu.
+    if(!f && has(ctx.first)) return {...ctx.first, kind:ctx.first.kind||'custom'};
+    if(!f) f=ctx.home?'home':'centre';
     if(f==='prev') return has(items[i-1])?{lat:+items[i-1].lat, lon:+items[i-1].lon, label:items[i-1].name, kind:'prev'}:null;
     if(f==='custom' && x.fromLat!=null) return {lat:+x.fromLat, lon:+x.fromLon, label:x.fromName||'', kind:'custom'};
     if(f==='home' && has(ctx.home)) return {...ctx.home, kind:'home'};
@@ -58,7 +61,7 @@
   // dojścia pieszo). Zachłannie: miejsce o najlepszym stosunku wartości (popularność, a za każde kolejne miejsce tego
   // samego rodzaju mniej) do dodanego czasu (zwiedzanie + najtańsze wstawienie w trasę), potem najkrótsza kolejność.
   function suggest(attractions, {ctx, budget=240, max=10, have=[]}={}){
-    const c=ctxOf(ctx), mode=modeOf(c), start=c.home||c.centre, pool=(attractions||[]).filter(has).filter(a=>!have.includes(a.id)).slice().sort((a,b)=>(b.views||0)-(a.views||0)).slice(0,40);
+    const c=ctxOf(ctx), mode=modeOf(c), start=has(c.first)?c.first:c.home||c.centre, pool=(attractions||[]).filter(has).filter(a=>!have.includes(a.id)).slice().sort((a,b)=>(b.views||0)-(a.views||0)).slice(0,40);
     const value=(a,kinds)=>Math.log10((a.views||0)+10)*(a.listed?1.3:1)*Math.pow(.55, kinds[a.kind]||0);
     const pathMin=list=>list.reduce((s,x,i)=>{ const o=i?list[i-1]:start; return s+(has(o)?moveMin(km(o,x),mode):0); },0)+list.reduce((s,x)=>s+visitMin(x),0);
     let tour=[]; const kinds={};
@@ -104,6 +107,9 @@
     return 'https://www.google.com/maps/dir/?'+new URLSearchParams({api:'1', origin:all[0], destination:all[all.length-1], ...(mid.length?{waypoints:mid.join('|')}:{}), travelmode:modeOf(c)==='car'?'driving':'walking'}).toString();
   }
 
+  // Wskazówki Google Maps od punktu do punktu (pieszo, autem albo komunikacją — np. łódź na wyspę).
+  const ll=p=>`${(+p.lat).toFixed(5)},${(+p.lon).toFixed(5)}`;
+  function gmapsDir(a, b, mode='walk'){ return has(a)&&has(b)?'https://www.google.com/maps/dir/?'+new URLSearchParams({api:'1', origin:ll(a), destination:ll(b), travelmode:mode==='car'?'driving':mode==='transit'?'transit':'walking'}).toString():''; }
   const KIND=[['','Wszystkie','All','star'],['area','Dzielnice i okolice','Areas','map-location-dot'],['museum','Muzea','Museums','building-columns'],['sacral','Kościoły i świątynie','Churches','church'],['castle','Zamki i pałace','Castles and palaces','chess-rook'],['monument','Pomniki','Monuments','monument'],['park','Parki i natura','Parks and nature','tree'],['square','Place i stare miasto','Squares','map'],['building','Budowle','Buildings','archway'],['heritage','Zabytki','Heritage','landmark'],['sight','Inne','Other','location-dot']];
   const KIND_ICON=Object.fromEntries(KIND.map(([k,,,i])=>[k,i]));
 
@@ -206,12 +212,14 @@
     const label=o?(o.kind==='prev'?t(`od: ${o.label}`,`from ${o.label}`):o.kind==='home'?t(`od: ${o.label||'nocleg'}`,`from ${o.label||'your stay'}`):o.kind==='centre'?t(`od: ${o.label||'centrum'}`,`from ${o.label||'the centre'}`):t(`od: ${o.label}`,`from ${o.label}`)):'';
     const sel=edit?`<label class="xa-from"><span>${esc(t('Skąd:','From:'))}</span><span class="visually-hidden">${esc(t(` skąd idziesz do: ${x.name}`,` where you start for: ${x.name}`))}</span><select data-xp-from="${esc(x.id)}">${opts.map(([k,pl,en])=>`<option value="${k}" ${k===cur?'selected':''}>${esc(k==='custom'&&cur==='custom'&&x.fromName?x.fromName:t(pl,en))}</option>`).join('')}</select></label>`:'';
     const form=edit&&fromEdit===x.id?`<form class="xa-fromform" data-xp-from-form="${esc(x.id)}" autocomplete="off"><label class="cp-field"><span>${esc(t('Skąd zaczynasz','Where you start'))}</span><input id="xpFromName" name="name" required maxlength="120" placeholder="${esc(t('np. dworzec, kawiarnia, adres','e.g. station, café, address'))}"></label><span class="xa-addform-btns"><button type="submit" class="btn-grad">${esc(t('Ustaw','Set'))}</button><button type="button" class="btn-ghost" data-xp-from-cancel>${esc(t('Anuluj','Cancel'))}</button></span></form>`:'';
-    const car=T.mode==='car', est=!routed(ctx,i);
-    const dist=d!=null?`<i class="fa-solid fa-${car?'car-side':'person-walking'}" aria-hidden="true"></i> ${est?'≈ ':''}${esc(fmtKm(d,t))} · ${esc(fmtMin(T.mins[i]||0,t))}`:'';
-    return `<li class="xa-leg">${sel||(label?`<span>${esc(label)}</span>`:'')}${dist?`<span class="xa-leg-d">${dist}</span>`:''}${form}</li>`;
+    const car=T.mode==='car', est=!routed(ctx,i), boat=routed(ctx,i)?.ferry;
+    const dist=d!=null?`<i class="fa-solid fa-${boat?'ferry':car?'car-side':'person-walking'}" aria-hidden="true"></i> ${est?'≈ ':''}${esc(fmtKm(d,t))} · ${esc(fmtMin(T.mins[i]||0,t))}`:'';
+    const gl=gmapsDir(o, x, boat?'transit':T.mode), link=gl?`<a class="xa-gdir" href="${esc(gl)}" target="_blank" rel="noopener" aria-label="${esc(t(`Wskazówki dojazdu w Google Maps: ${x.name}`,`Google Maps directions: ${x.name}`))}"><i class="fa-solid fa-diamond-turn-right" aria-hidden="true"></i> ${esc(t('Prowadź','Directions'))}</a>`:'';
+    const ferry=boat?`<div class="xa-ferry" role="note"><i class="fa-solid fa-ferry" aria-hidden="true"></i><span><b>${esc(t(`Do: ${x.name} — przez wodę (${fmtKm(+boat.km||0,t)} łodzią lub promem).`,`To ${x.name} — across the water (${fmtKm(+boat.km||0,t)} by boat or ferry).`))}</b> ${esc(t(`Łodzie i promy odpływają z portu${boat.from?` (${boat.from})`:''}; sprawdź godziny rejsów i bilety przed wyjściem — poza sezonem kursują rzadziej albo wcale. Czas rejsu jest szacunkowy, doliczyliśmy go do planu.`,`Boats and ferries leave from the harbour${boat.from?` (${boat.from})`:''}; check departure times and tickets before you go — off-season they run less often or not at all. The crossing time is an estimate and is included in the plan.`))}</span>${gmapsDir(o,x,'transit')?`<a class="btn-ghost" href="${esc(gmapsDir(o,x,'transit'))}" target="_blank" rel="noopener"><i class="fa-solid fa-ship" aria-hidden="true"></i> ${esc(t('Połączenia w Google Maps','Connections in Google Maps'))}</a>`:''}</div>`:'';
+    return `<li class="xa-leg">${sel||(label?`<span>${esc(label)}</span>`:'')}${dist?`<span class="xa-leg-d">${dist}</span>`:''}${link}${form}${ferry}</li>`;
   }
   // Mój plan: punkty po kolei, przed każdym skąd idziemy i ile; godziny dnia, czas zwiedzania i suma.
-  function planHtml({items=[], ctx=null, start=null, edit=true, t=PL, adding=false, startTime='09:00', fromEdit='', sugg=null, trip=null, day=null, others=[], mapFull=false}={}){
+  function planHtml({items=[], ctx=null, start=null, edit=true, t=PL, adding=false, startTime='09:00', fromEdit='', sugg=null, trip=null, day=null, others=[], mapFull=false, google=null}={}){
     const C=ctx?ctxOf(ctx):ctxOf(start), T=totals(items, C), n=items.length, S=schedule(items, C, startTime);
     const minSel=x=>edit?`<label class="xa-min"><span class="visually-hidden">${esc(t(`Czas zwiedzania: ${x.name}`,`Visit time: ${x.name}`))}</span><select data-xp-min="${esc(x.id)}">${[...new Set([...MINS, visitMin(x)])].sort((a,b)=>a-b).map(m=>`<option value="${m}" ${m===visitMin(x)?'selected':''}>${esc(fmtMin(m,t))}</option>`).join('')}</select></label>`:`<span>${esc(fmtMin(visitMin(x),t))}</span>`;
     const rows=items.map((x,i)=>`${legHtml(x,i,T,C,{edit,t,fromEdit})}
@@ -224,7 +232,7 @@
       <span class="xa-total-act">${edit&&items.filter(has).length>=3?`<button type="button" class="btn-ghost" data-xp-shortest><i class="fa-solid fa-shuffle" aria-hidden="true"></i> ${esc(t('Ułóż najkrócej','Shortest order'))}</button>`:''}${url?`<a class="btn-ghost" href="${esc(url)}" target="_blank" rel="noopener"><i class="fa-solid fa-diamond-turn-right" aria-hidden="true"></i> ${esc(t('Trasa w Google Maps','Route in Google Maps'))}</a>`:''}</span></div>
       <small class="xa-note">${esc(T.routed?(T.mode==='car'?t('Odległości i czasy po drogach (bez korków i szukania parkingu). Czas zwiedzania możesz zmienić przy każdym punkcie.','Distances and times along roads (without traffic or parking). Change the visit time at each stop.'):t('Odległości i czasy po chodnikach i ścieżkach. Czas zwiedzania możesz zmienić przy każdym punkcie.','Distances and times along footpaths. Change the visit time at each stop.')):t('Szukamy trasy po drogach… Do tego czasu odległości są szacunkowe (≈).','Finding the route along streets… Until then distances are estimates (≈).'))}</small>`:'';
     const time=!day&&edit&&n?`<label class="xa-start"><span>${esc(t('Start o','Start at'))}</span><input type="time" data-xp-time value="${esc(startTime)}" step="900"></label>`:'';
-    const head=`${time}${n&&items.some(has)?mapHtml({items, C, T, others, full:mapFull, t}):''}`;
+    const head=`${time}${n&&items.some(has)?mapHtml({items, C, T, others, full:mapFull, t, google}):''}`;
     const form=edit?(adding?`<form class="xa-addform" data-xp-add-form autocomplete="off"><label class="cp-field"><span>${esc(t('Miejsce lub adres','Place or address'))}</span><input id="xpAddName" name="name" required maxlength="120" placeholder="${esc(t('np. kawiarnia albo ulica i numer','e.g. a café or a street address'))}"></label>
         <label class="cp-field"><span>${esc(t('Notatka (opcjonalnie)','Note (optional)'))}</span><input name="note" maxlength="160" placeholder="${esc(t('np. obiad, bilety kupione','e.g. lunch, tickets bought'))}"></label>
         <span class="xa-addform-btns"><button type="submit" class="btn-grad"><i class="fa-solid fa-plus" aria-hidden="true"></i> ${esc(t('Dodaj do planu','Add to plan'))}</button><button type="button" class="btn-ghost" data-xp-add-cancel>${esc(t('Anuluj','Cancel'))}</button></span></form>`
@@ -234,27 +242,41 @@
   // Plan dnia: dni pobytu (każdy z własnym planem), godzina startu, ile czasu na zwiedzanie, pieszo czy autem
   // i „Ułóż plan na ten dzień” (bez miejsc z innych dni).
   const DAY_BUDGETS=[60,120,180,240,300,360,480,600];
-  function dayHtml({days=[], day='', counts={}, budget=240, startTime='09:00', mode='walk', edit=true, n=0, canSuggest=true, t=PL}={}){
+  function dayHtml({days=[], day='', counts={}, budget=240, startTime='09:00', mode='walk', edit=true, n=0, canSuggest=true, t=PL, start=null}={}){
     const chips=days.length>1?`<div class="xa-days" role="tablist" aria-label="${esc(t('Dzień zwiedzania','Sightseeing day'))}">${days.map((d,i)=>`<button type="button" role="tab" class="xa-dayc${d.value===day?' on':''}" data-xp-dayc="${esc(d.value)}" aria-selected="${d.value===day}"><b>${esc(t(`Dzień ${i+1}`,`Day ${i+1}`))}</b><small>${esc(d.label)}</small>${counts[d.value]?`<span class="xa-dayn" aria-label="${esc(plural(counts[d.value],t))}">${counts[d.value]}</span>`:''}</button>`).join('')}</div>`:'';
     const mins=[...new Set([...DAY_BUDGETS, budget])].sort((a,b)=>a-b);
     const form=edit?`<div class="xa-dayform">
         <label class="xa-field"><span>${esc(t('Start o','Start at'))}</span><input type="time" data-xp-time value="${esc(startTime)}" step="900"></label>
         <label class="xa-field"><span>${esc(t('Czas na zwiedzanie','Time for sightseeing'))}</span><select data-xp-daybudget>${mins.map(m=>`<option value="${m}" ${m===budget?'selected':''}>${esc(fmtMin(m,t))}</option>`).join('')}</select></label>
+        ${start?startHtml(start,t):''}
         <div class="xa-field"><span>${esc(t('Jak się poruszasz','Getting around'))}</span><div class="xa-seg" role="group" aria-label="${esc(t('Jak się poruszasz','Getting around'))}"><button type="button" data-xp-mode="walk" class="${mode==='walk'?'on':''}" aria-pressed="${mode==='walk'}"><i class="fa-solid fa-person-walking" aria-hidden="true"></i> ${esc(t('Pieszo','Walk'))}</button><button type="button" data-xp-mode="car" class="${mode==='car'?'on':''}" aria-pressed="${mode==='car'}"><i class="fa-solid fa-car-side" aria-hidden="true"></i> ${esc(t('Autem','Car'))}</button></div></div>
         ${canSuggest?`<button type="button" class="btn-grad xa-daygo" data-xp-dayplan><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> ${esc(n?t('Ułóż plan od nowa','Plan this day again'):t('Ułóż plan na ten dzień','Plan this day'))}</button>`:''}
       </div>`:'';
     return `<section class="xa-dayplan" aria-label="${esc(t('Plan dnia','Day plan'))}">${chips}${form}</section>`;
   }
+  // Skąd zaczynasz dzień: nocleg (z adresem; bez położenia — „wskaż hotel”), centrum albo inne miejsce.
+  function startHtml({kind='home', hotel='', hotelKnown=false, custom='', editing=false}, t=PL){
+    const opts=[['home', hotel?t(`Hotel: ${hotel}`,`Hotel: ${hotel}`):t('Nocleg','Your stay')], ['centre', t('Centrum miasta','City centre')], ['custom', custom||t('Inne miejsce…','Another place…')]];
+    const sel=`<label class="xa-field xa-startfrom"><span>${esc(t('Start dnia z','Start the day from'))}</span><select data-xp-daystart>${opts.map(([k,l])=>`<option value="${k}" ${k===kind?'selected':''}>${esc(l)}</option>`).join('')}</select></label>`;
+    const need=kind==='home'&&!hotelKnown, ask=editing||need||(kind==='custom'&&!custom);
+    const form=ask?`<form class="xa-startform" data-xp-daystart-form="${kind==='custom'?'custom':'home'}" autocomplete="off"><label class="cp-field"><span>${esc(kind==='custom'?t('Skąd zaczynasz dzień','Where you start the day'):hotel?t(`Gdzie jest ${hotel}? Wpisz adres hotelu`,`Where is ${hotel}? Type the hotel's address`):t('Adres noclegu','Address of your stay'))}</span><input id="xpStartName" name="name" required maxlength="160" placeholder="${esc(t('np. ulica i numer, miejscowość','e.g. street and number, town'))}"></label><span class="xa-addform-btns"><button type="submit" class="btn-grad">${esc(t('Ustaw start','Set the start'))}</button></span></form>`:'';
+    const fix=kind==='home'&&hotelKnown&&!editing?`<button type="button" class="xa-linkbtn" data-xp-hotel-fix>${esc(t('Hotel w złym miejscu? Popraw adres','Hotel in the wrong place? Fix the address'))}</button>`:'';
+    return `<div class="xa-startwrap">${sel}${fix}${form}</div>`;
+  }
   // Duża mapa planu: numery punktów, start, trasa po drogach; lista „Moje punkty” (wszystkie dni) i pełny ekran.
-  function mapHtml({items, C, T, others=[], full=false, t=PL}){
+  function mapHtml({items, C, T, others=[], full=false, t=PL, google=null}){
+    // Widok Google Maps: osadzona trasa Google zamiast naszej mapy (przełącznik Podavo / Google Maps).
+    if(google?.view==='google') return `<div class="xa-gm">${google.toggle}<div class="gm-wrap">${google.frame}</div>${google.boat?`<p class="xa-note">${esc(t('Rejs na wyspę Google pokazuje tylko w trybie komunikacji — użyj „Połączenia w Google Maps” przy tym odcinku.','Google shows boat crossings only for public transport — use “Connections in Google Maps” at that stretch.'))}</p>`:''}${mapsUrl(items,C)?`<a class="btn-ghost gm-open" href="${esc(mapsUrl(items,C))}" target="_blank" rel="noopener"><i class="fa-solid fa-diamond-turn-right" aria-hidden="true"></i> ${esc(t('Prowadź w aplikacji Google Maps','Navigate in the Google Maps app'))}</a>`:''}</div>`;
     const st=items.length?originOf(items,0,C):null, opt=(v,l)=>`<option value="${esc(v)}">${esc(l)}</option>`;
     const mine=`<optgroup label="${esc(t('Ten dzień','This day'))}">${has(st)?opt('start', `${t('Start','Start')}: ${st.label||''}`):''}${items.map((x,i)=>has(x)?opt(`p${i}`, `${i+1}. ${x.name}`):'').join('')}</optgroup>`;
     const rest=others.map(o=>`<optgroup label="${esc(o.label)}">${o.items.map((x,j)=>has(x)?opt(`o${o.idx}:${j}`, x.name):'').join('')}</optgroup>`).join('');
-    return `<div class="xa-mapwrap${full?' full':''}" data-xa-mapwrap><div class="xa-maptools">
+    return `${google?`<div class="xa-gmbar">${google.toggle}</div>`:''}<div class="xa-mapwrap${full?' full':''}" data-xa-mapwrap><div class="xa-maptools">
         <label class="xa-mappick"><i class="fa-solid fa-location-dot" aria-hidden="true"></i><span class="visually-hidden">${esc(t('Pokaż na mapie','Show on the map'))}</span><select data-xp-mappick><option value="">${esc(t('Moje punkty…','My places…'))}</option>${mine}${rest}</select></label>
+        ${mapsUrl(items,C)?`<a class="xa-mapbtn xa-mapg" href="${esc(mapsUrl(items,C))}" target="_blank" rel="noopener" aria-label="${esc(t('Cała trasa w Google Maps (nawigacja)','The whole route in Google Maps (navigation)'))}"><i class="fa-solid fa-diamond-turn-right" aria-hidden="true"></i></a>`:''}
         <button type="button" class="xa-mapbtn" data-xp-mapfit aria-label="${esc(t('Pokaż cały plan','Show the whole plan'))}"><i class="fa-solid fa-expand" aria-hidden="true"></i></button>
         <button type="button" class="xa-mapbtn" data-xp-mapfull aria-pressed="${full}" aria-label="${esc(full?t('Zamknij pełny ekran','Exit full screen'):t('Mapa na pełny ekran','Full-screen map'))}"><i class="fa-solid fa-${full?'compress':'up-right-and-down-left-from-center'}" aria-hidden="true"></i></button>
       </div><div class="xa-planmap" id="xpPlanMap" role="img" aria-label="${esc(t('Mapa planu z numerami punktów','Plan map with numbered stops'))}"></div>
+      ${full?`<button type="button" class="xa-mapclose" data-xp-mapfull><i class="fa-solid fa-xmark" aria-hidden="true"></i> ${esc(t('Zamknij mapę','Close the map'))}</button>`:''}
       <div class="xa-mapsum">${T.walkMin?`<i class="fa-solid fa-${T.mode==='car'?'car-side':'person-walking'}" aria-hidden="true"></i> ${T.routed?'':'≈ '}${esc(fmtKm(T.km,t))} · ${esc(fmtMin(T.walkMin,t))}`:''}</div></div>`;
   }
   // Gotowy plan jako etap podróży: wybór dnia, a w przebiegu podróży pojawia się ikona „Zwiedzanie”.
@@ -295,5 +317,5 @@
   }
 
 
-  root.PVX={esc, km, legs, legMins, moveMin, carMin, dayHtml, mapHtml, totals, shortest, mapsUrl, walkMin, fmtKm, fmtMin, visitMin, originOf, schedule, suggest, whereHtml, suggestHtml, tripHtml, fromAskHtml, scopeHtml, countryListHtml, dayTripHtml, dayTripFormHtml, headHtml, tabsHtml, attrListHtml, detailHtml, planHtml, askHtml, KIND};
+  root.PVX={esc, km, legs, legMins, gmapsDir, startHtml, moveMin, carMin, dayHtml, mapHtml, totals, shortest, mapsUrl, walkMin, fmtKm, fmtMin, visitMin, originOf, schedule, suggest, whereHtml, suggestHtml, tripHtml, fromAskHtml, scopeHtml, countryListHtml, dayTripHtml, dayTripFormHtml, headHtml, tabsHtml, attrListHtml, detailHtml, planHtml, askHtml, KIND};
 })(typeof window!=='undefined'?window:globalThis);
