@@ -1,0 +1,101 @@
+/* Pulpit podróży (app.dashboard.js). Kolory według rodzaju funkcji — te same tokeny w całym Podavo.voyage. */
+:root{
+  --pv-navy:#173B65; --pv-gold:#F4C75E;
+  --pv-explore-bg:#FFF5DE; --pv-stay-bg:#EAF2FA; --pv-nav-bg:#EAF3EB; --pv-budget-bg:#F4EFE8; --pv-memories-bg:#F1EDF8; --pv-alert-bg:#FCEDE5;
+  --pv-explore-ink:#7A4E00; --pv-stay-ink:#1D4E89; --pv-nav-ink:#1F6B3A; --pv-budget-ink:#6B4A26; --pv-memories-ink:#5B3E96; --pv-alert-ink:#9A3412;
+}
+[data-theme="dark"]{ --pv-explore-bg:#3a3020; --pv-stay-bg:#1d2b3d; --pv-nav-bg:#1e3326; --pv-budget-bg:#332b22; --pv-memories-bg:#2c2640; --pv-alert-bg:#3d2620;
+  --pv-explore-ink:#FFD98A; --pv-stay-ink:#A9CBF5; --pv-nav-ink:#9FDCB3; --pv-budget-ink:#E4C7A4; --pv-memories-ink:#CBB8F2; --pv-alert-ink:#FFB59A; }
+.tp-dash{max-width:1180px; margin:0 auto}
+.dash{display:grid; gap:12px}
+.dash-h{margin:0 0 8px; font-size:.78rem; font-weight:800; letter-spacing:.04em; text-transform:uppercase; color:var(--ink-soft)}
+/* Bohater */
+.dash-hero{position:relative; overflow:hidden; border-radius:20px; min-height:230px; display:grid; align-items:end; background:var(--pv-navy); color:#fff; isolation:isolate}
+.dash-art-wrap{position:absolute; inset:0; z-index:-1}
+.dash-art{width:100%; height:100%; object-fit:cover; filter:url(#pvPaint) saturate(1.15) contrast(1.02)}
+.dash-art-svg{filter:none; object-position:center 70%; opacity:.95; background:#cfe3f3}
+.dash-art-wrap::after{content:""; position:absolute; inset:0; background:linear-gradient(180deg, rgba(23,59,101,0) 15%, rgba(23,59,101,.55) 55%, rgba(23,59,101,.92) 100%)}
+.dash-hero-tx{padding:16px; display:grid; gap:6px}
+.dash-state{display:flex; align-items:center; gap:8px; flex-wrap:wrap}
+.dash-chip{display:inline-flex; align-items:center; gap:6px; min-height:30px; padding:2px 12px; border:0; border-radius:999px; background:var(--pv-gold); color:var(--pv-navy); font-size:.76rem; font-weight:800; cursor:pointer}
+.dash-chip .fa-chevron-down{font-size:.62rem}
+.dash-count{font-size:.82rem; font-weight:700; color:#fff; text-shadow:0 1px 2px rgba(0,0,0,.3)}
+.dash-hero h3{margin:0; font-size:1.45rem; line-height:1.2; color:#fff; overflow-wrap:anywhere}
+.dash-edit{border:0; background:rgba(255,255,255,.18); color:#fff; width:30px; height:30px; border-radius:50%; font-size:.72rem; vertical-align:middle; cursor:pointer}
+.dash-dest{margin:0; font-weight:600; color:rgba(255,255,255,.92)}
+.dash-chips{display:flex; flex-wrap:wrap; gap:6px 12px; font-size:.82rem; color:rgba(255,255,255,.92)}
+.dash-chips i{color:var(--pv-gold)}
+.dash-actions{display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-top:4px}
+.dash-actions .btn-ghost,.dash-actions .tp-back{min-height:34px; padding:4px 12px; border-radius:999px; background:rgba(255,255,255,.14); color:#fff; border:1px solid rgba(255,255,255,.3); font-size:.8rem; text-decoration:none; display:inline-flex; align-items:center; gap:6px}
+.dash-actions .btn-grad{min-height:34px; font-size:.8rem}
+.dash-credit{position:absolute; top:8px; right:10px; font-size:.64rem; color:rgba(255,255,255,.85); text-decoration:none; background:rgba(0,0,0,.25); padding:1px 6px; border-radius:6px}
+.dash-rename{display:flex; flex-wrap:wrap; gap:6px} .dash-rename input{flex:1 1 200px; min-height:38px; border-radius:10px; border:0; padding:4px 10px; font-size:1rem; font-weight:700}
+.dash-statemenu{display:grid; grid-template-columns:repeat(auto-fit, minmax(140px,1fr)); gap:6px; padding:8px; border:1px solid var(--card-border, #dbe3ee); border-radius:14px; background:var(--bg, #fff)}
+.dash-statemenu button{min-height:38px; border:1px solid var(--card-border, #dbe3ee); border-radius:10px; background:var(--bg, #fff); color:var(--ink); font-weight:700; font-size:.82rem; cursor:pointer}
+.dash-statemenu button.on{background:var(--pv-navy); color:#fff; border-color:var(--pv-navy)}
+.dash-statemenu small{font-weight:500; opacity:.75}
+.dash-shared{margin:0}
+/* Co dalej? */
+.dash-primary{width:100%; display:grid; grid-template-columns:auto 1fr auto; align-items:center; gap:12px; padding:14px; border:0; border-radius:16px; text-align:left; cursor:pointer; background:var(--pv-navy); color:#fff; box-shadow:0 6px 18px rgba(23,59,101,.22)}
+.dash-primary .dash-pi{display:grid; place-items:center; width:44px; height:44px; border-radius:12px; background:var(--pv-gold); color:var(--pv-navy); font-size:1.1rem}
+.dash-ptx{display:grid; gap:2px; min-width:0} .dash-ptx b{font-size:1rem} .dash-ptx small{font-size:.8rem; opacity:.85}
+.dash-more{list-style:none; margin:8px 0 0; padding:0; display:grid; gap:6px}
+.dash-more button{width:100%; display:grid; grid-template-columns:28px 1fr; align-items:center; gap:10px; padding:10px 12px; border:1px solid var(--card-border, #dbe3ee); border-radius:12px; background:var(--bg, #fff); color:var(--ink); text-align:left; cursor:pointer}
+.dash-more i{color:var(--pv-navy); text-align:center} .dash-more span{display:grid} .dash-more b{font-size:.88rem} .dash-more small{font-size:.76rem; color:var(--ink-soft)}
+/* Karta podróży */
+.dash-passcard{display:grid; gap:10px; padding:12px; border-radius:16px; background:var(--bg, #fff); border:1px solid var(--card-border, #dbe3ee)}
+.dash-leave{margin:0; display:flex; flex-wrap:wrap; align-items:center; gap:8px; font-weight:700; font-size:.88rem}
+.dash-leave i{color:var(--pv-navy)}
+.dash-leg{display:grid; gap:6px; padding-top:10px; border-top:1px dashed var(--card-border, #dbe3ee)}
+.dash-leg:first-of-type{border-top:0; padding-top:0}
+.dash-legl{font-size:.74rem; font-weight:800; color:var(--ink-soft); text-transform:uppercase; letter-spacing:.03em}
+.dash-pass{display:grid; grid-template-columns:1fr auto 1fr; align-items:center; gap:8px}
+.dash-pass>div{display:grid; min-width:0} .dash-pass .dash-r{text-align:right}
+.dash-pass b{font-size:1.45rem; line-height:1; color:var(--pv-navy); letter-spacing:.02em}
+.dash-pass small{font-size:.76rem; color:var(--ink-soft); overflow-wrap:anywhere}
+.dash-pass em{font-style:normal; font-weight:800; font-size:1rem}
+.dash-pass-ic{color:var(--pv-gold); font-size:1.1rem}
+.dash-legmeta{display:flex; flex-wrap:wrap; gap:8px; align-items:center; font-size:.76rem; color:var(--ink-soft)}
+.dash-st{display:inline-flex; align-items:center; gap:4px; padding:1px 8px; border-radius:999px; font-size:.7rem; font-weight:800}
+.st-confirmed{background:#E6F4EA; color:#1F6B3A} .st-scheduled{background:var(--pv-stay-bg); color:var(--pv-stay-ink)} .st-estimated{background:var(--pv-explore-bg); color:var(--pv-explore-ink)} .st-missing{background:#EEF0F3; color:#55606E}
+.dash-flow{margin-top:8px} .dash-flow>summary{cursor:pointer; font-weight:700; font-size:.86rem; color:var(--pv-navy); padding:6px 0}
+/* Przebieg w rozwinięciu: pionowo, bez poziomego przewijania */
+.dash-flow .tp-flow{display:grid; grid-auto-flow:row; gap:6px; overflow:visible; padding:6px 0}
+.dash-flow .tp-conn{display:none}
+.dash-flow .tp-point{width:100%; min-width:0; display:grid; grid-template-columns:28px 90px 1fr; grid-template-areas:"i s b" "i x p"; align-items:center; text-align:left; gap:0 8px; padding:8px 10px}
+.dash-flow .tp-point>i{grid-area:i} .dash-flow .tp-point>small{grid-area:s} .dash-flow .tp-point>b{grid-area:b} .dash-flow .tp-point>span{grid-area:p; white-space:normal}
+/* Plan zwiedzania — wyróżniona karta */
+.dash-explore{position:relative; display:grid; grid-template-columns:110px 1fr; gap:12px; align-items:center; padding:14px; border-radius:18px; background:var(--pv-explore-bg); color:var(--ink)}
+.dash-explore-ill{width:110px; height:auto}
+.dash-explore h4{margin:0 0 6px; font-size:1.05rem; color:var(--pv-navy)}
+.dash-explore p{margin:0 0 8px; font-size:.84rem}
+.dash-stats{display:flex; gap:14px; margin-bottom:8px} .dash-stats span{display:grid} .dash-stats b{font-size:1.25rem; color:var(--pv-navy); line-height:1.1} .dash-stats small{font-size:.72rem; color:var(--pv-explore-ink)}
+.dash-nextact{font-weight:700} .dash-nextact i{color:var(--pv-explore-ink)}
+.dash-explore .btn-grad{min-height:38px}
+/* Karty drugiego planu */
+.dash-cards{display:grid; grid-template-columns:1fr 1fr; gap:8px}
+.dash-card{display:grid; grid-template-columns:36px 1fr; align-items:center; gap:10px; min-height:64px; padding:10px; border:0; border-radius:14px; text-align:left; cursor:pointer}
+.dash-ci{display:grid; place-items:center; width:36px; height:36px; border-radius:10px; background:rgba(255,255,255,.65)}
+.dash-ctx{display:grid; min-width:0} .dash-ctx b{font-size:.86rem} .dash-ctx small{font-size:.74rem; opacity:.85; overflow-wrap:anywhere; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden}
+.tone-stay{background:var(--pv-stay-bg); color:var(--pv-stay-ink)} .tone-nav{background:var(--pv-nav-bg); color:var(--pv-nav-ink)} .tone-budget{background:var(--pv-budget-bg); color:var(--pv-budget-ink)}
+.tone-memories{background:var(--pv-memories-bg); color:var(--pv-memories-ink)} .tone-alert{background:var(--pv-alert-bg); color:var(--pv-alert-ink)} .tone-explore{background:var(--pv-explore-bg); color:var(--pv-explore-ink)}
+.dash-primary.tone-explore .dash-pi{background:var(--pv-gold)} .dash-primary.tone-memories .dash-pi{background:#CBB8F2}
+/* Wiersze pomocnicze */
+.dash-support ul{list-style:none; margin:0; padding:0; border:1px solid var(--card-border, #dbe3ee); border-radius:14px; overflow:hidden; background:var(--bg, #fff)}
+.dash-support li+li{border-top:1px solid var(--card-border, #e9eef5)}
+.dash-support button{width:100%; display:grid; grid-template-columns:24px 1fr auto 14px; align-items:center; gap:10px; min-height:46px; padding:6px 12px; border:0; background:none; color:var(--ink); text-align:left; font-size:.86rem; cursor:pointer}
+.dash-support button>i:first-child{color:var(--pv-navy); text-align:center} .dash-support small{color:var(--ink-soft); font-size:.74rem} .dash-chev{font-size:.66rem; color:var(--ink-soft)}
+.dash-support button.on>i:first-child{color:#c2410c}
+/* Telefon: zwarto; komputer: dwie kolumny, pasek boczny */
+.dash-grid{display:grid; gap:12px}
+.dash-main,.dash-side{display:grid; gap:12px; align-content:start; min-width:0}
+@media (max-width:420px){ .dash-explore{grid-template-columns:72px 1fr; padding:12px} .dash-explore-ill{width:72px} .dash-pass b{font-size:1.2rem} }
+@media (min-width:1024px){
+  .dash-hero{min-height:280px} .dash-hero-tx{padding:22px 26px} .dash-hero h3{font-size:1.9rem}
+  .dash-grid{grid-template-columns:minmax(0,1fr) 340px; gap:18px}
+  .dash-side{position:sticky; top:84px}
+  .dash-cards{grid-template-columns:1fr}
+  .dash-explore{grid-template-columns:150px 1fr; padding:18px} .dash-explore-ill{width:150px}
+}
+/* Na pulpicie podróży bohater celu zastępuje ogólny nagłówek strony. */
+body.pv-trip-dash > .hero{display:none}

@@ -42,7 +42,7 @@ const { createAttractions } = require("./attractions");
 const { createCityAsk } = require("./city-ask");
 const { createLlm } = require("./llm");
 const { createAiPlanner, createPlanStore, createAnthropicClient } = require("./ai-planner");
-const { createExplorePlans } = require("./explore-plans");
+const { createExplorePlans, summarizePlans } = require("./explore-plans");
 const { createPksFares } = require("./pks-fares");
 const { createRates } = require("./rates");
 const { createStoredAnswers } = require("./stored");
@@ -656,6 +656,22 @@ async function serveExplorePlans(req, res, url, explorePlans, segments) {
     console.error("Explore plan failed:", error.message);
     json(res, 500, { error: "Nie udało się zapisać planu. Spróbuj ponownie." });
   }
+}
+
+// The trip dashboard in one request: the destination (Wikipedia article: picture for the painted hero, country, time
+// zone — stored 30 days, shared by everyone) and the summary of the traveller's sightseeing plans. Each part fails on
+// its own: a missing part is null and the dashboard shows what it has.
+async function serveTripDashboard(req, res, url, placeInfo, explorePlans) {
+  const p = (k) => (url.searchParams.get(k) || "").trim();
+  const trip = p("trip"), lat = Number(p("lat")), lon = Number(p("lon")), today = /^\d{4}-\d{2}-\d{2}$/.test(p("today")) ? p("today") : new Date().toISOString().slice(0, 10);
+  const [about, plans] = await Promise.all([
+    placeInfo && p("name") && Number.isFinite(lat) && Number.isFinite(lon) ? placeInfo({ name: p("name").slice(0, 100), lat, lon, lang: p("lang") === "en" ? "en" : "pl" }).catch(() => null) : null,
+    explorePlans && /^[a-z0-9]{6,24}$/.test(trip) ? explorePlans.list(req.user.id, trip).catch(() => null) : null,
+  ]);
+  json(res, 200, {
+    about: about?.found ? { title: about.title, image: about.image || null, url: about.url, country: about.facts?.country || null, timeZone: about.facts?.timeZone || null } : null,
+    explore: plans ? summarizePlans(plans, today) : null,
+  });
 }
 
 async function serveAiPlan(req, res, url, aiPlanner, segments, cityAsk = null) {
@@ -1809,6 +1825,10 @@ function createServer({ database, auth, fetchSource = fetch, geocode = createGeo
         }
         if (segments[1] === "preferences" && segments.length === 2) {
           await servePreferences(req, res, auth);
+          return;
+        }
+        if (segments[1] === "trip-dashboard" && segments.length === 2 && req.method === "GET") {
+          await serveTripDashboard(req, res, url, placeInfo, explorePlans);
           return;
         }
         if (segments[1] === "explore-plans" && segments.length <= 3) {

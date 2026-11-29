@@ -221,5 +221,12 @@
     return m?`<p class="xp-savestate ${esc(state)}" role="status"><i class="fa-solid fa-${m[0]}" aria-hidden="true"></i> ${esc(m[1])}</p>`:'';
   }
 
-  root.PVP={DEFAULTS, MAX_DAY, newPlan, fromGroups, toGroups, syncDay, assign, move, dayPlaces, unassigned, settingsFor, dayStats, optimise, distribute, routeLen, tabsHtml, collectionHtml, dayHeadHtml, settingsHtml, saveHtml, clock, toMin, id};
+  // Podsumowanie planów podróży dla pulpitu (to samo liczy serwer w src/explore-plans.js → summarizePlans).
+  function summary(plans, today=''){
+    const places=(plans||[]).flatMap(p=>p.places||[]), days=[...new Set(places.filter(x=>x.day).map(x=>x.day))].sort();
+    const todayList=places.filter(x=>x.day===today && !x.skipped).sort((a,b)=>(a.order??0)-(b.order??0)), nextDay=todayList.length?today:days.find(d=>d>today)||'';
+    const pending=places.filter(x=>x.day===nextDay && !x.visited && !x.skipped).sort((a,b)=>(a.order??0)-(b.order??0));
+    return {collected:places.length, plannedDays:days.length, unassigned:places.filter(x=>!x.day).length, today:todayList.length, todayDone:todayList.some(x=>x.visited), next:pending[0]?.name||'', nextDay};
+  }
+  root.PVP={summary, DEFAULTS, MAX_DAY, newPlan, fromGroups, toGroups, syncDay, assign, move, dayPlaces, unassigned, settingsFor, dayStats, optimise, distribute, routeLen, tabsHtml, collectionHtml, dayHeadHtml, settingsHtml, saveHtml, clock, toMin, id};
 })(typeof window!=='undefined'?window:globalThis);
