@@ -300,6 +300,26 @@ function authRedirect(res, pathname, search = "") {
 
 // The Podavo group page (podavo.pl, in the Podavo Clean app): one sign-in for every Podavo app and a card per app.
 // With PODAVO_GROUP_URL set, visitors who are not signed in start there, and the account menu links back to it.
+/** The page is being opened inside a frame (Podavo shows Voyage inside itself at podavo.pl/voyage). */
+function inFrame(req) {
+  return String(req?.headers?.["sec-fetch-dest"] || "").toLowerCase() === "iframe";
+}
+/**
+ * Who may show Voyage inside a frame: the Podavo group address, also with / without "www.", plus any origins in
+ * PODAVO_FRAME_ANCESTORS (space separated). Empty without a group address (then nobody: X-Frame-Options DENY).
+ */
+function frameAncestors(env = process.env) {
+  const group = podavoGroupUrl(env);
+  if (!group) return [];
+  const out = new Set([group]);
+  try {
+    const u = new URL(group);
+    out.add(`${u.protocol}//${u.hostname.startsWith("www.") ? u.hostname.slice(4) : `www.${u.hostname}`}${u.port ? `:${u.port}` : ""}`);
+  } catch {}
+  for (const o of String(env.PODAVO_FRAME_ANCESTORS || "").split(/\s+/)) if (/^https:\/\/[a-z0-9.-]+(:\d+)?$/i.test(o)) out.add(o);
+  return [...out];
+}
+
 function podavoGroupUrl(env = process.env) {
   const value = String(env.PODAVO_GROUP_URL || "").trim().replace(/\/+$/, "");
   return /^https?:\/\/[^/\s]+$/i.test(value) ? value : "";
@@ -786,7 +806,7 @@ function serveStatic(res, pathname, root, search = "") {
       "X-Content-Type-Options": "nosniff",
       // One Podavo app: the Podavo group page (PODAVO_GROUP_URL) may show podavo.voyage inside itself (podavo.pl/voyage);
       // nobody else may frame it.
-      ...(podavoGroupUrl() ? { "Content-Security-Policy": `frame-ancestors 'self' ${podavoGroupUrl()}` } : { "X-Frame-Options": "DENY" }),
+      ...(frameAncestors().length ? { "Content-Security-Policy": `frame-ancestors 'self' ${frameAncestors().join(" ")}` } : { "X-Frame-Options": "DENY" }),
       "Referrer-Policy": "strict-origin-when-cross-origin",
       "Cache-Control": "no-cache",
       ETag: etag,
@@ -1891,6 +1911,11 @@ function createServer({ database, auth, fetchSource = fetch, geocode = createGeo
         const user = await auth.resolveSession(readCookie(req, SESSION_COOKIE)).catch(() => null);
         // The Podavo group page is the start: sign in there once, then pick podavo.voyage (it comes back through /sso).
         const group = podavoGroupUrl();
+        // Inside Podavo's frame the group page cannot be shown (it may not be framed): Voyage's sign-in page tells Podavo instead.
+        if (!user && group && inFrame(req)) {
+          serveStatic(res, "/login", root, url.search);
+          return;
+        }
         if (!user && group) {
           res.writeHead(302, { Location: `${group}/`, "Cache-Control": "no-store", Vary: "Cookie" });
           res.end();
@@ -1933,7 +1958,8 @@ function createServer({ database, auth, fetchSource = fetch, geocode = createGeo
         // One sign-in page for the Podavo family: the group page signs in, then opens Voyage at returnTo (no second
         // sign-in). An error from Google sign-in is still shown here.
         const group = podavoGroupUrl();
-        if (group && !url.searchParams.has("error")) {
+        // Inside Podavo's frame: stay on this page (app.embed.js asks Podavo to sign in again), no group page in the frame.
+        if (group && !url.searchParams.has("error") && !inFrame(req)) {
           const next = safeReturnTo(url.searchParams.get("returnTo"));
           authRedirect(res, `${group}/zaloguj?${new URLSearchParams({ aplikacja: "voyage", ...(next !== "/" ? { dalej: next } : {}) })}`);
           return;
@@ -2092,4 +2118,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { createServer, proxyGtfsSource, readJson };
+module.exports = { createServer, proxyGtfsSource, readJson, frameAncestors, inFrame };

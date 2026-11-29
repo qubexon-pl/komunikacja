@@ -1,7 +1,7 @@
 /* ON/WARD service worker (served as /sw.js): the app shell works offline, and the signed-in user's own data
    (account, favourites with saved trips and itineraries, photos, trip weather) is readable offline.
    Live data and map tiles are not kept: an old bus position or price shown as current would mislead. */
-const VERSION = 'onward-v77';
+const VERSION = 'onward-v78';
 const SHELL = `${VERSION}-shell`;
 const API = 'onward-api'; // cleared at logout by the page
 // No '/login': with PODAVO_GROUP_URL it redirects to podavo.pl, and a redirect in the list makes the install fail.
