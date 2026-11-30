@@ -50,6 +50,13 @@ function placeOf(p) {
   if (p.custom === true) out.custom = true;
   const from = coord(p.fromLat, p.fromLon);
   if (from) { out.fromLat = from.lat; out.fromLon = from.lon; }
+  // Per-stretch choices of the day editor: how to get to this place (walk / car / public transport) and a public
+  // transport connection chosen in "Transport i okolica" (times, stages and source kept as found).
+  if (["walk", "car", "transit"].includes(p.legMode)) out.legMode = p.legMode;
+  if (p.ride && typeof p.ride === "object" && TIME.test(p.ride.dep || "") && TIME.test(p.ride.arr || "")) {
+    const steps = (Array.isArray(p.ride.steps) ? p.ride.steps : []).slice(0, 8).map((x) => ({ kind: text(x?.kind, 12), line: text(x?.line, 20), from: text(x?.from, 80), to: text(x?.to, 80), dep: TIME.test(x?.dep || "") ? x.dep : "", arr: TIME.test(x?.arr || "") ? x.arr : "" }));
+    out.ride = { dep: p.ride.dep, arr: p.ride.arr, minutes: Math.round(num(p.ride.minutes, 1, 600) ?? 0), steps, source: text(p.ride.source, 60) || "Komunikacja", from: text(p.ride.from, 80), to: text(p.ride.to, 80) };
+  }
   const added = num(p.added, 0, 9e15);
   if (added !== null) out.added = Math.round(added);
   return out;

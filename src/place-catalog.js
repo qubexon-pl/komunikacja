@@ -10,9 +10,9 @@ const sql = require("mssql");
 
 const CELL = 100; // 0.01° cells (about 1 km)
 // Categories of the discovery screen and the provider kinds that feed them.
-const CATEGORIES = ["history", "museum", "nature", "view", "beach", "family", "food", "shopping", "activity", "hidden"];
-const FROM_KIND = { sight: "history", castle: "history", church: "history", monument: "history", square: "history", museum: "museum", park: "nature", nature: "nature", view: "view", beach: "beach", family: "family", food: "food", cafe: "food", nightlife: "food", shopping: "shopping", activity: "activity" };
-const VISIT = { history: 45, museum: 90, nature: 60, view: 20, beach: 120, family: 120, food: 75, shopping: 60, activity: 90, hidden: 40 };
+const CATEGORIES = ["history", "museum", "nature", "view", "beach", "family", "food", "shopping", "activity", "hidden", "pharmacy", "stop"];
+const FROM_KIND = { sight: "history", castle: "history", church: "history", monument: "history", square: "history", museum: "museum", park: "nature", nature: "nature", view: "view", beach: "beach", family: "family", food: "food", cafe: "food", nightlife: "food", shopping: "shopping", activity: "activity", pharmacy: "pharmacy", stop: "stop" };
+const VISIT = { history: 45, museum: 90, nature: 60, view: 20, beach: 120, family: 120, food: 75, shopping: 60, activity: 90, hidden: 40, pharmacy: 10, stop: 0 };
 
 const norm = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/ł/g, "l").replace(/Ł/g, "L").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim().slice(0, 120);
 const km = (a, b) => { const r = (d) => (d * Math.PI) / 180, dLat = r(b.lat - a.lat), dLon = r(b.lon - a.lon); const h = Math.sin(dLat / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(dLon / 2) ** 2; return 12742 * Math.asin(Math.sqrt(h)); };

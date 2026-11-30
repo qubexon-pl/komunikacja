@@ -248,9 +248,18 @@
     list.forEach((p,i)=>{
       const L=legs[i]||{}, done=p.visited&&Number.isFinite(p.visitedAt), skip=p.skipped;
       if(live && !done && !skip && t<now) t=now;  // od teraz (reszta dnia)
-      if(L.min!=null && !skip){ const m=L.ferry?'ferry':mode==='car'?'car':'walk';
-        out.push({type:'move', mode:m, i, from:i?list[i-1].name:startLabel, to:p.name, dep:clock(t), arr:clock(t+L.min), km:L.km, min:L.min, verified:!!L.routed, ferryKm:L.ferry?.km||null, source:L.routed?'OSRM':''});
-        t+=L.min; }
+      // Wybrane połączenie komunikacją (z „Transport i okolica”): godziny z rozkładu, czekanie na odjazd.
+      if(p.ride && !skip){ const dep=toMin(p.ride.dep), arr=toMin(p.ride.arr);
+        if(dep!=null && dep>t) { out.push({type:'wait', i, start:clock(t), end:clock(dep), min:dep-t, ride:true}); t=dep; }
+        out.push({type:'move', mode:'transit', i, from:i?list[i-1].name:startLabel, to:p.name, dep:p.ride.dep, arr:p.ride.arr, km:L.km??null, min:arr!=null&&dep!=null?((arr-dep+1440)%1440):(p.ride.minutes||0), verified:true, scheduled:true, stages:p.ride.steps||[], source:p.ride.source||'Komunikacja', late:dep!=null&&t>dep+1});
+        t=Math.max(t, arr??t); }
+      else if(L.min!=null && !skip){
+        // Inny sposób dla tego odcinka (menu „⋯”): szacunek z odległości, dopóki nie ma trasy.
+        const own=p.legMode&&p.legMode!==(mode==='car'?'car':'walk')&&!L.ferry, km=L.km;
+        const m=L.ferry?'ferry':own?p.legMode:mode==='car'?'car':'walk';
+        const min=own&&km!=null?(p.legMode==='car'?Math.max(2,Math.round(km*1.35/40*60)+3):p.legMode==='transit'?Math.max(5,Math.round(km*1.3/18*60)+8):Math.max(1,Math.round(km*1.25/4.8*60))):L.min;
+        out.push({type:'move', mode:m, i, from:i?list[i-1].name:startLabel, to:p.name, dep:clock(t), arr:clock(t+min), km, min, verified:!own&&!!L.routed, ferryKm:L.ferry?.km||null, source:!own&&L.routed?'OSRM':''});
+        t+=min; }
       const fixed=p.fixed?.day===day?toMin(p.fixed.time):null, wait=fixed!=null&&fixed>t?fixed-t:0;
       if(wait) { out.push({type:'wait', i, start:clock(t), end:clock(fixed), min:wait}); t=fixed; }
       const vm=Math.round((p.min||60)*pace), arrive=t;
@@ -270,7 +279,7 @@
       if(e.type==='start') return `<li class="tl-pt tl-start"><span class="tl-time">${esc(e.time)}</span><span class="tl-dot"><i class="fa-solid fa-flag" aria-hidden="true"></i></span><span class="tl-body"><b>${esc(t('Start','Start'))}</b>${e.label?`<small>${esc(e.label)}</small>`:''}</span></li>`;
       if(e.type==='end') return `<li class="tl-pt tl-end"><span class="tl-time">${esc(e.time)}</span><span class="tl-dot"><i class="fa-solid fa-house" aria-hidden="true"></i></span><span class="tl-body"><b>${esc(t('Koniec dnia','End of the day'))}</b></span></li>`;
       if(e.type==='move'){
-        const badge=e.mode==='ferry'?`<span class="dash-st st-estimated"><i class="fa-solid fa-ferry" aria-hidden="true"></i> ${esc(t('Rejs: sprawdź godziny','Boat: check times'))}</span>`:e.verified?`<span class="dash-st st-scheduled"><i class="fa-solid fa-route" aria-hidden="true"></i> ${esc(e.mode==='car'?t('po drogach','by road'):t('po chodnikach','on footpaths'))}</span>`:`<span class="dash-st st-missing">≈ ${esc(t('szacunek','estimate'))}</span>`;
+        const badge=e.scheduled?`<span class="dash-st st-confirmed"><i class="fa-solid fa-clock" aria-hidden="true"></i> ${esc(t(`wg rozkładu · ${e.source}`,`scheduled · ${e.source}`))}</span>`:e.mode==='ferry'?`<span class="dash-st st-estimated"><i class="fa-solid fa-ferry" aria-hidden="true"></i> ${esc(t('Rejs: sprawdź godziny','Boat: check times'))}</span>`:e.verified?`<span class="dash-st st-scheduled"><i class="fa-solid fa-route" aria-hidden="true"></i> ${esc(e.mode==='car'?t('po drogach','by road'):t('po chodnikach','on footpaths'))}</span>`:`<span class="dash-st st-missing">≈ ${esc(t('szacunek','estimate'))}</span>`;
         const g=gdir(e);
         return `<li class="tl-move m-${esc(e.mode)}"><span class="tl-time"><small>${esc(e.dep)}</small></span><span class="tl-line" aria-hidden="true"></span><span class="tl-body"><span class="tl-mv"><i class="fa-solid fa-${MODE_IC[e.mode]||'route'}" aria-hidden="true"></i> ${esc(e.mode==='ferry'?t('Łódź / prom','Boat / ferry'):e.mode==='car'?t('Autem','By car'):t('Pieszo','On foot'))} · ${esc(`${e.min} min`)}${e.km!=null?` · ${esc(kmTx(e.km,t))}`:''}${e.ferryKm?` · ${esc(t(`w tym ${kmTx(e.ferryKm,t)} po wodzie`,`incl. ${kmTx(e.ferryKm,t)} on water`))}`:''}${e.back?` · ${esc(t('powrót','back'))}`:''}</span>${badge}${g?`<a class="xa-gdir" href="${esc(g)}" target="_blank" rel="noopener"><i class="fa-solid fa-diamond-turn-right" aria-hidden="true"></i> ${esc(e.mode==='ferry'?t('Połączenia','Connections'):t('Prowadź','Directions'))}</a>`:''}</span></li>`;
       }
@@ -279,6 +288,49 @@
       return `<li class="tl-pt tl-visit${e.i===sel?' sel':''}${e.visited?' done':''}${e.skipped?' skip':''}" data-tl-i="${e.i}"><span class="tl-time">${esc(e.arrive)}</span><span class="tl-dot"><b>${e.visited?'✓':e.i+1}</b></span><button type="button" class="tl-body tl-pick" data-xp-tl="${e.i}" aria-pressed="${e.i===sel}"><b>${esc(e.name)}</b><small>${esc(`${e.arrive}–${e.leave} · ${e.min} min`)}${e.fixed?` · <i class="fa-regular fa-clock" aria-hidden="true"></i> ${esc(t(`rezerwacja ${e.fixed}`,`booked ${e.fixed}`))}`:''}${e.late?` · <span class="tl-late">${esc(t('spóźnienie','late'))}</span>`:''}${e.skipped?` · ${esc(t('pominięte','skipped'))}`:''}${e.visited?` · ${esc(t('odwiedzone','visited'))}`:''}</small></button></li>`;
     };
     return `<ol class="xp-tl${run?' live':''}" aria-label="${esc(t('Oś dnia','Day timeline'))}">${entries.map(row).join('')}</ol>`;
+  }
+  // ---------- Edytuj plan dnia (zwięzły edytor) ----------
+  /* Szkic edycji (app.js trzyma go do „Zapisz zmiany”): kolejność, czasy zwiedzania, godziny przyjścia (zablokowane),
+     sposób na odcinku, start dnia. entries = oś dnia ze szkicu (PVP.buildTimeline). Bez strzałek i koszy na wierzchu:
+     uchwyt do przeciągania, numer, pełna nazwa, przyjście–wyjście, czas zwiedzania, menu „⋯”. Między miejscami zwięzłe
+     wiersze dojazdu (ikona, odległość, czas, ostrzeżenie, ›) — szczegóły w osobnym oknie. */
+  const kmTxt=k=>k==null?'':k<1?`${Math.round(k*1000)} m`:`${(Math.round(k*10)/10)} km`;
+  function editorHtml({dayLabel='', start='09:00', startFrom='home', starts=[], places=[], entries=[], menu='', days=[], day='', dirty=false, warn=[], sub=null, t=PL}={}){
+    const vis=id=>entries.find(e=>e.type==='visit'&&e.id===id), mv=i=>entries.find(e=>e.type==='move'&&e.i===i);
+    const startSel=`<select data-ed-startfrom aria-label="${esc(t('Start dnia','Start of the day'))}">${starts.map(o=>`<option value="${esc(o.value)}" ${o.value===startFrom?'selected':''}>${esc(o.label)}</option>`).join('')}</select>`;
+    const cfg=`<section class="ed-cfg"><div class="ed-cfg-top"><b>${esc(dayLabel)}</b><span>${esc(t(`${places.length} ${places.length===1?'miejsce':places.length<5&&places.length>1?'miejsca':'miejsc'}`,`${places.length} place${places.length===1?'':'s'}`))}</span></div>
+      <div class="ed-cfg-row"><label class="xa-field"><span>${esc(t('Start o','Start at'))}</span><input type="time" step="300" data-ed-start value="${esc(start)}"></label><label class="xa-field ed-from"><span>${esc(t('Start z','Start from'))}</span>${startSel}</label></div></section>`;
+    const seg=(i)=>{ const e=mv(i); if(!e) return '';
+      const ic={walk:'person-walking', car:'car-side', ferry:'ferry', transit:'bus'}[e.mode]||'route', warn=e.mode==='ferry'||e.late||(!e.verified&&!e.scheduled);
+      return `<li class="ed-seg"><button type="button" data-ed-seg="${i}" aria-label="${esc(t(`Dojazd do: ${e.to}`,`Getting to: ${e.to}`))}"><i class="fa-solid fa-${ic}" aria-hidden="true"></i><span>${esc([kmTxt(e.km), `${e.min} min`].filter(Boolean).join(' · '))}${e.scheduled?` · ${esc(e.dep)}`:''}</span>${warn?`<i class="fa-solid fa-${e.mode==='ferry'||e.late?'triangle-exclamation':'wave-square'} ed-warn" aria-label="${esc(e.mode==='ferry'?t('przeprawa — sprawdź godziny','crossing — check times'):e.late?t('spóźnienie','late'):t('szacunek','estimate'))}"></i>`:''}<i class="fa-solid fa-chevron-right ed-chev" aria-hidden="true"></i></button></li>`; };
+    const card=(p,i)=>{ const v=vis(p.id)||{}, open=menu===p.id;
+      const items=[['up','arrow-up',t('Przesuń wyżej','Move up'),i===0],['down','arrow-down',t('Przesuń niżej','Move down'),i===places.length-1],['time','clock',p.fixed?.day===day?t('Zmień lub zdejmij godzinę przyjścia','Change or clear arrival time'):t('Ustaw godzinę przyjścia','Set arrival time')],['from','location-dot',t('Inny start tego odcinka','Other start for this stretch')],['mode','route',t('Sposób dojazdu','How to get there')],['day','calendar-days',t('Przenieś na inny dzień','Move to another day')],['remove','calendar-minus',t('Usuń z planu dnia','Remove from the day plan')]];
+      return `<li class="ed-card${open?' open':''}" data-ed-id="${esc(p.id)}"><span class="ed-handle" data-ed-handle aria-hidden="true"><i class="fa-solid fa-grip-vertical"></i></span><span class="ed-num">${i+1}</span>
+        <span class="ed-main"><b>${esc(p.name)}</b><small>${esc(v.arrive||'')}${v.leave?`–${esc(v.leave)}`:''}${p.fixed?.day===day?` · <i class="fa-solid fa-lock" aria-hidden="true"></i> ${esc(p.fixed.time)}`:''}${v.late?` · <span class="tl-late">${esc(t('spóźnienie','late'))}</span>`:''}${p.from&&p.from!=='prev'?` · ${esc(t('własny start','own start'))}`:''}${p.legMode?` · ${esc({walk:t('pieszo','on foot'),car:t('autem','by car'),transit:t('komunikacją','public transport')}[p.legMode])}`:''}</small></span>
+        <label class="ed-min"><span class="visually-hidden">${esc(t(`Czas zwiedzania: ${p.name}`,`Visit time: ${p.name}`))}</span><select data-ed-min="${esc(p.id)}">${[...new Set([15,30,45,60,90,120,150,180,240,300,Math.round(p.min||60)])].sort((a,b)=>a-b).map(m=>`<option value="${m}" ${Math.round(p.min||60)===m?'selected':''}>${m<60?`${m} min`:`${Math.floor(m/60)} h${m%60?` ${m%60}`:''}`}</option>`).join('')}</select></label>
+        <span class="mt-menuwrap"><button type="button" class="mt-dots" data-ed-menu="${esc(p.id)}" aria-haspopup="menu" aria-expanded="${open}" aria-label="${esc(t(`Więcej: ${p.name}`,`More: ${p.name}`))}"><i class="fa-solid fa-ellipsis-vertical" aria-hidden="true"></i></button>
+        ${open?`<span class="mt-menu" role="menu">${items.map(([k,ic,l,dis])=>`<button type="button" role="menuitem" data-ed-act="${k}" data-ed-pid="${esc(p.id)}" ${dis?'disabled':''} class="${k==='remove'?'danger':''}"><i class="fa-solid fa-${ic}" aria-hidden="true"></i> ${esc(l)}</button>`).join('')}</span>`:''}</span>${sub?.id===p.id?`<div class="ed-sub">${sub.html}</div>`:''}</li>`; };
+    const list=places.map((p,i)=>`${seg(i)}${card(p,i)}`).join('')+(entries.find(e=>e.type==='move'&&e.back)?(()=>{ const b=entries.find(e=>e.type==='move'&&e.back); return `<li class="ed-seg back"><span><i class="fa-solid fa-house" aria-hidden="true"></i> ${esc(t(`Powrót · ${b.min} min`,`Back · ${b.min} min`))}</span></li>`; })():'');
+    const end=entries.find(e=>e.type==='end');
+    return `<section class="ed" aria-label="${esc(t('Edytuj plan dnia','Edit the day plan'))}">${cfg}${warn.length?`<ul class="xp-conf" role="alert">${warn.map(w=>`<li><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> ${esc(w)}</li>`).join('')}</ul>`:''}
+      <ol class="ed-list" data-ed-list>${list}</ol>${end?`<p class="ed-end"><i class="fa-regular fa-flag" aria-hidden="true"></i> ${esc(t(`Koniec dnia ok. ${end.time}`,`Day ends about ${end.time}`))}</p>`:''}
+      <button type="button" class="btn-ghost ed-opt" data-ed-optimise><i class="fa-solid fa-route" aria-hidden="true"></i> ${esc(t('Zaproponuj najkrótszą kolejność','Suggest the shortest order'))}</button>
+      <div class="ed-bar"><button type="button" class="btn-ghost" data-ed-cancel>${esc(t('Anuluj','Cancel'))}</button><button type="button" class="btn-grad" data-ed-save ${dirty?'':'disabled'}>${esc(t('Zapisz zmiany','Save changes'))}</button></div></section>`;
+  }
+  // Szczegóły odcinka (okno od dołu na telefonie, z boku na komputerze): skąd–dokąd, etapy, długość i czas, przeprawa
+  // i komunikacja, nawigacja, inne sposoby, ostrzeżenia. Szacunek i rozkład są wyraźnie rozróżnione.
+  function segmentSheetHtml(e, {links={}, t=PL}={}){
+    if(!e) return '';
+    const st=e.scheduled?`<span class="dash-st st-confirmed">${esc(t(`Rozkład · ${e.source}`,`Timetable · ${e.source}`))}</span>`:e.verified?`<span class="dash-st st-scheduled">${esc(t('Trasa po drogach (OSRM)','Route along streets (OSRM)'))}</span>`:`<span class="dash-st st-estimated">${esc(t('Szacunek z odległości','Estimate from distance'))}</span>`;
+    const stages=e.stages?.length?`<ol class="seg-stages">${e.stages.map(x=>`<li><b>${esc(x.kind==='walk'?t('Pieszo','Walk'):x.line||x.kind)}</b> ${esc([x.from, x.to].filter(Boolean).join(' → '))}${x.dep?` · ${esc(x.dep)}–${esc(x.arr||'')}`:''}</li>`).join('')}</ol>`:'';
+    const warn=[e.mode==='ferry'?t(`Przeprawa${e.ferryKm?` ${kmTxt(e.ferryKm)}`:''} łodzią lub promem — godzin rejsów nie znamy; sprawdź je przed wyjściem, poza sezonem kursy bywają rzadkie.`,'Boat or ferry crossing — departure times are not known; check them before you go, off-season they may be rare.'):'', e.late?t('Nie zdążysz na ten odjazd albo rezerwację — zacznij wcześniej albo zmień kolejność.','You will miss this departure or booking — start earlier or reorder.'):'', !e.verified&&!e.scheduled?t('To szacunek z odległości w linii prostej — trasa zostanie policzona po zapisaniu.','This is an estimate from straight-line distance — the route is calculated after saving.'):''].filter(Boolean);
+    const a=(href,ic,l)=>href?`<a class="btn-ghost" href="${esc(href)}" target="_blank" rel="noopener"><i class="fa-solid fa-${ic}" aria-hidden="true"></i> ${esc(l)}</a>`:'';
+    return `<div class="xp-modal seg-sheet" role="dialog" aria-modal="true" aria-label="${esc(t('Szczegóły dojazdu','Stretch details'))}"><div class="xp-modal-box">
+      <div class="seg-head"><h4>${esc(e.from||'')} → ${esc(e.to||'')}</h4><button type="button" class="mt-dots" data-ed-seg-close aria-label="${esc(t('Zamknij','Close'))}"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>
+      <p class="seg-sum"><b>${esc(`${e.dep}–${e.arr}`)}</b> · ${esc(`${e.min} min`)}${e.km!=null?` · ${esc(kmTxt(e.km))}`:''} ${st}</p>${stages}
+      ${warn.length?`<ul class="xp-conf">${warn.map(w=>`<li><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> ${esc(w)}</li>`).join('')}</ul>`:''}
+      <div class="seg-links">${a(links.go,'diamond-turn-right',t('Prowadź','Navigate'))}${a(links.walk,'person-walking',t('Pieszo w Google','Walk in Google'))}${a(links.car,'car-side',t('Autem w Google','Drive in Google'))}${a(links.transit,'bus',t('Komunikacją w Google','Public transport in Google'))}${links.komunikacja?`<button type="button" class="btn-ghost" data-ed-seg-transit="${esc(e.i)}"><i class="fa-solid fa-magnifying-glass-location" aria-hidden="true"></i> ${esc(t('Szukaj połączenia w Komunikacji','Find a connection in Komunikacja'))}</button>`:''}</div>
+    </div></div>`;
   }
   // ---------- tryb zwiedzania (etap 4) ----------
   // Bieżące i następne miejsce, nawigacja i akcje: odwiedzone, pomiń, +15 min, przerwa, dodaj miejsce, zakończ.
@@ -329,5 +381,5 @@
     for(const re of tries){ const m=s.match(re); if(m){ const p=ok(m[1],m[2]); if(p) return p; } }
     const ml=s.match(/mlat=(-?\d+\.\d+).*?mlon=(-?\d+\.\d+)/); return ml?ok(ml[1],ml[2]):null;
   }
-  root.PVP={DISC_ICON:CAT_IC, discoverHtml, parseMapLink, DISC_CATS, buildTimeline, timelineHtml, runHtml, current, summary, DEFAULTS, MAX_DAY, newPlan, fromGroups, toGroups, syncDay, assign, move, dayPlaces, unassigned, settingsFor, dayStats, optimise, distribute, routeLen, tabsHtml, collectionHtml, dayHeadHtml, settingsHtml, saveHtml, clock, toMin, id};
+  root.PVP={editorHtml, segmentSheetHtml, DISC_ICON:CAT_IC, discoverHtml, parseMapLink, DISC_CATS, buildTimeline, timelineHtml, runHtml, current, summary, DEFAULTS, MAX_DAY, newPlan, fromGroups, toGroups, syncDay, assign, move, dayPlaces, unassigned, settingsFor, dayStats, optimise, distribute, routeLen, tabsHtml, collectionHtml, dayHeadHtml, settingsHtml, saveHtml, clock, toMin, id};
 })(typeof window!=='undefined'?window:globalThis);

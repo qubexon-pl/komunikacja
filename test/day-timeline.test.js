@@ -80,7 +80,7 @@ test("Plan dni shows the timeline next to the map (split on desktop) and keeps e
   const items = [{ id: "aaaaaa1", name: "Stradun", lat: 42.64, lon: 18.11 }];
   const html = PVX.planHtml({ items, ctx: { home: { lat: 42.62, lon: 18.2, label: "Hotel" }, centre: null }, t, timeline: '<ol class="xp-tl"></ol>' });
   assert.match(html, /<div class="xp-split"><div class="xp-tlcol"><ol class="xp-tl">/);
-  assert.match(html, /<details class="xp-edit">/);
+  assert.match(html, /data-ed-open/, "the compact editor opens from the plan");
   assert.match(html, /<div class="xp-mapcol">/);
   const css = read("assets/app.explore.css");
   assert.match(css, /\.xp-split\{grid-template-columns:minmax\(0,1fr\) minmax\(0,1\.1fr\)/);

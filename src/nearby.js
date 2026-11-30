@@ -27,6 +27,8 @@ const KINDS = [
   ["nature", (t) => ["peak", "waterfall", "cave_entrance", "spring", "cliff"].includes(t.natural) || t.leisure === "nature_reserve" || t.boundary === "national_park"],
   ["family", (t) => ["zoo", "theme_park", "aquarium"].includes(t.tourism) || t.leisure === "water_park"],
   ["shopping", (t) => ["mall", "department_store"].includes(t.shop) || t.amenity === "marketplace"],
+  ["pharmacy", (t) => t.amenity === "pharmacy"],
+  ["stop", (t) => t.highway === "bus_stop" || t.railway === "tram_stop" || t.railway === "station" || t.railway === "halt" || (t.public_transport === "platform" && !!t.name)],
   ["activity", (t) => ["miniature_golf", "ice_rink", "horse_riding", "escape_game", "climbing"].includes(t.leisure) || ["boat_rental", "bicycle_rental"].includes(t.amenity)],
 ];
 const CATEGORIES = KINDS.map(([k]) => k);
@@ -42,6 +44,8 @@ const QUERY = {
   nature: ['nwr["natural"~"^(peak|waterfall|cave_entrance|spring|cliff)$"]', 'nwr["leisure"="nature_reserve"]'],
   family: ['nwr["tourism"~"^(zoo|theme_park|aquarium)$"]', 'nwr["leisure"="water_park"]'],
   shopping: ['nwr["shop"~"^(mall|department_store)$"]', 'nwr["amenity"="marketplace"]'],
+  pharmacy: ['nwr["amenity"="pharmacy"]'],
+  stop: ['node["highway"="bus_stop"]', 'node["railway"~"^(tram_stop|station|halt)$"]'],
   activity: ['nwr["leisure"~"^(miniature_golf|ice_rink|horse_riding|escape_game)$"]', 'nwr["amenity"~"^(boat_rental|bicycle_rental)$"]'],
 };
 
@@ -82,7 +86,8 @@ function toPlaces(body, point, lang, asked = null) {
 
 function createNearby({ fetchSource = fetch, url = OVERPASS } = {}) {
   const urls = Array.isArray(url) ? url : [url];
-  async function nearby({ lat, lon, radius = 1500, cats = CATEGORIES, lang = "pl" }) {
+  // timeoutMs: per Overpass server (three are tried in turn), so the whole call stays within about 3 × timeoutMs.
+  async function nearby({ lat, lon, radius = 1500, cats = CATEGORIES, lang = "pl", timeoutMs = 15000 }) {
     if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) throw bad("Podaj współrzędne miejsca.");
     const r = Math.min(5000, Math.max(300, Math.round(Number(radius) || 1500)));
     const list = [...new Set((cats || []).filter((c) => CATEGORIES.includes(c)))];
@@ -93,7 +98,7 @@ function createNearby({ fetchSource = fetch, url = OVERPASS } = {}) {
     for (const server of urls) {
       try {
         const response = await fetchSource(server, {
-          method: "POST", headers: { "User-Agent": UA, "Content-Type": "application/x-www-form-urlencoded" }, body, signal: AbortSignal.timeout(15000),
+          method: "POST", headers: { "User-Agent": UA, "Content-Type": "application/x-www-form-urlencoded" }, body, signal: AbortSignal.timeout(timeoutMs),
         });
         if (!response.ok) continue; // busy (429/504) or down: the next server
         data = await response.json();
