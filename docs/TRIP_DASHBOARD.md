@@ -40,5 +40,5 @@ Semantic tokens (`--pv-*`): navy `#173B65`, gold `#F4C75E`, exploring `#FFF5DE`,
 | 4 | ✅ #114 | Rozpocznij zwiedzanie (execution mode: visited / skip / extend / break / replan the rest), offline day copy; dashboard *Kontynuuj* resumes it. |
 | 5 | ✅ #116 | Hybrid AI planner (LLM proposes, optimiser checks), plan all days / one day / rest of today, diff before replacing. |
 | 6 | ✅ #115 | Preparation: packing checklist and documents (new small per-trip lists), checkout reminder on return day, final expenses and visited places on completion (memories). |
-| 7 | | Shared place catalogue (`dbo.Place`), freshness + refresh, provider limits/backoff/circuit breakers; discovery filters (radius, location, categories, custom places). |
+| 7 | ✅ #117 | Shared place catalogue (`dbo.Place`), freshness + refresh, provider limits/backoff/circuit breakers; discovery filters (radius, location, categories, custom places). |
 | 8 | | One MapLibre map component across the app (clustering, per-mode route styles, selection), lazy everywhere. |

@@ -44,6 +44,8 @@ const { createLlm } = require("./llm");
 const { createAiPlanner, createPlanStore, createAnthropicClient } = require("./ai-planner");
 const { createExplorePlans, summarizePlans } = require("./explore-plans");
 const { createDayPlanner } = require("./day-planner");
+const { createPlaceCatalog, fromAttraction } = require("./place-catalog");
+const { createDiscoverPlaces } = require("./discover-places");
 const { createPksFares } = require("./pks-fares");
 const { createRates } = require("./rates");
 const { createStoredAnswers } = require("./stored");
@@ -88,7 +90,7 @@ const ANDROID_APK_PATH = "/download/voyage.apk";
 const PLK_ROUTES = new Set(["schedules", "operations"]);
 const PLK_KEY_SETTING = "plk_api_key";
 const PLK_KEY_MAX_LENGTH = 512;
-const PUBLIC_LIMITS = { streets: 120, geocode: 30, reverse: 30, feeds: 120, timetable: 20, schedule: 20, plk: 60, live: 120, flights: 120, driving: 30, path: 120, walk: 60, fuel: 30, "pks-price": 120, weather: 60, transfers: 120, "transfer-trips": 30, "transfer-options": 30, "city-plan": 30, vehicles: 120, "city-list": 60, "city-stops": 120, departures: 120, "city-lines": 60, hotels: 30, rates: 30, "transport-info": 120, "transport-departures": 120, discover: 30, places: 30, nearby: 20, attractions: 20, country: 10 };
+const PUBLIC_LIMITS = { placediscover: 60, streets: 120, geocode: 30, reverse: 30, feeds: 120, timetable: 20, schedule: 20, plk: 60, live: 120, flights: 120, driving: 30, path: 120, walk: 60, fuel: 30, "pks-price": 120, weather: 60, transfers: 120, "transfer-trips": 30, "transfer-options": 30, "city-plan": 30, vehicles: 120, "city-list": 60, "city-stops": 120, departures: 120, "city-lines": 60, hotels: 30, rates: 30, "transport-info": 120, "transport-departures": 120, discover: 30, places: 30, nearby: 20, attractions: 20, country: 10 };
 const authAttempts = new Map();
 const publicRequests = new Map();
 const GTFS_SOURCE_PATHS = new Map([
@@ -1375,7 +1377,7 @@ async function serveTour(res, url, tour) {
   }
 }
 
-function createServer({ database, auth, fetchSource = fetch, geocode = createGeocoder({ fetchSource }), suggestStreets = createStreetSuggester({ fetchSource }), timetables = null, snapshots = null, plk = null, flights = null, collector = null, drive = createDrivingRouter({ fetchSource }), findPath = createPathRouter({ fetchSource }), tour = createTourRouter({ fetchSource }), walkDistances = createWalkTable({ fetchSource }), alerts = null, fareRates = createRates({ fetchSource }), wizz = null, pksFares = createPksFares({ fetchSource }), tripWeather = createTripWeather({ fetchSource }), transfers = null, cityTransit = null, ryanair = null, duffel = null, hotels = createHotels({ fetchSource }), aiPlanner = null, explorePlans = null, dayPlanner = null, push = null, knowledge = createKnowledge({ fetchSource }), nearbyPlaces = createNearby({ fetchSource }), cityAttractions = createAttractions({ fetchSource }), cityAsk = null, sharedSettings = null, adminUsers = null, staticRoot = ROOT }) {
+function createServer({ database, auth, fetchSource = fetch, geocode = createGeocoder({ fetchSource }), suggestStreets = createStreetSuggester({ fetchSource }), timetables = null, snapshots = null, plk = null, flights = null, collector = null, drive = createDrivingRouter({ fetchSource }), findPath = createPathRouter({ fetchSource }), tour = createTourRouter({ fetchSource }), walkDistances = createWalkTable({ fetchSource }), alerts = null, fareRates = createRates({ fetchSource }), wizz = null, pksFares = createPksFares({ fetchSource }), tripWeather = createTripWeather({ fetchSource }), transfers = null, cityTransit = null, ryanair = null, duffel = null, hotels = createHotels({ fetchSource }), aiPlanner = null, explorePlans = null, dayPlanner = null, placeCatalog = null, push = null, knowledge = createKnowledge({ fetchSource }), nearbyPlaces = createNearby({ fetchSource }), cityAttractions = createAttractions({ fetchSource }), cityAsk = null, sharedSettings = null, adminUsers = null, staticRoot = ROOT }) {
   // Database first: geocoding, driving routes, paths, walking times, weather, hotel and PKS prices are read from the
   // stored answers and only asked from the outside service when nothing fresh is stored.
   const keep = createStoredAnswers(snapshots);
@@ -1403,6 +1405,9 @@ function createServer({ database, auth, fetchSource = fetch, geocode = createGeo
   const attractionList = cityAttractions?.list ? keep.wrap(`wikiat${cityAttractions.version || 2}`, 30 * DAY_MS, cityAttractions.list, (q) => [q.lat.toFixed(2), q.lon.toFixed(2), q.radius, q.lang, String(q.title).toLowerCase()], (v) => v?.attractions?.length >= 5) : null;
   // Attractions of the whole country (day trips), kept for 30 days; an empty answer is not kept.
   const countryList = cityAttractions?.country ? keep.wrap(`wikict${cityAttractions.version || 2}`, 30 * DAY_MS, cityAttractions.country, (q) => [q.lat.toFixed(1), q.lon.toFixed(1), q.lang, String(q.title).toLowerCase()], (v) => v?.attractions?.length > 0) : null;
+  // Stage 7: discovery around a point from the shared catalogue first, OpenStreetMap when needed (guarded).
+  const discoverPlaces = nearbyPlaces?.nearby ? createDiscoverPlaces({ catalog: placeCatalog, nearby: nearbyPlaces.nearby }) : null;
+  const catalogue = (records) => { if (placeCatalog && records.length) placeCatalog.upsert(records).catch((e) => console.warn("Place catalogue:", e.message)); };
   const root = path.resolve(staticRoot);
   const tripAsked = new Map(); // route and day → when a trip search last asked the airlines
   return http.createServer(async (req, res) => {
@@ -1466,10 +1471,10 @@ function createServer({ database, auth, fetchSource = fetch, geocode = createGeo
           || (segments[1] === "hotels" && segments.length === 2)
           || (segments[1] === "rates" && segments.length === 2)
           || (segments[1] === "discover" && segments.length === 2)
-          || (segments[1] === "places" && segments.length === 3 && ["about", "nearby", "attractions", "country"].includes(segments[2]))
+          || (segments[1] === "places" && segments.length === 3 && ["about", "nearby", "attractions", "country", "discover"].includes(segments[2]))
           || (segments[1] === "transport" && ((segments.length === 3 && ["cities", "providers", "departures"].includes(segments[2])) || (segments.length === 4 && segments[2] === "cities")))
         ) ? (segments[1] === "feeds" ? "feeds"
-          : segments[1] === "places" ? (segments[2] === "nearby" ? "nearby" : segments[2] === "attractions" ? "attractions" : segments[2] === "country" ? "country" : "places")
+          : segments[1] === "places" ? (segments[2] === "nearby" ? "nearby" : segments[2] === "discover" ? "placediscover" : segments[2] === "attractions" ? "attractions" : segments[2] === "country" ? "country" : "places")
           : segments[1] === "transport" ? (segments[2] === "departures" ? "transport-departures" : "transport-info")
           : segments[1] === "airport-transfers" ? (segments[2] === "options" ? "transfer-options" : segments[2] ? "transfer-trips" : "transfers")
           : segments[1] === "geocode" && segments[2] === "reverse" ? "reverse"
@@ -1568,6 +1573,16 @@ function createServer({ database, auth, fetchSource = fetch, geocode = createGeo
           return;
         }
         // Phase 4b: departures from Rzeszów's imported timetable and PKP PLK in the shared Departure model.
+        if (publicRoute === "placediscover") {
+          try {
+            if (!discoverPlaces) throw Object.assign(new Error("Odkrywanie miejsc jest niedostępne."), { status: 503 });
+            const p = (name) => url.searchParams.get(name) || "";
+            json(res, 200, await discoverPlaces.discover({ lat: p("lat") ? Number(p("lat")) : NaN, lon: p("lon") ? Number(p("lon")) : NaN, radiusKm: Number(p("radius")) || 2, cats: p("cats") ? p("cats").split(",").slice(0, 10) : [], lang: p("lang") === "en" ? "en" : "pl", refresh: p("refresh") === "1" }));
+          } catch (error) {
+            json(res, [400, 503].includes(error.status) ? error.status : 502, { error: error.status ? error.message : "Odkrywanie miejsc jest chwilowo niedostępne.", places: [] });
+          }
+          return;
+        }
         if (publicRoute === "nearby") {
           try {
             if (!placesNearby) throw Object.assign(new Error("Miejsca w okolicy są niedostępne."), { status: 503 });
@@ -1593,7 +1608,9 @@ function createServer({ database, auth, fetchSource = fetch, geocode = createGeo
           try {
             if (!attractionList) throw Object.assign(new Error("Atrakcje z Wikipedii są niedostępne."), { status: 503 });
             const p = (name) => url.searchParams.get(name) || "";
-            json(res, 200, await attractionList({ name: p("name").slice(0, 100), title: p("title").slice(0, 120), lat: p("lat") ? Number(p("lat")) : NaN, lon: p("lon") ? Number(p("lon")) : NaN, radius: Number(p("radius")) || 10000, lang: p("lang") === "en" ? "en" : "pl" }));
+            const answer = await attractionList({ name: p("name").slice(0, 100), title: p("title").slice(0, 120), lat: p("lat") ? Number(p("lat")) : NaN, lon: p("lon") ? Number(p("lon")) : NaN, radius: Number(p("radius")) || 10000, lang: p("lang") === "en" ? "en" : "pl" });
+            catalogue((answer?.attractions || []).map((x) => fromAttraction(x, answer.lang || "pl")).filter(Boolean));
+            json(res, 200, answer);
           } catch (error) {
             json(res, [400, 503].includes(error.status) ? error.status : 502, { error: error.status === 400 || error.status === 503 ? error.message : "Wikipedia jest chwilowo niedostępna.", attractions: [] });
           }
@@ -2183,6 +2200,7 @@ async function main() {
     cityAsk: createCityAsk({ llm: createLlm() }),
     explorePlans: createExplorePlans(pool),
     dayPlanner: createDayPlanner({ llm: createLlm() }),
+    placeCatalog: createPlaceCatalog(pool),
     database: {
       health: async () => pool.request().query("SELECT 1 AS ok"),
       getSchedule: (agency, sourceKey) => getSchedule(pool, agency, sourceKey),

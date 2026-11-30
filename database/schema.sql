@@ -703,3 +703,36 @@ BEGIN
     CREATE INDEX IX_ExplorePlan_Trip ON dbo.ExplorePlan (user_id, trip_tid);
 END;
 GO
+
+-- Shared place catalogue (src/place-catalog.js, docs/LOCAL_EXPLORING.md stage 7): one row per real place, reused by
+-- every traveller. Filled from the answers of Wikipedia/Wikidata and OpenStreetMap; texts per language in JSON.
+-- lat_cell/lon_cell (0.01°, about 1 km) make "places around a point" a cheap index seek. User plans keep their own
+-- priority, notes and visit time and only refer to the catalogue key.
+IF OBJECT_ID(N'dbo.Place', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.Place (
+        place_key VARCHAR(80) NOT NULL CONSTRAINT PK_Place PRIMARY KEY,
+        alt_key VARCHAR(80) NULL,
+        lat DECIMAL(9, 6) NOT NULL,
+        lon DECIMAL(9, 6) NOT NULL,
+        lat_cell INT NOT NULL,
+        lon_cell INT NOT NULL,
+        category VARCHAR(20) NOT NULL,
+        norm_name NVARCHAR(120) NOT NULL,
+        texts NVARCHAR(MAX) NOT NULL,
+        image NVARCHAR(400) NULL,
+        visit_min INT NULL,
+        opening_hours NVARCHAR(200) NULL,
+        price NVARCHAR(120) NULL,
+        accessibility VARCHAR(20) NULL,
+        website NVARCHAR(300) NULL,
+        source VARCHAR(20) NOT NULL,
+        source_url NVARCHAR(400) NULL,
+        popularity INT NULL,
+        fetched_at DATETIME2(0) NOT NULL CONSTRAINT DF_Place_FetchedAt DEFAULT (SYSUTCDATETIME()),
+        updated_at DATETIME2(0) NOT NULL CONSTRAINT DF_Place_UpdatedAt DEFAULT (SYSUTCDATETIME())
+    );
+    CREATE INDEX IX_Place_Cell ON dbo.Place (lat_cell, lon_cell) INCLUDE (category, fetched_at);
+    CREATE INDEX IX_Place_Alt ON dbo.Place (alt_key) WHERE alt_key IS NOT NULL;
+END;
+GO

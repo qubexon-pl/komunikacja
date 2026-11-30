@@ -22,6 +22,12 @@ const KINDS = [
   ["food", (t) => t.amenity === "restaurant"],
   ["cafe", (t) => t.amenity === "cafe" || t.amenity === "ice_cream"],
   ["nightlife", (t) => t.amenity === "bar" || t.amenity === "pub"],
+  // Stage 7 (discovery): asked only by the discovery screen; when asked, they classify first (see kindOf).
+  ["beach", (t) => t.natural === "beach"],
+  ["nature", (t) => ["peak", "waterfall", "cave_entrance", "spring", "cliff"].includes(t.natural) || t.leisure === "nature_reserve" || t.boundary === "national_park"],
+  ["family", (t) => ["zoo", "theme_park", "aquarium"].includes(t.tourism) || t.leisure === "water_park"],
+  ["shopping", (t) => ["mall", "department_store"].includes(t.shop) || t.amenity === "marketplace"],
+  ["activity", (t) => ["miniature_golf", "ice_rink", "horse_riding", "escape_game", "climbing"].includes(t.leisure) || ["boat_rental", "bicycle_rental"].includes(t.amenity)],
 ];
 const CATEGORIES = KINDS.map(([k]) => k);
 const QUERY = {
@@ -32,6 +38,11 @@ const QUERY = {
   food: ['nwr["amenity"="restaurant"]'],
   cafe: ['nwr["amenity"~"^(cafe|ice_cream)$"]'],
   nightlife: ['nwr["amenity"~"^(bar|pub)$"]'],
+  beach: ['nwr["natural"="beach"]'],
+  nature: ['nwr["natural"~"^(peak|waterfall|cave_entrance|spring|cliff)$"]', 'nwr["leisure"="nature_reserve"]'],
+  family: ['nwr["tourism"~"^(zoo|theme_park|aquarium)$"]', 'nwr["leisure"="water_park"]'],
+  shopping: ['nwr["shop"~"^(mall|department_store)$"]', 'nwr["amenity"="marketplace"]'],
+  activity: ['nwr["leisure"~"^(miniature_golf|ice_rink|horse_riding|escape_game)$"]', 'nwr["amenity"~"^(boat_rental|bicycle_rental)$"]'],
 };
 
 const bad = (message) => Object.assign(new Error(message), { status: 400 });
@@ -39,7 +50,8 @@ function km(a, b) {
   const r = (d) => (d * Math.PI) / 180, dLat = r(b.lat - a.lat), dLon = r(b.lon - a.lon);
   return 12742 * Math.asin(Math.sqrt(Math.sin(dLat / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(dLon / 2) ** 2));
 }
-const kindOf = (tags) => KINDS.find(([, test]) => test(tags))?.[0] || null;
+// The kinds that were asked for classify first (a zoo asked as "family" stays "family"), then the usual order.
+const kindOf = (tags, asked = null) => (asked && KINDS.find(([k, test]) => asked.includes(k) && test(tags))?.[0]) || KINDS.find(([, test]) => test(tags))?.[0] || null;
 
 function overpassQuery({ lat, lon, radius, cats }) {
   const around = `(around:${radius},${lat.toFixed(4)},${lon.toFixed(4)})`;
@@ -47,10 +59,10 @@ function overpassQuery({ lat, lon, radius, cats }) {
   return `[out:json][timeout:12];(${parts});out center tags ${MAX * 3};`;
 }
 
-function toPlaces(body, point, lang) {
+function toPlaces(body, point, lang, asked = null) {
   const seen = new Set(), out = [];
   for (const e of body?.elements || []) {
-    const t = e.tags || {}, lat = e.lat ?? e.center?.lat, lon = e.lon ?? e.center?.lon, cat = kindOf(t);
+    const t = e.tags || {}, lat = e.lat ?? e.center?.lat, lon = e.lon ?? e.center?.lon, cat = kindOf(t, asked);
     const name = (lang && t[`name:${lang}`]) || t.name;
     if (!name || !cat || !Number.isFinite(lat) || !Number.isFinite(lon)) continue;
     const key = `${cat}|${name.toLowerCase()}`;
@@ -91,7 +103,7 @@ function createNearby({ fetchSource = fetch, url = OVERPASS } = {}) {
       }
     }
     if (!data) throw Object.assign(new Error(SLOW), { status: 504 });
-    const places = toPlaces(data, point, lang === "en" ? "en" : "pl");
+    const places = toPlaces(data, point, lang === "en" ? "en" : "pl", list);
     return { centre: point, radius: r, cats: list, places, source: "OpenStreetMap", license: "ODbL", attribution: "© OpenStreetMap contributors", fetchedAt: new Date().toISOString() };
   }
   return { nearby };

@@ -155,7 +155,7 @@
   // Przełącznik listy atrakcji: w mieście albo w całym kraju (wycieczki jednodniowe).
   function scopeHtml(scope, country, t=PL){
     const b=(k,label,icon)=>`<button type="button" class="xa-scope-b${k===scope?' on':''}" data-xp-scope="${k}" aria-pressed="${k===scope}"><i class="fa-solid fa-${icon}" aria-hidden="true"></i> ${esc(label)}</button>`;
-    return `<div class="xa-scope" role="group" aria-label="${esc(t('Zakres atrakcji','Attractions scope'))}">${b('city',t('W mieście','In the city'),'city')}${b('country',country?t(`W całym kraju: ${country}`,`All of ${country}`):t('W całym kraju','Whole country'),'flag')}</div>`;
+    return `<div class="xa-scope" role="group" aria-label="${esc(t('Zakres atrakcji','Attractions scope'))}">${b('city',t('Najciekawsze','Highlights'),'city')}${b('near',t('W okolicy','Nearby'),'location-crosshairs')}${b('country',country?t(`W całym kraju: ${country}`,`All of ${country}`):t('W całym kraju','Whole country'),'flag')}</div>`;
   }
   const RANGES=[[0,'Wszystkie','All'],[50,'do 50 km','up to 50 km'],[150,'do 150 km','up to 150 km'],[300,'do 300 km','up to 300 km']];
   // Atrakcje całego kraju: najbardziej znane (UNESCO, parki narodowe, atrakcje turystyczne), każda z odległością od
