@@ -66,7 +66,7 @@ test("sightseeing mode: the current and next place, visited/skip/extend, breaks,
   assert.match(PVP.runHtml(p, D, [], { t }), /Dzień zwiedzania zakończony/);
   const stats = PVP.dayStats(plan(PVP), D, {});
   assert.equal(stats.runStarted, false);
-  assert.match(PVP.dayHeadHtml(plan(PVP), D, stats, { t }), /Rozpocznij zwiedzanie/);
+  assert.match(PVP.dayHeadHtml(plan(PVP), D, stats, { t }), /title="Rozpocznij zwiedzanie"[^>]*>.*Rozpocznij<\/button>/);
 });
 
 test("the server keeps visit times and the day's sightseeing state, nothing else", () => {

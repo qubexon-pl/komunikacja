@@ -35,7 +35,7 @@ test("rows are grouped: unassigned first, then the days with counts and visit ti
   assert.doesNotMatch(html, /mp-dayref/, "the group already says the day");
   assert.match(html, /Katedra Wniebowzięcia Najświętszej Maryi Panny w Dubrowniku<\/b>/, "full name, never shortened");
   assert.equal((html.match(/data-mp-menu="/g) || []).length, 5, "a ⋯ menu on every row");
-  assert.match(html, /fa-church/); assert.match(html, /fa-umbrella-beach/); assert.match(html, /fa-location-dot/, "category icons, pin only for the rest");
+  assert.match(html, /fa-church/); assert.match(html, /fa-umbrella-beach/); assert.match(html, /fa-landmark/, "Stradun (no kind) gets an icon from its name");
   assert.match(html, /data-xa-tab="plan"[^>]*>.*Przejdź do planu dni/);
   assert.match(html, /<aside class="mp-over"/, "days overview for the desktop column");
   assert.doesNotMatch(html, /Zapisano/);
@@ -53,7 +53,7 @@ test("Wszystkie / Nieprzypisane / Filtry; filters and sorting give a flat list w
   assert.deepEqual(JSON.parse(JSON.stringify(PVP.mpList(p, "all", { cat: "beach" }).map((x) => x.id))), ["aaaaaa3"]);
   assert.deepEqual(JSON.parse(JSON.stringify(PVP.mpList(p, "all", { dur: "short" }).map((x) => x.id))), ["aaaaaa5"]);
   assert.deepEqual(JSON.parse(JSON.stringify(PVP.mpList(p, "all", { day: "none", sort: "added" }).map((x) => x.id))), ["aaaaaa5", "aaaaaa4"]);
-  assert.match(PVP.collectionHtml(p, { days, f: { cat: "beach", sort: "day" }, t }), /Filtry <span class="xa-count">1<\/span>/);
+  assert.match(PVP.collectionHtml(p, { days, f: { cat: "beach", sort: "day" }, t }), /fa-sliders" aria-hidden="true"><\/i> <span class="xa-count">1<\/span>/);
   const sheet = PVP.filtersSheetHtml(p, PVP.MP_DEFAULT, { days, t });
   for (const k of ["day", "cat", "dur", "sort"]) assert.match(sheet, new RegExp(`data-mp-f="${k}"`), k);
   for (const l of ["Nazwa", "Czas zwiedzania", "Data dodania"]) assert.match(sheet, new RegExp(l));
@@ -65,8 +65,8 @@ test("bulk selection: checkboxes, select a group or all shown, count and the fou
   const html = PVP.collectionHtml(p, { days, t, selecting: true, sel: new Set(["aaaaaa1", "aaaaaa4"]) });
   assert.equal((html.match(/data-mp-pick="/g) || []).length, 5);
   assert.match(html, /data-mp-pickgroup="2026-12-03"/);
-  assert.match(html, /Zaznaczono: 2/);
-  assert.match(html, /Przenieś do dnia/, "some selected places already have a day");
+  assert.match(html, /<b>2<\/b><small>zazn\.<\/small>/);
+  assert.match(html, /aria-label="Przenieś do dnia"/, "some selected places already have a day");
   for (const a of ["assign", "unassign", "remove"]) assert.match(html, new RegExp(`data-mp-bulk="${a}"`));
   assert.doesNotMatch(html, /draggable="true"/);
   assert.match(PVP.collectionHtml(p, { days, t, selecting: true, sel: new Set(), f: { sort: "name" } }), /data-mp-pickall/);
@@ -101,4 +101,26 @@ test("tabs fit in one row; compact header with an info icon; undo toast; drag an
   assert.match(app, /document\.addEventListener\('drop'/);
   assert.match(app, /mpSaveHtml/);
   assert.match(app, /mp:\{f:\{day:'', cat:'', dur:'', sort:'day'\}/, "filters live in the shared state, so they survive switching sections");
+});
+
+test("short labels: Bez dnia, icon buttons for Filtry/Zaznacz, one-row select bar, Plan dni actions in one row with Gotowe", () => {
+  const { PVP } = load();
+  const p = plan(PVP);
+  const html = PVP.collectionHtml(p, { days, t, selecting: true, sel: new Set(["aaaaaa4"]) });
+  assert.match(html, />Bez dnia/);
+  assert.match(html, /data-mp-filters aria-haspopup="dialog" aria-label="Filtry i sortowanie"/);
+  assert.match(html, /data-mp-select aria-pressed="true" aria-label="Zakończ zaznaczanie"/);
+  assert.match(html, /<span>Przypisz<\/span>[\s\S]*<span>Bez dnia<\/span>[\s\S]*<span>Usuń<\/span>/);
+  assert.match(PVP.tabsHtml("mine", {}, t), />Miejsca</);
+  // names without a kind still get a fitting icon
+  const icons = PVP.collectionHtml({ ...PVP.newPlan("X"), places: [{ id: "c1", name: "Dubrovnik Cathedral" }, { id: "c2", name: "Mury miejskie" }, { id: "c3", name: "Rector's Palace" }] }, { days, t });
+  assert.match(icons, /fa-church/); assert.match(icons, /fa-chess-rook/); assert.match(icons, /fa-monument/);
+  const stats = PVP.dayStats(p, D1, { mins: [10], back: 10 });
+  const head = PVP.dayHeadHtml(p, D1, stats, { days, t });
+  assert.match(head, /class="xp-dayrow"[\s\S]*Rozpocznij<\/button>[\s\S]*Najkrócej<\/button>[\s\S]*data-day-done/);
+  p.days[D1] = { run: { done: true } };
+  const done = PVP.dayHeadHtml(p, D1, PVP.dayStats(p, D1, { mins: [10], back: 10 }), { days, t });
+  assert.match(done, /data-day-done aria-pressed="true"/);
+  assert.doesNotMatch(done, /data-run-start/);
+  assert.match(read("assets/app.js"), /if\(g\('\[data-day-done\]'\)\)/);
 });

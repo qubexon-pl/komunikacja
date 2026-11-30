@@ -5304,12 +5304,12 @@ function toggleFavorite(item){
   renderFavorites(); syncStars(); if(S.sub==='moje') renderMyTrips();
 }
 // Rodzaj ulubionego: trasy i podróże należą do planera, przystanki zapisane w planerze to autobusy.
-function favKind(f){ return f.type==='route'||f.type==='trip' ? 'podroz' : f.view==='podroz' ? 'ztm' : f.view; }
+// Podmiejskie są częścią „Autobusów” (jak w Komunikacji): zapisane linie i przystanki podmiejskie trafiają do Autobusów.
+function favKind(f){ return f.type==='route'||f.type==='trip' ? 'podroz' : f.view==='podroz'||f.view==='pks' ? 'ztm' : f.view; }
 const FAV_GROUPS=[
   {kind:'alerts', name:'Alerty cenowe', icon:'bell', empty:'Ustaw alert przyciskiem „Powiadom o cenie” przy locie lub zapisanej podróży.'},
   {kind:'podroz', name:'Podróże', icon:'route', empty:'Wyszukaj trasę w planerze i kliknij ☆, aby ją tu zapisać.'},
-  {kind:'ztm', name:'Autobusy', icon:'bus', empty:'Kliknij ☆ przy linii lub przystanku autobusowym, aby je tu zapisać.'},
-  {kind:'pks', name:'Podmiejskie', icon:'bus-simple', empty:'Kliknij ☆ przy linii lub przystanku komunikacji podmiejskiej, aby je tu zapisać.'},
+  {kind:'ztm', name:'Autobusy', icon:'bus', empty:'Kliknij ☆ przy linii lub przystanku autobusowym (miejskim lub podmiejskim), aby je tu zapisać.'},
   {kind:'kolej', name:'Pociągi', icon:'train', empty:'Kliknij ☆ przy pociągu lub stacji, aby je tu zapisać.'},
 ];
 // Lot zapisanej podróży: nowe zapisy go przechowują, starsze odczytujemy z identyfikatora.
@@ -5374,7 +5374,7 @@ function favCard(f){
     const r=GT.routes.get(f.id);
     badge=`<span class="leg-line fav-line" style="background:${r?lineColor(r.short,r.color,r.agency):'var(--navy)'}">${esc(f.name)}</span>`;
     title=r?.long?esc(r.long):`Linia ${esc(f.name)}`;
-    sub=kind==='pks'?'Linia podmiejska':'Linia autobusowa';
+    sub=f.view==='pks'?'Linia podmiejska':'Linia autobusowa';
   } else if(f.type==='line'){
     badge=`<span class="fav-ico"><i class="fa-solid fa-train" aria-hidden="true"></i></span>`;
     title=esc(f.name); sub='Pociąg';
@@ -6820,7 +6820,8 @@ function xpDayInfo(f, c, data){
   xpGroups(f.trip).filter(g=>g.city===key && !g.trip).forEach(g=>{ const d=xpDayOf(g,all); counts[d]=(counts[d]||0)+g.items.length; });
   const g=xpGroupOf(f.trip,key)||{}, home=xpCtx(c).home;
   const start={kind:g.startFrom==='centre'||g.startFrom==='custom'?g.startFrom:'home', hotel:f.trip.hotel?.name||'', hotelKnown:!!home, custom:g.startFrom==='custom'?g.startName||'':'', editing:XP.startEdit};
-  return {days, day, counts, start, budget:xpBudget(f,c), canSuggest:!!data?.attractions?.length || !XP.info.has(xpKey(c))};
+  const pl=window.PVP&&!f.shared&&!c.dayTrip?expPlan(f,key):null, done=pl?Object.entries(pl.days||{}).filter(([,v])=>v?.run?.done).map(([d])=>d):[];
+  return {days, day, counts, done, start, budget:xpBudget(f,c), canSuggest:!!data?.attractions?.length || !XP.info.has(xpKey(c))};
 }
 /* Prawdziwa trasa planu: punkty idące po kolei („z poprzedniego miejsca”) to jeden odcinek zapytania /api/tour
    (chodnikami albo drogami); punkt z innym startem zaczyna nowy odcinek. Bez odpowiedzi — szacunek i linia prosta. */
@@ -7423,6 +7424,8 @@ function xpClick(e, f){
     const day=()=>xpActiveDay(f.trip,localKey(c)), run=pl=>{ const d=day(); pl.days[d]={...(pl.days[d]||{})}; pl.days[d].run={...(pl.days[d].run||{})}; return pl.days[d].run; };
     if(g('[data-run-start]')){ expChange(f,c,pl=>{ const r=run(pl); if(!r.started||r.done){ r.started=Date.now(); delete r.done; } }); setTimeout(()=>document.querySelector('#tripPage .run')?.scrollIntoView({behavior:'smooth', block:'start'}),60); return true; }
     if(g('[data-run-stop]')){ expChange(f,c,pl=>{ run(pl).done=true; }); return true; }
+    // „Gotowe”: dzień zakończony (zwiedzony) — ptaszek przy dniu; drugie kliknięcie cofa.
+    if(g('[data-day-done]')){ let on=false; expChange(f,c,pl=>{ const r=run(pl); on=!r.done; if(on) r.done=true; else delete r.done; }); toast(on?L2('Dzień oznaczony jako zakończony.','Day marked as done.'):L2('Dzień znów w planie.','The day is back in the plan.')); return true; }
     if((b=g('[data-run-visited]'))){ expChange(f,c,pl=>{ const p=pl.places.find(x=>x.id===b.dataset.runVisited); if(p){ p.visited=true; p.visitedAt=Date.now(); } }); toast(L2('Odwiedzone ✓','Visited ✓')); return true; }
     if((b=g('[data-run-skip]'))){ expChange(f,c,pl=>{ const p=pl.places.find(x=>x.id===b.dataset.runSkip); if(p) p.skipped=true; }); toast(L2('Pominięte — znajdziesz je w „Moich miejscach”.','Skipped — you will find it in “My places”.')); return true; }
     if((b=g('[data-run-extend]'))){ expChange(f,c,pl=>{ const p=pl.places.find(x=>x.id===b.dataset.runExtend); if(p) p.min=Math.min(600,(p.min||60)+15); }); return true; }
@@ -8408,7 +8411,7 @@ function openFavorite(f){
   const kind=favKind(f);
   if(f.type==='trip'){ openTrip(tidOf(f)); return; }
   if(f.type==='route'){ openInPlanner(f); return; }
-  openSavedItem(f, kind);
+  openSavedItem(f, f.view==='pks'?'pks':kind); // podmiejska linia lub przystanek nadal otwiera się w swoim rozkładzie
 }
 // Zapisana trasa albo podróż w planerze: te same miejsca i daty, a przy podróży te same loty i wybory.
 function openInPlanner(f){

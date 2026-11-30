@@ -244,8 +244,8 @@
   // Plan dnia: dni pobytu (każdy z własnym planem), godzina startu, ile czasu na zwiedzanie, pieszo czy autem
   // i „Ułóż plan na ten dzień” (bez miejsc z innych dni).
   const DAY_BUDGETS=[60,120,180,240,300,360,480,600];
-  function dayHtml({days=[], day='', counts={}, budget=240, startTime='09:00', mode='walk', edit=true, n=0, canSuggest=true, t=PL, start=null, compact=false}={}){
-    const chips=days.length>1?`<div class="xa-days" role="tablist" aria-label="${esc(t('Dzień zwiedzania','Sightseeing day'))}">${days.map((d,i)=>`<button type="button" role="tab" class="xa-dayc${d.value===day?' on':''}" data-xp-dayc="${esc(d.value)}" aria-selected="${d.value===day}"><b>${esc(t(`Dzień ${i+1}`,`Day ${i+1}`))}</b><small>${esc(d.label)}</small>${counts[d.value]?`<span class="xa-dayn" aria-label="${esc(plural(counts[d.value],t))}">${counts[d.value]}</span>`:''}</button>`).join('')}</div>`:'';
+  function dayHtml({days=[], day='', counts={}, done=[], budget=240, startTime='09:00', mode='walk', edit=true, n=0, canSuggest=true, t=PL, start=null, compact=false}={}){
+    const chips=days.length>1?`<div class="xa-days" role="tablist" aria-label="${esc(t('Dzień zwiedzania','Sightseeing day'))}">${days.map((d,i)=>`<button type="button" role="tab" class="xa-dayc${d.value===day?' on':''}" data-xp-dayc="${esc(d.value)}" aria-selected="${d.value===day}"><b>${esc(t(`Dzień ${i+1}`,`Day ${i+1}`))}</b><small>${esc(d.label)}</small>${done.includes(d.value)?`<i class="fa-solid fa-circle-check xa-daydone" aria-label="${esc(t('zakończony','done'))}"></i>`:''}${counts[d.value]?`<span class="xa-dayn" aria-label="${esc(plural(counts[d.value],t))}">${counts[d.value]}</span>`:''}</button>`).join('')}</div>`:'';
     // Wersja zwięzła (Plan dni): ustawienia są w oknie „Ustawienia dnia”; tu tylko dni, ewentualnie adres startu
     // (gdy go brakuje) i „Dopełnij wolny czas”.
     if(compact){
