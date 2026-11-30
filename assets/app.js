@@ -6238,6 +6238,7 @@ function paintTripPage(page, f, T, head, flow, stepPanel, costs, cityBox, day, b
   page.style.minHeight=page.offsetHeight+'px';
   page.innerHTML=html; TRIPV.lastHtml=html; page.dataset.tid=String(f.tid||f.id||'');
   restoreFields(page, keep);
+  window.PVMap?.sweep();   // mapy z poprzedniej wersji strony (już poza dokumentem) — zamknięte, z ich WebGL
   if(window.scrollY!==y) window.scrollTo(0,y);
   requestAnimationFrame(()=>{ page.style.minHeight=''; if(Math.abs(window.scrollY-y)>2 && document.documentElement.scrollHeight-innerHeight>=y) window.scrollTo(0,y); });
   // Na telefonie przebieg podróży to poziomy pasek: przewijamy go do bieżącego kroku (bez przewijania strony).
@@ -6531,6 +6532,7 @@ setInterval(()=>{ if(S.sub!=='trip' || TRIPV.sheet!=='city' || XP.tab!=='plan' |
 function xpTlSelect(i, fromMap=false){
   XP.sel=i;
   document.querySelectorAll('#tripPage .xp-tl .tl-visit').forEach(li=>{ const on=+li.dataset.tlI===i; li.classList.toggle('sel', on); li.querySelector('[data-xp-tl]')?.setAttribute('aria-pressed', String(on)); if(on && fromMap) li.scrollIntoView({behavior:'smooth', block:'nearest'}); });
+  PVMap.select(XPMAP.marks, `p${i}`);
   if(!fromMap) xpMapPick(`p${i}`);
 }
 /* Plan z AI (hybrydowo): AI grupuje miejsca w dni, proponuje czasy zwiedzania i dodatkowe miejsca z listy atrakcji
@@ -6651,7 +6653,7 @@ function xpTourRoute(items, ctx, mode){
   for(const ch of xpChains(items, ctx)){
     const key=xpTourKey(mode, ch.pts), r=XP.routes.get(key);
     if(r===undefined) xpFetchTour(key, mode, ch.pts);
-    if(r){ ch.idx.forEach((i,j)=>{ legs[i]=r.legs[j]; }); lines.push({pts:r.points, ok:true, origin:ch.origin}); }
+    if(r){ ch.idx.forEach((i,j)=>{ legs[i]=r.legs[j]; }); lines.push({pts:r.points, segments:r.segments||null, ok:true, origin:ch.origin}); }
     else lines.push({pts:ch.pts.map(p=>[+p.lat,+p.lon]), ok:false, origin:ch.origin});
   }
   return {legs, lines};
@@ -6796,8 +6798,7 @@ document.addEventListener('click', e=>{
 const XPMAP={};
 function xpMiniMap(){
   const el=document.querySelector('[data-xa-minimap]'); if(!el || el.dataset.on || !window.L) return; el.dataset.on='1';
-  const at=[+el.dataset.lat, +el.dataset.lon], m=L.map(el,{zoomControl:false, attributionControl:true, dragging:false, scrollWheelZoom:false, doubleClickZoom:false, touchZoom:false, keyboard:false}).setView(at,16);
-  m.attributionControl.setPrefix(false); pickBaseLayer(m, {base:[]}); L.circleMarker(at,{radius:9, color:'#fff', weight:3, fillColor:'#e8590c', fillOpacity:1}).addTo(m);
+  const at=[+el.dataset.lat, +el.dataset.lon], m=PVMap.create(el, {name:'mini', interactive:false}).setView(at,16); pickBaseLayer(m, {base:[]}); L.circleMarker(at,{radius:9, color:'#fff', weight:3, fillColor:'#e8590c', fillOpacity:1}).addTo(m);
 }
 function xpPlanMap(){
   const el=document.getElementById('xpPlanMap'); if(!el || !window.L) return;
@@ -6805,17 +6806,21 @@ function xpPlanMap(){
   const P=xpPlanCtx(f,c), {items, ctx}=P;
   // Ten sam plan po odświeżeniu strony: mapa zostaje tam, gdzie ją przesunięto, zamiast wracać do widoku całego planu.
   const sig=[TRIPV.id, P.key, xpActiveDay(f.trip,P.key), ...items.map(x=>`${x.lat},${x.lon}`)].join('|'), prev=XPMAP.map&&XPMAP.sig===sig?{c:XPMAP.map.getCenter(), z:XPMAP.map.getZoom()}:null;
-  if(XPMAP.el!==el){ XPMAP.map?.remove(); XPMAP.el=el; XPMAP.base=[]; XPMAP.baseKey=''; XPMAP.map=L.map(el,{zoomControl:true, maxZoom:19, scrollWheelZoom:XP.mapFull, tap:true}); XPMAP.map.attributionControl.setPrefix(false); XPMAP.layer=L.layerGroup().addTo(XPMAP.map); }
+  if(XPMAP.el!==el){ try{ if(XPMAP.map && !XPMAP.map._pvGone) XPMAP.map.remove(); }catch(e){} XPMAP.el=el; XPMAP.base=[]; XPMAP.baseKey=''; XPMAP.map=PVMap.create(el, {name:'plan', wheel:XP.mapFull}); XPMAP.layer=L.layerGroup().addTo(XPMAP.map); PVMap.locateControl(XPMAP.map, {title:L2('Moja lokalizacja','My location'), follow:false, onError:()=>toast(L2('Bez zgody na lokalizację nie pokażemy, gdzie jesteś.','Without location access we cannot show where you are.'))}); }
   pickBaseLayer(XPMAP.map, XPMAP); XPMAP.layer.clearLayers(); XPMAP.marks=new Map();
   const pts=[], color=P.mode==='car'?'#1c7ed6':'#2b8a3e';
   // Plany innych dni: małe szare punkty, żeby było widać, co już jest zaplanowane.
   P.others.forEach(o=>o.items.forEach((x,j)=>{ if(x.lat==null) return; const m=L.circleMarker([x.lat,x.lon],{radius:5, color:'#fff', weight:1.5, fillColor:'#868e96', fillOpacity:.9}).bindTooltip(`${x.name} — ${o.label}`).addTo(XPMAP.layer); XPMAP.marks.set(`o${o.idx}:${j}`, m); }));
+  void color;
   P.lines.forEach(ln=>{
-    if(ln.pts.length>1) L.polyline(ln.pts,{color, weight:ln.ok?5:3, opacity:ln.ok?.85:.6, dashArray:ln.ok?null:'6 8', lineJoin:'round'}).addTo(XPMAP.layer);
-    const o=ln.origin; if(o && o.kind!=='prev'){ const m=L.marker([o.lat,o.lon],{icon:L.divIcon({className:'xa-pin xa-pin-start', html:`<i class="fa-solid fa-${o.kind==='home'?'bed':o.kind==='centre'?'city':'location-dot'}"></i>`, iconSize:[30,30], iconAnchor:[15,15]}), title:o.label||'', keyboard:false}).bindTooltip(`${o.kind==='home'?L2('Start (nocleg)','Start (your stay)'):L2('Start','Start')}: ${o.label||''}`).addTo(XPMAP.layer); if(!XPMAP.marks.has('start')) XPMAP.marks.set('start', m); pts.push([o.lat,o.lon]); }
+    // Trasa po odcinkach: pieszo / autem / łódź-prom (styl wg sposobu); bez trasy — przerywany szacunek.
+    if(ln.segments?.length) PVMap.drawRoute(XPMAP.layer, ln.segments, {verified:true});
+    else if(ln.pts.length>1) PVMap.drawRoute(XPMAP.layer, [{mode:P.mode==='car'?'car':'walk', points:ln.pts}], {verified:ln.ok});
+    const o=ln.origin; if(o && o.kind!=='prev'){ const m=L.marker([o.lat,o.lon],{icon:PVMap.startIcon(o.kind), title:o.label||'', keyboard:false}).bindTooltip(`${o.kind==='home'?L2('Start (nocleg)','Start (your stay)'):L2('Start','Start')}: ${o.label||''}`).addTo(XPMAP.layer); if(!XPMAP.marks.has('start')) XPMAP.marks.set('start', m); pts.push([o.lat,o.lon]); }
   });
-  items.forEach((x,i)=>{ if(x.lat==null) return; const m=L.marker([x.lat,x.lon],{icon:L.divIcon({className:'xa-pin', html:`<span>${i+1}</span>`, iconSize:[28,28], iconAnchor:[14,14]}), title:x.name, keyboard:false}).bindPopup(`<b>${esc(x.name)}</b>${x.note?`<br><small>${esc(x.note)}</small>`:''}`).addTo(XPMAP.layer); XPMAP.marks.set(`p${i}`, m); m.on('click', ()=>xpTlSelect(i, true)); pts.push([x.lat,x.lon]); });
-  XPMAP.fit=()=>{ if(pts.length) XPMAP.map.fitBounds(L.latLngBounds(pts).pad(.12), {maxZoom:16}); else XPMAP.map.setView([ctx.centre.lat, ctx.centre.lon], 14); };
+  const visited=new Set((expPlan(f,P.key)?.places||[]).filter(p=>p.visited).map(p=>p.id));
+  items.forEach((x,i)=>{ if(x.lat==null) return; const m=L.marker([x.lat,x.lon],{icon:PVMap.numberIcon(i+1, {sel:XP.sel===i, done:visited.has(x.id)}), title:x.name, keyboard:false, _pvN:i+1, _pvDone:visited.has(x.id)}).bindPopup(`<b>${esc(x.name)}</b>${x.note?`<br><small>${esc(x.note)}</small>`:''}`).addTo(XPMAP.layer); XPMAP.marks.set(`p${i}`, m); m.on('click', ()=>xpTlSelect(i, true)); pts.push([x.lat,x.lon]); });
+  XPMAP.fit=()=>PVMap.fitSmart(XPMAP.map, pts, {maxZoom:16, fallback:[ctx.centre.lat, ctx.centre.lon]});
   XPMAP.sig=sig;
   if(prev) XPMAP.map.setView(prev.c, prev.z, {animate:false}); else XPMAP.fit();
   setTimeout(()=>XPMAP.map?.invalidateSize(),0);
@@ -6828,6 +6833,7 @@ function xpMapPick(v){
 }
 // Po każdym odświeżeniu strony: podpowiedzi miejsc w polu „Dodaj własne miejsce”, wpisany tekst i kursor wracają.
 function xpMount(){
+  discMap();
   const ask=document.getElementById('xpAskQ'); if(ask && XP.draft && !ask.value) ask.value=XP.draft;
   const add=document.getElementById('xpAddName');
   if(add && !add.dataset.sugg){
@@ -6944,7 +6950,7 @@ async function xpAddManual(f, form){
 /* ---------- Odkrywaj → W okolicy (etap 7) ----------
    Wspólny katalog miejsc (serwer) najpierw, OpenStreetMap tylko gdy trzeba; wokół centrum, noclegu albo mojego
    położenia (za zgodą), w wybranym promieniu i rodzajach. Zapisane trafiają do „Moich miejsc” bez dnia. */
-const XDISC={from:'centre', radius:2, cats:['history','museum','view','nature'], data:null, busy:false, err:'', open:'', at:null, key:''};
+const XDISC={view:'list', from:'centre', radius:2, cats:['history','museum','view','nature'], data:null, busy:false, err:'', open:'', at:null, key:''};
 function discPoint(f,c){ const x=xpCtx(c); return XDISC.from==='me'&&XDISC.at?XDISC.at:XDISC.from==='home'&&x.home?x.home:x.centre; }
 async function discLoad(f, c, refresh=false){
   const p=discPoint(f,c); if(!p) return;
@@ -6971,6 +6977,20 @@ function discPanel(f, c, plan, edit){
   if(!XDISC.data && !XDISC.busy && !XDISC.err) setTimeout(()=>discLoad(f,c),0);
   const saved=new Set((plan?.places||[]).map(p=>p.key||(p.wiki?`wd:${p.wiki}`:'')).filter(Boolean));
   return PVP.discoverHtml({...XDISC, saved, hasHome:!!xpCtx(c).home, edit:edit&&!!plan, t:L2});
+}
+// Mapa „W okolicy”: jedna mapa (PVMap), punkty pogrupowane w klastry, wybrany punkt pokazany pod mapą.
+const XDMAP={};
+function discMap(){
+  const el=document.getElementById('discMap'); if(!el || !window.PVMap || !XDISC.data) return;
+  const f=findTrip(TRIPV.id), c=f&&aiCity(f); if(!c) return;
+  if(XDMAP.el!==el){ XDMAP.el=el; XDMAP.base=[]; XDMAP.baseKey=''; XDMAP.map=PVMap.create(el, {name:'discover'}); XDMAP.layer=L.layerGroup().addTo(XDMAP.map); XDMAP.top=L.layerGroup().addTo(XDMAP.map); XDMAP.sig='';
+    PVMap.locateControl(XDMAP.map, {title:L2('Moja lokalizacja','My location'), follow:true}); }
+  pickBaseLayer(XDMAP.map, XDMAP);
+  const pts=XDISC.data.places.filter(p=>Number.isFinite(p.lat)), at=discPoint(f,c), sig=XDISC.key;
+  PVMap.cluster(XDMAP.map, XDMAP.layer, pts, {icon:p=>L.divIcon({className:`xa-pin pv-cat${p.key===XDISC.open?' sel':''}`, html:`<i class="fa-solid fa-${PVP.DISC_ICON[p.category]||'location-dot'}"></i>`, iconSize:[30,30], iconAnchor:[15,15]}), onClick:p=>{ XDISC.open=p.key; renderTripPage(); }});
+  XDMAP.top.clearLayers(); if(at) L.marker([at.lat, at.lon], {icon:PVMap.startIcon(XDISC.from==='home'?'home':XDISC.from==='me'?'me':'centre'), keyboard:false, interactive:false}).addTo(XDMAP.top);
+  if(XDMAP.sig!==sig){ XDMAP.sig=sig; PVMap.fitSmart(XDMAP.map, pts.map(p=>[p.lat,p.lon]), {maxZoom:16, fallback:at?[at.lat,at.lon]:null}); }
+  setTimeout(()=>XDMAP.map?.invalidateSize(),0);
 }
 function discSave(f, c, key){
   const p=XDISC.data?.places?.find(x=>x.key===key), plan=expPlan(f, localKey(c)); if(!p || !plan) return;
@@ -7082,6 +7102,7 @@ function xpClick(e, f){
   if((b=g('[data-disc-from]'))){ XDISC.from=b.dataset.discFrom; XDISC.data=null; if(XDISC.from==='me') discLocate(f,c); else discLoad(f,c); return true; }
   if((b=g('[data-disc-cat]'))){ const k=b.dataset.discCat; XDISC.cats=XDISC.cats.includes(k)?XDISC.cats.filter(x=>x!==k):[...XDISC.cats,k]; XDISC.data=null; discLoad(f,c); return true; }
   if(g('[data-disc-refresh]')){ discLoad(f,c,true); return true; }
+  if((b=g('[data-disc-view]'))){ XDISC.view=b.dataset.discView==='map'?'map':'list'; renderTripPage(); return true; }
   if((b=g('[data-disc-open]'))){ XDISC.open=XDISC.open===b.dataset.discOpen?'':b.dataset.discOpen; renderTripPage(); return true; }
   if((b=g('[data-disc-save]'))){ discSave(f,c,b.dataset.discSave); return true; }
   if((b=g('[data-xp-maxkm]'))){ XP.maxKm=+b.dataset.xpMaxkm||0; XP.countryLimit=30; renderTripPage(); return true; }
@@ -7739,7 +7760,7 @@ function mountTripMap(f, T){
   const slot=document.querySelector('#tripPage .tp-map-slot'); if(!slot) return;
   if(!TRIPMAP.el){ TRIPMAP.el=document.createElement('div'); TRIPMAP.el.className='tp-map'; }
   slot.appendChild(TRIPMAP.el);
-  if(!TRIPMAP.map){ TRIPMAP.map=L.map(TRIPMAP.el,{zoomControl:true, maxZoom:18}); TRIPMAP.map.attributionControl.setPrefix(false); TRIPMAP.layer=L.layerGroup().addTo(TRIPMAP.map); }
+  if(!TRIPMAP.map){ TRIPMAP.map=PVMap.create(TRIPMAP.el,{name:'trip', maxZoom:18, persist:true}); TRIPMAP.map.attributionControl.setPrefix(false); TRIPMAP.layer=L.layerGroup().addTo(TRIPMAP.map); }
   pickBaseLayer(TRIPMAP.map, TRIPMAP);
   setTimeout(()=>TRIPMAP.map.invalidateSize(),0);
   const key=`${tidOf(f)}|${T.hotel?.name||''}|${T.hotel?.lat||''}|${hotelPoint(T)?'h':''}|${T.savedAt||''}`; if(TRIPMAP.key===key) return;
@@ -7748,7 +7769,9 @@ function mountTripMap(f, T){
   const mark=(name,p,icon,color,label)=>{ if(!p) return; pts.push(p); TRIPMAP.marks[name]=L.marker(p,{icon:L.divIcon({className:'tp-pin', html:`<span style="background:${color}"><i class="fa-solid fa-${icon}" aria-hidden="true"></i></span>`, iconSize:[28,28], iconAnchor:[14,14]})}).bindPopup(`<b>${esc(label)}</b>`).addTo(TRIPMAP.layer); };
   // Odcinki po ziemi (dojazd, transfer, do hotelu) idą po drogach: najpierw linia prosta, a gdy przyjdzie trasa
   // z /api/path — linia po drogach (albo chodnikach). Loty zostają łukiem.
-  const line=(a,b,opt)=>{ if(!(a&&b)) return; const pl=L.polyline(Array.isArray(opt?.pts)?opt.pts:[a,b],{color:opt?.color||'#555', weight:opt?.weight||3, dashArray:opt?.dash||null, opacity:.85}).addTo(TRIPMAP.layer);
+  // Styl wg sposobu (PVMap): linia prosta to szacunek (przerywana), po przyjściu trasy — ciągła po drogach.
+  const line=(a,b,opt)=>{ if(!(a&&b)) return; const st=opt?.mode?PVMap.routeStyle(opt.mode, !opt.road&&opt.mode==='flight'):{color:opt?.color||'#555', weight:opt?.weight||3, dashArray:opt?.dash||null, opacity:.85}; const pl=L.polyline(Array.isArray(opt?.pts)?opt.pts:[a,b], st).addTo(TRIPMAP.layer);
+    if(opt?.mode && opt.road) opt.roadDash=PVMap.routeStyle(opt.mode, true).dashArray;
     if(opt?.road){ const mine=TRIPMAP.key; fetch(`/api/path?mode=${opt.road}&from=${a[0]},${a[1]}&to=${b[0]},${b[1]}`).then(r=>r.ok?r.json():null).then(d=>{ if(TRIPMAP.key===mine && Array.isArray(d?.points) && d.points.length>1){ pl.setLatLngs(d.points); pl.setStyle({dashArray:opt.roadDash||null}); } }).catch(()=>{}); } };
   const home=P(T.home), dep=P(T.out?.fromPoint), arr=P(T.out?.toPoint)||P(T.airport), board=P(T.xfer?.boardAt), centre=P(T.centre)||P(T.dest), hotelAt=hotelPoint(T), hotel=hotelAt?[hotelAt.lat,hotelAt.lon]:null, retDep=P(T.ret?.fromPoint), retArr=P(T.ret?.toPoint);
   mark('home',home,'house','#FF6B5B',`Start: ${T.home?.label||''}`);
@@ -7764,15 +7787,15 @@ function mountTripMap(f, T){
     (T.stops||[]).forEach((x,k)=>{ if(x.lat!=null) mark('stop'+k,[x.lat,x.lon],'location-dot','#2878D0',x.label); });
     const way=[home, ...(T.stops||[]).map(x=>x.lat!=null?[x.lat,x.lon]:null), centre].filter(Boolean);
     const kinds=T.multi?T.legs.map(L=>L.kind==='flight'?'flight':L.g?.kind):(T.ground.legs||[T.ground.out]).map(g=>g.kind);
-    for(let k=0;k<way.length-1;k++) line(way[k],way[k+1],{color:'#2878D0', weight:4, dash:kinds[k]==='car'?null:'8 8', road:kinds[k]==='car'?'car':''});
+    for(let k=0;k<way.length-1;k++) line(way[k],way[k+1],{mode:kinds[k]==='car'?'car':'transit', road:kinds[k]==='car'?'car':''});
   }
-  line(home,dep,{dash:'6 8', road:'car'});
-  if(dep&&arr) line(dep,arr,{pts:exploreArc(dep,arr,1), color:'#2a5bd7', weight:2.5, dash:'2 6'});
+  line(home,dep,{mode:'car', road:'car'});
+  if(dep&&arr) line(dep,arr,{pts:exploreArc(dep,arr,1), mode:'flight'});
   // Transfer z lotniska: dojście do przystanku pieszo, dalej po drogach — do hotelu, gdy go znamy (i cienko z hotelu
   // do centrum), a bez hotelu do centrum. Żadnych linii prostych, gdy trasa jest dostępna.
-  line(arr,board,{dash:'2 6', color:'#1a7f4b', road:'walk', roadDash:'2 6'});
-  if(hotel){ line(board||arr,hotel,{color:'#1a7f4b', weight:4, road:'car'}); line(hotel,centre,{dash:'4 6', color:'#b26b00', road:'car', roadDash:'4 6'}); }
-  else line(board||arr,centre,{color:'#1a7f4b', weight:4, road:'car'});
+  line(arr,board,{mode:'walk', road:'walk'});
+  if(hotel){ line(board||arr,hotel,{mode:T.xfer&&!/car|taxi|rent/i.test(String(T.xfer?.kind||''))?'transit':'car', road:'car'}); line(hotel,centre,{mode:'back', road:'car'}); }
+  else line(board||arr,centre,{mode:'car', road:'car'});
   if(pts.length) TRIPMAP.map.fitBounds(L.latLngBounds(pts),{padding:[30,30], maxZoom:13}); else TRIPMAP.map.setView([50,15],4);
 }
 // Mapa podróży wczytuje kafelki dopiero, gdy ktoś o nią poprosi (przycisk, „na mapie” przy kroku albo osoba).

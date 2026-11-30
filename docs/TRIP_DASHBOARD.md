@@ -41,4 +41,11 @@ Semantic tokens (`--pv-*`): navy `#173B65`, gold `#F4C75E`, exploring `#FFF5DE`,
 | 5 | ✅ #116 | Hybrid AI planner (LLM proposes, optimiser checks), plan all days / one day / rest of today, diff before replacing. |
 | 6 | ✅ #115 | Preparation: packing checklist and documents (new small per-trip lists), checkout reminder on return day, final expenses and visited places on completion (memories). |
 | 7 | ✅ #117 | Shared place catalogue (`dbo.Place`), freshness + refresh, provider limits/backoff/circuit breakers; discovery filters (radius, location, categories, custom places). |
-| 8 | | One MapLibre map component across the app (clustering, per-mode route styles, selection), lazy everywhere. |
+| 8 | ✅ #118 | One MapLibre map component across the app (clustering, per-mode route styles, selection), lazy everywhere. |
+
+### Stage 8 note — why Leaflet stays as the interaction layer
+The base map is MapLibre GL rendering the Podavo OpenFreeMap style (already through `maplibre-gl-leaflet`); markers,
+routes and popups stay on Leaflet, behind one component (`assets/app.map.js`, `PVMap`). Replacing Leaflet completely
+would rewrite eight map screens (Komunikacja, planner, picker, live vehicles) with no visible gain; the component gives
+the shared behaviour now (registry that frees WebGL contexts, per-mode route styles, clustering, selection, UI-aware
+fitting, location, compact controls) and is the single place to switch the overlay engine later.

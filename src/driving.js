@@ -76,7 +76,16 @@ function createTourRouter({ fetchSource = fetch } = {}) {
     const route = (await response.json()).routes?.[0];
     const line = route?.geometry?.coordinates;
     if (!line?.length || !Array.isArray(route.legs) || route.legs.length !== points.length - 1) return null;
+    // Stretches by how they are travelled (on foot / by car, a boat or ferry over water) for the map's route styles.
+    const segments = [];
+    const r5 = ([lon, lat]) => [Math.round(lat * 1e5) / 1e5, Math.round(lon * 1e5) / 1e5];
+    for (const leg of route.legs) for (const step of leg.steps || []) {
+      const coords = step.geometry?.coordinates; if (!Array.isArray(coords) || coords.length < 2) continue;
+      const how = step.mode === "ferry" ? "ferry" : mode === "car" ? "car" : "walk", last = segments[segments.length - 1];
+      if (last && last.mode === how) last.points.push(...coords.slice(1).map(r5)); else segments.push({ mode: how, points: coords.map(r5) });
+    }
     const result = {
+      ...(segments.length ? { segments } : {}),
       points: line.map(([lon, lat]) => [Math.round(lat * 1e5) / 1e5, Math.round(lon * 1e5) / 1e5]),
       // A stretch over water (boat to an island, a ferry) is flagged so the plan can say how to get there.
       legs: route.legs.map((leg) => {

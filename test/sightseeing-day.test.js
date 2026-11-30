@@ -38,7 +38,7 @@ test("the server answers /api/tour and refuses an unknown mode", () => {
   const src = read("src/server.js");
   assert.match(src, /segments\[1\] === "tour"/);
   assert.match(src, /async function serveTour/);
-  assert.match(src, /keep\.wrap\("tour2"/);
+  assert.match(src, /keep\.wrap\("tour3"/);
 });
 
 test("with a real route the plan uses its distances and times, and the car is timed as a car", () => {
@@ -210,6 +210,6 @@ test("Google Maps inside the app: a Podavo / Google switch with Google's embedde
 test("the airport transfer on the trip map follows roads (to the hotel when known), never a straight line", () => {
   const src = read("assets/app.js");
   const map = src.slice(src.indexOf("function mountTripMap("), src.indexOf("function tripMapBox("));
-  assert.match(map, /line\(board\|\|arr,hotel,\{color:'#1a7f4b', weight:4, road:'car'\}\)/);
+  assert.match(map, /line\(board\|\|arr,hotel,\{mode:[^}]*road:'car'\}\)/);
   assert.match(map, /line\(arr,board,\{[^}]*road:'walk'/);
 });
