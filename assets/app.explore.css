@@ -469,3 +469,20 @@ a.xa-mapbtn{display:grid; place-items:center; text-decoration:none}
 /* Komunikat z „Cofnij” */
 .toast-undo{margin-left:10px; padding:4px 10px; min-height:32px; border:1px solid rgba(255,255,255,.5); border-radius:10px; background:transparent; color:#F6C85F; font-weight:800; cursor:pointer}
 @media (max-width:360px){ .mp-seg button{padding:0 5px; font-size:.76rem} .mp-selbtn{padding:0 8px} .mp-tabs .xa-tab{font-size:.72rem} }
+
+/* Krótsze etykiety: Filtry i Zaznacz jako ikony, pasek zaznaczania w jednym rzędzie, Plan dni: jeden rząd przycisków */
+.mp-seg .mp-ibtn{flex:0 0 auto; min-width:44px; padding:0 10px}
+.mp-selbtn{width:44px; padding:0; display:grid; place-items:center; font-size:1.05rem}
+.mp-bulk{display:grid; grid-template-columns:auto repeat(3, minmax(0,1fr)); align-items:stretch; gap:6px; padding:8px 8px calc(8px + env(safe-area-inset-bottom,0px))}
+.mp-bcount{flex:none; display:grid; place-items:center; align-content:center; min-width:44px; line-height:1.1}
+.mp-bcount b{font-size:1.1rem} .mp-bcount small{font-size:.68rem; opacity:.8; font-weight:600}
+.mp-bb{display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; min-width:0; min-height:48px; padding:4px; border:1px solid rgba(255,255,255,.28); border-radius:12px; background:transparent; color:#fff; font-weight:700; font-size:.74rem; line-height:1.1; cursor:pointer}
+.mp-bb i{font-size:1rem}
+.mp-bb span{max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.mp-bb:first-of-type{background:#fff; color:var(--navy); border-color:#fff}
+.mp-bb:disabled{opacity:.4; cursor:default}
+.mp-bb.mp-danger{color:#FFD2CC; border-color:rgba(255,190,180,.45)}
+.xp-dayrow{display:flex; gap:8px; margin:4px 0}
+.xp-dayrow>button{flex:1 1 0; min-width:0; min-height:44px; padding:0 8px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; justify-content:center}
+.xp-done.on{background:#2F7A55; border-color:#2F7A55; color:#fff}
+.xa-daydone{color:#2F7A55; font-size:.78rem; margin-left:4px}

@@ -96,7 +96,7 @@
     let t=start; list.forEach((p,i)=>{ t+=(mins?.[i]||0); if(p.fixed?.day===day){ const want=toMin(p.fixed.time); if(t>want+5) conflicts.push({kind:'late', id:p.id, name:p.name, late:t-want}); else t=Math.max(t,want); } t+=Math.round((p.min||60)*pace); });
     for(const p of plan.places) if(p.fixed && p.day && p.fixed.day!==p.day) conflicts.push({kind:'wrongday', id:p.id, name:p.name, day:p.fixed.day});
     if(list.length>MAX_DAY) conflicts.push({kind:'many', n:list.length});
-    return {count:list.length, visit, travel, meal, ret, total, avail, free:avail-total, start, end:start+total, conflicts, settings:s, runStarted:!!(plan.days?.[day]?.run?.started && !plan.days[day].run.done)};
+    return {count:list.length, visit, travel, meal, ret, total, avail, free:avail-total, start, end:start+total, conflicts, settings:s, runStarted:!!(plan.days?.[day]?.run?.started && !plan.days[day].run.done), dayDone:!!plan.days?.[day]?.run?.done};
   }
 
   // ---------- porządkowanie trasy (deterministyczne) ----------
@@ -139,7 +139,7 @@
 
   // ---------- HTML ----------
   function tabsHtml(tab, {saved=0, planned=0, ask=false}={}, t=PL){
-    const tabs=[['attr',t('Odkrywaj','Discover'),0,'compass'],['mine',t('Moje miejsca','My places'),saved,'bookmark'],['plan',t('Plan dni','Day plans'),planned,'calendar-days'],...(ask?[['ask',t('Zapytaj','Ask'),0,'comments']]:[])];
+    const tabs=[['attr',t('Odkrywaj','Discover'),0,'compass'],['mine',t('Miejsca','Places'),saved,'bookmark'],['plan',t('Plan dni','Days'),planned,'calendar-days'],...(ask?[['ask',t('Zapytaj','Ask'),0,'comments']]:[])];
     return `<div class="xa-tabs xp-tabs mp-tabs" role="tablist" style="--n:${tabs.length}">${tabs.map(([k,l,n,i])=>`<button type="button" role="tab" class="xa-tab${k===tab?' on':''}" aria-selected="${k===tab}" data-xa-tab="${k}"><span class="mp-ti"><i class="fa-solid fa-${i}" aria-hidden="true"></i>${n?`<span class="xa-count">${n}</span>`:''}</span><span class="mp-tl">${esc(l)}</span></button>`).join('')}</div>`;
   }
   const KIND_ICON={museum:'building-columns', church:'church', castle:'chess-rook', park:'tree', nature:'mountain-sun', view:'binoculars', beach:'umbrella-beach', square:'landmark', monument:'monument', food:'utensils'};
@@ -159,10 +159,10 @@
         <div class="xp-dayttl"><h4>${esc(i>=0?t(`Dzień ${i+1}`,`Day ${i+1}`):'')}${title?` · ${esc(title)}`:''}</h4>${edit?`<button type="button" class="xa-mapbtn xp-gear" data-xp-settings aria-label="${esc(t('Ustawienia dnia','Day settings'))}"><i class="fa-solid fa-sliders" aria-hidden="true"></i></button>`:''}</div>
         <p class="xp-sum">${sum}${extra?`<br><small>${esc(extra)}</small>`:''}</p>
         ${cf.length?`<ul class="xp-conf" role="alert">${cf.map(x=>`<li><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> ${esc(x)}</li>`).join('')}</ul>`:''}
-        ${edit&&stats.count?`<button type="button" class="btn-grad xp-runbtn" data-run-start><i class="fa-solid fa-person-hiking" aria-hidden="true"></i> ${esc(stats.runStarted?t('Kontynuuj zwiedzanie','Continue sightseeing'):t('Rozpocznij zwiedzanie','Start sightseeing'))}</button>`:''}
-        <div class="xp-dayacts">${edit&&stats.free>=45?`<button type="button" class="btn-ghost" data-xp-fill="${Math.round(stats.free)}"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> ${esc(t(`Dopełnij wolny czas (${fmtMin(stats.free,t)})`,`Fill the free time (${fmtMin(stats.free,t)})`))}</button>`:''}
+        ${edit&&stats.count?`<div class="xp-dayrow">${stats.dayDone?'':`<button type="button" class="btn-grad" data-run-start title="${esc(stats.runStarted?t('Kontynuuj zwiedzanie','Continue sightseeing'):t('Rozpocznij zwiedzanie','Start sightseeing'))}"><i class="fa-solid fa-person-hiking" aria-hidden="true"></i> ${esc(stats.runStarted?t('Kontynuuj','Continue'):t('Rozpocznij','Start'))}</button>`}${stats.count>1&&!stats.dayDone?`<button type="button" class="btn-ghost" data-xp-optimise title="${esc(t('Ułóż najkrótszą kolejność','Find the shortest order'))}"><i class="fa-solid fa-route" aria-hidden="true"></i> ${esc(t('Najkrócej','Shortest'))}</button>`:''}<button type="button" class="${stats.dayDone?'btn-grad xp-done on':'btn-ghost xp-done'}" data-day-done aria-pressed="${!!stats.dayDone}" title="${esc(stats.dayDone?t('Dzień zakończony — kliknij, aby cofnąć','Day done — click to undo'):t('Oznacz dzień jako zakończony','Mark the day as done'))}"><i class="fa-solid fa-${stats.dayDone?'circle-check':'check'}" aria-hidden="true"></i> ${esc(stats.dayDone?t('Zakończony','Done'):t('Gotowe','Done'))}</button></div>`:''}
+        <div class="xp-dayacts">${edit&&stats.free>=45&&!stats.dayDone?`<button type="button" class="btn-ghost" data-xp-fill="${Math.round(stats.free)}"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> ${esc(t(`Dopełnij wolny czas (${fmtMin(stats.free,t)})`,`Fill the free time (${fmtMin(stats.free,t)})`))}</button>`:''}
         ${edit&&ai?aiButton('day', aiBusy, t('Ułóż ten dzień z AI','Plan this day with AI'), t):''}
-        ${edit&&stats.count>1?`<button type="button" class="btn-ghost xp-opt" data-xp-optimise><i class="fa-solid fa-route" aria-hidden="true"></i> ${esc(t('Ułóż najkrótszą kolejność','Find the shortest order'))}</button>`:''}</div>
+        </div>
         ${prop}${wait}
       </section>`;
   }
@@ -362,7 +362,13 @@
   const PCAT={church:['church','#7E6BB5','Kościoły','Churches'], monument:['monument','#B5853A','Pomniki','Monuments'], history:['landmark','#B5853A','Zabytki','Landmarks'], square:['landmark','#B5853A','Zabytki','Landmarks'], castle:['chess-rook','#8E6E4E','Zamki','Castles'],
     museum:['building-columns','#3F6FB5','Muzea','Museums'], nature:['mountain-sun','#3F8A62','Natura','Nature'], park:['tree','#3F8A62','Parki','Parks'], beach:['umbrella-beach','#2E9BB8','Plaże','Beaches'], view:['binoculars','#C9663F','Widoki','Viewpoints'],
     food:['utensils','#C9473A','Jedzenie','Food'], shopping:['bag-shopping','#B5537E','Zakupy','Shopping'], family:['child-reaching','#D49A2A','Dla rodzin','Family'], activity:['person-swimming','#2E9BB8','Aktywnie','Activities'], hidden:['gem','#7E6BB5','Mniej znane','Hidden gems']};
-  const catOf=p=>PCAT[p.kind]?p.kind:'other';
+  const NAME_CAT=[[/kości[oó]ł|katedr|bazylik|church|cathedral|basilica|chapel|kaplic|cerkiew|klasztor|monaster|abbey|opactw|sanktuar|chiesa|duomo|iglesia|crkva|kirche/i,'church'],
+    [/muze|museum|galeri|gallery|pinakotek/i,'museum'],[/zamek|zamk|castle|twierdz|\bfort|bastion|mury|walls?\b|wieża|tower|tvrđ|kula|mincet|minčet|kastel|citadel/i,'castle'],
+    [/pałac|palace|palazzo|ratusz|town hall|pomnik|monument|statue|fontann|fountain|brama|gate|łuk\b|arch\b/i,'monument'],[/plaż|beach|plaža|playa|spiaggia|zatok|\bbay\b|cove/i,'beach'],
+    [/park|ogród|garden|wysp|island|otok|góra|mount|jezior|lake|wodospad|waterfall|rezerwat|forest/i,'nature'],[/punkt widokowy|viewpoint|widok|belvedere|panoram|lookout|mirador/i,'view'],
+    [/ulic|street|plac\b|square|rynek|stradun|placa|piazza|deptak|promenad/i,'square']];
+  // Kategoria z rodzaju miejsca, a gdy go brak — z nazwy (katedra → kościół, mury/wieża → zamek, ulica → zabytek…).
+  const catOf=p=>{ if(PCAT[p.kind]) return p.kind; const n=String(p.name||''); const hit=NAME_CAT.find(([re])=>re.test(n)); return hit?hit[1]:'other'; };
   const catInfo=(k,t)=>{ const c=PCAT[k]; return c?{icon:c[0], col:c[1], label:t(c[2],c[3])}:{icon:'location-dot', col:'#5C7FA8', label:t('Inne','Other')}; };
   const DUR=[['short',t=>t('do 30 min','up to 30 min'),m=>m<=30],['mid',t=>t('30–90 min','30–90 min'),m=>m>30&&m<=90],['long',t=>t('ponad 1,5 h','over 1.5 h'),m=>m>90]];
   const SORTS=[['day','Wg dni','By day'],['name','Nazwa','Name'],['dur','Czas zwiedzania','Visit time'],['added','Data dodania','Date added']];
@@ -402,9 +408,9 @@
     const all=plan.places, none=all.filter(p=>!p.day).length, nf=mpActive(f);
     const bar=`<div class="mp-bar"><div class="mp-seg" role="group" aria-label="${esc(t('Pokaż','Show'))}">
         <button type="button" data-xp-filter="all" aria-pressed="${filter==='all'}" class="${filter==='all'?'on':''}">${esc(t('Wszystkie','All'))} <span class="xa-count">${all.length}</span></button>
-        <button type="button" data-xp-filter="none" aria-pressed="${filter==='none'}" class="${filter==='none'?'on':''}">${esc(t('Nieprzypisane','Unassigned'))}${none?` <span class="xa-count">${none}</span>`:''}</button>
-        <button type="button" data-mp-filters aria-haspopup="dialog" class="${nf?'on':''}"><i class="fa-solid fa-sliders" aria-hidden="true"></i> ${esc(t('Filtry','Filters'))}${nf?` <span class="xa-count">${nf}</span>`:''}</button></div>
-      ${edit&&all.length?`<button type="button" class="mp-selbtn${selecting?' on':''}" data-mp-select aria-pressed="${selecting}">${esc(selecting?t('Gotowe','Done'):t('Zaznacz','Select'))}</button>`:''}</div>`;
+        <button type="button" data-xp-filter="none" aria-pressed="${filter==='none'}" class="${filter==='none'?'on':''}" title="${esc(t('Nieprzypisane','Unassigned'))}">${esc(t('Bez dnia','No day'))}${none?` <span class="xa-count">${none}</span>`:''}</button>
+        <button type="button" class="mp-ibtn${nf?' on':''}" data-mp-filters aria-haspopup="dialog" aria-label="${esc(t('Filtry i sortowanie','Filters and sorting'))}" title="${esc(t('Filtry','Filters'))}"><i class="fa-solid fa-sliders" aria-hidden="true"></i>${nf?` <span class="xa-count">${nf}</span>`:''}</button></div>
+      ${edit&&all.length?`<button type="button" class="mp-selbtn${selecting?' on':''}" data-mp-select aria-pressed="${selecting}" aria-label="${esc(selecting?t('Zakończ zaznaczanie','Stop selecting'):t('Zaznacz','Select'))}" title="${esc(selecting?t('Gotowe','Done'):t('Zaznacz','Select'))}"><i class="fa-${selecting?'solid fa-xmark':'regular fa-square-check'}" aria-hidden="true"></i></button>`:''}</div>`;
     if(!all.length) return `${save}<div class="xa-empty"><i class="fa-regular fa-bookmark" aria-hidden="true"></i><p>${esc(t('Nie masz jeszcze zebranych miejsc. W „Odkrywaj” zapisz to, co chcesz zobaczyć — dni przypiszesz później.','No saved places yet. Save what you want to see in “Discover” — assign days later.'))}</p><button type="button" class="btn-grad" data-xa-tab="attr"><i class="fa-solid fa-compass" aria-hidden="true"></i> ${esc(t('Odkrywaj','Discover'))}</button></div>`;
     const list=mpList(plan, filter, f), grouped=f.sort==='day'&&!f.day&&filter==='all', o={days, selecting, sel, edit, t};
     const spread=edit&&!selecting&&days.length&&(none||ai)?`<div class="mp-spread"><span>${esc(none?t(`${placesWord(none,t)} czeka na dzień.`,`${placesWord(none,t)} waiting for a day.`):t('Ułożyć dni od nowa?','Rearrange the days?'))}</span><span class="xp-bulkbtns">${none?`<button type="button" class="btn-ghost" data-xp-distribute><i class="fa-solid fa-object-group" aria-hidden="true"></i> ${esc(t('Rozplanuj na dni','Spread over the days'))}</button>`:''}${ai?aiButton('all', aiBusy, t('Zaplanuj dni z AI','Plan the days with AI'), t):''}</span></div>`:'';
@@ -421,10 +427,8 @@
     const foot=!selecting&&days.length?`<button type="button" class="btn-grad mp-toplan" data-xa-tab="plan"><i class="fa-solid fa-calendar-days" aria-hidden="true"></i> ${esc(t('Przejdź do planu dni','Go to the day plans'))}</button>`:'';
     // Przegląd dni (na szerokim ekranie obok listy): ile miejsc i zwiedzania w każdym dniu, cel przeciągania.
     const over=days.length?`<aside class="mp-over" aria-label="${esc(t('Przegląd dni','Days overview'))}"><h5>${esc(t('Przegląd dni','Days overview'))}</h5><ul>${[{value:'none'},...days].map((d,i)=>{ const items=all.filter(p=>d.value==='none'?!p.day:p.day===d.value); return `<li data-mp-drop="${esc(d.value)}"><b>${esc(d.value==='none'?t('Nieprzypisane','Unassigned'):t(`Dzień ${i}`,`Day ${i}`))}</b>${d.label?`<span>${esc(d.label)}</span>`:''}<small>${esc(items.length?`${placesWord(items.length,t)} · ${fmtMin(sumMin(items),t)}`:t('brak miejsc','no places'))}</small></li>`; }).join('')}</ul><p class="mp-hint">${esc(t('Przeciągnij miejsce na dzień albo użyj menu ⋯.','Drag a place onto a day or use the ⋯ menu.'))}</p></aside>`:'';
-    const bulk=selecting?`<div class="mp-bulk" role="toolbar" aria-label="${esc(t('Działania na zaznaczonych','Actions on selected'))}"><span class="mp-bcount">${esc(t(`Zaznaczono: ${sel.size}`,`Selected: ${sel.size}`))}</span>
-        <button type="button" class="btn-grad" data-mp-bulk="assign" ${sel.size?'':'disabled'}><i class="fa-solid fa-calendar-plus" aria-hidden="true"></i> ${esc([...sel].some(id=>all.find(p=>p.id===id)?.day)?t('Przenieś do dnia','Move to day'):t('Przypisz do dnia','Assign to day'))}</button>
-        <button type="button" class="btn-ghost" data-mp-bulk="unassign" ${[...sel].some(id=>all.find(p=>p.id===id)?.day)?'':'disabled'}><i class="fa-solid fa-calendar-xmark" aria-hidden="true"></i> ${esc(t('Usuń przypisanie','Unassign'))}</button>
-        <button type="button" class="btn-ghost mp-danger" data-mp-bulk="remove" ${sel.size?'':'disabled'}><i class="fa-regular fa-trash-can" aria-hidden="true"></i> ${esc(t('Usuń z moich miejsc','Remove from my places'))}</button></div>`:'';
+    const anyDay=[...sel].some(id=>all.find(p=>p.id===id)?.day), bb=(a,icon,label,full,on,cls='')=>`<button type="button" class="mp-bb${cls}" data-mp-bulk="${a}" ${on?'':'disabled'} aria-label="${esc(full)}" title="${esc(full)}"><i class="fa-solid fa-${icon}" aria-hidden="true"></i><span>${esc(label)}</span></button>`;
+    const bulk=selecting?`<div class="mp-bulk" role="toolbar" aria-label="${esc(t('Działania na zaznaczonych','Actions on selected'))}"><span class="mp-bcount" aria-live="polite"><b>${sel.size}</b><small>${esc(t('zazn.','sel.'))}</small></span>${bb('assign','calendar-plus',anyDay?t('Przenieś','Move'):t('Przypisz','Assign'),anyDay?t('Przenieś do dnia','Move to a day'):t('Przypisz do dnia','Assign to a day'),sel.size)}${bb('unassign','calendar-xmark',t('Bez dnia','No day'),t('Usuń przypisanie do dnia','Remove from the day'),anyDay)}${bb('remove','trash-can',t('Usuń','Remove'),t('Usuń z moich miejsc','Remove from my places'),sel.size,' mp-danger')}</div>`:'';
     return `${save}${bar}${spread}${proposal?proposalHtml(proposal,t):''}<div class="mp-cols"><div class="mp-main">${body}${foot}</div>${over}</div>${bulk}`;
   }
   // Okna (na telefonie od dołu, na komputerze obok): filtry, menu miejsca, wybór dnia, czas zwiedzania, potwierdzenie.
