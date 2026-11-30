@@ -3248,3 +3248,8 @@ button.ctx-dep-open:focus-visible{outline:2px solid var(--btn, #2472C8); outline
 .has-podavo-menu .topbar .brand-wordmark--short{display:block; flex:none; max-width:none; width:146px !important; height:auto; aspect-ratio:612/134}
 @media(max-width:767px){ .has-podavo-menu .topbar .brand-wordmark--short{width:96px !important} }
 @media(max-width:400px){ .has-podavo-menu .topbar .brand-wordmark--short{width:79px !important} }
+/* Komunikacja w innych miastach: gwiazdka „Dodaj do ulubionych” przy każdej linii */
+.ctx-lines .ctx-lw{position:relative; display:grid}
+.ctx-lines .ctx-lw .ctx-line{padding-right:40px}
+.ctx-lines .ctx-lw .fav-star{position:absolute; top:4px; right:4px; width:36px; height:36px; display:grid; place-items:center; margin:0}
+.fav-line-wrap{display:inline-flex; align-items:center}

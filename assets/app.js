@@ -4177,7 +4177,7 @@ function renderCtxLines(){
   const note=l=>!running?'':l.vehicles?`${l.vehicles} ${L2('w trasie','on the way')}${l.late?` · <span class="txt-red">${l.late} ${L2('spóźn.','late')}</span>`:''}`:L2('teraz nie kursuje','not running now');
   const KIND=[['metro','Metro','Metro'],['tram','Tramwaje','Trams'],['rail','Kolej miejska','City rail'],['bus','Autobusy','Buses'],['ferry','Promy','Ferries']];
   el.innerHTML=KIND.map(([k,pl,en])=>{ const ls=list.filter(l=>(KIND.some(x=>x[0]===l.kind)?l.kind:'bus')===k); if(!ls.length) return '';
-    return `<div><h4>${L2(pl,en)} · ${ls.length}</h4><div class="lg">${ls.map(l=>`<button type="button" class="ctx-line${running&&!l.vehicles?' idle':''}" data-ctx-line="${esc(l.line)}" title="${esc(L2('Pokaż pojazdy tej linii na mapie','Show this line’s vehicles on the map'))}">${lineChip(l)}${note(l)?`<small>${note(l)}</small>`:''}</button>`).join('')}</div></div>`; }).join('');
+    return `<div><h4>${L2(pl,en)} · ${ls.length}</h4><div class="lg">${ls.map(l=>`<span class="ctx-lw"><button type="button" class="ctx-line${running&&!l.vehicles?' idle':''}" data-ctx-line="${esc(l.line)}" title="${esc(L2('Pokaż pojazdy tej linii na mapie','Show this line’s vehicles on the map'))}">${lineChip(l)}${note(l)?`<small>${note(l)}</small>`:''}</button>${cityLineStar(l)}</span>`).join('')}</div></div>`; }).join('');
 }
 
 function stageTime(P){
@@ -5265,6 +5265,9 @@ function favButton(item,label=''){
   return `<span class="fav-star ${on?'on':''}" role="button" tabindex="0" data-fav="${esc(JSON.stringify(item))}" data-label="" aria-pressed="${on}" title="${on?'Usuń z ulubionych':'Dodaj do ulubionych'}">${starText(on,'')}</span>`;
 }
 function lineFav(r){ return {type:'line', view:r.agency||'ztm', id:r.id, name:r.short}; }
+// Linia komunikacji miejskiej innego miasta (Transitous): zapisana z miastem, otwiera to miasto z linią na mapie.
+function cityLineFav(l, city=TCITY.name){ return {type:'line', view:'city', id:`${city}|${l.line}`, name:String(l.line), city, ...(l.kind?{kind:l.kind}:{}), ...(/^#?[0-9a-f]{6}$/i.test(l.color||'')?{color:(l.color[0]==='#'?'':'#')+l.color}:{})}; }
+function cityLineStar(l){ return TCITY.name?favButton(cityLineFav(l)):''; }
 function lineStar(routeId){ return GT.routes.has(routeId) ? favButton(lineFav(GT.routes.get(routeId))) : ''; }
 function trainFav(t){ return {type:'line', view:'kolej', id:t.label, name:t.label}; }
 function trainStar(t){ return t.label==='Pociąg' ? '' : favButton(trainFav(t)); }
@@ -5305,7 +5308,7 @@ function toggleFavorite(item){
 }
 // Rodzaj ulubionego: trasy i podróże należą do planera, przystanki zapisane w planerze to autobusy.
 // Podmiejskie są częścią „Autobusów” (jak w Komunikacji): zapisane linie i przystanki podmiejskie trafiają do Autobusów.
-function favKind(f){ return f.type==='route'||f.type==='trip' ? 'podroz' : f.view==='podroz'||f.view==='pks' ? 'ztm' : f.view; }
+function favKind(f){ return f.type==='route'||f.type==='trip' ? 'podroz' : f.view==='podroz'||f.view==='pks'||f.view==='city' ? 'ztm' : f.view; }
 const FAV_GROUPS=[
   {kind:'alerts', name:'Alerty cenowe', icon:'bell', empty:'Ustaw alert przyciskiem „Powiadom o cenie” przy locie lub zapisanej podróży.'},
   {kind:'podroz', name:'Podróże', icon:'route', empty:'Wyszukaj trasę w planerze i kliknij ☆, aby ją tu zapisać.'},
@@ -5370,6 +5373,9 @@ function favCard(f){
     badge=`<span class="fav-ico"><i class="fa-solid fa-${f.type==='trip'?'suitcase-rolling':'route'}" aria-hidden="true"></i></span>`;
     title=f.title?esc(f.title):esc(routeText(f));
     sub=f.type==='trip'?[f.title?routeText(f):'',f.name,f.detail].filter(Boolean).map(x=>`<span>${esc(x)}</span>`).join(' · '):'Trasa'; // osobno, żeby każda część dała się przetłumaczyć
+  } else if(f.type==='line' && f.view==='city'){
+    badge=`<span class="fav-line-wrap">${lineChip({line:f.name, kind:f.kind||'bus', color:f.color||''})}</span>`;
+    title=`${esc(L2('Linia','Line'))} ${esc(f.name)}`; sub=esc(f.city||'');
   } else if(f.type==='line' && kind!=='kolej'){
     const r=GT.routes.get(f.id);
     badge=`<span class="leg-line fav-line" style="background:${r?lineColor(r.short,r.color,r.agency):'var(--navy)'}">${esc(f.name)}</span>`;
@@ -8430,6 +8436,7 @@ function openInPlanner(f){
   document.getElementById('planForm').requestSubmit();
 }
 function openSavedItem(f, kind){
+  if(f.type==='line' && f.view==='city'){ if(f.city && TCITY.name!==f.city) selectCity(f.city); CITY.lineFilter=f.name; CITY.lastBox=''; CITY.txMapOpen=true; goPage('ztm',''); return; }
   if(f.type==='line' && kind!=='kolej'){ goPage(kind); if(GT.routes.has(f.id)) openLine(f.id); return; }
   goPage(kind, 'rozklad');
   if(f.type==='line'){
