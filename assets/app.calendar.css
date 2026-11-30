@@ -123,3 +123,10 @@
   /* Three tabs of Moje podróże (Nadchodzące, Archiwum, Kalendarz) fit a phone without scrolling sideways. */
   .mytrips-tabs .fav-filter{min-width:0; padding:8px 6px; gap:5px; font-size:.82rem; white-space:nowrap}
 }
+
+/* Wszystko / Tylko Clean / Tylko Voyage — shown with the Podavo group or when Clean entries exist. */
+.tcal-apps{display:inline-flex; width:fit-content; align-self:flex-start; gap:4px; padding:4px; border-radius:14px; background:var(--cal-day); border:1px solid var(--line); max-width:100%; overflow-x:auto; scrollbar-width:none; margin-bottom:10px}
+.tcal-apps button{min-height:40px; padding:0 14px; border:0; border-radius:10px; background:transparent; color:var(--ink-soft); font-weight:700; font-size:.88rem; white-space:nowrap; cursor:pointer}
+.tcal-apps button[aria-pressed="true"]{background:var(--bg-alt); color:var(--ink); box-shadow:0 1px 3px rgba(19,32,58,.14)}
+.tcal-apps button:focus-visible{outline:3px solid var(--gold, #F6C85F); outline-offset:2px}
+@media(max-width:380px){ .tcal-apps button{padding:0 10px; font-size:.82rem} }

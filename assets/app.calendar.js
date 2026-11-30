@@ -116,11 +116,15 @@
 
   /* The whole calendar tab. state: {month, selected, form, saving}; trips/blocks as for events();
      signedIn: blocking days needs an account (they are kept on it, like the trips). */
-  function render({state, trips, blocks, shared, today, signedIn, loaded, t}){
-    const list=events(trips, blocks, t, shared), month=state.month||today.slice(0,7), selected=state.selected||today;
+  /* Which app's entries to show: both (default), only podavo.clean, only podavo.voyage. */
+  const APPS=[['all','Wszystko','All'],['clean','Tylko Clean','Only Clean'],['voyage','Tylko Voyage','Only Voyage']];
+  const byApp=(list,app)=>!app||app==='all'?list:list.filter(e=>(e.tone==='clean')===(app==='clean'));
+  const appsHtml=(app,t)=>`<div class="tcal-apps" role="group" aria-label="${t('Pokaż wpisy z aplikacji','Show entries from')}">${APPS.map(([v,pl,en])=>`<button type="button" data-cal-app="${v}" aria-pressed="${(app||'all')===v}">${t(pl,en)}</button>`).join('')}</div>`;
+  function render({state, trips, blocks, shared, today, signedIn, loaded, t, apps=false}){
+    const app=apps?state.app||'all':'all', list=byApp(events(trips, blocks, t, shared), app), month=state.month||today.slice(0,7), selected=state.selected||today;
     const dayList=onDay(list, selected);
     const title=fmt(month+'-15',t,{month:'long', year:'numeric'});
-    const legend=Object.keys(TONES).filter(k=>k!=='clean'||list.some(e=>e.tone==='clean')).map(k=>`<li><span class="tcal-dot tcal-dot--${k}" aria-hidden="true"></span>${toneLabel(k,t)}</li>`).join('');
+    const legend=Object.keys(TONES).filter(k=>k==='clean'?list.some(e=>e.tone==='clean'):app!=='clean').map(k=>`<li><span class="tcal-dot tcal-dot--${k}" aria-hidden="true"></span>${toneLabel(k,t)}</li>`).join('');
     const upcoming=list.filter(e=>e.to>=today);
     const offDays=list.filter(e=>e.tone==='off'&&e.to>=today).reduce((n,e)=>n+between(e.from<today?today:e.from,e.to)+1,0);
     const blockSection=!signedIn
@@ -128,6 +132,7 @@
       :state.form?form(state.form,t)
       :`<button type="button" class="btn-ghost tcal-add" data-cal-add><i class="fa-solid fa-plus" aria-hidden="true"></i> ${t('Zablokuj dni','Block days')}</button>`;
     return `<section class="tcal" aria-label="${t('Kalendarz podróży','Trip calendar')}">
+      ${apps?appsHtml(app,t):''}
       <div class="tcal-summary">
         <span>${t('Nadchodzące podróże','Upcoming trips')}: <b>${upcoming.filter(e=>e.tone==='trip').length}</b></span>
         <span>${t('Plany z ulubionych','Saved plans')}: <b>${upcoming.filter(e=>e.tone==='plan').length}</b></span>
@@ -165,5 +170,5 @@
     return events(trips, blocks, t, shared).filter(e=>!(f.id&&e.blockId===f.id) && e.from<=to && f.from<=e.to).map(e=>e.title);
   }
 
-  root.PVCAL={conflictHtml, events, monthDays, shiftMonth, render, conflicts, onDay, addDays};
+  root.PVCAL={byApp, APPS, conflictHtml, events, monthDays, shiftMonth, render, conflicts, onDay, addDays};
 })(typeof window!=='undefined'?window:this);
