@@ -74,6 +74,8 @@
   // dla tego samego celu (ziarno z nazwy) i trzymana w pamięci — nie powstaje od nowa przy każdym otwarciu.
   const SCENES=new Map();
   function sceneSvg(kind, name){
+    // A destination from the city catalogue gets its own landmark picture (assets/app.cityart.js).
+    const city=root.PVCA?.url(name); if(city) return city;
     const k=`${kind}|${name}`; if(SCENES.has(k)) return SCENES.get(k);
     let seed=[...String(name)].reduce((a,c)=>(a*31+c.charCodeAt(0))>>>0, 7); const rnd=()=>((seed=(seed*1103515245+12345)>>>0)/4294967296);
     const hill=(y,amp,col,op=1)=>{ let d=`M0 ${y}`; for(let x=0;x<=800;x+=80) d+=` Q${x+40} ${y-amp*(0.4+rnd())} ${x+80} ${y-amp*0.3*rnd()}`; return `<path d="${d} L800 300 L0 300Z" fill="${col}" opacity="${op}"/>`; };
