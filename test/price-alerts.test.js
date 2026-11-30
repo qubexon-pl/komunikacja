@@ -138,3 +138,36 @@ test("a due alert asks the airlines' own price lookups for its days, without the
   assert.equal((await off.tick()).scanned, 0);
   assert.equal(db2.rows[0].lastScanAt, null);
 });
+
+test("an alert remembers its starting price and the trail of price changes", async () => {
+  let price = 517;
+  const flights = { cheapest: ({ from }) => ({ pricePln: from === "KRK" ? price - 200 : 200, departure: "2027-04-07T13:40", priceType: "exact" }), pairsFor: () => [] };
+  const db = memoryDb();
+  const trail = [];
+  db.checked = async (id, p) => { const row = db.rows.find((a) => a.id === id); row.lastPrice = p; if (row.firstPrice == null && p != null) row.firstPrice = p; trail.push({ id, price: p, at: `${TODAY}T10:00:00.000Z` }); };
+  db.history = async (ids) => new Map(ids.map((id) => [id, trail.filter((x) => x.id === id).map(({ price: p, at }) => ({ price: p, at }))]));
+  const alerts = createPriceAlerts({ db, flights, now: () => new Date(`${TODAY}T10:00:00Z`) });
+  const made = await alerts.create("u1", { from: "KRK", to: "CIA", day: "2027-04-07", back: "2027-04-11", maxPrice: 427, everyHours: 6, airline: "RYANAIR" });
+  assert.equal(made.firstPrice, 517, "the price on the day the alert is set");
+  assert.equal(made.history.length, 1);
+  price = 489;
+  await alerts.tick();
+  price = 489;
+  await alerts.tick(); // same price: no new point
+  const [listed] = await alerts.list("u1");
+  assert.equal(listed.firstPrice, 517);
+  assert.equal(listed.currentPrice, 489);
+  assert.deepEqual(listed.history.map((x) => x.price), [517, 489]);
+});
+
+test("the app shows the starting price, the change and a small chart of price changes", () => {
+  const app = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "assets/app.js"), "utf8");
+  assert.match(app, /function alertDelta\(a, price\)/);
+  assert.match(app, /L2\('Cena początkowa','Starting price'\)/);
+  assert.match(app, /function alertSpark\(a\)/);
+  assert.match(app, /od \$\{dl\.first\} zł → /);
+  const schema = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "database/schema.sql"), "utf8");
+  assert.match(schema, /ALTER TABLE dbo\.PriceAlert ADD first_price_pln DECIMAL\(10,2\) NULL, first_price_at DATETIME2\(0\) NULL;/);
+  assert.match(schema, /CREATE TABLE dbo\.PriceAlertPrice/);
+  assert.match(schema, /REFERENCES dbo\.PriceAlert \(alert_id\) ON DELETE CASCADE/);
+});
