@@ -120,5 +120,5 @@ test("7b: places nearby list kinds, distance and OSM hours as given, with the OD
   assert.doesNotMatch(only, /Muzeum Okręgowe<\/b>/);
   assert.match(PVD.nearList({ places: [] }, { t: PL }), /nie zna tu/);
   assert.match(app, /fetch\('\/api\/places\/nearby\?'/);
-  assert.match(app, /\$\{nearBox\(f,c\)\}/);
+  assert.match(app, /trNearHtml\(f,c\)/); // "W okolicy" in Transport i okolica
 });

@@ -10,7 +10,11 @@ const { CATEGORIES, fromOsm } = require("./place-catalog");
 const { createProviderGuard } = require("./provider-guard");
 
 const TTL_DAYS = Math.max(1, Number(process.env.DISCOVER_TTL_DAYS) || 30);
-const OSM_OF = { history: ["sight"], museum: ["museum"], nature: ["park", "nature"], view: ["view"], beach: ["beach"], family: ["family"], food: ["food", "cafe"], shopping: ["shopping"], activity: ["activity"], hidden: ["sight", "museum", "view"] };
+// How long stored places count as fresh, per kind: shops, food and pharmacies change more often than sights or stops.
+// DISCOVER_TTL_<KIND>_DAYS overrides one kind (e.g. DISCOVER_TTL_FOOD_DAYS=5).
+const TTL_OF = { food: 7, shopping: 7, pharmacy: 7, activity: 14, stop: 30 };
+const ttlDays = (cat) => Math.max(1, Number(process.env[`DISCOVER_TTL_${String(cat).toUpperCase()}_DAYS`]) || TTL_OF[cat] || TTL_DAYS);
+const OSM_OF = { history: ["sight"], museum: ["museum"], nature: ["park", "nature"], view: ["view"], beach: ["beach"], family: ["family"], food: ["food", "cafe"], shopping: ["shopping"], activity: ["activity"], hidden: ["sight", "museum", "view"], pharmacy: ["pharmacy"], stop: ["stop"] };
 const ENOUGH = 8;
 
 function markHidden(places) {
@@ -20,27 +24,31 @@ function markHidden(places) {
   return places;
 }
 
-function createDiscoverPlaces({ catalog, nearby, now = Date.now, guard = createProviderGuard("openstreetmap", { perMinute: 20, retries: 1, backoffMs: 800 }) } = {}) {
+function createDiscoverPlaces({ catalog, nearby, now = Date.now, guard = createProviderGuard("openstreetmap", { perMinute: 20, retries: 0, failures: 3, openMs: 120000 }) } = {}) {
   async function discover({ lat, lon, radiusKm = 2, cats = [], lang = "pl", refresh = false }) {
     if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) throw Object.assign(new Error("Podaj miejsce na mapie."), { status: 400 });
     const r = Math.min(10, Math.max(0.3, Number(radiusKm) || 2)), want = [...new Set((cats.length ? cats : CATEGORIES.filter((c) => c !== "food" && c !== "shopping")).filter((c) => CATEGORIES.includes(c)))];
     const lookFor = want.includes("hidden") ? CATEGORIES : want;
     let cached = (await catalog?.near({ lat, lon, radiusKm: r, categories: lookFor, lang }).catch(() => null)) || [];
+    // Fresh = enough stored places of every asked kind, each kind within its own expiry. Coverage: a kind with no
+    // stored place in the area is asked from the provider (no place stored ≠ no place there).
     const oldest = cached.length ? Math.min(...cached.map((p) => Date.parse(p.fetchedAt))) : 0;
-    const fresh = cached.length >= ENOUGH && now() - oldest < TTL_DAYS * 86400000;
+    const kindsOk = want.filter((c) => c !== "hidden").every((c) => { const mine = cached.filter((p) => p.category === c); return mine.length > 0 && mine.every((p) => now() - Date.parse(p.fetchedAt) < ttlDays(c) * 86400000); });
+    const fresh = cached.length >= Math.min(ENOUGH, 2 * want.length) && kindsOk;
     let live = false, stale = false, message = "";
     if (refresh || !fresh) {
       const osmCats = [...new Set(want.flatMap((c) => OSM_OF[c] || []))];
       const point = { lat: Math.round(lat * 1000) / 1000, lon: Math.round(lon * 1000) / 1000 };
       try {
-        const answer = await guard.run(`${point.lat},${point.lon},${Math.min(5, r)},${osmCats.join(",")},${lang}`, () => nearby({ ...point, radius: Math.round(Math.min(5, r) * 1000), cats: osmCats, lang }));
+        const answer = await guard.run(`${point.lat},${point.lon},${Math.min(5, r)},${osmCats.join(",")},${lang}`, () => nearby({ ...point, radius: Math.round(Math.min(5, r) * 1000), cats: osmCats, lang, timeoutMs: 8000 }));
         const records = (answer?.places || []).map((p) => fromOsm(p, lang)).filter(Boolean);
         await catalog?.upsert(records).catch((e) => console.warn("Place catalogue:", e.message));
         cached = (await catalog?.near({ lat, lon, radiusKm: r, categories: lookFor, lang }).catch(() => null)) || records.map((x) => ({ ...x, name: x.text.name, desc: x.text.desc, fetchedAt: new Date(now()).toISOString(), km: null }));
         live = true;
       } catch (error) {
         stale = cached.length > 0;
-        message = cached.length ? "Mapa miejsc jest chwilowo niedostępna — pokazujemy zapisane wcześniej informacje." : "Mapa miejsc jest chwilowo niedostępna. Spróbuj ponownie za chwilę.";
+        message = cached.length ? "Wyświetlamy wcześniej zapisane miejsca." : "Nie udało się odświeżyć miejsc. Spróbuj ponownie.";
+        console.warn("Discovery: OpenStreetMap (Overpass) failed:", error.message);
         if (!cached.length) throw Object.assign(new Error(message), { status: 503 });
       }
     }

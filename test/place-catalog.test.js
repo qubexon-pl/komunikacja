@@ -65,12 +65,12 @@ test("discovery answers from the catalogue when it is fresh, asks the provider o
   await d.discover({ lat: 42.64, lon: 18.11, cats: ["history"], refresh: true });
   assert.equal(asked, 1, "refresh asks the provider");
   const down = createDiscoverPlaces({ catalog: { near: async () => stored.slice(0, 3), upsert: async () => 0 }, nearby: async () => { throw new Error("busy"); }, guard: createProviderGuard("osm", { retries: 0 }) });
-  const r2 = await down.discover({ lat: 42.64, lon: 18.11, cats: ["history"] });
+  const r2 = await down.discover({ lat: 42.64, lon: 18.11, cats: ["history", "beach"] }); // no beach stored → provider asked (none stored ≠ none there)
   assert.equal(r2.freshness.stale, true);
   assert.equal(r2.places.length, 3);
-  assert.match(r2.message, /zapisane wcześniej/);
+  assert.match(r2.message, /Wyświetlamy wcześniej zapisane miejsca/);
   const none = createDiscoverPlaces({ catalog: { near: async () => [], upsert: async () => 0 }, nearby: async () => { throw new Error("busy"); }, guard: createProviderGuard("osm", { retries: 0 }) });
-  await assert.rejects(none.discover({ lat: 1, lon: 1, cats: ["beach"] }), (e) => e.status === 503);
+  await assert.rejects(none.discover({ lat: 1, lon: 1, cats: ["beach"] }), (e) => e.status === 503 && /Nie udało się odświeżyć miejsc/.test(e.message));
 });
 
 test("hidden gems are the lesser-known ones, never food or shopping; the new kinds classify when asked", () => {
