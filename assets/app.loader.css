@@ -3,8 +3,9 @@
 html.pv-sso .login-layout{visibility:hidden}
 .pvl{position:fixed; inset:0; z-index:2147483000; display:flex; flex-direction:column; background:#FBF6EC; color:#172B49;
   font-family:Archivo,system-ui,-apple-system,"Segoe UI",sans-serif; animation:pvl-in .25s ease-out}
-.pvl-art{position:relative; flex:1 1 52%; min-height:200px; overflow:hidden;
-  -webkit-mask-image:linear-gradient(to bottom,#000 82%,transparent); mask-image:linear-gradient(to bottom,#000 82%,transparent)}
+.pvl-art{position:relative; flex:1 1 52%; min-height:200px; overflow:hidden; background:#EFE6D3}
+/* Fade into the page with an overlay, not a CSS mask (mask + large image painted black on some Android GPUs). */
+.pvl-art::after{content:""; position:absolute; left:0; right:0; bottom:0; height:22%; background:linear-gradient(to bottom,rgba(251,246,236,0),#FBF6EC); pointer-events:none}
 .pvl-art-svg,.pvl-art-img{position:absolute; inset:0; width:100%; height:100%; display:block; object-fit:cover}
 .pvl-mark{width:80px; height:80px; animation:pvl-pop 2.4s ease-in-out infinite}
 .pvl-body{flex:1 1 48%; display:flex; flex-direction:column; align-items:center; justify-content:flex-start; gap:14px; padding:8px 24px calc(32px + env(safe-area-inset-bottom,0px)); text-align:center}
@@ -42,10 +43,12 @@ html.pv-sso .login-layout{visibility:hidden}
   :root:not([data-theme="light"]) .pvl{background:#0F1B2E; color:#E8EEF7}
   :root:not([data-theme="light"]) .pvl h1 span{color:#9AA8BC}
   :root:not([data-theme="light"]) .pvl-bar{background:#22324A}
+  :root:not([data-theme="light"]) .pvl-art::after{background:linear-gradient(to bottom,rgba(15,27,46,0),#0F1B2E)}
 }
 :root[data-theme="dark"] .pvl{background:#0F1B2E; color:#E8EEF7}
 :root[data-theme="dark"] .pvl h1 span{color:#9AA8BC}
 :root[data-theme="dark"] .pvl-bar{background:#22324A}
+:root[data-theme="dark"] .pvl-art::after{background:linear-gradient(to bottom,rgba(15,27,46,0),#0F1B2E)}
 
 /* Inside Podavo (assets/app.embed.js): the outer app has the install button and the switch to the other apps. */
 html.pv-embedded #installBtn, html.pv-embedded .install-item, html.pv-embedded #groupBtn{display:none !important}
