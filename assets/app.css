@@ -3241,3 +3241,10 @@ button.ctx-dep-open:focus-visible{outline:2px solid var(--btn, #2472C8); outline
 /* the buttons keep their words whole; a row that does not fit moves the last buttons to a new line */
 .alert-actions{display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px}
 .alert-actions > button{white-space:nowrap}
+/* With the Podavo service menu the logo is the short "podavo.v ⌄" (saves header space); the open menu shows full names.
+   Same letter height as the full wordmark: short width = full width × 612/960. */
+.brand-wordmark--short{display:none}
+.has-podavo-menu .topbar .brand-wordmark:not(.brand-wordmark--short){display:none}
+.has-podavo-menu .topbar .brand-wordmark--short{display:block; flex:none; max-width:none; width:146px !important; height:auto; aspect-ratio:612/134}
+@media(max-width:767px){ .has-podavo-menu .topbar .brand-wordmark--short{width:96px !important} }
+@media(max-width:400px){ .has-podavo-menu .topbar .brand-wordmark--short{width:79px !important} }

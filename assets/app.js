@@ -5680,7 +5680,7 @@ function renderMyTrips(){
 }
 /* ---------- Kalendarz podróży (assets/app.calendar.js): podróże, plany z ulubionych i zablokowane dni ----------
    Podróże i plany biorą daty z zapisanych ulubionych; zablokowane dni (wolne / zajęte) są na koncie, /api/calendar. */
-const CAL={month:'', selected:'', form:null, blocks:[], shared:[], loaded:false, loading:null};
+const CAL={month:'', selected:'', form:null, blocks:[], shared:[], loaded:false, loading:null, app:['clean','voyage'].includes(store('pv.cal.app'))?store('pv.cal.app'):'all'};
 function calTrips(){
   const mine=FAV.items.filter(f=>f.type==='trip').map(f=>({f, shared:false}));
   const shared=SHARED.items.map(x=>({f:{...x.trip, shared:{ownerId:x.ownerId, ownerName:x.ownerName}}, shared:true}));
@@ -5706,13 +5706,14 @@ function tripCalendarHtml(){
   if(!CAL.month){ CAL.month=today.slice(0,7); CAL.selected=today; }
   if(FAV.user && !CAL.loaded) loadCalendar();
   if(CAL.form) CAL.form.conflicts=PVCAL.conflicts(CAL.form, calTrips(), CAL.blocks, L2, CAL.shared);
-  return PVCAL.render({state:CAL, trips:calTrips(), blocks:CAL.blocks, shared:CAL.shared, today, signedIn:!!FAV.user, loaded:CAL.loaded, t:L2});
+  return PVCAL.render({state:CAL, trips:calTrips(), blocks:CAL.blocks, shared:CAL.shared, today, signedIn:!!FAV.user, loaded:CAL.loaded, t:L2, apps:!!window.PODAVO_GROUP||CAL.shared.length>0});
 }
 const calFormValues=()=>({...CAL.form, from:document.getElementById('calFrom')?.value||CAL.form.from, to:document.getElementById('calTo')?.value||CAL.form.to,
   note:document.getElementById('calNote')?.value??CAL.form.note, kind:document.querySelector('#calForm input[name="calKind"]:checked')?.value||CAL.form.kind});
 document.getElementById('myTripsPage')?.addEventListener('click', e=>{
   if(MYT.tab!=='calendar') return;
   const sh=e.target.closest('[data-cal-shift]'); if(sh){ CAL.month=PVCAL.shiftMonth(CAL.month, +sh.dataset.calShift); renderMyTrips(); return; }
+  const ap=e.target.closest('[data-cal-app]'); if(ap){ CAL.app=ap.dataset.calApp; store('pv.cal.app', CAL.app==='all'?null:CAL.app); renderMyTrips(); document.querySelector(`[data-cal-app="${CAL.app}"]`)?.focus(); return; }
   if(e.target.closest('[data-cal-today]')){ const d=ymdOf(0); CAL.month=d.slice(0,7); CAL.selected=d; renderMyTrips(); return; }
   const day=e.target.closest('[data-cal-day]');
   if(day){ const d=day.dataset.calDay; CAL.selected=d; if(d.slice(0,7)!==CAL.month) CAL.month=d.slice(0,7);

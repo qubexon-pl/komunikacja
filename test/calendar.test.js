@@ -191,3 +191,28 @@ test("Clean's events show read-only in the trip calendar, with their hours", () 
   assert.doesNotMatch(C.render({ state: { month: "2026-12" }, trips: [], blocks: [], today: "2026-12-01", signedIn: true, t }), /Z Podavo Clean/);
   assert.deepEqual([...C.conflicts({ from: "2026-12-12", to: "2026-12-12" }, [], [], t, shared)], ["Dentysta", "Sprzątanie"]);
 });
+
+test("the calendar shows both apps by default, or only Clean / only Voyage entries", () => {
+  const PVCAL = loadPVCAL();
+  const trips = [{ key: "k1", tid: "t1", title: "Dubrownik", from: "2026-12-04", to: "2026-12-08", status: "booked" }];
+  const blocks = [{ id: "b1", from: "2026-12-10", to: "2026-12-10", kind: "off" }];
+  const shared = [{ app: "clean", id: "c1", kind: "job", from: "2026-12-05", start: "10:00", end: "12:00", title: "Sprzątanie mieszkania" }];
+  const base = { trips, blocks, shared, today: "2026-11-30", signedIn: true, loaded: true, t };
+  const html = (app, apps = true) => PVCAL.render({ ...base, apps, state: { month: "2026-12", selected: "2026-12-05", app } });
+  const both = html(undefined);
+  assert.match(both, /data-cal-app="all" aria-pressed="true"/, "Wszystko is the default");
+  assert.match(both, /Tylko Clean/);
+  assert.match(both, /Tylko Voyage/);
+  assert.match(both, /Sprzątanie mieszkania/);
+  assert.match(both, /Dubrownik/);
+  const clean = html("clean");
+  assert.match(clean, /data-cal-app="clean" aria-pressed="true"/);
+  assert.match(clean, /Sprzątanie mieszkania/);
+  assert.doesNotMatch(clean, /Dubrownik/);
+  assert.doesNotMatch(clean, /tcal-dot--trip/, "legend follows the filter");
+  const voyage = html("voyage");
+  assert.doesNotMatch(voyage, /Sprzątanie mieszkania/);
+  assert.match(voyage, /Dubrownik/);
+  assert.doesNotMatch(html("clean", false), /data-cal-app/, "no switch without the Podavo group");
+  assert.match(html("clean", false), /Dubrownik/, "and no filtering then");
+});
