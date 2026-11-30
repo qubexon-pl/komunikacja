@@ -180,7 +180,9 @@ function noticeText(alert, found, appUrl) {
   return lines.join("\n");
 }
 
-function createPriceAlerts({ db, flights, collector = null, sendEmail = null, sendPush = null, now = () => new Date(), tickMs = TICK_MS, appUrl = process.env.APP_URL || "" }) {
+// sources: the airlines' own price lookups ({ RYANAIR, WIZZ } with fillRange, the ones trip searches use). Due alerts
+// ask them for their exact days; the browser tracker (collector) is only a fallback, it runs only where it is installed.
+function createPriceAlerts({ db, flights, collector = null, sources = {}, sendEmail = null, sendPush = null, now = () => new Date(), tickMs = TICK_MS, appUrl = process.env.APP_URL || "" }) {
   let timer = null;
   let ticking = false;
 
@@ -219,9 +221,34 @@ function createPriceAlerts({ db, flights, collector = null, sendEmail = null, se
       // Due alerts ask the airlines again; the tracker runs one collection at a time.
       const due = alerts.filter((alert) => !alert.lastScanAt || now().getTime() - Date.parse(alert.lastScanAt) >= alert.everyHours * 3600000);
       let scanned = 0;
-      if (due.length && collector && !collector.status().running) {
+      // 1) The airlines' own price lookups: the flight out and back on the alert's days. The answer arrives in the
+      //    background; the next tick (every few minutes) reads it and sends the notice.
+      const asked = [];
+      for (const alert of due) {
+        const airlines = alert.airline ? [alert.airline] : ["RYANAIR", "WIZZ"];
+        const legs = [{ from: alert.from, to: alert.to, start: alert.day, end: alert.day }, ...(alert.back ? [{ from: alert.to, to: alert.from, start: alert.back, end: alert.back }] : [])];
+        let ok = false;
+        for (const airline of airlines) {
+          const source = sources[airline];
+          if (!source?.fillRange) continue;
+          try {
+            const result = source.fillRange(legs);
+            if (result === "started" || result === "fresh") ok = true;
+          } catch (error) {
+            console.error(`Price alert ${airline}:`, error.message);
+          }
+        }
+        if (ok) asked.push(alert);
+      }
+      if (asked.length) {
+        await db.scanned(asked.map((alert) => alert.id));
+        scanned += asked.length;
+      }
+      // 2) The browser tracker, where it is installed, for alerts no lookup could take.
+      const rest = due.filter((alert) => !asked.includes(alert));
+      if (rest.length && collector && collector.status().available !== false && !collector.status().running) {
         const jobs = [];
-        for (const alert of due) {
+        for (const alert of rest) {
           // Wizz Air is not scraped automatically (its site shows the automated browser no flights); Ryanair is.
           const airlines = ["RYANAIR"];
           if (alert.airline === "WIZZ") continue;
@@ -234,10 +261,10 @@ function createPriceAlerts({ db, flights, collector = null, sendEmail = null, se
         }
         if (jobs.length) {
           const days = jobs.map((job) => job.start).sort();
-          const result = collector.request({ jobs, target: { scope: "alerts", from: [...new Set(due.map((a) => a.from))].join(","), to: [...new Set(due.map((a) => a.to))].join(","), direction: "both", start: days[0], end: days[days.length - 1] } });
+          const result = collector.request({ jobs, target: { scope: "alerts", from: [...new Set(rest.map((a) => a.from))].join(","), to: [...new Set(rest.map((a) => a.to))].join(","), direction: "both", start: days[0], end: days[days.length - 1] } });
           if (result === "started") {
-            await db.scanned(due.map((alert) => alert.id));
-            scanned = due.length;
+            await db.scanned(rest.map((alert) => alert.id));
+            scanned += rest.length;
           }
         }
       }
