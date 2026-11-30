@@ -3255,3 +3255,8 @@ button.ctx-dep-open:focus-visible{outline:2px solid var(--btn, #2472C8); outline
 .at-spark{margin:10px 0 0}
 .at-spark svg{display:block; width:100%; height:56px}
 .at-spark figcaption{margin-top:4px; color:var(--ink-soft); font-size:.76rem}
+/* Komunikacja w innych miastach: gwiazdka „Dodaj do ulubionych” przy każdej linii */
+.ctx-lines .ctx-lw{position:relative; display:grid}
+.ctx-lines .ctx-lw .ctx-line{padding-right:40px}
+.ctx-lines .ctx-lw .fav-star{position:absolute; top:4px; right:4px; width:36px; height:36px; display:grid; place-items:center; margin:0}
+.fav-line-wrap{display:inline-flex; align-items:center}

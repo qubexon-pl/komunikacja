@@ -2,7 +2,8 @@
 
 const MAX_FAVORITES = 50;
 const MAX_TEXT = 200;
-const VIEWS = new Set(["ztm", "pks", "kolej", "podroz"]);
+// "city": a line of another city's public transport (Transitous), with the city it belongs to.
+const VIEWS = new Set(["ztm", "pks", "kolej", "podroz", "city"]);
 const IATA = /^[A-Z]{3}$/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -52,6 +53,13 @@ function normalizeFavorites(value) {
     let favorite = null;
     if (item.type === "stop" && text(item.name)) favorite = { type: "stop", view: item.view, name: text(item.name) };
     if (item.type === "line" && text(item.id) && text(item.name)) favorite = { type: "line", view: item.view, id: text(item.id), name: text(item.name) };
+    if (favorite?.type === "line" && item.view === "city") {
+      if (!text(item.city)) continue;
+      favorite.city = text(item.city);
+      if (["bus", "tram", "metro", "rail", "ferry"].includes(item.kind)) favorite.kind = item.kind;
+      if (/^#?[0-9a-fA-F]{6}$/.test(item.color || "")) favorite.color = item.color;
+    }
+    if (item.view === "city" && item.type !== "line") continue;
     if (item.type === "route" && text(item.from) && text(item.to)) favorite = { type: "route", view: item.view, from: text(item.from), to: text(item.to) };
     if (item.type === "trip" && text(item.id) && text(item.from) && text(item.to) && text(item.name)) {
       favorite = { type: "trip", view: "podroz", id: text(item.id), from: text(item.from), to: text(item.to), name: text(item.name), detail: text(item.detail) };
