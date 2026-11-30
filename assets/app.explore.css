@@ -364,3 +364,108 @@ a.xa-mapbtn{display:grid; place-items:center; text-decoration:none}
 
 /* Screen-reader-only text (used across the app, previously undefined) */
 .visually-hidden{position:absolute !important; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0 0 0 0); clip-path:inset(50%); white-space:nowrap; border:0}
+
+/* ---------- Moje miejsca (redesign) ---------- */
+/* Zwięzły nagłówek okna zwiedzania w pasku okna: miasto, kraj · Zwiedzanie, ikona informacji */
+.xa-chead{display:flex; align-items:center; gap:6px; min-width:0; flex:1}
+.xa-cht{min-width:0}
+.xa-cht h4{margin:0; font-size:1.08rem; font-weight:800; line-height:1.2; overflow-wrap:anywhere}
+.xa-cht small{display:block; color:var(--ink-soft); font-size:.78rem; line-height:1.3}
+.xa-info{flex:none; width:44px; height:44px; display:grid; place-items:center; border:0; border-radius:50%; background:transparent; color:var(--ink-soft); font-size:1.05rem; cursor:pointer}
+.xa-info:hover{background:var(--bg-alt)}
+.xa-info:focus-visible,.mp-more:focus-visible,.mp-gtoggle:focus-visible{outline:3px solid var(--gold, #F6C85F); outline-offset:2px}
+/* Trzy (cztery z „Zapytaj”) zakładki zawsze w jednym rzędzie: ikona nad krótką nazwą, bez przewijania */
+.xa-tabs.mp-tabs{display:grid; grid-template-columns:repeat(var(--n,3), minmax(0,1fr)); gap:4px; overflow:visible; padding:4px}
+.mp-tabs .xa-tab{display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; min-width:0; min-height:52px; padding:6px 4px; font-size:.78rem; line-height:1.15; text-align:center; white-space:normal}
+.mp-tabs .mp-ti{position:relative; display:inline-flex; align-items:center; gap:4px}
+.mp-tabs .mp-ti i{font-size:.95rem; opacity:.85}
+.mp-tabs .mp-ti .xa-count{font-size:.66rem; padding:0 6px; min-width:0}
+.mp-tabs .mp-tl{overflow-wrap:anywhere}
+/* Pasek: Wszystkie / Nieprzypisane / Filtry + Zaznacz */
+.mp-bar{display:flex; align-items:center; gap:8px; margin:6px 0 8px}
+.mp-seg{display:flex; flex:1; min-width:0; gap:2px; padding:3px; border-radius:14px; background:var(--bg-alt); border:1px solid var(--line)}
+.mp-seg button{flex:1 1 auto; min-width:0; min-height:40px; padding:0 8px; border:0; border-radius:11px; background:transparent; color:var(--ink-soft); font-weight:700; font-size:.82rem; white-space:nowrap; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; gap:4px}
+.mp-seg button.on{background:var(--card, #fff); color:var(--ink); box-shadow:0 1px 3px rgba(19,32,58,.12)}
+.mp-seg .xa-count{font-size:.66rem}
+.mp-selbtn{flex:none; min-height:44px; padding:0 12px; border:1px solid var(--line); border-radius:12px; background:transparent; color:var(--ink); font-weight:700; font-size:.84rem; cursor:pointer}
+.mp-selbtn.on{background:var(--navy); color:#fff; border-color:var(--navy)}
+.mp-save{margin:0 0 6px}
+.mp-spread{display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:6px 10px; margin:0 0 8px; padding:8px 12px; border-radius:12px; background:#FFF6DC; color:#6B4E0A; font-size:.84rem}
+/* Grupy dni */
+.mp-group{border-top:1px solid var(--line)}
+.mp-group:first-child{border-top:0}
+.mp-ghead{display:flex; align-items:center; gap:4px}
+.mp-gtoggle{flex:1; display:grid; grid-template-columns:1fr auto; grid-template-areas:"t c" "s c"; align-items:center; gap:0 8px; min-height:52px; padding:8px 4px; border:0; background:transparent; color:var(--ink); text-align:left; cursor:pointer}
+.mp-gt{grid-area:t; font-size:.95rem} .mp-gt span{color:var(--ink-soft); font-weight:600; font-size:.84rem}
+.mp-gtoggle small{grid-area:s; color:var(--ink-soft); font-size:.78rem}
+.mp-gtoggle>i{grid-area:c; color:var(--ink-soft); transition:transform .2s}
+.mp-group.closed .mp-gtoggle>i{transform:rotate(-90deg)}
+.mp-group.mp-drop,.mp-over li.mp-drop{background:#FFF6DC; outline:2px dashed var(--gold, #F6C85F); outline-offset:-2px; border-radius:12px}
+/* Wiersze miejsc */
+.mp-list{list-style:none; margin:0 0 6px; padding:0}
+.mp-row{box-sizing:border-box; display:flex; align-items:center; gap:10px; min-height:58px; padding:6px 0 6px 4px; border-top:1px solid color-mix(in srgb, var(--line) 70%, transparent)}
+.mp-list .mp-row:first-child{border-top:0}
+.mp-row.sel{background:color-mix(in srgb, var(--gold, #F6C85F) 14%, transparent); border-radius:12px}
+.mp-row.done .mp-tx b{color:var(--ink-soft)}
+.mp-row.dragging{opacity:.5}
+.mp-row[draggable="true"]{cursor:grab}
+.mp-ic{flex:none; width:36px; height:36px; display:grid; place-items:center; border-radius:11px; background:color-mix(in srgb, var(--c) 16%, #fff); color:var(--c); font-size:.95rem}
+.mp-tx{flex:1; min-width:0}
+.mp-tx b{display:block; font-size:.95rem; line-height:1.3; overflow-wrap:anywhere}
+.mp-tx small{display:block; margin-top:2px; color:var(--ink-soft); font-size:.78rem; line-height:1.35}
+.mp-dayref{color:var(--navy); font-weight:700}
+.mp-done{color:#2F7A55}
+.mp-more{flex:none; width:44px; height:44px; display:grid; place-items:center; border:0; border-radius:12px; background:transparent; color:var(--ink-soft); cursor:pointer}
+.mp-more:hover{background:var(--bg-alt)}
+.mp-check{flex:none; width:44px; height:44px; display:grid; place-items:center; cursor:pointer}
+.mp-check input,.mp-gsel input{width:20px; height:20px; accent-color:var(--navy)}
+.mp-gsel{padding:4px 0 8px} .mp-gsel label{display:inline-flex; align-items:center; gap:10px; min-height:44px; font-weight:700; font-size:.88rem}
+.mp-empty{padding:16px 4px}
+.mp-toplan{display:flex; width:100%; justify-content:center; gap:8px; margin:12px 0 4px; min-height:48px}
+/* Przegląd dni: tylko na szerokim ekranie */
+.mp-over{display:none}
+@media (min-width:900px){
+  .mp-cols{display:grid; grid-template-columns:minmax(0,1fr) 260px; gap:20px; align-items:start}
+  .mp-over{display:block; position:sticky; top:8px; padding:12px; border-radius:16px; background:var(--bg-alt); border:1px solid var(--line)}
+  .mp-over h5{margin:0 0 8px; font-size:.9rem}
+  .mp-over ul{list-style:none; margin:0; padding:0; display:grid; gap:6px}
+  .mp-over li{display:grid; padding:8px 10px; border-radius:12px; background:var(--card, #fff)}
+  .mp-over li b{font-size:.86rem} .mp-over li span,.mp-over li small{color:var(--ink-soft); font-size:.76rem}
+  .mp-hint{margin:10px 0 0; color:var(--ink-soft); font-size:.76rem}
+}
+/* Pasek działań na zaznaczonych: przyklejony do dołu okna, nad krawędzią ekranu */
+.mp-bulk{position:sticky; bottom:0; z-index:5; display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin:10px -4px 0; padding:10px 10px calc(10px + env(safe-area-inset-bottom,0px)); border-radius:16px 16px 0 0; background:var(--navy); color:#fff; box-shadow:0 -6px 20px rgba(15,30,60,.18)}
+.mp-bcount{flex:1 1 100%; font-weight:800; font-size:.86rem}
+.mp-bulk button{flex:1 1 auto; min-height:44px; font-size:.82rem}
+.mp-bulk .btn-ghost{color:#fff; border-color:rgba(255,255,255,.35); background:transparent}
+.mp-bulk button:disabled{opacity:.45}
+.mp-danger{color:#B3261E}
+.mp-bulk .mp-danger{color:#FFD2CC}
+.btn-grad.mp-danger{background:#B3261E; color:#fff}
+/* Okna Moich miejsc */
+.mp-sheet .xp-modal-box{padding:14px 16px calc(16px + env(safe-area-inset-bottom,0px))}
+.mp-shead{display:flex; align-items:flex-start; justify-content:space-between; gap:8px; margin-bottom:6px}
+.mp-shead h4{margin:6px 0 0; font-size:1.02rem; overflow-wrap:anywhere}
+.mp-ssub{display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin:0 0 10px; color:var(--ink-soft); font-size:.84rem}
+.mp-ssub .mp-ic{width:28px; height:28px; font-size:.8rem}
+.mp-acts{display:grid; gap:2px}
+.mp-act{display:flex; align-items:center; gap:12px; min-height:48px; padding:0 8px; border:0; border-radius:12px; background:transparent; color:var(--ink); font-weight:600; font-size:.92rem; text-align:left; cursor:pointer}
+.mp-act i{width:20px; text-align:center; color:var(--ink-soft)}
+.mp-act:hover{background:var(--bg-alt)}
+.mp-act.mp-danger,.mp-act.mp-danger i{color:#B3261E}
+.mp-info{margin-top:10px; padding-top:10px; border-top:1px solid var(--line); display:grid; gap:10px}
+.mp-desc{margin:0; font-size:.86rem; color:var(--ink-soft)}
+.mp-fs{margin:0 0 12px; padding:0; border:0}
+.mp-fs legend{margin-bottom:6px; font-weight:800; font-size:.86rem}
+.mp-chips{display:flex; flex-wrap:wrap; gap:6px}
+.mp-chips .xa-kind{min-height:40px}
+.mp-sacts{display:flex; gap:8px; justify-content:flex-end; margin-top:8px}
+.mp-sacts button{min-height:44px}
+.mp-days{list-style:none; margin:0; padding:0; display:grid; gap:6px}
+.mp-day{display:grid; grid-template-columns:auto 1fr; gap:0 8px; width:100%; min-height:52px; padding:8px 12px; border:1px solid var(--line); border-radius:12px; background:transparent; color:var(--ink); text-align:left; cursor:pointer}
+.mp-day span{color:var(--ink-soft); font-size:.86rem} .mp-day small{grid-column:1/-1; color:var(--ink-soft); font-size:.76rem}
+.mp-day.on{border-color:var(--navy); background:color-mix(in srgb, var(--navy) 6%, transparent)}
+@media (min-width:768px){ .mp-sheet .xp-modal-box{width:min(440px, 100%)} }
+/* Komunikat z „Cofnij” */
+.toast-undo{margin-left:10px; padding:4px 10px; min-height:32px; border:1px solid rgba(255,255,255,.5); border-radius:10px; background:transparent; color:#F6C85F; font-weight:800; cursor:pointer}
+@media (max-width:360px){ .mp-seg button{padding:0 5px; font-size:.76rem} .mp-selbtn{padding:0 8px} .mp-tabs .xa-tab{font-size:.72rem} }

@@ -115,12 +115,14 @@ test("screens: three tabs, compact place cards with details, day head with setti
   const tabs = PVP.tabsHtml("mine", { saved: 4, planned: 3 }, t);
   for (const l of ["Odkrywaj", "Moje miejsca", "Plan dni"]) assert.match(tabs, new RegExp(l));
   assert.doesNotMatch(tabs, /Dojazdy/);
-  const html = PVP.collectionHtml(plan, { days, filter: "none", open: "bbbbbb1", t });
+  const html = PVP.collectionHtml(plan, { days, filter: "none", t });
   assert.match(html, /Muzeum/);
   assert.doesNotMatch(html, /Stradun/, "the filter shows only unassigned places");
   assert.match(html, /data-xp-distribute/);
-  assert.match(html, /data-xp-prio="bbbbbb1" data-v="must" aria-pressed="true"/);
-  assert.match(html, /data-xp-fixtime="bbbbbb1"/);
+  // details (priority, booking time, note) moved into the place menu → "Informacje o miejscu"
+  const info = PVP.placeInfoHtml(plan.places.find((p) => p.id === "bbbbbb1"), { days, t });
+  assert.match(info, /data-xp-prio="bbbbbb1" data-v="must" aria-pressed="true"/);
+  assert.match(info, /data-xp-fixtime="bbbbbb1"/);
   const stats = PVP.dayStats(plan, D1, { mins: [10, 5], back: 20 });
   const head = PVP.dayHeadHtml(plan, D1, stats, { days, t, waiting: PVP.unassigned(plan), proposal: { title: "Kolejność", lines: ["1. A"], apply: () => {} } });
   assert.match(head, /data-xp-settings/);
