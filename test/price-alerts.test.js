@@ -109,3 +109,32 @@ test("an alert's limit and schedule can be changed; a new limit can notify again
   await assert.rejects(alerts.update("u1", "00000000-0000-0000-0000-0000000000a1", { maxPrice: 0 }), /1 do 100 000/);
   await assert.rejects(alerts.update("u2", "00000000-0000-0000-0000-0000000000a1", { maxPrice: 100 }), /Nie znaleziono/);
 });
+
+test("a due alert asks the airlines' own price lookups for its days, without the browser tracker", async () => {
+  const flights = { cheapest: () => null, pairsFor: () => [] };
+  const asked = { RYANAIR: [], WIZZ: [] };
+  const lookup = (name, answer) => ({ fillRange: (legs) => { asked[name].push(legs); return answer; } });
+  // The tracker is not installed in production (no FLIGHT_TRACKER_DIR): it must not stop the alert.
+  const collector = { status: () => ({ available: false, running: false }), request: () => { throw new Error("tracker must not be used"); } };
+  const db = memoryDb([
+    { id: "r1", userId: "u1", from: "KRK", to: "CIA", day: "2027-04-07", back: "2027-04-11", airline: "RYANAIR", maxPrice: 427, everyHours: 6 },
+    { id: "w1", userId: "u1", from: "KTW", to: "BGY", day: "2027-05-01", back: null, airline: "", maxPrice: 200, everyHours: 6 },
+  ]);
+  let clock = new Date(`${TODAY}T10:00:00Z`);
+  const alerts = createPriceAlerts({ db, flights, collector, sources: { RYANAIR: lookup("RYANAIR", "started"), WIZZ: lookup("WIZZ", "fresh") }, now: () => clock });
+  const first = await alerts.tick();
+  assert.equal(first.scanned, 2);
+  assert.deepEqual(JSON.parse(JSON.stringify(asked.RYANAIR[0])), [{ from: "KRK", to: "CIA", start: "2027-04-07", end: "2027-04-07" }, { from: "CIA", to: "KRK", start: "2027-04-11", end: "2027-04-11" }]);
+  assert.equal(asked.WIZZ.length, 1, "an alert for any airline asks both; a Ryanair alert only Ryanair");
+  assert.ok(db.rows.every((a) => a.lastScanAt));
+  clock = new Date(`${TODAY}T13:00:00Z`);
+  assert.equal((await alerts.tick()).scanned, 0, "not again before 6 hours");
+  db.rows.forEach((a) => { a.lastScanAt = new Date(`${TODAY}T03:00:00Z`).toISOString(); });
+  clock = new Date(`${TODAY}T09:30:00Z`);
+  assert.equal((await alerts.tick()).scanned, 2, "again after 6 hours");
+  // A lookup that cannot answer now (paused or switched off) leaves the alert due for the next tick.
+  const db2 = memoryDb([{ id: "r2", userId: "u1", from: "KRK", to: "CIA", day: "2027-04-07", back: null, airline: "RYANAIR", maxPrice: 427, everyHours: 6 }]);
+  const off = createPriceAlerts({ db: db2, flights, sources: { RYANAIR: lookup("RYANAIR", "unavailable") }, now: () => clock });
+  assert.equal((await off.tick()).scanned, 0);
+  assert.equal(db2.rows[0].lastScanAt, null);
+});

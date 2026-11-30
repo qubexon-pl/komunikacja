@@ -2167,7 +2167,9 @@ async function main() {
   wizz.start();
   const push = createPush({ db: createPushDatabase(pool) });
   push.start();
-  const alerts = createPriceAlerts({ db: createAlertDatabase(pool), flights, collector, sendEmail: (message) => auth.sendNotice(message), sendPush: push.enabled() ? push.priceAlert : null });
+  // One Ryanair lookup for the whole app: trip searches and price alerts share its queue and its answers.
+  const ryanair = createRyanairApi({ flights, toPln: createRates() });
+  const alerts = createPriceAlerts({ db: createAlertDatabase(pool), flights, collector, sources: { RYANAIR: ryanair, WIZZ: wizz }, sendEmail: (message) => auth.sendNotice(message), sendPush: push.enabled() ? push.priceAlert : null });
   alerts.start();
   const transitous = createTransitous();
   // Lines of every city with city transport are collected into the database a minute after start and every 6 hours.
@@ -2206,7 +2208,7 @@ async function main() {
     collector,
     alerts,
     wizz,
-    ryanair: createRyanairApi({ flights, toPln: createRates() }),
+    ryanair,
     duffel: process.env.DUFFEL_ACCESS_TOKEN ? createDuffelApi({ flights, toPln: createRates() }) : null,
     aiPlanner: createAiPlanner({
       client: createAnthropicClient(),
