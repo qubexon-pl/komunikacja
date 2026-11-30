@@ -181,8 +181,8 @@ test("9a/9b: the next trip card picks its actions by the trip's phase", () => {
   assert.deepEqual(plain(ctx.tripPhase("2026-12-04", "2026-12-07", "2026-12-05")), { phase: "during", dayN: 2, of: 4 });
   assert.deepEqual(plain(ctx.tripPhase("2026-12-04", "", "2026-12-05")), { phase: "after" });
   assert.deepEqual(plain(ctx.tripPhase("", "", "2026-12-05")), { phase: "undated" });
-  // shown once: highlighted in its own row of the timeline, not as a second card above it
-  assert.match(app, /body=next\?\(nextTripExtras\(all\), tripTimeline\(all,\{booked:true, only:'upcoming', highlightNext:true\}\)\)/);
+  // My Trips is now a collection of trip cards (app.trips.js); the nearest trip is one highlighted card, not a second card
+  assert.match(app, /PVT\.cardHtml\(v,\{menu:MTV\.menu===v\.key, t:L2\}\)/);
   assert.doesNotMatch(app, /nextTripCard\(/);
   assert.match(app, /\$\{isNext\?MYT\.nextHtml:''\}/);
   // no duplicates of what the row already has (title opens the trip, chips show the sightseeing plan):

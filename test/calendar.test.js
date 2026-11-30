@@ -117,7 +117,7 @@ test("the calendar is a tab of Moje podróże, loaded before app.js and cached o
   assert.ok(html.includes("/assets/app.calendar.css"));
   assert.match(read("assets/app.sw.js"), /'\/assets\/app\.calendar\.js', '\/assets\/app\.calendar\.css'/);
   const app = read("assets/app.js");
-  assert.match(app, /data-mytrips-tab="calendar"/);
+  assert.match(app, /btn\('calendar','calendar','Kalendarz','Calendar'\)/, "Kalendarz is one of the three views of Moje podróże");
   assert.match(app, /pageHash\(\)==='#calendar'\?'calendar'/);
   assert.match(app, /fetch\('\/api\/calendar',\{method:'PUT'/);
 });

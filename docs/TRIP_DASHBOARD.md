@@ -42,10 +42,5 @@ Semantic tokens (`--pv-*`): navy `#173B65`, gold `#F4C75E`, exploring `#FFF5DE`,
 | 6 | ✅ #115 | Preparation: packing checklist and documents (new small per-trip lists), checkout reminder on return day, final expenses and visited places on completion (memories). |
 | 7 | ✅ #117 | Shared place catalogue (`dbo.Place`), freshness + refresh, provider limits/backoff/circuit breakers; discovery filters (radius, location, categories, custom places). |
 | 8 | ✅ #118 | One MapLibre map component across the app (clustering, per-mode route styles, selection), lazy everywhere. |
-
-### Stage 8 note — why Leaflet stays as the interaction layer
-The base map is MapLibre GL rendering the Podavo OpenFreeMap style (already through `maplibre-gl-leaflet`); markers,
-routes and popups stay on Leaflet, behind one component (`assets/app.map.js`, `PVMap`). Replacing Leaflet completely
-would rewrite eight map screens (Komunikacja, planner, picker, live vehicles) with no visible gain; the component gives
-the shared behaviour now (registry that frees WebGL contexts, per-mode route styles, clustering, selection, UI-aware
-fitting, location, compact controls) and is the single place to switch the overlay engine later.
+| 9 | ✅ #119 | **My Trips collection**: views Karty / Lista / Kalendarz (remembered; calendar = existing PVCAL), groups W trakcie / Nadchodzące / Archiwum from the dashboard lifecycle, nearest/active trip with gold accent + countdown, TripCard (painted art, dates, nights, people, compact transport, aggregated sightseeing line, readiness chip, contextual action, ⋯ menu: edit, share, duplicate, archive, delete with confirmation), deterministic TripReadinessService (`PVT.readiness`, also shown on the dashboard), shared destination artwork cache (`PVD.artGet/artPut`), one `GET /api/trips-summary` (all plans in one query + missing artwork). |
+| 10 | next | **Targeted Local Exploring refinement**: "Edytuj plan dnia" (compact itinerary editor, drag-and-drop, per-stop ⋯ menu, compact transport rows with a detail sheet, sticky Anuluj / Zapisz zmiany) and "Transport i okolica" (tabs Komunikacja — reusing the Komunikacja planner — and W okolicy — cache-first nearby places with refresh, compact inline errors, skeletons). |
