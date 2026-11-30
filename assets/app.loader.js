@@ -20,8 +20,9 @@
   ];
   var INTERVAL=2600;
 
-  // The group's painted scene and mark (assets/onward/illustrations/podavo-group.svg, assets/onward/logos/podavo-paint-mark.svg).
-  var SCENE='<img class="pvl-art-img" src="/assets/onward/illustrations/podavo-group.svg" alt="" aria-hidden="true">';
+  // The group's painted scene, pre-rendered to WebP from assets/onward/illustrations/podavo-group.svg: the SVG's paint
+  // filters (turbulence + displacement) drawn full-screen under a CSS mask came out as a black box on Android phones.
+  var SCENE='<img class="pvl-art-img" src="/assets/onward/illustrations/podavo-group.webp" alt="" aria-hidden="true" decoding="async" width="1600" height="800">';
   var MARK='<img class="pvl-mark" src="/assets/onward/logos/podavo-paint-mark.svg" alt="" aria-hidden="true" width="80" height="80">';
 
   var el=null, timer=0, i=0;

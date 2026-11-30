@@ -16,7 +16,10 @@ test("the /sso page shows the travel loader at once instead of the sign-in form"
   assert.match(js, /location\.pathname==='\/sso'[\s\S]{0,120}classList\.add\('pv-sso'\)/);
   // the Podavo group's loader, the same as Podavo Clean's: group scene, group mark, messages from every service
   assert.match(js, /'Szukam połączeń…','Zamiatam okruszki z serwera…','Ogarniam miejscówkę…'/);
-  assert.match(js, /\/assets\/onward\/illustrations\/podavo-group\.svg/);
+  // the scene is a pre-rendered WebP (the filtered SVG under a CSS mask was a black box on Android) and nothing masks it
+  assert.match(js, /\/assets\/onward\/illustrations\/podavo-group\.webp/);
+  assert.doesNotMatch(read("assets/app.loader.css"), /mask-image/);
+  assert.ok(fs.existsSync(path.resolve(__dirname, '..', 'assets/onward/illustrations/podavo-group.webp')));
   assert.match(js, /\/assets\/onward\/logos\/podavo-paint-mark\.svg/);
   assert.ok(fs.existsSync(path.resolve(__dirname, '..', 'assets/onward/illustrations/podavo-group.svg')));
   assert.ok(fs.existsSync(path.resolve(__dirname, '..', 'assets/onward/logos/podavo-paint-mark.svg')));
