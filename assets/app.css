@@ -3248,3 +3248,10 @@ button.ctx-dep-open:focus-visible{outline:2px solid var(--btn, #2472C8); outline
 .has-podavo-menu .topbar .brand-wordmark--short{display:block; flex:none; max-width:none; width:146px !important; height:auto; aspect-ratio:612/134}
 @media(max-width:767px){ .has-podavo-menu .topbar .brand-wordmark--short{width:96px !important} }
 @media(max-width:400px){ .has-podavo-menu .topbar .brand-wordmark--short{width:79px !important} }
+/* Alert cenowy: cena początkowa, zmiana i wykres zmian ceny */
+.at-first{margin:6px 0 0; font-size:.86rem}
+.at-delta{font-weight:800}
+.at-delta.down{color:#2F7A55} .at-delta.up{color:#B3261E} .at-delta.same{color:var(--ink-soft)}
+.at-spark{margin:10px 0 0}
+.at-spark svg{display:block; width:100%; height:56px}
+.at-spark figcaption{margin-top:4px; color:var(--ink-soft); font-size:.76rem}

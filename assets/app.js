@@ -3169,6 +3169,21 @@ function alertCheckedText(iso){
   const hm=t.toLocaleTimeString('pl-PL',{hour:'2-digit', minute:'2-digit'});
   return day(t)===day(now)?L2(`dziś ${hm}`,`today ${hm}`):day(t)===day(y)?L2(`wczoraj ${hm}`,`yesterday ${hm}`):`${t.toLocaleDateString('pl-PL')} ${hm}`;
 }
+// Cena początkowa alertu (z dnia ustawienia) i zmiana od niej: „od 517 zł · −28 zł”.
+function alertDelta(a, price){
+  if(a.firstPrice==null || price==null) return null;
+  const d=Math.round(price-a.firstPrice); return {first:Math.round(a.firstPrice), d, cls:d<0?'down':d>0?'up':'same', txt:d===0?L2('bez zmian','no change'):`${d>0?'+':'−'}${Math.abs(d)} zł`};
+}
+// Mały wykres cen alertu (każda zmiana ceny od ustawienia alertu), z linią limitu.
+function alertSpark(a){
+  const pts=(a.history||[]).filter(x=>x.price!=null); if(pts.length<2) return '';
+  const W=260, H=56, P=4, vals=[...pts.map(x=>x.price), a.maxPrice].filter(x=>x!=null), lo=Math.min(...vals), hi=Math.max(...vals), span=hi-lo||1;
+  const t0=Date.parse(pts[0].at), t1=Date.parse(pts.at(-1).at)||t0+1, x=t=>P+(W-2*P)*((Date.parse(t)-t0)/((t1-t0)||1)), y=v=>H-P-(H-2*P)*((v-lo)/span);
+  const d=pts.map((p,i)=>`${i?'L':'M'}${x(p.at).toFixed(1)} ${y(p.price).toFixed(1)}`).join('');
+  const lim=a.maxPrice!=null?`<line x1="${P}" x2="${W-P}" y1="${y(a.maxPrice).toFixed(1)}" y2="${y(a.maxPrice).toFixed(1)}" stroke="#2F7A55" stroke-dasharray="4 4" stroke-width="1.5"/>`:'';
+  const label=L2(`Zmiany ceny: od ${Math.round(pts[0].price)} zł do ${Math.round(pts.at(-1).price)} zł, najniżej ${Math.round(Math.min(...pts.map(p=>p.price)))} zł`,`Price changes: from ${Math.round(pts[0].price)} zł to ${Math.round(pts.at(-1).price)} zł, lowest ${Math.round(Math.min(...pts.map(p=>p.price)))} zł`);
+  return `<figure class="at-spark"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}" preserveAspectRatio="none">${lim}<path d="${d}" fill="none" stroke="var(--navy)" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>${pts.map(p=>`<circle cx="${x(p.at).toFixed(1)}" cy="${y(p.price).toFixed(1)}" r="2.6" fill="var(--navy)"/>`).join('')}</svg><figcaption>${esc(L2(`${pts.length} zmian ceny · najniżej ${Math.round(Math.min(...pts.map(p=>p.price)))} zł · zielona linia: Twój limit`,`${pts.length} price changes · lowest ${Math.round(Math.min(...pts.map(p=>p.price)))} zł · green line: your limit`))}</figcaption></figure>`;
+}
 // Ramka w oknie alertu: dzisiejsza najniższa cena, kiedy ją sprawdziliśmy i link do biletów u przewoźnika.
 function renderAlertToday(a, price, checkedAt, airline){
   const box=document.getElementById('alertToday'); if(!box) return;
@@ -3177,7 +3192,8 @@ function renderAlertToday(a, price, checkedAt, airline){
   const when=alertCheckedText(checkedAt);
   const sub=[a.back?L2('w obie strony, za 1 osobę','return, for 1 person'):L2('w jedną stronę, za 1 osobę','one way, for 1 person'), airline?(AIRLINES[airline]?.name||airline):'', when?L2('sprawdzono ','checked ')+when:''].filter(Boolean).join(' · ');
   const reached=price!=null && a.maxPrice!=null && price<=a.maxPrice;
-  box.innerHTML=`<div class="at-price"><span class="at-lbl">${esc(L2('Dzisiejsza cena','Today’s price'))}</span>${price!=null?`<b>${Math.round(price)} zł</b>${reached?` <span class="chip ok">${esc(L2('Poniżej limitu','Below your limit'))}</span>`:''}<small>${esc(sub)}</small>`:`<b class="at-none">${esc(L2('Jeszcze nieznana','Not known yet'))}</b><small>${esc(L2('Sprawdź aktualną cenę u przewoźnika.','Check the current price with the airline.'))}</small>`}</div>${links?`<div class="at-links">${links}</div>`:''}`;
+  const dl=alertDelta(a, price);
+  box.innerHTML=`<div class="at-price"><span class="at-lbl">${esc(L2('Dzisiejsza cena','Today’s price'))}</span>${price!=null?`<b>${Math.round(price)} zł</b>${reached?` <span class="chip ok">${esc(L2('Poniżej limitu','Below your limit'))}</span>`:''}<small>${esc(sub)}</small>${dl?`<p class="at-first">${esc(L2('Cena początkowa','Starting price'))}: <b>${dl.first} zł</b>${a.firstPriceAt?` <span class="text-soft">(${esc(fmtDay(String(a.firstPriceAt).slice(0,10)))})</span>`:''} · <span class="at-delta ${dl.cls}">${esc(dl.txt)}</span></p>`:''}${alertSpark(a)}`:`<b class="at-none">${esc(L2('Jeszcze nieznana','Not known yet'))}</b><small>${esc(L2('Sprawdź aktualną cenę u przewoźnika.','Check the current price with the airline.'))}</small>`}</div>${links?`<div class="at-links">${links}</div>`:''}`;
   box.hidden=false;
 }
 function openAlertDialog(a){
@@ -5356,7 +5372,8 @@ function alertTrip(a){ return FAV.items.find(f=>{ if(f.type!=='trip') return fal
 function alertName(a){ const t=alertTrip(a); return t ? tripName(t) : String(a.label||a.from+' → '+a.to).split(' → ').map(placeShort).join(' → '); }
 function alertCard(a){
   const when=a.currentPrice!=null?alertCheckedText(a.priceCheckedAt||a.lastCheckedAt):'';
-  const price=a.currentPrice!=null?`teraz ${Math.round(a.currentPrice)} zł${when?` (${esc(when)})`:''}`:'brak ceny';
+  const dl=alertDelta(a, a.currentPrice);
+  const price=a.currentPrice!=null?`${dl?`od ${dl.first} zł → `:''}teraz ${Math.round(a.currentPrice)} zł${dl&&dl.d?` <span class="at-delta ${dl.cls}">${esc(dl.txt)}</span>`:''}${when?` (${esc(when)})`:''}`:'brak ceny';
   return `<div class="fav-card fav-alert ${a.reached?'reached':''}"><span class="fav-ico"><i class="fa-solid fa-bell" aria-hidden="true"></i></span>
     <div class="fav-card-open"><b>${esc(alertName(a))}</b><small>${esc(a.from)} → ${esc(a.to)} · ${fmtDay(a.day)}${a.back?' – '+fmtDay(a.back):''} · do ${a.maxPrice} zł · ${ALERT_EVERY[a.everyHours]||''}</small>
       <small>${price}${a.reached?' · <span class="chip ok">Cena osiągnięta</span>':''}${a.notifiedAt?' · wysłano e-mail':''}</small></div>

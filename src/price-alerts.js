@@ -40,6 +40,8 @@ function toAlert(row) {
     notifiedPrice: money(row.notified_price_pln),
     notifiedAt: row.notified_at ? new Date(row.notified_at).toISOString() : null,
     createdAt: row.created_at ? new Date(row.created_at).toISOString() : null,
+    firstPrice: money(row.first_price_pln),
+    firstPriceAt: row.first_price_at ? new Date(row.first_price_at).toISOString() : null,
     email: row.email || undefined,
   };
 }
@@ -66,7 +68,33 @@ function validateAlert(input, today) {
 /* ---------- Azure SQL ---------- */
 function createAlertDatabase(pool) {
   const sql = require("mssql");
+  // The price trail needs the schema update (npm run migrate); until then alerts work as before without it.
+  let trail = true;
+  const noTrail = (error) => { if (/Invalid (column|object) name/i.test(error.message)) trail = false; else console.error("Price alert trail:", error.message); };
   return {
+    // The alert's price changes, oldest first (the last 60 per alert).
+    async history(ids) {
+      if (!trail || !ids.length) return new Map();
+      try {
+        const req = pool.request();
+        ids.forEach((id, i) => req.input(`a${i}`, sql.UniqueIdentifier, id));
+        const result = await req.query(`
+          SELECT alert_id, price_pln, checked_at FROM (
+            SELECT alert_id, price_pln, checked_at, ROW_NUMBER() OVER (PARTITION BY alert_id ORDER BY checked_at DESC) AS n
+            FROM dbo.PriceAlertPrice WHERE alert_id IN (${ids.map((_, i) => `@a${i}`).join(",")})) x
+          WHERE n <= 60 ORDER BY checked_at;`);
+        const out = new Map();
+        for (const row of result.recordset) {
+          const id = String(row.alert_id).toLowerCase();
+          if (!out.has(id)) out.set(id, []);
+          out.get(id).push({ price: money(row.price_pln), at: new Date(row.checked_at).toISOString() });
+        }
+        return out;
+      } catch (error) {
+        noTrail(error);
+        return new Map();
+      }
+    },
     async list(userId) {
       const result = await pool.request().input("userId", sql.UniqueIdentifier, userId)
         .query("SELECT * FROM dbo.PriceAlert WHERE user_id = @userId ORDER BY depart_day, created_at;");
@@ -126,6 +154,14 @@ function createAlertDatabase(pool) {
     async checked(id, price) {
       await pool.request().input("id", sql.UniqueIdentifier, id).input("price", sql.Decimal(10, 2), price)
         .query("UPDATE dbo.PriceAlert SET last_price_pln = @price, last_checked_at = SYSUTCDATETIME() WHERE alert_id = @id;");
+      if (!trail) return;
+      try {
+        await pool.request().input("id", sql.UniqueIdentifier, id).input("price", sql.Decimal(10, 2), price).query(`
+          UPDATE dbo.PriceAlert SET first_price_pln = @price, first_price_at = SYSUTCDATETIME() WHERE alert_id = @id AND first_price_pln IS NULL AND @price IS NOT NULL;
+          INSERT INTO dbo.PriceAlertPrice (alert_id, price_pln) VALUES (@id, @price);`);
+      } catch (error) {
+        noTrail(error);
+      }
     },
     async scanned(ids) {
       for (const id of ids) {
@@ -291,14 +327,22 @@ function createPriceAlerts({ db, flights, collector = null, sources = {}, sendEm
 
   // What the API offers a signed-in user; each alert carries its current price.
   async function list(userId) {
-    return (await db.list(userId)).map((alert) => withPrice(alert, alertPrice(flights, alert)));
+    const alerts = await db.list(userId);
+    const trail = db.history ? await db.history(alerts.map((a) => a.id)) : new Map();
+    return alerts.map((alert) => ({ ...withPrice(alert, alertPrice(flights, alert)), history: trail.get(alert.id) || [] }));
   }
 
   async function create(userId, input) {
     const alert = validateAlert(input, isoDay(now()));
     if ((await db.count(userId)) >= MAX_ALERTS_PER_USER) throw new AlertError(`Możesz mieć najwyżej ${MAX_ALERTS_PER_USER} alertów cenowych.`);
     const saved = await db.create(userId, alert);
-    return withPrice(saved, alertPrice(flights, saved));
+    // The price on the day the alert is set is its starting point ("from 517 zł").
+    const found = alertPrice(flights, saved);
+    if (found) {
+      await db.checked(saved.id, found.price);
+      Object.assign(saved, { lastPrice: found.price, firstPrice: found.price, firstPriceAt: now().toISOString() });
+    }
+    return { ...withPrice(saved, found), history: found ? [{ price: found.price, at: now().toISOString() }] : [] };
   }
 
   // Changing an alert: the most to pay, how often to check and its name. The route and days stay; a new trip needs a new alert.

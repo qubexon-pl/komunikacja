@@ -443,6 +443,29 @@ BEGIN
 END;
 GO
 
+-- Price alerts: the first price seen (to show how the price moved since the alert was set) and every change of the
+-- alert's price (route out + back, cheapest), for the trail in the app. Ticket prices themselves are kept in
+-- dbo.FlightPriceHistory.
+IF COL_LENGTH(N'dbo.PriceAlert', N'first_price_pln') IS NULL
+    ALTER TABLE dbo.PriceAlert ADD first_price_pln DECIMAL(10,2) NULL, first_price_at DATETIME2(0) NULL;
+GO
+UPDATE dbo.PriceAlert SET first_price_pln = last_price_pln, first_price_at = COALESCE(last_checked_at, created_at)
+WHERE first_price_pln IS NULL AND last_price_pln IS NOT NULL;
+GO
+IF OBJECT_ID(N'dbo.PriceAlertPrice', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.PriceAlertPrice (
+        price_id BIGINT IDENTITY(1,1) NOT NULL,
+        alert_id UNIQUEIDENTIFIER NOT NULL,
+        price_pln DECIMAL(10,2) NULL,
+        checked_at DATETIME2(0) NOT NULL CONSTRAINT DF_PriceAlertPrice_At DEFAULT (SYSUTCDATETIME()),
+        CONSTRAINT PK_PriceAlertPrice PRIMARY KEY (price_id),
+        CONSTRAINT FK_PriceAlertPrice_Alert FOREIGN KEY (alert_id) REFERENCES dbo.PriceAlert (alert_id) ON DELETE CASCADE
+    );
+    CREATE INDEX IX_PriceAlertPrice_Alert ON dbo.PriceAlertPrice (alert_id, checked_at);
+END;
+GO
+
 IF OBJECT_ID(N'dbo.FlightPriceHistory', N'U') IS NULL
 BEGIN
     CREATE TABLE dbo.FlightPriceHistory (
