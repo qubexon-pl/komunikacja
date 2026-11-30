@@ -192,5 +192,13 @@
       :(prep.pack||[]).map((g,gi)=>`<fieldset class="pr-group"><legend>${esc(g.n)} <small>${(g.i||[]).filter(x=>x.d).length}/${(g.i||[]).length}</small></legend>${(g.i||[]).map((x,j)=>box(x,`p:${gi}:${j}`)).join('')}${edit?`<form class="pr-add" data-prep-add="p:${gi}"><input name="t" maxlength="120" required placeholder="${esc(t('Dodaj rzecz','Add an item'))}"><button type="submit" class="btn-ghost" aria-label="${esc(t('Dodaj','Add'))}"><i class="fa-solid fa-plus" aria-hidden="true"></i></button></form>`:''}</fieldset>`).join('');
     return `<section class="prep"><div class="run-prog pr-prog" role="progressbar" aria-valuemin="0" aria-valuemax="${c.total}" aria-valuenow="${c.done}"><span style="width:${c.total?Math.round(c.done/c.total*100):0}%"></span></div><p class="pr-sum">${esc(t(`Gotowe ${c.done} z ${c.total}`,`${c.done} of ${c.total} done`))}</p>${tabs}${body}${edit?`<button type="button" class="btn-ghost pr-reset" data-prep-suggest><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> ${esc(t('Dołóż propozycje dla tej podróży','Add suggestions for this trip'))}</button>`:''}</section>`;
   }
-  root.PVD={prepDefaults, prepMerge, prepCount, prepHtml, STATES, STATE_LABEL, tzOffset, todayAt, daysBetween, lifecycle, nextActions, artUrl, fallbackArt, sceneSvg, heroHtml, stateMenuHtml, nextHtml, journeyHtml, exploreHtml, secondaryHtml, supportHtml, order, esc};
+  // ---------- Wspólna pamięć obrazów celów (pulpit, Moje podróże, odkrywanie) ----------
+  // Klucz: nazwa celu i położenie z dokładnością ~1 km. Zapisane na urządzeniu na 30 dni; obraz pochodzi z artykułu o
+  // mieście (serwer trzyma go 30 dni) albo z malowanej sceny. Nic nie jest generowane przy każdej wizycie.
+  const ART_KEY='pv.art.v1', ART_TTL=30*DAY;
+  const artKey=(name, lat, lon)=>`${String(name||'').toLowerCase().trim()}|${lat!=null?(+lat).toFixed(2):''}|${lon!=null?(+lon).toFixed(2):''}`;
+  function artRead(){ try{ return JSON.parse(root.localStorage?.getItem(ART_KEY)||'{}')||{}; }catch(e){ return {}; } }
+  function artGet(key){ const v=artRead()[key]; return v&&Date.now()-v.at<ART_TTL?v:null; }
+  function artPut(key, v){ try{ const all=artRead(); all[key]={...v, at:Date.now()}; const keys=Object.keys(all); if(keys.length>120) keys.sort((a,b)=>all[a].at-all[b].at).slice(0,keys.length-120).forEach(k=>delete all[k]); root.localStorage?.setItem(ART_KEY, JSON.stringify(all)); }catch(e){} }
+  root.PVD={PAINT_FILTER, artKey, artGet, artPut, prepDefaults, prepMerge, prepCount, prepHtml, STATES, STATE_LABEL, tzOffset, todayAt, daysBetween, lifecycle, nextActions, artUrl, fallbackArt, sceneSvg, heroHtml, stateMenuHtml, nextHtml, journeyHtml, exploreHtml, secondaryHtml, supportHtml, order, esc};
 })(typeof window!=='undefined'?window:globalThis);

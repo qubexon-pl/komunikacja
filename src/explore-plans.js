@@ -136,6 +136,14 @@ function createExplorePlans(pool) {
         return r.recordset.map(rowOf);
       });
     },
+    // Every plan of a user in one query (the trip list: no query per trip).
+    async listAll(userId) {
+      return run(async () => {
+        const r = await pool.request().input("userId", sql.UniqueIdentifier, userId)
+          .query("SELECT TOP 600 plan_id, trip_tid, doc, version, updated_at FROM dbo.ExplorePlan WHERE user_id = @userId;");
+        return r.recordset.map(rowOf);
+      });
+    },
     async save(userId, planId, tripTid, input, version) {
       if (!ID.test(planId || "") || !ID.test(tripTid || "")) throw bad("Nieprawidłowy plan.");
       const doc = normalizePlan(input);
@@ -200,4 +208,16 @@ function summarizePlans(plans, today = "") {
   };
 }
 
-module.exports = { MAX_PLACES, MAX_PLANS_PER_TRIP, createExplorePlans, normalizePlan, settingsOf, summarizePlans };
+// The trip list's sightseeing line (same rule as PVT.exploreAgg in the browser): plans with content, unique places
+// (one place in two plans counts once), entries on days and days with a plan.
+function aggregatePlans(plans) {
+  const ps = (plans || []).filter((p) => p && Array.isArray(p.places)), ids = new Set(), days = new Set();
+  let entries = 0;
+  for (const p of ps) for (const x of p.places) {
+    ids.add(x.key || x.wiki || `${String(x.name || "").toLowerCase().trim()}|${x.lat != null ? (+x.lat).toFixed(3) : ""}|${x.lon != null ? (+x.lon).toFixed(3) : ""}`);
+    if (x.day) { entries += 1; days.add(x.day); }
+  }
+  return { plans: ps.filter((p) => p.places.length || Object.keys(p.days || {}).length).length, places: ids.size, entries, days: days.size };
+}
+
+module.exports = { MAX_PLACES, MAX_PLANS_PER_TRIP, createExplorePlans, normalizePlan, settingsOf, summarizePlans, aggregatePlans };

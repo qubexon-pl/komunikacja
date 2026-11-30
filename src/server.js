@@ -42,7 +42,7 @@ const { createAttractions } = require("./attractions");
 const { createCityAsk } = require("./city-ask");
 const { createLlm } = require("./llm");
 const { createAiPlanner, createPlanStore, createAnthropicClient } = require("./ai-planner");
-const { createExplorePlans, summarizePlans } = require("./explore-plans");
+const { createExplorePlans, summarizePlans, aggregatePlans } = require("./explore-plans");
 const { createDayPlanner } = require("./day-planner");
 const { createPlaceCatalog, fromAttraction } = require("./place-catalog");
 const { createDiscoverPlaces } = require("./discover-places");
@@ -675,6 +675,22 @@ async function serveTripDashboard(req, res, url, placeInfo, explorePlans) {
     about: about?.found ? { title: about.title, image: about.image || null, url: about.url, country: about.facts?.country || null, timeZone: about.facts?.timeZone || null } : null,
     explore: plans ? summarizePlans(plans, today) : null,
   });
+}
+
+// My Trips in one request: the sightseeing line of every trip (one query for all plans) and the destination picture
+// and country for trips the device has no picture for yet (`need`, at most 12, answers stored 30 days on the server).
+async function serveTripsSummary(req, res, url, placeInfo, explorePlans) {
+  const need = (url.searchParams.get("need") || "").split("~").slice(0, 12).map((x) => x.split("|")).filter((x) => x.length === 4 && /^[a-z0-9]{6,24}$/.test(x[0]) && x[1] && Number.isFinite(+x[2]) && Number.isFinite(+x[3]));
+  const lang = url.searchParams.get("lang") === "en" ? "en" : "pl";
+  const [plans, abouts] = await Promise.all([
+    explorePlans ? explorePlans.listAll(req.user.id).catch(() => null) : null,
+    Promise.all(need.map(([tid, name, lat, lon]) => (placeInfo ? placeInfo({ name: name.slice(0, 100), lat: +lat, lon: +lon, lang }).catch(() => null) : null).then((a) => [tid, a]))),
+  ]);
+  const explore = {};
+  if (plans) { const by = new Map(); for (const p of plans) (by.get(p.trip) || by.set(p.trip, []).get(p.trip)).push(p); for (const [tid, list] of by) explore[tid] = aggregatePlans(list); }
+  const art = {};
+  for (const [tid, a] of abouts) if (a?.found) art[tid] = { image: a.image || null, country: a.facts?.country || null, timeZone: a.facts?.timeZone || null, url: a.url || null };
+  json(res, 200, { explore: plans ? explore : null, art });
 }
 
 async function serveAiPlan(req, res, url, aiPlanner, segments, cityAsk = null) {
@@ -1843,6 +1859,10 @@ function createServer({ database, auth, fetchSource = fetch, geocode = createGeo
         }
         if (segments[1] === "preferences" && segments.length === 2) {
           await servePreferences(req, res, auth);
+          return;
+        }
+        if (segments[1] === "trips-summary" && segments.length === 2 && req.method === "GET") {
+          await serveTripsSummary(req, res, url, placeInfo, explorePlans);
           return;
         }
         if (segments[1] === "trip-dashboard" && segments.length === 2 && req.method === "GET") {
