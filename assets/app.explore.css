@@ -289,3 +289,12 @@ a.xa-mapbtn{display:grid; place-items:center; text-decoration:none}
 .run .xp-ai{background:rgba(255,255,255,.12); color:#fff} .run .xp-ai i{color:var(--pv-gold, #F4C75E)}
 .run .xp-proposal{color:var(--ink)}
 .xp-proposal p{margin:6px 0; font-size:.82rem}
+/* Odkrywaj → W okolicy (etap 7) */
+.disc-ctl{display:flex; flex-wrap:wrap; align-items:end; gap:8px 12px; margin:8px 0}
+.disc-ctl .xa-seg button[disabled]{opacity:.45}
+.disc-r select{min-height:36px; padding:2px 8px; border:1px solid var(--card-border, #dbe3ee); border-radius:10px; background:var(--bg, #fff); color:var(--ink); font:inherit; font-size:.84rem}
+.disc-cats .xa-kind i{font-size:.72rem; margin-right:3px}
+.disc-fresh{margin:0 0 8px; font-size:.76rem; color:var(--ink-soft)} .disc-fresh.stale{color:#9a3412}
+.xp-save{min-height:32px; font-size:.76rem; padding:2px 10px}
+.xp-saved{font-size:.74rem; font-weight:700; color:#2b8a3e; white-space:nowrap}
+.xp-det p{margin:0; font-size:.82rem}

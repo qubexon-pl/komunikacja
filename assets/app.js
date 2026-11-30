@@ -6717,7 +6717,7 @@ function exploreBox(f, c, more){
     :XP.tab==='mine'?PVP.collectionHtml(plan, {days, filter:EXP.filter, open:EXP.open, edit, t:L2, save, proposal:EXP.proposal, ai:edit&&!!AIP.ask, aiBusy:!!EXP.aiBusy})
     :XP.tab==='ask'?PVX.askHtml({thread:XP.chats.get(`${f.tid}|${localKey(c)}`)||[], busy:XP.asking===`${f.tid}|${localKey(c)}`, err:XP.askErr, byId, inPlan, edit, t:L2, city:xpCityName(c)})
     :XP.tab==='more'?(doc?`<button type="button" class="btn-ghost xp-back" data-xa-tab="plan"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> ${esc(L2('Wróć do planu dni','Back to day plans'))}</button>`:'')+more()
-    :PVX.scopeHtml(XP.scope, XP.country.get(xpCountryKey(c))?.country||XP.info.get(key)?.facts?.country||'', L2)+(XP.scope==='country'?xpCountryList(f,c,inPlan,edit)
+    :PVX.scopeHtml(XP.scope, XP.country.get(xpCountryKey(c))?.country||XP.info.get(key)?.facts?.country||'', L2)+(XP.scope==='near'?discPanel(f,c,plan,edit):XP.scope==='country'?xpCountryList(f,c,inPlan,edit)
       :PVX.attrListHtml({data, kind:XP.kind, limit:XP.limit, inPlan, edit, err:XP.err.get(key)||'', t:L2})+(edit&&!doc&&data?.attractions?.length?`<button type="button" class="btn-grad xa-suggbtn" data-xp-sugg-open><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> ${esc(L2('Zaproponuj trasę na mój czas','Suggest a route for my time'))}</button>`:''));
   const g=xpGroups(f.trip).find(x=>x.city===localKey(c)), base=c.dayTrip?tripCities(f.trip,f).find(x=>!x.dayTrip):null;
   const trip=c.dayTrip?PVX.dayTripHtml({name:xpCityName(c), base:base?xpCityName(base):'', km:base?PVX.km(base.centre,c.centre):null, day:g?.day||'', days:xpTripDays(f), edit, t:L2}):'';
@@ -6896,6 +6896,8 @@ document.addEventListener('submit', e=>{
 // Miejsce wpisane przez podróżnego: z podpowiedzi ma położenie od razu, wpisane ręcznie szukamy w mieście podróży.
 async function xpGeocode(c, name, pick){
   if(pick && pick.label===name) return pick.point;
+  // Link z mapy (Google, OpenStreetMap, Apple, geo:) albo współrzędne — bez szukania po nazwie.
+  const link=window.PVP?.parseMapLink(name); if(link) return [link.lat, link.lon];
   const city=xpCityName(c), q=name.toLowerCase().includes(city.toLowerCase())?name:`${name}, ${city}`, ctr=xpCtx(c).centre;
   const r=await fetch('/api/geocode?'+new URLSearchParams({q, scope:'world'})).then(x=>x.ok?x.json():null).catch(()=>null);
   const p=r?.places?.[0]?.points?.[0]; return p && PVX.km(ctr,{lat:p[0],lon:p[1]})<60?p:null;
@@ -6933,8 +6935,50 @@ async function xpAddManual(f, form){
   if(items.length>=XP_MAX){ toast(L2(`W trasie jednego miasta mieści się ${XP_MAX} miejsc.`,`A city route holds up to ${XP_MAX} places.`)); return; }
   const at=await xpGeocode(c, name, XP.pick);
   XP.adding=false; XP.addDraft=''; XP.pick=null; XP.focus='';
-  const id=xpId(); xpSave(f, key, [...items, {id, name:name.slice(0,120), note:note.slice(0,160), lat:at?+(+at[0]).toFixed(5):null, lon:at?+(+at[1]).toFixed(5):null, manual:true}]);
+  // Z linku mapy: nazwa z adresu w tym miejscu (albo „Miejsce z mapy”), a link nie staje się nazwą.
+  let label=name;
+  if(window.PVP?.parseMapLink(name) && at){ label=L2('Miejsce z mapy','Place from the map'); try{ const r=await fetch('/api/geocode/reverse?'+new URLSearchParams({lat:(+at[0]).toFixed(5), lon:(+at[1]).toFixed(5)})); const pl=r.ok?(await r.json())?.place:null; if(pl?.label) label=String(pl.label).split(',').slice(0,2).join(','); }catch(e){} }
+  const id=xpId(); xpSave(f, key, [...items, {id, name:label.slice(0,120), note:note.slice(0,160), lat:at?+(+at[0]).toFixed(5):null, lon:at?+(+at[1]).toFixed(5):null, manual:true}]);
   XP.tab='plan'; if(at) xpAskFrom(f, id); else toast(at?L2(`Dodano do planu: ${name}`,`Added to plan: ${name}`):L2(`Dodano: ${name} (nie znaleźliśmy go na mapie, więc bez odległości)`,`Added: ${name} (not found on the map, so no distance)`));
+}
+/* ---------- Odkrywaj → W okolicy (etap 7) ----------
+   Wspólny katalog miejsc (serwer) najpierw, OpenStreetMap tylko gdy trzeba; wokół centrum, noclegu albo mojego
+   położenia (za zgodą), w wybranym promieniu i rodzajach. Zapisane trafiają do „Moich miejsc” bez dnia. */
+const XDISC={from:'centre', radius:2, cats:['history','museum','view','nature'], data:null, busy:false, err:'', open:'', at:null, key:''};
+function discPoint(f,c){ const x=xpCtx(c); return XDISC.from==='me'&&XDISC.at?XDISC.at:XDISC.from==='home'&&x.home?x.home:x.centre; }
+async function discLoad(f, c, refresh=false){
+  const p=discPoint(f,c); if(!p) return;
+  const key=[p.lat.toFixed(3), p.lon.toFixed(3), XDISC.radius, XDISC.cats.join(','), xpLang()].join('|');
+  if(!refresh && XDISC.key===key && (XDISC.data||XDISC.busy)) return;
+  XDISC.key=key; XDISC.busy=true; XDISC.err=''; renderTripPage();
+  const ctl=new AbortController(); XDISC.ctl?.abort(); XDISC.ctl=ctl;   // starsze zapytanie jest anulowane
+  try{
+    const r=await fetch('/api/places/discover?'+new URLSearchParams({lat:p.lat.toFixed(4), lon:p.lon.toFixed(4), radius:XDISC.radius, cats:XDISC.cats.join(','), lang:xpLang(), ...(refresh?{refresh:'1'}:{})}), {signal:ctl.signal});
+    const d=await r.json().catch(()=>({}));
+    if(XDISC.key!==key) return;
+    if(!r.ok) throw new Error(d.error||L2('Odkrywanie miejsc jest chwilowo niedostępne.','Discovery is unavailable right now.'));
+    XDISC.data=d;
+  }catch(e){ if(e.name==='AbortError') return; XDISC.err=e.message; }
+  XDISC.busy=false; renderTripPage();
+}
+function discLocate(f,c){
+  if(!navigator.geolocation){ toast(L2('To urządzenie nie podaje położenia.','This device does not share its location.')); return; }
+  XDISC.busy=true; renderTripPage();
+  navigator.geolocation.getCurrentPosition(pos=>{ XDISC.at={lat:pos.coords.latitude, lon:pos.coords.longitude}; XDISC.busy=false; discLoad(f,c); },
+    ()=>{ XDISC.busy=false; XDISC.from='centre'; toast(L2('Bez zgody na położenie szukamy wokół centrum.','Without location access we search around the centre.')); discLoad(f,c); }, {timeout:10000, maximumAge:120000});
+}
+function discPanel(f, c, plan, edit){
+  if(!XDISC.data && !XDISC.busy && !XDISC.err) setTimeout(()=>discLoad(f,c),0);
+  const saved=new Set((plan?.places||[]).map(p=>p.key||(p.wiki?`wd:${p.wiki}`:'')).filter(Boolean));
+  return PVP.discoverHtml({...XDISC, saved, hasHome:!!xpCtx(c).home, edit:edit&&!!plan, t:L2});
+}
+function discSave(f, c, key){
+  const p=XDISC.data?.places?.find(x=>x.key===key), plan=expPlan(f, localKey(c)); if(!p || !plan) return;
+  if(plan.places.some(x=>x.key===key)) return;
+  if(plan.places.length>=120){ toast(L2('W planie mieści się 120 miejsc.','A plan holds up to 120 places.')); return; }
+  const kind={history:'sight', museum:'museum', nature:'park', view:'view', beach:'beach', family:'park', food:'food', shopping:'square', activity:'park'}[p.category]||'sight';
+  plan.places.push({id:xpId(), key:p.key, name:p.name, lat:p.lat, lon:p.lon, kind, min:p.visitMin||60, priority:'pref', day:'', added:Date.now(), ...(p.desc?{desc:String(p.desc).slice(0,300)}:{}), ...(p.image?{img:p.image}:{}), ...(p.sourceUrl?{url:p.sourceUrl}:{}), ...(p.openingHours?{note:L2(`Godziny: ${p.openingHours}`,`Hours: ${p.openingHours}`).slice(0,400)}:{})});
+  expTouch(f, plan); renderTripPage(); toast(L2(`Zapisano w „Moich miejscach”: ${p.name}`,`Saved to “My places”: ${p.name}`));
 }
 function xpMove(f, id, dir){
   const c=aiCity(f), key=localKey(c), list=xpItems(f.trip,key), i=list.findIndex(x=>x.id===id), j=i+dir; if(i<0||j<0||j>=list.length) return;
@@ -7033,7 +7077,13 @@ function xpClick(e, f){
   if((b=g('[data-xp-trip]'))){ const key=localKey(c), on=b.dataset.xpTrip==='on', st=xpTripState(f,c);
     xpSave(f, key, xpItems(f.trip,key), {inTrip:on, day:on?st.day:'', name:xpCityName(c)});
     toast(on?L2('Zwiedzanie dodane do podróży: ikona „Zwiedzanie” jest w przebiegu podróży.','Sightseeing added to the trip: see the “Sightseeing” icon in the trip’s stages.'):L2('Zwiedzanie usunięte z przebiegu podróży.','Sightseeing removed from the trip’s stages.')); return true; }
-  if((b=g('[data-xp-scope]'))){ XP.scope=b.dataset.xpScope==='country'?'country':'city'; renderTripPage(); return true; }
+  if((b=g('[data-xp-scope]'))){ XP.scope=['country','near'].includes(b.dataset.xpScope)?b.dataset.xpScope:'city'; renderTripPage(); return true; }
+  // Odkrywaj → W okolicy
+  if((b=g('[data-disc-from]'))){ XDISC.from=b.dataset.discFrom; XDISC.data=null; if(XDISC.from==='me') discLocate(f,c); else discLoad(f,c); return true; }
+  if((b=g('[data-disc-cat]'))){ const k=b.dataset.discCat; XDISC.cats=XDISC.cats.includes(k)?XDISC.cats.filter(x=>x!==k):[...XDISC.cats,k]; XDISC.data=null; discLoad(f,c); return true; }
+  if(g('[data-disc-refresh]')){ discLoad(f,c,true); return true; }
+  if((b=g('[data-disc-open]'))){ XDISC.open=XDISC.open===b.dataset.discOpen?'':b.dataset.discOpen; renderTripPage(); return true; }
+  if((b=g('[data-disc-save]'))){ discSave(f,c,b.dataset.discSave); return true; }
   if((b=g('[data-xp-maxkm]'))){ XP.maxKm=+b.dataset.xpMaxkm||0; XP.countryLimit=30; renderTripPage(); return true; }
   if(g('[data-xp-country-more]')){ XP.countryLimit+=30; renderTripPage(); return true; }
   if(g('[data-xp-country-retry]')){ XP.countryErr.delete(xpCountryKey(c)); renderTripPage(); return true; }
@@ -7908,6 +7958,7 @@ document.addEventListener('change', e=>{
   if(ds){ const f=findTrip(TRIPV.id), c=f&&aiCity(f); if(!c || f.shared) return; const key=localKey(c), v=ds.value;
     XP.startEdit=v==='custom'; if(XP.startEdit) XP.focus='xpStartName';
     xpSave(f, key, xpItems(f.trip,key), {startFrom:v==='home'?'':v, ...(v!=='custom'?{startLat:'', startLon:'', startName:''}:{})}); return; }
+  const dr=e.target.closest('[data-disc-radius]'); if(dr){ const f=findTrip(TRIPV.id), c=f&&aiCity(f); if(!c) return; XDISC.radius=+dr.value||2; XDISC.data=null; discLoad(f,c); return; }
   const mp=e.target.closest('[data-xp-mappick]'); if(mp){ if(mp.value) xpMapPick(mp.value); mp.value=''; return; }
   const db=e.target.closest('[data-xp-daybudget]');
   if(db){ const f=findTrip(TRIPV.id), c=f&&aiCity(f); if(!c || f.shared) return; const key=localKey(c), v=+db.value; if(v>=30&&v<=720){ xpSave(f, key, xpItems(f.trip,key), {budget:v}); if(XP.sugg){ xpSuggest(f,c,v); renderTripPage(); } } return; }
