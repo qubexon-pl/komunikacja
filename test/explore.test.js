@@ -140,7 +140,7 @@ test("endpoints: attractions are public, Zapytaj needs a session and the same or
   assert.equal(r.status, 200);
   assert.equal((await r.json()).answer, "Odpowiedź");
   const status = await fetch(`${base}/api/ai/status`, { headers: { Cookie: "rzbus_session=ok" } });
-  assert.deepEqual(await status.json(), { enabled: false, ask: true });
+  assert.deepEqual(await status.json(), { enabled: false, ask: true, agent: false });
 });
 
 function loadPVX() { const context = { URLSearchParams }; vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "assets/app.explore.js"), "utf8"), context); return context.PVX; }
