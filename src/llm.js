@@ -71,7 +71,8 @@ function createLlm({ env = process.env, fetchSource = fetch, anthropic = null } 
   }
 
   let azureToken = null;
-  async function askOpenAI(ask) {
+  // URL and headers of the chat completions endpoint (Azure OpenAI or the OpenAI API).
+  async function openaiTarget() {
     const headers = { "content-type": "application/json" };
     let url;
     if (provider() === "azure-openai") {
@@ -91,6 +92,10 @@ function createLlm({ env = process.env, fetchSource = fetch, anthropic = null } 
       url = `${(get("OPENAI_BASE_URL") || "https://api.openai.com/v1").replace(/\/+$/, "")}/chat/completions`;
       headers.authorization = `Bearer ${get("OPENAI_API_KEY")}`;
     }
+    return { url, headers };
+  }
+  async function askOpenAI(ask) {
+    const { url, headers } = await openaiTarget();
     if (!model()) throw new Error(`${ask.name}: set the model or deployment name`);
     const res = await fetchSource(url, {
       method: "POST", headers, signal: AbortSignal.timeout(ask.timeoutMs || 60000),
@@ -110,6 +115,97 @@ function createLlm({ env = process.env, fetchSource = fetch, anthropic = null } 
     return JSON.parse(choice.message.content);
   }
 
+  /* An agent: the model calls the given tools (each { name, description, schema, run(input) }) as many times as it
+     needs, up to maxSteps rounds, then answers with JSON that follows ask.schema. Tool results go back as JSON;
+     a tool that throws answers { error } so the model can try something else. Every call is logged in trace.
+     Works with Claude (Claude API or Microsoft Foundry) and with OpenAI-style chat completions. */
+  async function runAgent(ask) {
+    const p = provider();
+    if (p === "none") throw new Error(`${ask.name}: no model configured`);
+    const tools = ask.tools || [], byName = new Map(tools.map((t) => [t.name, t]));
+    const maxSteps = ask.maxSteps || 8, trace = [];
+    async function call(name, input) {
+      const tool = byName.get(name);
+      const started = Date.now();
+      let out;
+      try {
+        if (!tool) throw new Error(`unknown tool ${name}`);
+        out = await tool.run(input && typeof input === "object" ? input : {});
+      } catch (error) {
+        out = { error: String(error?.message || error).slice(0, 300) };
+      }
+      trace.push({ tool: name, ms: Date.now() - started, ...(out?.error ? { error: out.error } : {}) });
+      return JSON.stringify(out ?? null).slice(0, ask.toolResultMax || 24000);
+    }
+    const finish = "You have used all the tool calls you may make. Do not call any more tools: give the final answer now, from what you already know.";
+
+    if (p === "azure-openai" || p === "openai") {
+      const { url, headers } = await openaiTarget();
+      if (!model()) throw new Error(`${ask.name}: set the model or deployment name`);
+      const messages = [{ role: "system", content: ask.system }, { role: "user", content: ask.user }];
+      const fns = tools.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.schema, strict: true } }));
+      for (let step = 0; ; step += 1) {
+        const last = step >= maxSteps;
+        if (last) messages.push({ role: "user", content: finish });
+        const res = await fetchSource(url, {
+          method: "POST", headers, signal: AbortSignal.timeout(ask.timeoutMs || 90000),
+          body: JSON.stringify({
+            model: model(), max_completion_tokens: (ask.maxTokens || 8000) * 2, messages,
+            ...(fns.length ? { tools: fns, tool_choice: last ? "none" : "auto" } : {}),
+            response_format: { type: "json_schema", json_schema: { name: ask.name, strict: true, schema: ask.schema } },
+          }),
+        });
+        const body = await res.json().catch(() => null);
+        if (res.status === 400 && body?.error?.code === "content_filter") throw refusal(ask.name);
+        if (!res.ok) throw new Error(`${ask.name}: HTTP ${res.status} ${body?.error?.message || ""}`.trim());
+        const choice = body?.choices?.[0], msg = choice?.message;
+        if (msg?.refusal || choice?.finish_reason === "content_filter") throw refusal(ask.name);
+        const calls = Array.isArray(msg?.tool_calls) ? msg.tool_calls : [];
+        if (calls.length && !last) {
+          messages.push(msg);
+          const outs = await Promise.all(calls.map((c) => { let input = {}; try { input = JSON.parse(c.function?.arguments || "{}"); } catch {} return call(c.function?.name, input); }));
+          calls.forEach((c, i) => messages.push({ role: "tool", tool_call_id: c.id, content: outs[i] }));
+          continue;
+        }
+        if (typeof msg?.content !== "string") throw new Error(`${ask.name}: no text`);
+        return { result: JSON.parse(msg.content), trace, steps: step + 1 };
+      }
+    }
+
+    const c = claudeClient();
+    const messages = [{ role: "user", content: ask.user }];
+    const defs = tools.map((t) => ({ name: t.name, description: t.description, input_schema: t.schema, strict: true }));
+    for (let step = 0; ; step += 1) {
+      const last = step >= maxSteps;
+      if (last) messages.push({ role: "user", content: finish });
+      const request = {
+        model: model(),
+        max_tokens: ask.maxTokens || 16000,
+        system: ask.system,
+        tools: defs,
+        tool_choice: { type: last ? "none" : "auto" },
+        output_config: { effort: ask.effort || "medium", format: { type: "json_schema", schema: ask.schema } },
+        messages,
+      };
+      const options = { timeout: ask.timeoutMs || 120000 };
+      const response = foundry()
+        ? await c.messages.create(request, options)
+        : await c.beta.messages.create({ ...request, betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" }, options);
+      if (response.stop_reason === "refusal") throw refusal(ask.name);
+      if (response.stop_reason === "max_tokens") throw Object.assign(new Error(`${ask.name}: answer too long`), { tooLong: true });
+      const uses = (response.content || []).filter((b) => b.type === "tool_use");
+      if (response.stop_reason === "tool_use" && uses.length && !last) {
+        messages.push({ role: "assistant", content: response.content });
+        const outs = await Promise.all(uses.map((u) => call(u.name, u.input)));
+        messages.push({ role: "user", content: uses.map((u, i) => ({ type: "tool_result", tool_use_id: u.id, content: outs[i] })) });
+        continue;
+      }
+      const out = (response.content || []).filter((b) => b.type === "text").map((b) => b.text).join("");
+      if (!out) throw new Error(`${ask.name}: no text (stop_reason ${response.stop_reason})`);
+      return { result: JSON.parse(out), trace, steps: step + 1, model: response.model || model() };
+    }
+  }
+
   // Asks the model and parses its JSON answer. A refusal throws an error with .refusal = true.
   async function askJson(ask) {
     const p = provider();
@@ -117,7 +213,7 @@ function createLlm({ env = process.env, fetchSource = fetch, anthropic = null } 
     return p === "azure-openai" || p === "openai" ? askOpenAI(ask) : askClaude(ask);
   }
   const label = () => ({ foundry: "Microsoft Foundry (Claude)", "azure-openai": "Azure OpenAI", openai: "OpenAI API", claude: "Claude API", none: "—" })[provider()];
-  return { askJson, provider, model, enabled: () => provider() !== "none", label };
+  return { askJson, runAgent, provider, model, enabled: () => provider() !== "none", label };
 }
 const refusal = (name) => Object.assign(new Error(`${name}: refusal`), { refusal: true });
 

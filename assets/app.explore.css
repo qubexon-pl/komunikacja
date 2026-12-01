@@ -486,3 +486,25 @@ a.xa-mapbtn{display:grid; place-items:center; text-decoration:none}
 .xp-dayrow>button{flex:1 1 0; min-width:0; min-height:44px; padding:0 8px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; justify-content:center}
 .xp-done.on{background:#2F7A55; border-color:#2F7A55; color:#fff}
 .xa-daydone{color:#2F7A55; font-size:.78rem; margin-left:4px}
+
+/* Agent AI: cały plan zwiedzania z formularza (docs/AI_PLAN_AGENT.md) */
+.ag-open{display:flex; align-items:center; justify-content:center; gap:8px; width:100%; margin:0 0 10px; padding:10px 14px; border-radius:12px; font-weight:700}
+.ag-modal .xp-modal-box{width:min(640px, 100%); padding-bottom:calc(16px + env(safe-area-inset-bottom,0px))}
+.ag-head{display:flex; align-items:center; justify-content:space-between; gap:8px} .ag-head h4{margin:0; display:flex; gap:8px; align-items:center}
+.ag-x{min-width:40px; min-height:40px; border-radius:99px}
+.ag-lead{margin:6px 0 12px; font-size:.84rem; color:var(--ink-soft)}
+.ag-form{display:grid; gap:12px}
+.ag-form .ai-selects input{font:inherit; font-weight:400; padding:7px 10px; border-radius:10px; border:1.5px solid var(--card-border); background:var(--bg-alt); color:var(--ink); min-width:0; width:100%; box-sizing:border-box}
+.ag-flags{display:flex; flex-wrap:wrap; gap:8px 16px; font-size:.84rem} .ag-flags label{display:inline-flex; align-items:center; gap:6px; min-height:32px}
+.ag-err{margin:0; padding:8px 10px; border-radius:10px; background:rgba(218,41,28,.08); color:var(--red); font-size:.84rem}
+.ag-prop{margin:0 0 10px} .ag-prop p{margin:6px 0}
+.xp-proposal .ag-days{list-style:none; padding:0; margin:8px 0; display:grid; gap:10px}
+.ag-day{padding:8px 10px; border-radius:10px; background:var(--bg-alt, rgba(0,0,0,.03))} .ag-day > small{display:block; margin:2px 0 0}
+.ag-day ol{margin:6px 0; padding-left:18px} .ag-day li{margin:3px 0}
+.ag-t{font-variant-numeric:tabular-nums; font-weight:700}
+.ag-tips{margin:4px 0 8px; padding-left:18px; font-size:.8rem}
+/* Okno agenta nad dolnym paskiem i pod górnym (telefon): cały formularz z przyciskiem jest widoczny. */
+.ag-modal{box-sizing:border-box; padding:var(--app-top,0px) 0 calc(var(--app-bottom,0px) + env(safe-area-inset-bottom,0px))}
+.ag-modal .xp-modal-box{max-height:calc(100dvh - var(--app-top,0px) - var(--app-bottom,0px) - env(safe-area-inset-bottom,0px) - 8px); padding-bottom:16px}
+@media (min-width:768px){ .ag-modal{padding:24px} .ag-modal .xp-modal-box{max-height:calc(100dvh - 48px)} }
+.ag-day li > small{display:inline; margin:0} .ag-day li > small.ag-note{display:block; margin:1px 0 0}
