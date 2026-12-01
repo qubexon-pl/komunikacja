@@ -227,6 +227,9 @@ a.xa-mapbtn{display:grid; place-items:center; text-decoration:none}
 .xp-dayttl{display:flex; align-items:center; justify-content:space-between; gap:8px}
 .xp-dayttl h4{margin:0; font-size:1rem}
 .xp-gear{width:36px; height:36px; box-shadow:none; border:1px solid var(--card-border, #dbe3ee)}
+/* „Gotowe” w wierszu tytułu dnia, obok ustawień */
+.xp-ttlacts{display:flex; align-items:center; gap:8px; flex:none}
+.xp-ttlacts .xp-done{min-height:36px; padding:0 14px; border-radius:999px; font-size:.84rem; white-space:nowrap; display:inline-flex; align-items:center; gap:6px}
 .xp-sum{margin:0; font-size:.82rem; font-weight:600} .xp-sum small{color:var(--ink-soft); font-weight:500}
 .xp-free{color:#2b8a3e}
 .xp-conf{list-style:none; margin:0; padding:8px 10px; border-radius:10px; background:#fff4e6; color:#9a3412; font-size:.78rem; display:grid; gap:4px}
@@ -249,6 +252,14 @@ a.xa-mapbtn{display:grid; place-items:center; text-decoration:none}
 /* ===== Oś dnia (etap 3) i tryb zwiedzania (etap 4) ===== */
 .xp-split{display:grid; gap:12px}
 .xp-mapcol{min-width:0}
+/* Telefon i tablet: bez mapy pod osią dnia — mapa otwiera się pod miejscem, które klikniesz. */
+@media (max-width:1023.98px){
+  .xp-split>.xp-mapcol{display:none}
+  .xp-tl li.tl-visit>.xp-mapcol{grid-column:1/-1; margin:2px 0 12px; animation:xpMapIn .18s ease-out}
+  .xp-tl li.tl-visit>.xp-mapcol .xa-planmap{height:min(52vh, 340px)}
+}
+@keyframes xpMapIn{from{opacity:0} to{opacity:1}}
+@media (prefers-reduced-motion: reduce){ .xp-tl li.tl-visit>.xp-mapcol{animation:none} }
 .xp-tl{list-style:none; margin:0 0 10px; padding:0; position:relative}
 .xp-tl li{display:grid; grid-template-columns:46px 28px 1fr; align-items:start; gap:0 8px}
 .tl-time{font-size:.78rem; font-weight:800; color:var(--pv-navy, #173B65); text-align:right; padding-top:6px} .tl-time small{font-weight:600; color:var(--ink-soft)}

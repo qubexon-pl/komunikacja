@@ -6880,8 +6880,21 @@ document.addEventListener('pointerdown', e=>{
 // Wybór na osi ↔ znacznik na mapie (bez przerysowania strony).
 // W trybie zwiedzania oś dnia liczy resztę dnia od teraz: odświeżamy ją co minutę (bez zmian — bez przerysowania).
 setInterval(()=>{ if(S.sub!=='trip' || TRIPV.sheet!=='city' || XP.tab!=='plan' || !document.querySelector('#tripPage .xp-tl.live')) return; if(document.activeElement?.closest?.('#tripPage form')) return; renderTripPage(); }, 60000);
+// Telefon i tablet: mapa nie stoi pod osią dnia, tylko otwiera się pod klikniętym miejscem (drugie kliknięcie ją chowa).
+const xpNarrow=()=>!window.matchMedia?.('(min-width:1024px)').matches;
+function xpDockMap(){
+  const col=document.querySelector('#tripPage .xp-mapcol'), home=document.querySelector('#tripPage .xp-split'); if(!col || !home) return;
+  const li=xpNarrow()&&XP.sel>=0&&col.firstElementChild?document.querySelector(`#tripPage .xp-tl .tl-visit[data-tl-i="${XP.sel}"]`):null;
+  if(li){ if(col.parentNode!==li) li.appendChild(col); }
+  else if(col.parentNode!==home) home.appendChild(col);
+  try{ XPMAP.map?.invalidateSize(); }catch(e){}
+  return li;
+}
+window.matchMedia?.('(min-width:1024px)').addEventListener?.('change', ()=>xpDockMap());
 function xpTlSelect(i, fromMap=false){
+  if(!fromMap && xpNarrow() && XP.sel===i){ XP.sel=-1; document.querySelectorAll('#tripPage .xp-tl .tl-visit').forEach(li=>{ li.classList.remove('sel'); li.querySelector('[data-xp-tl]')?.setAttribute('aria-pressed','false'); }); PVMap.select(XPMAP.marks, ''); xpDockMap(); return; }
   XP.sel=i;
+  const li=fromMap?null:xpDockMap(); if(li) li.querySelector('.xp-mapcol')?.scrollIntoView({behavior:'smooth', block:'nearest'});
   document.querySelectorAll('#tripPage .xp-tl .tl-visit').forEach(li=>{ const on=+li.dataset.tlI===i; li.classList.toggle('sel', on); li.querySelector('[data-xp-tl]')?.setAttribute('aria-pressed', String(on)); if(on && fromMap) li.scrollIntoView({behavior:'smooth', block:'nearest'}); });
   PVMap.select(XPMAP.marks, `p${i}`);
   if(!fromMap) xpMapPick(`p${i}`);
@@ -7362,7 +7375,7 @@ function xpPlanMap(){
   const f=findTrip(TRIPV.id), c=f&&aiCity(f); if(!c?.centre) return;
   const P=xpPlanCtx(f,c), {items, ctx}=P;
   // Ten sam plan po odświeżeniu strony: mapa zostaje tam, gdzie ją przesunięto, zamiast wracać do widoku całego planu.
-  const sig=[TRIPV.id, P.key, xpActiveDay(f.trip,P.key), ...items.map(x=>`${x.lat},${x.lon}`)].join('|'), prev=XPMAP.map&&XPMAP.sig===sig?{c:XPMAP.map.getCenter(), z:XPMAP.map.getZoom()}:null;
+  const sig=[TRIPV.id, P.key, xpActiveDay(f.trip,P.key), ...items.map(x=>`${x.lat},${x.lon}`)].join('|'), prev=XPMAP.map&&!XPMAP.map._pvGone&&XPMAP.sig===sig?(()=>{ try{ return {c:XPMAP.map.getCenter(), z:XPMAP.map.getZoom()}; }catch(e){ return null; } })():null;
   if(XPMAP.el!==el){ try{ if(XPMAP.map && !XPMAP.map._pvGone) XPMAP.map.remove(); }catch(e){} XPMAP.el=el; XPMAP.base=[]; XPMAP.baseKey=''; XPMAP.map=PVMap.create(el, {name:'plan', wheel:XP.mapFull}); XPMAP.layer=L.layerGroup().addTo(XPMAP.map); PVMap.locateControl(XPMAP.map, {title:L2('Moja lokalizacja','My location'), follow:false, onError:()=>toast(L2('Bez zgody na lokalizację nie pokażemy, gdzie jesteś.','Without location access we cannot show where you are.'))}); }
   pickBaseLayer(XPMAP.map, XPMAP); XPMAP.layer.clearLayers(); XPMAP.marks=new Map();
   const pts=[], color=P.mode==='car'?'#1c7ed6':'#2b8a3e';
@@ -7403,6 +7416,7 @@ function xpMount(){
   if(st && !st.dataset.sugg){ st.dataset.sugg='1'; attachSuggest(st, {streets:true, local:()=>[], near:()=>{ const f=findTrip(TRIPV.id), c=f&&aiCity(f); return c?.centre?[c.centre.lat,c.centre.lon]:null; }, onPick:it=>{ XP.startPick=it.point?{label:it.label, point:it.point}:null; }}); }
   const trip=document.getElementById('xpTripName');
   if(trip && !trip.dataset.sugg){ trip.dataset.sugg='1'; attachSuggest(trip, {streets:false, local:()=>[], near:()=>{ const f=findTrip(TRIPV.id), c=f&&aiCity(f); return c?.centre?[c.centre.lat,c.centre.lon]:null; }, onPick:it=>{ XP.tripPick=it.point?{label:it.label, point:it.point}:null; }}); }
+  xpDockMap();
   xpPlanMap();
   const el=XP.focus&&document.getElementById(XP.focus); if(el && document.activeElement!==el){ el.focus({preventScroll:true}); try{ el.setSelectionRange(el.value.length, el.value.length); }catch(e){} }
 }
