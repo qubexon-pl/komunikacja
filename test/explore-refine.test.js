@@ -111,3 +111,9 @@ test("a saved photo has no save button again; the loading curtain is shown only 
   assert.match(app, /function showOverlay\(t\)\{ if\(store\(BOOTED_KEY\)\) return;/);
   assert.match(app, /if\(norm\(settingsFrom\(shared\)\)===norm\(CFG\)\) return;/);
 });
+
+test("on phones dialogs fill the space between the bars with square corners (no dark corners above the menu)", () => {
+  const css = read("assets/app.mobile.css");
+  assert.match(css, /\.modal-content\{min-height:100%; border-radius:0 !important; box-shadow:none\}/);
+  assert.doesNotMatch(css, /border-radius:0 0 22px 22px/);
+});
