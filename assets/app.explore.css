@@ -148,7 +148,9 @@
 .xa-maptools>*{pointer-events:auto}
 .xa-mappick{flex:1 1 0; min-width:0; max-width:380px; display:flex; align-items:center; gap:8px; min-height:42px; padding:0 12px; border-radius:999px; background:var(--bg, #fff); box-shadow:0 2px 10px rgba(15,30,60,.22)}
 .xa-mappick i{color:#e8590c}
-.xa-mappick select{flex:1 1 auto; min-width:0; border:0; background:transparent; color:var(--ink); font:inherit; font-size:.9rem; font-weight:600; outline:none; appearance:none; cursor:pointer}
+.xa-mappick select{flex:1 1 auto; min-width:0; border:0; border-radius:0; box-shadow:none; padding:0; background:transparent; color:var(--ink); font:inherit; font-size:.9rem; font-weight:600; outline:none; appearance:none; -webkit-appearance:none; cursor:pointer; text-overflow:ellipsis}
+.xa-mappick i.xa-mappick-chev{flex:none; font-size:.7rem; color:var(--ink-soft, #5A6B82); pointer-events:none}
+.xa-mappick:focus-within{box-shadow:0 0 0 2px var(--on, #2878D0), 0 2px 10px rgba(15,30,60,.22)}
 .xa-mapbtn{flex:0 0 auto; width:42px; height:42px; border:0; border-radius:50%; background:var(--bg, #fff); color:var(--ink); box-shadow:0 2px 10px rgba(15,30,60,.22); cursor:pointer}
 .xa-mapbtn:first-of-type{margin-left:auto}
 .xa-mapsum{position:absolute; z-index:500; left:10px; bottom:22px; padding:6px 12px; border-radius:999px; background:var(--bg, #fff); box-shadow:0 2px 10px rgba(15,30,60,.2); font-size:.82rem; font-weight:700} .xa-mapsum:empty{display:none}

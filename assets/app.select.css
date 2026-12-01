@@ -22,6 +22,9 @@
 }
 .pv-sel-field span{ flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; }
 .pv-sel-field i{ flex:none; font-size:.72em; color:var(--ink-soft,#5A6B82); }
+/* a field drawn as its styled box (data-pv-sel-anchor): keeps the box's own icon and colour */
+.pv-sel-field.pv-sel-anchored{ font-weight:600; }
+.pv-sel-field .pv-sel-lead{ font-size:1em; color:#e8590c; }
 
 /* the list */
 .pv-sel-list{
