@@ -91,6 +91,7 @@ function createAuthService(pool, {
   emailConfig = process.env,
   mdm = null,
   accounts: accountsOverride = null,
+  admitNewUser = null,
 } = {}) {
   async function sendSendGridEmail({ to, subject, text }) {
     if (!isEmailConfigured(emailConfig)) throw new AuthError("Usługa e-mail nie jest skonfigurowana.", 503);
@@ -122,7 +123,7 @@ function createAuthService(pool, {
   const mdmConnection = () => (mdmPool ||= (mdm ? Promise.resolve(mdm) : new sql.ConnectionPool(mdmConfig()).connect()).catch((error) => { mdmPool = null; throw error; }));
   const audiences = [process.env.GOOGLE_CLIENT_ID, ...String(process.env.GOOGLE_NATIVE_CLIENT_IDS || "").split(",")].map((v) => String(v || "").trim()).filter(Boolean);
   const accounts = accountsOverride || createAccounts({ mdm: mdmConnection, local: pool, deliver, adminEmails,
-    devCodes: isConsoleEmailEnabled(emailConfig), googleAudiences: audiences });
+    devCodes: isConsoleEmailEnabled(emailConfig), googleAudiences: audiences, admitNewUser });
 
   async function getFavorites(userId) {
     const result = await pool.request().input("userId", sql.UniqueIdentifier, userId)

@@ -3266,3 +3266,22 @@ button.ctx-dep-open:focus-visible{outline:2px solid var(--btn, #2472C8); outline
 .ctx-lines .ctx-lw .ctx-line{padding-right:40px}
 .ctx-lines .ctx-lw .fav-star{position:absolute; top:4px; right:4px; width:36px; height:36px; display:grid; place-items:center; margin:0}
 .fav-line-wrap{display:inline-flex; align-items:center}
+
+/* Plany płatne: okno „Zapisz kolejną podróż” i powrót z PayU (app.plans.js) */
+.pw-sheet{position:fixed; inset:0; z-index:4000; display:flex; align-items:center; justify-content:center; padding:16px; background:rgba(13,24,40,.55)}
+.pw-card{display:block; text-align:left; position:relative; width:min(520px,100%); max-height:calc(100vh - 32px); overflow:auto; background:var(--bg-alt); color:var(--ink); border-radius:20px; padding:26px 24px 20px; box-shadow:0 30px 60px -20px rgba(0,0,0,.45)}
+.pw-card h2{font-size:1.35rem; font-weight:700; margin:4px 44px 8px 0}
+.pw-kicker{display:block; font-size:.72rem; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:var(--red)}
+.pw-lead{color:var(--ink-soft); margin-bottom:16px}
+.pw-x{position:absolute; top:12px; right:12px; width:36px; height:36px; border:0; border-radius:50%; background:var(--soft); color:var(--ink)}
+.pw-options{display:grid; grid-template-columns:1fr 1fr; gap:12px}
+.pw-opt{display:flex; flex-direction:column; align-items:flex-start; gap:4px; text-align:left; border:1.5px solid var(--line); border-radius:16px; background:var(--bg-alt); color:var(--ink); padding:14px 16px}
+.pw-opt:hover:not(:disabled){border-color:var(--red)}
+.pw-opt.best{border-color:var(--red); background:color-mix(in srgb,var(--red) 7%,var(--bg-alt))}
+.pw-opt b{font-size:1.4rem; font-weight:700}
+.pw-opt b small{font-size:.8rem; font-weight:500; color:var(--ink-soft)}
+.pw-opt span{font-size:.85rem; color:var(--ink-soft)}
+.pw-opt .pw-name{font-weight:700; color:var(--ink); font-size:.92rem}
+.pw-opt:disabled{opacity:.55}
+.pw-note{font-size:.84rem; color:var(--ink-soft); margin:14px 0 0}
+@media (max-width:420px){ .pw-options{grid-template-columns:1fr} }

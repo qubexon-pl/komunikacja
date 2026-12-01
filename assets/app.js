@@ -5309,12 +5309,28 @@ function saveFavorites(){
     let r;
     try{ r=await fetch('/api/favorites',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({favorites:FAV.items})}); }
     catch(e){ console.warn('Ulubione zapiszemy po powrocie połączenia', e); return false; }
+    if(r.status===402){ await planRefused(r); return false; }
     if(!r.ok) console.warn('Nie zapisano ulubionych', r.status);
     else window.TripPhotos?.run(); // zdjęcia czekające, aż podróż trafi na konto, mogą już iść
     if(r.ok || (r.status>=400 && r.status<500 && r.status!==408 && r.status!==429)) store('onward.favsPending', false);
     return r.ok;
   });
   return favSaving;
+}
+// Plan płatny (402): nowej podróży nie ma w planie. Cofamy ją do stanu z konta (reszta zmian zostaje) i pokazujemy wybór planu.
+async function planRefused(r){
+  const body=await r.json().catch(()=>({}));
+  store('onward.favsPending', false);
+  try{
+    const g=await fetch('/api/favorites'); if(!g.ok) throw new Error(g.status);
+    const kept=new Set((await g.json()).favorites.filter(f=>f.type==='trip').map(f=>f.id));
+    FAV.items=FAV.items.filter(f=>f.type!=='trip' || kept.has(f.id));
+    store('rzbus.favs', FAV.items);
+    renderFavorites(); syncStars(); if(S.sub==='moje') renderMyTrips();
+    fetch('/api/favorites',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({favorites:FAV.items})}).catch(()=>{});
+  }catch(e){ console.warn('Nie wczytano ulubionych po odmowie planu', e); }
+  if(body.plan && window.VoyagePlans) window.VoyagePlans.show();
+  else toast(body.error || 'Ta podróż nie mieści się w Twoim planie.');
 }
 function toggleFavorite(item){
   const key=favKey(item);

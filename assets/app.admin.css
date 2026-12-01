@@ -46,3 +46,31 @@
   .admin-page .nav-link-btn .txt,.adm-who{display:none}
   .adm-actions .small{flex-basis:100%}
 }
+/* Limit kont, plany i płatności, AI, infrastruktura */
+.adm-limit{display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:10px}
+.adm-limit .form-select{flex:0 1 220px}
+.adm-limit .form-control{flex:0 1 160px}
+.adm-meter{height:8px; border-radius:99px; background:var(--soft); overflow:hidden; max-width:520px; margin-bottom:6px}
+.adm-meter span{display:block; height:100%; width:0; background:var(--success); border-radius:inherit; transition:width .3s}
+.adm-meter span.hot{background:var(--error)}
+.adm-promo{margin-bottom:16px}
+.adm-promo .form-control[hidden]{display:none}
+.adm-badge.ok{background:color-mix(in srgb,var(--success) 18%,var(--bg-alt)); color:var(--ink)}
+.adm-badge.bad{background:color-mix(in srgb,var(--error) 15%,var(--bg-alt)); color:var(--ink)}
+.adm-stats-sm{margin-bottom:12px}
+.adm-stats-sm .adm-stat b{font-size:1.2rem}
+.adm-stat .small{display:block; margin-top:2px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+[data-llm][hidden]{display:none}
+.adm-infra-head{display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-bottom:14px}
+.adm-h3{font-size:.95rem; font-weight:700; margin:22px 0 10px}
+.adm-advice{list-style:none; padding:0; margin:0 0 8px; display:grid; gap:8px}
+.adm-advice li{border-radius:10px; padding:10px 14px; font-size:.9rem; border:1px solid var(--line)}
+.adm-advice li.ok{background:color-mix(in srgb,var(--success) 10%,var(--bg-alt)); border-color:color-mix(in srgb,var(--success) 35%,transparent)}
+.adm-advice li.ok i{color:var(--success)}
+.adm-advice li.warn{background:color-mix(in srgb,var(--error) 9%,var(--bg-alt)); border-color:color-mix(in srgb,var(--error) 35%,transparent)}
+.adm-advice li.warn i{color:var(--error)}
+.adm-advice li.info{background:color-mix(in srgb,var(--info) 9%,var(--bg-alt)); border-color:color-mix(in srgb,var(--info) 30%,transparent)}
+.adm-advice li.info i{color:var(--info)}
+.adm-bars{display:flex; align-items:flex-end; gap:3px; height:80px; padding:6px 0; border-bottom:1px solid var(--line); margin-bottom:6px}
+.adm-bars span{flex:1 1 0; min-width:3px; background:var(--info); border-radius:3px 3px 0 0; opacity:.85}
+.adm-bars span:hover{opacity:1}

@@ -1,5 +1,6 @@
 "use strict";
-// Panel administratora (/admin): wspólne ustawienia dla wszystkich, administratorzy i klucz PKP PLK.
+// Panel administratora (/admin): wspólne ustawienia dla wszystkich, administratorzy i limit kont, ceny i PayU,
+// połączenie z modelem AI, analiza infrastruktury Azure i klucz PKP PLK.
 // Serwer wpuszcza tu tylko administratorów; te same sprawdzenia mają wszystkie zapytania poniżej.
 (function(){
   const DEFAULTS = window.VOYAGE_DEFAULTS;
@@ -23,6 +24,10 @@
     history.replaceState(null, '', '#' + tab.dataset.tab);
     if (tab.dataset.tab === 'users' && !USERS.loaded) loadUsers();
     if (tab.dataset.tab === 'keys') loadPlkStatus();
+    if (tab.dataset.tab === 'users') loadUserLimit();
+    if (tab.dataset.tab === 'plans') loadPlans();
+    if (tab.dataset.tab === 'ai') loadLlm();
+    if (tab.dataset.tab === 'infra') loadInfra();
   }));
 
   /* ---------- wspólne ustawienia ---------- */
@@ -121,6 +126,165 @@
     finally { box.disabled = false; }
   });
 
+  /* ---------- limit użytkowników ---------- */
+  const zl = (n) => Number(n || 0).toLocaleString('pl-PL', { style: 'currency', currency: 'PLN' });
+  function syncLimitInput() { $('ulCustom').hidden = $('ulPreset').value !== 'custom'; }
+  function showLimit(state) {
+    const limit = state.limit;
+    const preset = [...$('ulPreset').options].some((o) => o.value === String(limit || 0)) ? String(limit || 0) : 'custom';
+    $('ulPreset').value = preset; $('ulCustom').value = preset === 'custom' ? limit : ''; syncLimitInput();
+    const share = limit ? Math.min(100, Math.round((state.count / limit) * 100)) : 0;
+    $('ulBar').style.width = share + '%'; $('ulBar').className = share >= 90 ? 'hot' : '';
+    $('ulNote').textContent = limit
+      ? `${state.count} z ${limit} kont zajętych (${share}%).${state.count >= limit ? ' Limit osiągnięty: nowe osoby nie wejdą.' : ''}`
+      : `${state.count} kont, bez limitu.`;
+  }
+  async function loadUserLimit() {
+    try { showLimit(await api('/api/admin/user-limit')); } catch (e) { $('ulNote').textContent = e.message; }
+  }
+  $('ulPreset').addEventListener('change', syncLimitInput);
+  $('ulSave').addEventListener('click', async () => {
+    const v = $('ulPreset').value === 'custom' ? Number($('ulCustom').value) : Number($('ulPreset').value);
+    $('ulSave').disabled = true;
+    try { const state = await api('/api/admin/user-limit', { method: 'PUT', body: JSON.stringify({ limit: v || null }) }); showLimit(state); message($('usersMsg'), state.limit ? `Zapisano: najwyżej ${state.limit} kont.` : 'Zapisano: bez limitu kont.', 'ok'); }
+    catch (e) { message($('usersMsg'), e.message, 'err'); }
+    finally { $('ulSave').disabled = false; }
+  });
+
+  /* ---------- plany i płatności ---------- */
+  const STATUS = { NEW: 'Nowa', PENDING: 'W toku', WAITING_FOR_CONFIRMATION: 'Czeka na potwierdzenie', COMPLETED: 'Opłacona', CANCELED: 'Anulowana' };
+  function fillPricing(p) {
+    $('prPromo').checked = !!p.promoFree; $('prNote').value = p.promoNote || '';
+    $('prMonthly').value = p.monthlyFee; $('prMonthlyTrips').value = p.monthlyTrips; $('prTrip').value = p.tripFee; $('prFree').value = p.freeTrips;
+    $('pricingMeta').textContent = p.updatedAt ? `Ostatnia zmiana: ${when(p.updatedAt)}${p.updatedBy ? `, ${p.updatedBy}` : ''}` : 'Obowiązują ceny domyślne.';
+    syncPromo();
+  }
+  function syncPromo() { $('prNote').hidden = !$('prPromo').checked; }
+  $('prPromo').addEventListener('change', syncPromo);
+  function fillPayu(st) {
+    $('puMode').value = st.mode || 'sandbox'; $('puPos').value = st.posId || ''; $('puClient').value = st.clientId || '';
+    $('puSecret').value = ''; $('puSecond').value = '';
+    $('puSecret').placeholder = st.hasClientSecret ? 'zapisany — wklej nowy, aby zastąpić' : 'wklej client_secret';
+    $('puSecond').placeholder = st.hasSecondKey ? 'zapisany — wklej nowy, aby zastąpić' : 'wklej drugi klucz';
+    $('payuState').innerHTML = st.configured
+      ? `<span class="adm-badge ok">włączone</span> Płatności działają${st.sandbox ? ' w <b>sandboxie</b> (karty testowe PayU)' : ' na <b>produkcji</b>'}.`
+      : '<span class="adm-badge">wyłączone</span> Uzupełnij wszystkie cztery pola, aby włączyć płatności.';
+    $('puNotify').textContent = location.origin + '/api/payu/notify';
+  }
+  function paymentRow(p) {
+    const what = p.kind === 'subscription' ? 'Abonament (miesiąc)' : 'Jedna podróż';
+    return `<tr><td class="small">${when(p.createdAt)}</td><td><b>${esc(p.name || p.email || '—')}</b><div class="text-soft small">${esc(p.email || '')}</div></td>
+      <td class="small">${what}</td><td class="text-end">${zl(p.amount)}</td>
+      <td><span class="adm-badge ${p.status === 'COMPLETED' ? 'ok' : p.status === 'CANCELED' ? 'bad' : ''}">${STATUS[p.status] || esc(p.status)}</span>${p.orderId ? `<div class="text-soft small" title="Zamówienie w PayU">${esc(p.orderId)}</div>` : ''}</td></tr>`;
+  }
+  async function loadPlans() {
+    try { fillPricing((await api('/api/admin/pricing')).pricing); } catch (e) { message($('plansMsg'), e.message, 'err'); }
+    try { fillPayu(await api('/api/admin/payu')); } catch (e) { $('payuState').textContent = e.message; }
+    try {
+      const { payments, totals } = await api('/api/admin/payments');
+      $('pmPaid').textContent = totals.paid; $('pmTotal').textContent = zl(totals.total); $('pmLast30').textContent = zl(totals.last30); $('pmSubs').textContent = totals.subscribers;
+      $('paymentsBody').innerHTML = payments.length ? payments.map(paymentRow).join('') : '<tr><td colspan="5" class="text-soft">Nikt jeszcze nie płacił.</td></tr>';
+    } catch (e) { $('paymentsBody').innerHTML = `<tr><td colspan="5" class="text-soft">${esc(e.message)}</td></tr>`; }
+  }
+  $('pricingForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const pricing = { promoFree: $('prPromo').checked, promoNote: $('prNote').value.trim(), monthlyFee: Number($('prMonthly').value), monthlyTrips: Number($('prMonthlyTrips').value), tripFee: Number($('prTrip').value), freeTrips: Number($('prFree').value) };
+    $('pricingSave').disabled = true;
+    try { fillPricing((await api('/api/admin/pricing', { method: 'PUT', body: JSON.stringify({ pricing }) })).pricing); message($('plansMsg'), pricing.promoFree ? 'Zapisano. Teraz wszystko jest za darmo.' : 'Zapisano. Nowe podróże są teraz płatne według tych cen.', 'ok'); }
+    catch (err) { message($('plansMsg'), err.message, 'err'); }
+    finally { $('pricingSave').disabled = false; }
+  });
+  $('payuForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const body = { mode: $('puMode').value, posId: $('puPos').value.trim(), clientId: $('puClient').value.trim(), clientSecret: $('puSecret').value.trim(), secondKey: $('puSecond').value.trim() };
+    $('payuSave').disabled = true;
+    try { fillPayu(await api('/api/admin/payu', { method: 'PUT', body: JSON.stringify(body) })); message($('plansMsg'), 'Zapisano ustawienia PayU.', 'ok'); }
+    catch (err) { message($('plansMsg'), err.message, 'err'); }
+    finally { $('payuSave').disabled = false; }
+  });
+
+  /* ---------- AI: połączenie z modelem ---------- */
+  const LLM_FIELDS = {
+    auto: { help: 'Voyage używa ustawień aplikacji w Azure (VOYAGE_* lub TIDY_*, tak jak Podavo Clean). Wybierz dostawcę, aby ustawić model tutaj.' },
+    foundry: { endpoint: 'Zasób Foundry (nazwa) albo adres https://…services.ai.azure.com/anthropic/', model: 'Wdrożenie Claude (domyślnie claude-opus-5-5)', key: true, clear: true, help: 'Bez klucza aplikacja łączy się tożsamością zarządzaną (rola „Cognitive Services User” na zasobie Foundry). Rozliczane w subskrypcji Azure.' },
+    'azure-openai': { endpoint: 'Adres zasobu, np. https://moj-zasob.openai.azure.com', model: 'Nazwa wdrożenia', key: true, clear: true, help: 'Bez klucza aplikacja łączy się tożsamością zarządzaną (rola „Cognitive Services OpenAI User”).' },
+    openai: { endpoint: 'Adres API (opcjonalnie, domyślnie https://api.openai.com/v1)', model: 'Model, np. gpt-5', key: true, help: 'Klucz z platform.openai.com → API keys.' },
+    claude: { model: 'Model (domyślnie claude-opus-5-5)', key: true, help: 'Klucz z console.anthropic.com → API keys.' },
+    off: { help: 'Funkcje AI są ukryte dla wszystkich, reszta aplikacji działa jak zwykle.' },
+  };
+  let llmHasKey = false;
+  function syncLlm() {
+    const cfg = LLM_FIELDS[$('llmProvider').value] || LLM_FIELDS.auto;
+    document.querySelector('[data-llm="endpoint"]').hidden = !cfg.endpoint; $('llmEndpointLbl').textContent = cfg.endpoint || '';
+    document.querySelector('[data-llm="model"]').hidden = !cfg.model; $('llmModelLbl').textContent = cfg.model || '';
+    document.querySelector('[data-llm="key"]').hidden = !cfg.key;
+    $('llmKeyClearBox').hidden = !(cfg.clear && llmHasKey);
+    document.querySelectorAll('[data-llm="tune"]').forEach((el) => { el.hidden = ['auto', 'off'].includes($('llmProvider').value); });
+    $('llmKey').placeholder = llmHasKey ? 'zapisany — wklej nowy, aby zastąpić' : 'wklej klucz';
+    $('llmHelp').textContent = cfg.help || '';
+  }
+  function fillLlm({ llm, active }) {
+    llmHasKey = !!llm.hasApiKey;
+    $('llmProvider').value = llm.provider; $('llmEndpoint').value = llm.endpoint || ''; $('llmModel').value = llm.model || '';
+    $('llmKey').value = ''; $('llmKeyClear').checked = false; $('llmEffort').value = llm.effort || 'low'; $('llmTimeout').value = llm.timeoutSec || 60;
+    $('llmActive').textContent = active.provider === 'none' ? 'nic (AI wyłączone)' : `${active.label}${active.model ? ` · ${active.model}` : ''}`;
+    $('llmMeta').textContent = llm.updatedAt ? `Ostatnia zmiana: ${when(llm.updatedAt)}${llm.updatedBy ? `, ${llm.updatedBy}` : ''}` : '';
+    syncLlm();
+  }
+  async function loadLlm() { try { fillLlm(await api('/api/admin/llm')); } catch (e) { message($('llmMsg'), e.message, 'err'); } }
+  $('llmProvider').addEventListener('change', syncLlm);
+  $('llmForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const body = { provider: $('llmProvider').value, endpoint: $('llmEndpoint').value.trim(), model: $('llmModel').value.trim(), apiKey: $('llmKey').value.trim(), apiKeyClear: $('llmKeyClear').checked, effort: $('llmEffort').value, timeoutSec: Number($('llmTimeout').value) || 60 };
+    $('llmSave').disabled = true;
+    try { fillLlm(await api('/api/admin/llm', { method: 'PUT', body: JSON.stringify(body) })); message($('llmMsg'), 'Zapisano. Wszystkie instancje aplikacji użyją tego modelu w ciągu minuty.', 'ok'); }
+    catch (err) { message($('llmMsg'), err.message, 'err'); }
+    finally { $('llmSave').disabled = false; }
+  });
+  $('llmTest').addEventListener('click', async () => {
+    $('llmTest').disabled = true; message($('llmMsg'), 'Sprawdzam zapisane połączenie…', 'info');
+    try {
+      const r = await api('/api/admin/llm/test', { method: 'POST', body: '{}' });
+      message($('llmMsg'), r.ok ? `Działa: ${r.provider} · ${r.model}, odpowiedź w ${(r.ms / 1000).toFixed(1)} s.` : `Nie działa (${r.provider} · ${r.model}): ${r.error || 'zła odpowiedź'}`, r.ok ? 'ok' : 'err');
+    } catch (err) { message($('llmMsg'), err.message, 'err'); }
+    finally { $('llmTest').disabled = false; }
+  });
+
+  /* ---------- infrastruktura ---------- */
+  const pctTxt = (v) => (v === null || v === undefined ? '—' : `${Math.round(v)}%`);
+  function bars(points, unit = '') {
+    if (!points?.length) return '<p class="text-soft small">Brak danych.</p>';
+    const top = Math.max(1, ...points.map((p) => p.value));
+    return `<div class="adm-bars" role="img" aria-label="Wykres godzinowy">${points.map((p) => `<span style="height:${Math.max(2, Math.round((p.value / top) * 100))}%" title="${new Date(p.at).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' })}: ${Math.round(p.value * 10) / 10}${unit}"></span>`).join('')}</div>`;
+  }
+  const tile = (label, value, sub = '') => `<div class="adm-stat"><span class="lbl">${label}</span><b>${value}</b>${sub ? `<span class="text-soft small">${sub}</span>` : ''}</div>`;
+  function renderInfra(r) {
+    const out = [];
+    out.push(`<ul class="adm-advice">${r.advice.map((a) => `<li class="${a.level}"><i class="fa-solid ${a.level === 'warn' ? 'fa-triangle-exclamation' : a.level === 'info' ? 'fa-circle-info' : 'fa-circle-check'}" aria-hidden="true"></i> ${esc(a.text)}</li>`).join('')}</ul>`);
+    if (r.azureError) out.push(`<div class="adm-msg err">${esc(r.azureError)}</div>`);
+    if (r.plan) out.push(`<h3 class="adm-h3">Plan App Service · ${esc(r.plan.name || '')} (${esc(r.plan.sku)}, ${esc(r.plan.tier)}, instancje: ${r.plan.workers})</h3>
+      <div class="adm-stats">${tile('Procesor średnio', pctTxt(r.plan.cpuAvg))}${tile('Procesor szczyt', pctTxt(r.plan.cpuMax))}${tile('Pamięć średnio', pctTxt(r.plan.memAvg))}${tile('Pamięć szczyt', pctTxt(r.plan.memMax))}</div>
+      <p class="small text-soft mb-1">Procesor, co godzinę</p>${bars(r.plan.cpu, '%')}`);
+    if (r.app) out.push(`<h3 class="adm-h3">Aplikacja · ${esc(r.resources.app)} (${esc(r.app.state)})</h3>
+      <div class="adm-stats">${tile('Żądania (24 h)', r.app.requests.toLocaleString('pl-PL'))}${tile('Błędy 5xx', r.app.errors5xx)}${tile('Średni czas odpowiedzi', r.app.responseAvgMs === null ? '—' : r.app.responseAvgMs + ' ms')}${tile('Ten proces', r.process.rssMb + ' MB', `działa ${Math.round(r.process.uptimeSec / 3600)} h · ${esc(r.process.node)}`)}</div>
+      <p class="small text-soft mb-1">Żądania, co godzinę</p>${bars(r.app.requestsHourly)}`);
+    if (r.database) out.push(`<h3 class="adm-h3">Baza Azure SQL · ${esc(r.database.name || '')}</h3>
+      <div class="adm-stats">${tile('Stan', esc(r.database.status))}${tile('Warstwa', esc(r.database.sku), r.database.freeLimit ? 'darmowy limit' : '')}${tile('Procesor szczyt', pctTxt(r.database.cpuMax), `średnio ${pctTxt(r.database.cpuAvg)}`)}${tile('Miejsce', pctTxt(r.database.storagePct))}</div>`);
+    if (!r.app && r.process) out.push(`<h3 class="adm-h3">Ten proces</h3><div class="adm-stats">${tile('Pamięć', r.process.rssMb + ' MB')}${tile('Sterta', r.process.heapMb + ' MB')}${tile('Działa', Math.round(r.process.uptimeSec / 3600) + ' h')}${tile('Node', esc(r.process.node))}</div>`);
+    const days = r.visitors.days;
+    out.push(`<h3 class="adm-h3">Odwiedziny (liczone przez aplikację od ${when(r.visitors.since)})</h3>` + (days.length
+      ? `<div class="table-responsive"><table class="table adm-table"><thead><tr><th>Dzień</th><th class="text-end">Odwiedzający</th><th class="text-end">Zalogowani</th></tr></thead><tbody>${days.map((d) => `<tr><td>${day(d.day)}</td><td class="text-end">${d.visitors}</td><td class="text-end">${d.signedIn}</td></tr>`).join('')}</tbody></table></div>`
+      : '<p class="text-soft small">Jeszcze nikt nie odwiedził strony od uruchomienia aplikacji.</p>'));
+    out.push(`<p class="text-soft small mb-0">Stan z ${when(r.at)}. Metryki Azure odświeżają się co 5 minut. Liczniki odwiedzin są w pamięci tej instancji i zerują się przy restarcie.</p>`);
+    $('infraBody').innerHTML = out.join('');
+  }
+  async function loadInfra() {
+    $('infraReload').disabled = true;
+    try { renderInfra(await api('/api/admin/infra')); } catch (e) { $('infraBody').innerHTML = `<div class="adm-msg err">${esc(e.message)}</div>`; }
+    finally { $('infraReload').disabled = false; }
+  }
+  $('infraReload').addEventListener('click', loadInfra);
+
   /* ---------- klucz PKP PLK (zapisanego klucza serwer nigdy nie odsyła) ---------- */
   const OLD_PLK_KEY = 'rzbus.plk.old';
   async function loadPlkStatus() {
@@ -179,6 +343,6 @@
     startIdle(+f.sIdle.value);
     loadUsers();
     const tab = location.hash.slice(1);
-    if (['users', 'keys'].includes(tab)) document.querySelector(`.adm-tab[data-tab="${tab}"]`)?.click();
+    if (['users', 'plans', 'ai', 'infra', 'keys'].includes(tab)) document.querySelector(`.adm-tab[data-tab="${tab}"]`)?.click();
   })();
 })();
