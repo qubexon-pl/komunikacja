@@ -32,7 +32,7 @@
               // Those photos were meant for the cloud, so the cloud option starts on for this device.
               if(q.result.length){ try{ localStorage.setItem(CLOUD_KEY, '1'); }catch(err){} }
               q.result.forEach(x => local.put({ id: x.id, tripId: x.tripId, blob: x.blob, type: x.type, size: x.size,
-              caption: x.caption || '', takenAt: x.takenAt, cloud: 'queued', serverId: x.serverId || null }));
+              caption: x.caption || '', takenAt: x.takenAt, cloud: 'queued', serverId: x.serverId || null, placeId: x.placeId || '', placeName: x.placeName || '' }));
             };
           }
         }
@@ -88,7 +88,7 @@
   }
   async function enqueue(p){
     await putQueued({ id: p.id, tripId: p.tripId, blob: p.blob, type: p.type, size: p.size, caption: p.caption || '', takenAt: p.takenAt,
-      state: 'queued', received: 0, serverId: null });
+      placeId: p.placeId || '', placeName: p.placeName || '', state: 'queued', received: 0, serverId: null });
     p.cloud = 'queued'; await putLocal(p);
   }
 
@@ -112,7 +112,8 @@
   async function uploadOne(item){
     if(!item.serverId){
       const r = await api('/api/photos', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ tripId: item.tripId, contentType: item.type, size: item.size, caption: item.caption || '', takenAt: item.takenAt }) });
+        body: JSON.stringify({ tripId: item.tripId, contentType: item.type, size: item.size, caption: item.caption || '', takenAt: item.takenAt,
+          placeId: item.placeId || '', placeName: item.placeName || '' }) });
       if(!r.ok) throw Object.assign(new Error(r.body.error || 'upload start failed'), { status: r.status, code: r.body.code });
       item.serverId = r.body.photo.id; item.chunk = r.body.chunkSize || 4 * 1024 * 1024; item.received = 0;
       await putQueued(item);
@@ -188,12 +189,14 @@
   }
 
   // A new photo is kept on this device; with the cloud option on it is also queued for upload.
+  // place: the Plan zwiedzania place it was taken at ({ id, name }), so the trip's photos can be grouped by place.
   const adding = new Map(); // trip id -> photos being added right now (shown as tiles with a progress bar)
-  async function add(tripId, file, caption){
+  async function add(tripId, file, caption, place){
     if(!file) return;
     adding.set(tripId, (adding.get(tripId) || 0) + 1); changed(tripId);
     try{
-      const p = { id: newId(), tripId, blob: file, type: file.type || 'image/jpeg', size: file.size, caption: caption || '', takenAt: new Date().toISOString(), cloud: '', serverId: null };
+      const p = { id: newId(), tripId, blob: file, type: file.type || 'image/jpeg', size: file.size, caption: caption || '', takenAt: new Date().toISOString(), cloud: '', serverId: null,
+        placeId: place && place.id ? String(place.id).slice(0, 40) : '', placeName: place && place.name ? String(place.name).slice(0, 160) : '' };
       p.thumb = await makeThumb(file);
       await putLocal(p);
       if(cloudOn()){ await enqueue(p); run(); }
@@ -203,6 +206,21 @@
     }
   }
   async function count(tripId){ return (await locals()).filter(x => x.tripId === tripId).length; }
+  // Photos per Plan zwiedzania place: place id -> number (on this device and, when known, only in the cloud).
+  async function placeCounts(tripId){
+    const out = new Map(), mine = (await locals()).filter(x => x.tripId === tripId), here = new Set(mine.map(p => p.serverId).filter(Boolean));
+    const listed = cloudLists.get(tripId), cloud = ((listed && listed.photos) || []).filter(p => p.status === 'ready' && !here.has(p.id));
+    for(const p of [...mine, ...cloud]) if(p.placeId) out.set(p.placeId, (out.get(p.placeId) || 0) + 1);
+    return out;
+  }
+  // The camera button at a place in Plan zwiedzania: on a phone it opens the camera, on a computer the file picker.
+  async function takeFor(tripId, place){
+    const ON = window.ONWARD || {};
+    const files = phone() ? await ON.pickPhoto('camera').then(f => f ? [f] : [])
+      : ON.pickPhotos && !isNative() ? await ON.pickPhotos() : await ON.pickPhoto('gallery').then(f => f ? [f] : []);
+    for(const file of files) await add(tripId, file, '', place);
+    return files.length;
+  }
 
   window.addEventListener('online', run);
   document.addEventListener('visibilitychange', () => { if(!document.hidden) run(); });
@@ -270,6 +288,9 @@
 
   async function render(box, tripId){
     if(!box || !box.isConnected) return;
+    // byPlace: photos grouped under the Plan zwiedzania place they were taken at; placesOnly: only those groups,
+    // without the add buttons and the cloud switch (the summary at the end of the plan).
+    const placesOnly = box.dataset.places === 'only', byPlace = placesOnly || box.dataset.places === 'group';
     const mine = (await locals()).filter(x => x.tripId === tripId).sort((a, b) => String(a.takenAt).localeCompare(String(b.takenAt)));
     const queue = new Map((await queued()).filter(x => x.tripId === tripId).map(x => [x.id, x]));
     // Photos already in the cloud but not on this device (taken on another phone, or before this version).
@@ -288,6 +309,7 @@
     backfillThumbs(mine, tripId);
     if(!box.isConnected) return;
     let note = null;
+    const tiles = [];
     const localHtml = mine.map(p => {
       const q = queue.get(p.id);
       let badge = '', cls = '';
@@ -298,12 +320,13 @@
         cls = q.state === 'failed' ? 'failed' : stuck ? 'waiting' : 'pending';
         badge = `<figcaption><span class="tp-photo-bar"><i style="width:${pct}%"></i></span>${esc(label.short)}</figcaption>`;
       } else if(p.cloud === 'done') badge = `<span class="tp-photo-cloud" title="${t('Kopia jest w chmurze', 'Copied to the cloud')}"><i class="fa-solid fa-cloud" aria-hidden="true"></i></span>`;
-      if(removing.has(p.id)) return `<figure class="tp-photo removing" data-id="${esc(p.id)}"><img data-local="${esc(p.id)}" alt="" decoding="async">${busyHtml(removing.get(p.id), t('Usuwanie…', 'Removing…'))}</figure>`;
-      return `<figure class="tp-photo ${cls}" data-id="${esc(p.id)}"><img data-local="${esc(p.id)}" decoding="async" alt="${esc(p.caption || t('Zdjęcie z podróży', 'Trip photo'))}">${badge}
+      const tile = (html) => { tiles.push({ html, placeId: p.placeId || '', placeName: p.placeName || '', at: p.takenAt || '' }); return html; };
+      if(removing.has(p.id)) return tile(`<figure class="tp-photo removing" data-id="${esc(p.id)}"><img data-local="${esc(p.id)}" alt="" decoding="async">${busyHtml(removing.get(p.id), t('Usuwanie…', 'Removing…'))}</figure>`);
+      return tile(`<figure class="tp-photo ${cls}" data-id="${esc(p.id)}"><img data-local="${esc(p.id)}" decoding="async" alt="${esc(p.caption || p.placeName || t('Zdjęcie z podróży', 'Trip photo'))}">${badge}
         <button type="button" class="tp-photo-x" data-photo-remove="${esc(p.id)}" aria-label="${t('Usuń zdjęcie z podróży', 'Remove photo from the trip')}">×</button>
-        ${isNative() ? '' : `<button type="button" class="tp-photo-save" data-photo-save="${esc(p.id)}" title="${t('Zapisz w telefonie', 'Save to phone')}" aria-label="${t('Zapisz w telefonie', 'Save to phone')}"><i class="fa-solid fa-download" aria-hidden="true"></i></button>`}</figure>`;
+        ${isNative() ? '' : `<button type="button" class="tp-photo-save" data-photo-save="${esc(p.id)}" title="${t('Zapisz w telefonie', 'Save to phone')}" aria-label="${t('Zapisz w telefonie', 'Save to phone')}"><i class="fa-solid fa-download" aria-hidden="true"></i></button>`}</figure>`);
     }).join('');
-    const cloudHtml = cloudOnly.map(p => removing.has(p.id) ? `<figure class="tp-photo removing" data-id="${esc(p.id)}"><img data-photo="${esc(p.id)}" alt="">${busyHtml(removing.get(p.id), t('Usuwanie…', 'Removing…'))}</figure>` : `<figure class="tp-photo" data-id="${esc(p.id)}"><img data-photo="${esc(p.id)}" alt="${esc(p.caption || t('Zdjęcie z podróży', 'Trip photo'))}"><span class="tp-photo-cloud" title="${t('Tylko w chmurze', 'Only in the cloud')}"><i class="fa-solid fa-cloud" aria-hidden="true"></i></span><button type="button" class="tp-photo-x" data-photo-delete="${esc(p.id)}" aria-label="${t('Usuń zdjęcie', 'Delete photo')}">×</button></figure>`).join('');
+    const cloudHtml = cloudOnly.map(p => (h => (tiles.push({ html: h, placeId: p.placeId || '', placeName: p.placeName || '', at: p.takenAt || p.createdAt || '' }), h))(removing.has(p.id) ? `<figure class="tp-photo removing" data-id="${esc(p.id)}"><img data-photo="${esc(p.id)}" alt="">${busyHtml(removing.get(p.id), t('Usuwanie…', 'Removing…'))}</figure>` : `<figure class="tp-photo" data-id="${esc(p.id)}"><img data-photo="${esc(p.id)}" alt="${esc(p.caption || t('Zdjęcie z podróży', 'Trip photo'))}"><span class="tp-photo-cloud" title="${t('Tylko w chmurze', 'Only in the cloud')}"><i class="fa-solid fa-cloud" aria-hidden="true"></i></span><button type="button" class="tp-photo-x" data-photo-delete="${esc(p.id)}" aria-label="${t('Usuń zdjęcie', 'Delete photo')}">×</button></figure>`)).join('');
     const noteHtml = note ? `<p class="tp-photo-note ${note.failed ? 'err' : ''}" role="status"><i class="fa-solid fa-${note.failed ? 'circle-exclamation' : 'circle-info'}" aria-hidden="true"></i> <span>${note.text}</span>${note.retry ? ` <button type="button" class="btn-ghost tp-photo-retry" data-photo-retry="all"><i class="fa-solid fa-rotate" aria-hidden="true"></i> ${t('Wyślij teraz', 'Send now')}</button>` : ''}</p>` : '';
     const n = adding.get(tripId) || 0;
     const addingHtml = Array.from({ length: n }, () => `<figure class="tp-photo adding" aria-label="${t('Dodawanie zdjęcia', 'Adding a photo')}"><span class="tp-photo-spin" aria-hidden="true"></span><figcaption class="tp-photo-busy"><span class="tp-photo-bar indeterminate"><i></i></span>${t('Dodawanie…', 'Adding…')}</figcaption></figure>`).join('');
@@ -313,11 +336,32 @@
     const cloudRow = cloudAllowed()
       ? `<label class="tp-cloud-switch"><input type="checkbox" data-photo-cloud ${cloudChosen() ? 'checked' : ''}><span><b>${t('Kopia w chmurze', 'Cloud backup')}</b><small>${t('Zdjęcia będą też na Twoim koncie i na innych urządzeniach.', 'Photos are also kept on your account and your other devices.')}</small></span></label>`
       : !signedIn() ? `<small class="text-soft">${t('Zaloguj się, aby móc włączyć kopię zdjęć w chmurze.', 'Sign in to be able to turn on a cloud backup of your photos.')}</small>` : '';
+    // Groups by place, in the order the first photo at each place was taken; photos without a place come last.
+    const groups = [], byId = new Map(), rest = [];
+    for(const x of tiles.slice().sort((a, b) => String(a.at).localeCompare(String(b.at)))){
+      if(!x.placeId){ rest.push(x.html); continue; }
+      if(!byId.has(x.placeId)){ const g = { name: x.placeName, html: [] }; byId.set(x.placeId, g); groups.push(g); }
+      byId.get(x.placeId).html.push(x.html);
+    }
+    const n_ = (k) => en() ? `${k} ${k === 1 ? 'photo' : 'photos'}` : `${k} ${k === 1 ? 'zdjęcie' : k % 10 >= 2 && k % 10 <= 4 && (k % 100 < 12 || k % 100 > 14) ? 'zdjęcia' : 'zdjęć'}`;
+    const groupHtml = (name, list, icon = 'location-dot') => `<div class="tp-photo-place"><h5><i class="fa-solid fa-${icon}" aria-hidden="true"></i> <span>${esc(name)}</span> <small>${esc(n_(list.length))}</small></h5><div class="tp-photo-grid">${list.join('')}</div></div>`;
+    if(placesOnly){
+      if(!groups.length && !addingHtml){ box.innerHTML = ''; box.hidden = true; return; }
+      box.hidden = false;
+      box.innerHTML = `<div class="tp-photos-head"><h4><i class="fa-solid fa-camera" aria-hidden="true"></i> ${t('Zdjęcia z miejsc', 'Photos by place')}</h4></div>
+        ${groups.map(g => groupHtml(g.name || t('Miejsce', 'Place'), g.html)).join('')}${addingHtml ? `<div class="tp-photo-grid">${addingHtml}</div>` : ''}${noteHtml}`;
+      for(const img of box.querySelectorAll('img[data-local]')){ const p = mine.find(x => x.id === img.dataset.local); if(p) img.src = localUrl(p); }
+      for(const img of box.querySelectorAll('img[data-photo]')) thumb(img.dataset.photo).then(src => { if(src) img.src = src; });
+      return;
+    }
+    const gridHtml = byPlace && groups.length
+      ? `${groups.map(g => groupHtml(g.name || t('Miejsce', 'Place'), g.html)).join('')}${rest.length || addingHtml ? `<div class="tp-photo-place"><h5><i class="fa-regular fa-images" aria-hidden="true"></i> <span>${t('Pozostałe zdjęcia', 'Other photos')}</span>${rest.length ? ` <small>${esc(n_(rest.length))}</small>` : ''}</h5><div class="tp-photo-grid">${rest.join('')}${addingHtml}</div></div>` : ''}${noteHtml}`
+      : `<div class="tp-photo-grid">${localHtml}${cloudHtml}${addingHtml}</div>${noteHtml}`;
     box.innerHTML = `<div class="tp-photos-head"><h4>${t('Zdjęcia z podróży', 'Trip photos')}</h4>
       <div class="tp-photos-btns">${phone() ? `<button type="button" class="btn-grad" data-photo-take="camera"><i class="oi oi-camera" aria-hidden="true"></i> ${t('Zrób zdjęcie', 'Take a photo')}</button>
       <button type="button" class="btn-ghost" data-photo-take="gallery"><i class="fa-regular fa-images" aria-hidden="true"></i> ${t('Z galerii', 'From gallery')}</button>`
         : `<button type="button" class="btn-grad" data-photo-take="gallery" ${n ? 'aria-busy="true"' : ''}><i class="fa-${n ? 'solid fa-spinner fa-spin' : 'regular fa-images'}" aria-hidden="true"></i> ${n ? t('Dodawanie…', 'Adding…') : t('Dodaj zdjęcia', 'Add photos')}</button>`}</div></div>
-      ${localHtml || cloudHtml || addingHtml ? `<div class="tp-photo-grid">${localHtml}${cloudHtml}${addingHtml}</div>${noteHtml}` : `<p class="text-soft">${t('Nie ma jeszcze zdjęć.', 'No photos yet.')}</p>`}
+      ${localHtml || cloudHtml || addingHtml ? gridHtml : `<p class="text-soft">${t('Nie ma jeszcze zdjęć.', 'No photos yet.')}</p>`}
       <div class="tp-photos-foot"><small class="text-soft"><i class="fa-solid fa-mobile-screen" aria-hidden="true"></i> ${where}</small>${cloudRow}</div>`;
     for(const img of box.querySelectorAll('img[data-local]')){ const p = mine.find(x => x.id === img.dataset.local); if(p) img.src = localUrl(p); }
     for(const img of box.querySelectorAll('img[data-photo]')) thumb(img.dataset.photo).then(src => { if(src) img.src = src; });
@@ -333,9 +377,10 @@
   }
   const ask = (msg, opts) => window.askConfirm ? window.askConfirm(msg, opts) : Promise.resolve(confirm(msg));
 
-  function mount(box, tripId){
+  function mount(box, tripId, opts){
     if(!box) return;
     box.dataset.trip = tripId;
+    if(opts && opts.places) box.dataset.places = opts.places; else if(!box.dataset.places) box.dataset.places = 'group';
     const refresh = (id) => { if(!box.isConnected){ listeners.delete(refresh); return; } if(id === tripId) render(box, tripId); };
     listeners.add(refresh);
     box.addEventListener('change', async (e) => {
@@ -385,6 +430,6 @@
     run();
   }
 
-  window.TripPhotos = { mount, add, run, cloudAllowed, setCloud, count };
+  window.TripPhotos = { mount, add, run, cloudAllowed, setCloud, count, placeCounts, takeFor, onChange: (fn) => listeners.add(fn), offChange: (fn) => listeners.delete(fn) };
   if(document.readyState !== 'loading') setTimeout(run, 2000); else document.addEventListener('DOMContentLoaded', () => setTimeout(run, 2000));
 })();

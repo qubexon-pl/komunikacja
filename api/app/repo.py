@@ -36,6 +36,9 @@ class Repository(Protocol):  # what the routes need; tests provide an in-memory 
 
 
 PHOTO_COLUMNS = "photo_id, user_id, trip_id, storage_path, content_type, size_bytes, received_bytes, sha256, status, caption, taken_at, created_at"
+# The sightseeing place a photo was taken at (Plan zwiedzania). Added later: until the migration runs the columns are
+# missing, so the repository checks once and leaves them out instead of failing every photo.
+PLACE_COLUMNS = ", place_id, place_name"
 
 
 def _photo(row: Any) -> dict:
@@ -44,6 +47,7 @@ def _photo(row: Any) -> dict:
         "contentType": row.content_type, "size": int(row.size_bytes), "received": int(row.received_bytes), "sha256": row.sha256,
         "status": row.status, "caption": row.caption or "", "takenAt": row.taken_at.isoformat() + "Z" if row.taken_at else None,
         "createdAt": row.created_at.isoformat() + "Z" if row.created_at else None,
+        "placeId": getattr(row, "place_id", None) or "", "placeName": getattr(row, "place_name", None) or "",
     }
 
 
@@ -93,17 +97,27 @@ class SqlRepository:
     def save_preferences(self, user_id: str, preferences: dict) -> None:
         self._save_json("UserPreference", "preferences", user_id, preferences)
 
+    _place: bool | None = None
+
+    def _photo_columns(self) -> str:
+        if self._place is None:
+            with self.db.connection() as c:
+                self._place = c.cursor().execute("SELECT COL_LENGTH(N'dbo.TripPhoto', N'place_id');").fetchone()[0] is not None
+        return PHOTO_COLUMNS + (PLACE_COLUMNS if self._place else "")
+
     def create_photo(self, photo: dict) -> None:
+        place = PLACE_COLUMNS in self._photo_columns()
         with self.db.connection() as c:
             c.cursor().execute(
-                """INSERT INTO dbo.TripPhoto (photo_id, user_id, trip_id, storage_path, content_type, size_bytes, received_bytes, status, caption, taken_at)
-                   VALUES (?, ?, ?, ?, ?, ?, 0, 'uploading', ?, ?);""",
+                f"""INSERT INTO dbo.TripPhoto (photo_id, user_id, trip_id, storage_path, content_type, size_bytes, received_bytes, status, caption, taken_at{PLACE_COLUMNS if place else ''})
+                   VALUES (?, ?, ?, ?, ?, ?, 0, 'uploading', ?, ?{', ?, ?' if place else ''});""",
                 photo["id"], photo["userId"], photo["tripId"], photo["path"], photo["contentType"], photo["size"], photo["caption"] or None,
-                photo["takenAt"])
+                photo["takenAt"], *([photo.get("placeId") or None, photo.get("placeName") or None] if place else []))
 
     def photo(self, user_id: str, photo_id: str) -> dict | None:
+        cols = self._photo_columns()
         with self.db.connection() as c:
-            row = c.cursor().execute(f"SELECT {PHOTO_COLUMNS} FROM dbo.TripPhoto WHERE photo_id = ? AND user_id = ?;", photo_id, user_id).fetchone()
+            row = c.cursor().execute(f"SELECT {cols} FROM dbo.TripPhoto WHERE photo_id = ? AND user_id = ?;", photo_id, user_id).fetchone()
             return _photo(row) if row else None
 
     def photo_progress(self, photo_id: str, received: int) -> None:
@@ -115,15 +129,17 @@ class SqlRepository:
             c.cursor().execute("UPDATE dbo.TripPhoto SET status = 'ready', sha256 = ?, completed_at = SYSUTCDATETIME() WHERE photo_id = ?;", sha256, photo_id)
 
     def photos(self, user_id: str, trip_id: str) -> list[dict]:
+        cols = self._photo_columns()
         with self.db.connection() as c:
             rows = c.cursor().execute(
-                f"SELECT {PHOTO_COLUMNS} FROM dbo.TripPhoto WHERE user_id = ? AND trip_id = ? ORDER BY COALESCE(taken_at, created_at);", user_id, trip_id).fetchall()
+                f"SELECT {cols} FROM dbo.TripPhoto WHERE user_id = ? AND trip_id = ? ORDER BY COALESCE(taken_at, created_at);", user_id, trip_id).fetchall()
             return [_photo(r) for r in rows]
 
     def delete_photo(self, user_id: str, photo_id: str) -> dict | None:
+        cols = self._photo_columns()
         with self.db.connection() as c:
             row = c.cursor().execute(
-                f"DELETE FROM dbo.TripPhoto OUTPUT {', '.join('deleted.' + x.strip() for x in PHOTO_COLUMNS.split(','))} WHERE photo_id = ? AND user_id = ?;",
+                f"DELETE FROM dbo.TripPhoto OUTPUT {', '.join('deleted.' + x.strip() for x in cols.split(','))} WHERE photo_id = ? AND user_id = ?;",
                 photo_id, user_id).fetchone()
             return _photo(row) if row else None
 

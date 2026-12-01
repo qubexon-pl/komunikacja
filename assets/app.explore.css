@@ -486,3 +486,19 @@ a.xa-mapbtn{display:grid; place-items:center; text-decoration:none}
 .xp-dayrow>button{flex:1 1 0; min-width:0; min-height:44px; padding:0 8px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; justify-content:center}
 .xp-done.on{background:#2F7A55; border-color:#2F7A55; color:#fff}
 .xa-daydone{color:#2F7A55; font-size:.78rem; margin-left:4px}
+
+/* Zdjęcia z miejsc: aparat przy miejscu planu (oś dnia, lista, tryb zwiedzania) z licznikiem zdjęć tego miejsca. */
+.xp-tl li.tl-visit{grid-template-columns:46px 28px 1fr auto}
+.tl-cam,.xa-cam{position:relative; width:40px; height:40px; display:grid; place-items:center; align-self:center; border:1px solid var(--line, #dbe3ee); border-radius:50%; background:var(--card, #fff); color:var(--pv-navy, #173B65); cursor:pointer; font-size:.95rem}
+.tl-cam:hover,.xa-cam:hover{background:var(--pv-explore-bg, #FFF5DE); border-color:var(--pv-gold, #F4C75E)}
+.tl-cam:focus-visible,.xa-cam:focus-visible,.run-cam:focus-visible{outline:2px solid var(--btn, #2878D0); outline-offset:2px}
+.tl-cam.has,.xa-cam.has{background:var(--pv-explore-bg, #FFF5DE); border-color:var(--pv-gold, #F4C75E)}
+.xa-cam{border-radius:50%}
+.cam-n{position:absolute; top:-5px; right:-6px; min-width:18px; height:18px; padding:0 5px; border-radius:9px; background:var(--pv-navy, #173B65); color:#fff; font-size:.66rem; font-weight:800; line-height:18px; text-align:center}
+.cam-n[hidden]{display:none}
+.run-cam{position:relative; min-height:44px; display:inline-flex; align-items:center; gap:6px}
+.run-cam .cam-n{position:static; margin-left:2px}
+.xp-photos{margin:16px 0 6px; padding-top:14px; border-top:1px solid var(--line, #dbe3ee)}
+.xp-photos .tp-photos-head h4{display:flex; align-items:center; gap:8px; font-size:1rem}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) .tl-cam, :root:not([data-theme="light"]) .xa-cam{background:transparent; color:inherit} }
+:root[data-theme="dark"] .tl-cam, :root[data-theme="dark"] .xa-cam{background:transparent; color:inherit}

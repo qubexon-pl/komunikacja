@@ -89,6 +89,16 @@ def test_photos_are_stored_by_user_and_trip_id(client):
     assert user_dir and trip_dir == "trip0001" and name == f"{pid}.jpg"
 
 
+def test_a_photo_keeps_the_sightseeing_place_it_was_taken_at(client):
+    token = native_login(client).json()["token"]
+    _trip(client, token)
+    body = {"tripId": "trip0001", "contentType": "image/jpeg", "size": 10, "placeId": "p-wawel", "placeName": "Wawel"}
+    photo = client.post("/api/photos", json=body, headers=bearer(token)).json()["photo"]
+    assert photo["placeId"] == "p-wawel" and photo["placeName"] == "Wawel"
+    plain = client.post("/api/photos", json={"tripId": "trip0001", "contentType": "image/jpeg", "size": 10}, headers=bearer(token)).json()["photo"]
+    assert plain["placeId"] == "" and plain["placeName"] == ""
+
+
 def test_a_file_that_is_not_the_declared_image_type_is_refused(client):
     token = native_login(client).json()["token"]
     _trip(client, token)
