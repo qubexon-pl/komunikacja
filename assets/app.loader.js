@@ -39,6 +39,9 @@
       +'<p class="pvl-msg" aria-live="polite"></p><div class="pvl-bar"><i></i></div></div>';
     (document.body||document.documentElement).appendChild(el);
     var msg=el.querySelector('.pvl-msg');
+    // The line under the title never repeats it ("Ogarniam dane… Daj chwilę." twice on one screen).
+    var head=el.querySelector('h1').textContent.replace(/\s+/g,' ').trim();
+    msgs=msgs.filter(function(m){ return m.replace(/\s+/g,' ').trim()!==head; });
     i=Math.floor(Math.random()*msgs.length); msg.textContent=msgs[i];
     timer=setInterval(function(){ i=(i+1)%msgs.length; msg.textContent=msgs[i]; }, INTERVAL);
     return el;

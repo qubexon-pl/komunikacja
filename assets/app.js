@@ -8782,6 +8782,28 @@ sessionUser.then(async user=>{
   renderFavorites(); if(S.sub==='moje'||S.sub==='trip') setSubpage(S.sub);
 }).catch(e=>console.warn('Nie wczytano ulubionych', e));
 
+// Pull to refresh (assets/app.pull.js): fetch the data again and draw it on the same page, without a reload.
+// The open trip, the day plan, the tab and the scroll position stay; only the numbers and lists change.
+window.PVREFRESH=async function(){
+  const y=window.scrollY, jobs=[syncSharedSettings().catch(()=>{})];
+  if(FAV.user && navigator.onLine!==false){
+    jobs.push((async()=>{
+      if(store('onward.favsPending')){ await saveFavorites(); return; } // offline changes are newer than the server's copy
+      const r=await fetch('/api/favorites'); if(!r.ok) throw new Error(r.status);
+      const {favorites}=await r.json(), known=new Set(favorites.map(favKey)), local=FAV.items.filter(f=>!known.has(favKey(f)));
+      FAV.items=[...favorites, ...local].slice(0,50);
+      if(local.length) await saveFavorites(); else store('rzbus.favs', FAV.items);
+    })());
+    jobs.push(loadShared(), loadInbox());
+  }
+  if(!document.hidden && typeof tick==='function') jobs.push(tick(true));
+  const res=await Promise.allSettled(jobs);
+  renderFavorites(); syncStars();
+  if(S.sub==='moje') renderMyTrips();
+  if(S.sub==='trip') renderTripPage();
+  window.scrollTo({top:y, behavior:'instant'});
+  return navigator.onLine!==false && !res.some(r=>r.status==='rejected');
+};
 window.addEventListener('online', ()=>{ document.body.classList.remove('offline'); if(FAV.user && store('onward.favsPending')) saveFavorites(); });
 window.addEventListener('offline', ()=>document.body.classList.add('offline'));
 function allStopNames(){ return [...new Set([...[...GT.groups.keys()].filter(n=>GT.groupAgency?.get(n)), ...railStationNames()])]; }

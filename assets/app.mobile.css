@@ -307,3 +307,20 @@
 .pull-refresh.ready{background:var(--onward-navy); color:#fff}
 .pull-refresh.spinning svg{animation:pull-spin .7s linear infinite}
 @keyframes pull-spin{to{transform:rotate(360deg)}}
+
+/* Pull to refresh that keeps the page (assets/app.pull.js). The browser's own pull reloads everything — inside Podavo
+   the whole outer app with its full-screen loader — so it is switched off here and Voyage refreshes its data in place. */
+html,body{overscroll-behavior-y:contain}
+.pv-pull{position:fixed; top:calc(env(safe-area-inset-top,0px) + 58px); left:50%; z-index:1064; transform:translate(-50%,-48px); opacity:0; pointer-events:none; will-change:transform}
+.pv-pull-dot{display:grid; place-items:center; width:40px; height:40px; border-radius:50%; background:var(--surface,#fff); color:var(--navy,#173B70); box-shadow:0 4px 14px rgba(15,27,46,.22); font-size:16px}
+.pv-pull.armed .pv-pull-dot{color:#fff; background:var(--navy,#173B70)}
+.pv-pull.busy .pv-pull-dot i{animation:pv-pull-spin .8s linear infinite}
+.pv-pull.done .pv-pull-dot,.pv-pull.failed .pv-pull-dot{transition:opacity .3s}
+.pv-pull.done .pv-pull-dot i::before{content:"\f00c"}
+.pv-pull.failed .pv-pull-dot i::before{content:"\f071"}
+.pv-pull.done .pv-pull-dot{color:#fff; background:#2BB39A}
+.pv-pull.failed .pv-pull-dot{color:#fff; background:#C0563B}
+@keyframes pv-pull-spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion: reduce){ .pv-pull.busy .pv-pull-dot i{animation-duration:2.4s} }
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) .pv-pull-dot{background:#1B2A40; color:#E8EEF7} }
+:root[data-theme="dark"] .pv-pull-dot{background:#1B2A40; color:#E8EEF7}
