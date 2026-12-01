@@ -6407,12 +6407,12 @@ function tripDashboard(f, T, flow, costs, cityBox, day, back){
   const next=PVD.nextHtml(PVD.nextActions(facts, L2), L2);
   // Karta podróży.
   const code=s=>(/\(([A-Z]{3})\)/.exec(s||'')||[])[1]||'';
-  const legOf=(x,status)=>x?{from:String(x.fromLabel||'').replace(/\s*\([A-Z]{3}\)$/,''), to:String(x.toLabel||'').replace(/\s*\([A-Z]{3}\)$/,''), fromCode:code(x.fromLabel)||(x===T.out?fl?.from:fl?.to)||'', toCode:code(x.toLabel)||(x===T.out?fl?.to:fl?.from)||'', dep:x.dep, arr:x.arr, date:longDay(x.day,{weekday:'short', day:'numeric', month:'short'}), carrier:x.airlineName||x.airline||'', status}:null;
+  const legOf=(x,status,step)=>x?{step, from:String(x.fromLabel||'').replace(/\s*\([A-Z]{3}\)$/,''), to:String(x.toLabel||'').replace(/\s*\([A-Z]{3}\)$/,''), fromCode:code(x.fromLabel)||(x===T.out?fl?.from:fl?.to)||'', toCode:code(x.toLabel)||(x===T.out?fl?.to:fl?.from)||'', dep:x.dep, arr:x.arr, date:longDay(x.day,{weekday:'short', day:'numeric', month:'short'}), carrier:x.airlineName||x.airline||'', status}:null;
   let out=null, ret=null, mode='plane';
-  if(plane){ out=legOf(T.out,'scheduled'); ret=legOf(T.ret,'scheduled'); }
+  if(plane){ out=legOf(T.out,'scheduled','out'); ret=legOf(T.ret,'scheduled','ret'); }
   else if(T.ground||T.multi){ const V=groundView(T); mode=V.arr?.icon==='train'?'train':V.arr?.icon==='bus'?'bus':'car';
-    out={from:T.home?.label||f.from, to:V.arr?.to||f.to, dep:V.go?.leave||'', arr:V.arr?.arrive||'', date:V.go?.day?longDay(V.go.day,{weekday:'short', day:'numeric', month:'short'}):'', status:V.go?.leave?'scheduled':'missing'};
-    if(V.back) ret={from:V.back.from||f.to, to:T.home?.label||f.from, dep:V.back.leave||'', arr:V.back.arrive||'', date:V.back.day?longDay(V.back.day,{weekday:'short', day:'numeric', month:'short'}):'', status:V.back.leave?'scheduled':'missing'}; }
+    out={step:'go', from:T.home?.label||f.from, to:V.arr?.to||f.to, dep:V.go?.leave||'', arr:V.arr?.arrive||'', date:V.go?.day?longDay(V.go.day,{weekday:'short', day:'numeric', month:'short'}):'', status:V.go?.leave?'scheduled':'missing'};
+    if(V.back) ret={step:'ret', from:V.back.from||f.to, to:T.home?.label||f.from, dep:V.back.leave||'', arr:V.back.arrive||'', date:V.back.day?longDay(V.back.day,{weekday:'short', day:'numeric', month:'short'}):'', status:V.back.leave?'scheduled':'missing'}; }
   // Rozwinięty przebieg ma nad osią mapę podróży (ta sama mapa co w oknie „Mapa podróży”; gdy okno mapy jest otwarte, mapa jest tam).
   const flowOpen=DASH.flowOpen||st==='DEPARTURE_DAY'||st==='RETURN_DAY';
   const flowMap=flowOpen&&!TRIPV.map?`<div class="dash-flow-mapbox"><div class="tp-map-slot dash-flow-map"></div><button type="button" class="dash-flow-big" data-tp-sheet="map" aria-label="${esc(L2('Powiększ mapę podróży','Open the trip map'))}"><i class="fa-solid fa-expand" aria-hidden="true"></i></button></div>`:'';
