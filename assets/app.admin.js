@@ -23,12 +23,13 @@
   document.querySelectorAll('[data-go]').forEach((k) => k.addEventListener('click', () => document.querySelector(`.adm-tab[data-tab="${k.dataset.go}"]`)?.click()));
   document.querySelectorAll('.adm-tab').forEach((tab) => tab.addEventListener('click', () => {
     document.querySelectorAll('.adm-tab').forEach((t) => { const on = t === tab; t.classList.toggle('on', on); t.setAttribute('aria-selected', String(on)); $('tab-' + t.dataset.tab).hidden = !on; });
+    document.querySelectorAll('[data-tab-extra]').forEach((el) => { el.hidden = el.dataset.tabExtra !== tab.dataset.tab; });
     history.replaceState(null, '', '#' + tab.dataset.tab);
     if (tab.dataset.tab === 'users' && !USERS.loaded) loadUsers();
     if (tab.dataset.tab === 'keys') loadPlkStatus();
     if (tab.dataset.tab === 'users') loadUserLimit();
     if (tab.dataset.tab === 'plans') loadPlans();
-    if (tab.dataset.tab === 'ai') loadLlm();
+    if (tab.dataset.tab === 'ai') { loadLlm(); loadAgents(); }
     if (tab.dataset.tab === 'infra') loadInfra();
   }));
 
@@ -251,6 +252,73 @@
       message($('llmMsg'), r.ok ? `Działa: ${r.provider} · ${r.model}, odpowiedź w ${(r.ms / 1000).toFixed(1)} s.` : `Nie działa (${r.provider} · ${r.model}): ${r.error || 'zła odpowiedź'}`, r.ok ? 'ok' : 'err');
     } catch (err) { message($('llmMsg'), err.message, 'err'); }
     finally { $('llmTest').disabled = false; }
+  });
+
+  /* ---------- agenci AI (jak w Podavo Clean: nazwa, włącznik, limity, instrukcje, sprawdzenie) ---------- */
+  const STEP_HINT = {
+    config: 'Brak konfiguracji: ustaw model w „Połączenie z modelem” powyżej i zapisz.',
+    off: 'Agent jest wyłączony.',
+    auth: 'Brak dostępu do modelu: sprawdź klucz API albo rolę tożsamości zarządzanej („Cognitive Services User”) na zasobie.',
+    http: 'Dostawca modelu odpowiedział błędem: sprawdź adres i nazwę modelu lub wdrożenia (wielkość liter).',
+    timeout: 'Agent nie odpowiedział w czasie: zwiększ jego limit czasu albo wybierz szybszy model lub niższą staranność.',
+    refused: 'Model odmówił odpowiedzi lub zadziałał filtr treści. Sprawdź dodatkowe instrukcje agenta.',
+    format: 'Model nie odpowiedział poprawnym JSON. Spróbuj innego modelu (Claude lub GPT z obsługą JSON schema).',
+    contract: 'Agent odpowiada, ale bez treści, której potrzebuje aplikacja. Sprawdź dodatkowe instrukcje agenta.',
+    other: 'Zobacz komunikat powyżej i logi aplikacji.',
+  };
+  const secs = (ms) => (ms / 1000).toLocaleString('pl-PL', { maximumFractionDigits: 1 }) + ' s';
+  function agentCard(a) {
+    const st = a.stats;
+    return `<div class="adm-agent" data-agent="${esc(a.key)}">
+      <div class="adm-agent-head">
+        <div><h3 class="adm-h3 m-0">${esc(a.title)}</h3><p class="text-soft small mb-0">${esc(a.what)}</p></div>
+        <div class="form-check form-switch m-0"><input class="form-check-input" type="checkbox" role="switch" id="ag-on-${a.key}" data-f="enabled" ${a.enabled ? 'checked' : ''}><label class="form-check-label small" for="ag-on-${a.key}">${a.enabled ? 'Włączony' : 'Wyłączony'}</label></div>
+      </div>
+      <div class="row g-2 mt-1">
+        <div class="col-sm-8"><label class="form-label small" for="ag-name-${a.key}">Nazwa agenta (widzą ją podróżni)</label><input class="form-control" id="ag-name-${a.key}" data-f="name" maxlength="40" value="${esc(a.name)}" placeholder="${esc(a.defaultName)}"></div>
+        <div class="col-sm-4"><label class="form-label small" for="ag-t-${a.key}">Limit czasu (s)</label><input class="form-control" id="ag-t-${a.key}" data-f="timeoutSec" type="number" min="10" max="300" step="5" value="${a.timeoutSec}"></div>
+        <div class="col-12"><label class="form-label small" for="ag-i-${a.key}">Dodatkowe instrukcje (opcjonalnie)</label><textarea class="form-control" id="ag-i-${a.key}" data-f="instructions" rows="2" maxlength="1000" placeholder="np. Proponuj też miejsca mniej znane turystom. Odpowiadaj krótko.">${esc(a.instructions)}</textarea></div>
+      </div>
+      <p class="small text-soft mt-2 mb-1">Od ${when(AG.since)}: ${st.calls} wywołań, ${st.ok} udanych, ${st.errors} błędów${st.avgMs !== null ? `, średnio ${secs(st.avgMs)}` : ''}${st.lastAt ? `, ostatnio ${when(st.lastAt)}` : ''}.</p>
+      ${a.lastError ? `<div class="adm-msg err small mb-2"><b>Ostatni błąd (${when(a.lastError.at)}):</b> ${esc(a.lastError.message)}</div>` : ''}
+      <button type="button" class="btn-ghost" data-agent-test="${esc(a.key)}"><i class="fa-solid fa-plug" aria-hidden="true"></i> Sprawdź agenta</button>
+      <div class="adm-agent-result" role="status" aria-live="polite"></div>
+    </div>`;
+  }
+  const AG = { since: null };
+  function fillAgents(r) {
+    AG.since = r.since;
+    $('agentsList').innerHTML = r.agents.map(agentCard).join('');
+    if (r.model) $('agentsModel').textContent = r.model.enabled ? `Model: ${r.model.label} · ${r.model.model}.` : 'Model nie jest ustawiony — agenci nie działają.';
+    $('agentsMeta').textContent = r.updatedAt ? `Ostatnia zmiana: ${when(r.updatedAt)}${r.updatedBy ? `, ${r.updatedBy}` : ''}` : 'Obowiązują ustawienia domyślne.';
+  }
+  async function loadAgents() { try { fillAgents(await api('/api/admin/ai-agents')); } catch (e) { $('agentsList').innerHTML = `<div class="adm-msg err">${esc(e.message)}</div>`; } }
+  function readAgents() {
+    const out = {};
+    document.querySelectorAll('.adm-agent').forEach((card) => {
+      const v = (f) => card.querySelector(`[data-f="${f}"]`);
+      out[card.dataset.agent] = { enabled: v('enabled').checked, name: v('name').value.trim(), timeoutSec: Number(v('timeoutSec').value) || undefined, instructions: v('instructions').value };
+    });
+    return out;
+  }
+  $('agentsList').addEventListener('change', (e) => { if (e.target.matches('[data-f="enabled"]')) e.target.nextElementSibling.textContent = e.target.checked ? 'Włączony' : 'Wyłączony'; });
+  $('agentsForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    $('agentsSave').disabled = true;
+    try { await api('/api/admin/ai-agents', { method: 'PUT', body: JSON.stringify({ agents: readAgents() }) }); await loadAgents(); message($('agentsMsg'), 'Zapisano. Agenci działają z nowymi ustawieniami w ciągu minuty.', 'ok'); }
+    catch (err) { message($('agentsMsg'), err.message, 'err'); }
+    finally { $('agentsSave').disabled = false; }
+  });
+  $('agentsList').addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-agent-test]'); if (!btn) return;
+    const out = btn.nextElementSibling;
+    btn.disabled = true; out.className = 'adm-agent-result'; out.textContent = btn.dataset.agentTest === 'agent' ? 'Sprawdzam… agent korzysta z narzędzi, to może potrwać do 2 minut.' : 'Sprawdzam…';
+    try {
+      const r = await api('/api/admin/ai-agents/test', { method: 'POST', body: JSON.stringify({ agent: btn.dataset.agentTest }) });
+      out.className = `adm-agent-result ${r.ok ? 'ok' : 'bad'}`;
+      out.innerHTML = `<p class="mb-1"><i class="fa-solid ${r.ok ? 'fa-circle-check' : 'fa-circle-xmark'}" aria-hidden="true"></i> <b>${r.ok ? 'Działa' : 'Nie działa'}</b> · ${secs(r.ms)} — ${esc(r.message)}</p>${!r.ok && r.step ? `<p class="small mb-0">${esc(STEP_HINT[r.step] || STEP_HINT.other)}</p>` : ''}`;
+    } catch (err) { out.className = 'adm-agent-result bad'; out.textContent = err.message; }
+    finally { btn.disabled = false; }
   });
 
   /* ---------- infrastruktura ---------- */

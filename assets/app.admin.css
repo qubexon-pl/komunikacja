@@ -144,3 +144,15 @@
 .admin-page .adm-search input{padding-left:40px}
 .admin-page .adm-search i{left:14px; z-index:1}
 .admin-page .form-text{font-size:13px; line-height:1.45; margin-top:6px}
+/* Agenci AI */
+.adm-agents{display:grid; gap:14px}
+.adm-agent{border:1px solid var(--line); border-radius:14px; padding:14px 16px}
+.adm-agent-head{display:flex; justify-content:space-between; align-items:flex-start; gap:12px}
+.adm-agent-head .form-switch{white-space:nowrap}
+.adm-agent-result:empty{display:none}
+.adm-agent-result{margin-top:10px; border-radius:10px; padding:10px 14px; font-size:.9rem; border:1px solid var(--line)}
+.adm-agent-result.ok{background:color-mix(in srgb,var(--success) 10%,var(--bg-alt)); border-color:color-mix(in srgb,var(--success) 35%,transparent)}
+.adm-agent-result.ok i{color:var(--success)}
+.adm-agent-result.bad{background:color-mix(in srgb,var(--error) 9%,var(--bg-alt)); border-color:color-mix(in srgb,var(--error) 35%,transparent)}
+.adm-agent-result.bad i{color:var(--error)}
+#agentsCard[hidden]{display:none}
