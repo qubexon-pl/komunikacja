@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
 <title>Panel administratora · podavo.voyage</title>
-<script>try{const t=JSON.parse(localStorage.getItem('rzbus.theme'));if(t)document.documentElement.setAttribute('data-theme',t);}catch(e){}</script>
+<!-- Panel administratora zawsze w jasnym wyglądzie, jak w Podavo Clean. -->
 <script src="/assets/app.defaults.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -32,17 +32,18 @@
 </nav>
 
 <main class="adm-shell">
-  <header class="adm-head">
-    <span class="adm-kicker">podavo.voyage</span>
-    <h1>Panel administratora</h1>
-    <p class="text-soft">Ustawienia zapisane tutaj obowiązują wszystkich użytkowników, w przeglądarce i w aplikacji. Otwarte karty pobierają zmiany w ciągu kilku minut, nowe od razu.</p>
+  <header class="page-head adm-head">
+    <div class="page-head__copy">
+      <div class="page-head__row"><h1 class="page-head__title">Panel administratora</h1><span class="page-head__meta" id="admMeta" hidden></span></div>
+      <p class="page-head__text">Ustawienia zapisane tutaj obowiązują wszystkich użytkowników, w przeglądarce i w aplikacji. Otwarte karty pobierają zmiany w ciągu kilku minut, nowe od razu.</p>
+    </div>
   </header>
 
   <section class="adm-stats" aria-label="Podsumowanie">
-    <div class="adm-stat"><span class="lbl">Użytkownicy</span><b id="stUsers">–</b></div>
-    <div class="adm-stat"><span class="lbl">Nowi w 30 dni</span><b id="stRecent">–</b></div>
-    <div class="adm-stat"><span class="lbl">Administratorzy</span><b id="stAdmins">–</b></div>
-    <div class="adm-stat"><span class="lbl">Ustawienia zmienione</span><b id="stUpdated" class="small-val">–</b></div>
+    <button type="button" class="adm-stat adm-kpi" data-go="users"><span class="lbl">Użytkownicy</span><b id="stUsers">–</b></button>
+    <button type="button" class="adm-stat adm-kpi" data-go="users"><span class="lbl">Nowi w 30 dni</span><b id="stRecent">–</b></button>
+    <button type="button" class="adm-stat adm-kpi" data-go="users"><span class="lbl">Administratorzy</span><b id="stAdmins">–</b></button>
+    <button type="button" class="adm-stat adm-kpi" data-go="settings"><span class="lbl">Ustawienia zmienione</span><b id="stUpdated" class="small-val">–</b></button>
   </section>
 
   <nav class="adm-tabs" role="tablist" aria-label="Sekcje panelu">
