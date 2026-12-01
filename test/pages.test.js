@@ -871,3 +871,9 @@ test("train lines of a city group today's departures from all its stations by de
   assert.equal(JSON.stringify(lines.map((l) => [l.to, l.count, l.cats.join("+")])), JSON.stringify([["Kraków Główny", 2, "IC+REG"], ["Gdynia Główna", 1, "IC"]]));
   assert.equal(lines[0].next, mid + 3900);
 });
+
+test("the deploy package holds every page the server serves, the admin page too", () => {
+  const workflow = fs.readFileSync(path.resolve(__dirname, "../.github/workflows/build-after-merge.yml"), "utf8");
+  const copy = workflow.split("\n").find((line) => /^\s*cp -r src assets/.test(line));
+  for (const page of ["index.html", "login.html", "welcome.html", "admin.html"]) assert.ok(copy.split(/\s+/).includes(page), `${page} is copied into the package`);
+});
