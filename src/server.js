@@ -42,6 +42,7 @@ const { createAttractions } = require("./attractions");
 const { createCityAsk } = require("./city-ask");
 const { createLlm } = require("./llm");
 const { createLlmSettings } = require("./llm-settings");
+const { createAiAgents } = require("./ai-agents");
 const { createPlans } = require("./plans");
 const { createPayments } = require("./payments");
 const { createInfra } = require("./infra");
@@ -95,7 +96,7 @@ const ANDROID_APK_PATH = "/download/voyage.apk";
 const PLK_ROUTES = new Set(["schedules", "operations"]);
 const PLK_KEY_SETTING = "plk_api_key";
 const PLK_KEY_MAX_LENGTH = 512;
-const PUBLIC_LIMITS = { placediscover: 60, streets: 120, geocode: 30, reverse: 30, feeds: 120, timetable: 20, schedule: 20, plk: 60, live: 120, flights: 120, driving: 30, path: 120, walk: 60, fuel: 30, "pks-price": 120, weather: 60, transfers: 120, "transfer-trips": 30, "transfer-options": 30, "city-plan": 30, vehicles: 120, "city-list": 60, "city-stops": 120, departures: 120, "city-lines": 60, hotels: 30, rates: 30, "transport-info": 120, "transport-departures": 120, discover: 30, places: 30, nearby: 20, attractions: 20, country: 10, payments: 10 };
+const PUBLIC_LIMITS = { placediscover: 60, streets: 120, geocode: 30, reverse: 30, feeds: 120, timetable: 20, schedule: 20, plk: 60, live: 120, flights: 120, driving: 30, path: 120, walk: 60, fuel: 30, "pks-price": 120, weather: 60, transfers: 120, "transfer-trips": 30, "transfer-options": 30, "city-plan": 30, vehicles: 120, "city-list": 60, "city-stops": 120, departures: 120, "city-lines": 60, hotels: 30, rates: 30, "transport-info": 120, "transport-departures": 120, discover: 30, places: 30, nearby: 20, attractions: 20, country: 10, payments: 10, "ai-test": 6 };
 const authAttempts = new Map();
 const publicRequests = new Map();
 const GTFS_SOURCE_PATHS = new Map([
@@ -713,9 +714,9 @@ async function serveTripsSummary(req, res, url, placeInfo, explorePlans) {
   json(res, 200, { explore: plans ? explore : null, art });
 }
 
-async function serveAiPlan(req, res, url, aiPlanner, segments, cityAsk = null, planAgent = null) {
+async function serveAiPlan(req, res, url, aiPlanner, segments, cityAsk = null, planAgent = null, aiAgents = null) {
   if (segments.length === 3 && segments[2] === "status" && req.method === "GET") {
-    json(res, 200, { enabled: !!aiPlanner?.enabled(), ask: !!cityAsk?.enabled(), agent: !!planAgent?.enabled() });
+    json(res, 200, { enabled: !!aiPlanner?.enabled(), ask: !!cityAsk?.enabled(), agent: !!planAgent?.enabled(), ...(aiAgents && { names: aiAgents.names() }) });
     return;
   }
   if (!aiPlanner) {
@@ -1289,7 +1290,7 @@ function planError(res, error) {
   if (error?.name !== "PlanError") throw error;
   json(res, error.statusCode || 400, { error: error.message, ...(error.plan && { plan: error.plan }) });
 }
-async function servePlans(req, res, url, segments, { plans, payments, llmSettings, llm, infra }) {
+async function servePlans(req, res, url, segments, { plans, payments, llmSettings, llm, infra, aiAgents, agentFeatures }) {
   const [, area, what, extra] = segments;
   try {
     if (area === "plan" && segments.length === 2) {
@@ -1356,6 +1357,21 @@ async function servePlans(req, res, url, segments, { plans, payments, llmSetting
       } catch (error) {
         json(res, 200, { ok: false, ms: Date.now() - started, provider: llm.label(), model: llm.model(), error: String(error.message || error).slice(0, 300) });
       }
+      return;
+    }
+    if (what === "ai-agents" && segments.length === 3) {
+      if (!aiAgents) { json(res, 503, { error: "Agenci AI nie są dostępni na tym serwerze." }); return; }
+      if (req.method === "GET") json(res, 200, { ...aiAgents.report(), model: { label: llm?.label?.() || "—", model: llm?.enabled?.() ? llm.model() : "", enabled: Boolean(llm?.enabled?.()) } });
+      else if (req.method === "PUT") { await aiAgents.set((await readJson(req, 32 * 1024)).agents, req.user); json(res, 200, aiAgents.report()); }
+      else methodNotAllowed(res, "GET, PUT");
+      return;
+    }
+    if (what === "ai-agents" && extra === "test" && segments.length === 4) {
+      if (req.method !== "POST") return methodNotAllowed(res, "POST");
+      if (!aiAgents) { json(res, 503, { error: "Agenci AI nie są dostępni na tym serwerze." }); return; }
+      if (!takePublicRequest(req, "ai-test")) { json(res, 429, { error: "Za dużo sprawdzeń. Spróbuj za minutę." }); return; }
+      const { agent } = await readJson(req);
+      json(res, 200, await aiAgents.test(String(agent || ""), agentFeatures));
       return;
     }
     if (what === "infra" && segments.length === 3) {
@@ -1506,7 +1522,7 @@ async function serveTour(res, url, tour) {
   }
 }
 
-function createServer({ database, auth, fetchSource = fetch, geocode = createGeocoder({ fetchSource }), suggestStreets = createStreetSuggester({ fetchSource }), timetables = null, snapshots = null, plk = null, flights = null, collector = null, drive = createDrivingRouter({ fetchSource }), findPath = createPathRouter({ fetchSource }), tour = createTourRouter({ fetchSource }), walkDistances = createWalkTable({ fetchSource }), alerts = null, fareRates = createRates({ fetchSource }), wizz = null, pksFares = createPksFares({ fetchSource }), tripWeather = createTripWeather({ fetchSource }), transfers = null, cityTransit = null, ryanair = null, duffel = null, hotels = createHotels({ fetchSource }), aiPlanner = null, explorePlans = null, dayPlanner = null, placeCatalog = null, push = null, knowledge = createKnowledge({ fetchSource }), nearbyPlaces = createNearby({ fetchSource }), cityAttractions = createAttractions({ fetchSource }), cityAsk = null, planAgent = null, sharedSettings = null, adminUsers = null, plans = null, payments = null, llmSettings = null, llm = null, infra = null, staticRoot = ROOT }) {
+function createServer({ database, auth, fetchSource = fetch, geocode = createGeocoder({ fetchSource }), suggestStreets = createStreetSuggester({ fetchSource }), timetables = null, snapshots = null, plk = null, flights = null, collector = null, drive = createDrivingRouter({ fetchSource }), findPath = createPathRouter({ fetchSource }), tour = createTourRouter({ fetchSource }), walkDistances = createWalkTable({ fetchSource }), alerts = null, fareRates = createRates({ fetchSource }), wizz = null, pksFares = createPksFares({ fetchSource }), tripWeather = createTripWeather({ fetchSource }), transfers = null, cityTransit = null, ryanair = null, duffel = null, hotels = createHotels({ fetchSource }), aiPlanner = null, explorePlans = null, dayPlanner = null, placeCatalog = null, push = null, knowledge = createKnowledge({ fetchSource }), nearbyPlaces = createNearby({ fetchSource }), cityAttractions = createAttractions({ fetchSource }), cityAsk = null, planAgent = null, sharedSettings = null, adminUsers = null, plans = null, payments = null, llmSettings = null, llm = null, infra = null, aiAgents = null, staticRoot = ROOT }) {
   // Database first: geocoding, driving routes, paths, walking times, weather, hotel and PKS prices are read from the
   // stored answers and only asked from the outside service when nothing fresh is stored.
   const keep = createStoredAnswers(snapshots);
@@ -1956,8 +1972,8 @@ function createServer({ database, auth, fetchSource = fetch, geocode = createGeo
           return;
         }
         infra?.countUser(req.user.id);
-        if (plans && (segments[1] === "plan" || segments[1] === "payments" || (segments[1] === "admin" && ["pricing", "user-limit", "payu", "payments", "llm", "infra"].includes(segments[2])))) {
-          await servePlans(req, res, url, segments, { plans, payments, llmSettings, llm, infra });
+        if (plans && (segments[1] === "plan" || segments[1] === "payments" || (segments[1] === "admin" && ["pricing", "user-limit", "payu", "payments", "llm", "infra", "ai-agents"].includes(segments[2])))) {
+          await servePlans(req, res, url, segments, { plans, payments, llmSettings, llm, infra, aiAgents, agentFeatures: { planAgent, cityAsk, dayPlanner } });
           return;
         }
         if (segments[1] === "flights" && segments[2] === "fill" && segments.length === 3) {
@@ -2026,7 +2042,7 @@ function createServer({ database, auth, fetchSource = fetch, geocode = createGeo
           return;
         }
         if (segments[1] === "ai" && segments.length === 3) {
-          await serveAiPlan(req, res, url, aiPlanner, segments, cityAsk, planAgent);
+          await serveAiPlan(req, res, url, aiPlanner, segments, cityAsk, planAgent, aiAgents);
           return;
         }
         if (segments[1] === "alerts" && segments.length <= 3) {
@@ -2275,6 +2291,8 @@ async function main() {
   const llmSettings = createLlmSettings({ read: settingsStore.readSetting, save: settingsStore.saveSetting });
   llmSettings.start();
   const llm = createLlm({ settings: llmSettings });
+  const aiAgents = createAiAgents({ read: settingsStore.readSetting, save: settingsStore.saveSetting });
+  aiAgents.start();
   const infra = createInfra();
   const auth = createAuthService(pool, { admitNewUser: (email) => plans.assertRoomForNewUser(email) });
   const timetables = createTimetableStore();
@@ -2374,14 +2392,15 @@ async function main() {
     llmSettings,
     llm,
     infra,
-    cityAsk: createCityAsk({ llm }),
+    aiAgents,
+    cityAsk: createCityAsk({ llm: aiAgents.wrap(llm, "ask") }),
     planAgent: createPlanAgent({
-      llm,
+      llm: aiAgents.wrap(llm, "agent"),
       nearby: (() => { const osm = createNearby(); return (q) => osm.nearby(q); })(),
       forecast: (() => { const weather = createTripWeather(); return (q) => weather.forecast(q); })(),
     }),
     explorePlans: createExplorePlans(pool),
-    dayPlanner: createDayPlanner({ llm }),
+    dayPlanner: createDayPlanner({ llm: aiAgents.wrap(llm, "day") }),
     placeCatalog: createPlaceCatalog(pool),
     database: {
       health: async () => pool.request().query("SELECT 1 AS ok"),

@@ -312,6 +312,19 @@
     </form>
   </section>
 
+  <section class="adm-card mt-3" id="agentsCard" aria-labelledby="agentsH" data-tab-extra="ai" hidden>
+    <form id="agentsForm" novalidate>
+      <div class="adm-msg" id="agentsMsg" role="status" aria-live="polite" hidden></div>
+      <h2 class="adm-h2" id="agentsH">Agenci AI</h2>
+      <p class="text-soft small">Każda funkcja AI w Voyage to agent: nazwa widoczna dla podróżnych, włącznik, limit czasu i Twoje dodatkowe instrukcje. „Sprawdź agenta” uruchamia prawdziwą funkcję raz, na przykładzie Krakowa, i pokazuje, który krok nie działa. <span id="agentsModel"></span></p>
+      <div id="agentsList" class="adm-agents"><p class="text-soft">Wczytuję…</p></div>
+      <div class="adm-actions">
+        <span class="text-soft small" id="agentsMeta"></span>
+        <button type="submit" class="btn-grad" id="agentsSave">Zapisz agentów</button>
+      </div>
+    </form>
+  </section>
+
   <!-- Infrastruktura -->
   <section class="adm-card" id="tab-infra" role="tabpanel" hidden>
     <div class="adm-infra-head">

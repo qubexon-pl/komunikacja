@@ -6968,7 +6968,7 @@ function agentFormHtml(f, c){
   const chk=(name,v,on,label,icon='')=>`<label class="ai-chip"><input type="checkbox" name="${name}" value="${esc(v)}" ${on?'checked':''}><span>${icon?`<i class="fa-solid fa-${icon}" aria-hidden="true"></i> `:''}${esc(label)}</span></label>`;
   const busy=AGENT.busy;
   return `<div class="xp-modal ag-modal" role="dialog" aria-modal="true" aria-labelledby="agTitle"><div class="xp-modal-box">
-    <div class="ag-head"><h4 id="agTitle"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> ${esc(L2(`Agent AI: plan zwiedzania — ${xpCityName(c)}`,`AI agent: sightseeing plan — ${xpCityName(c)}`))}</h4><button type="button" class="btn-ghost ag-x" data-agent-close aria-label="${esc(L2('Zamknij','Close'))}"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>
+    <div class="ag-head"><h4 id="agTitle"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> ${esc(L2(`${AIP.names?.agent||'Agent AI'}: plan zwiedzania — ${xpCityName(c)}`,`${AIP.names?.agent||'AI agent'}: sightseeing plan — ${xpCityName(c)}`))}</h4><button type="button" class="btn-ghost ag-x" data-agent-close aria-label="${esc(L2('Zamknij','Close'))}"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>
     <p class="ag-lead">${esc(L2('Powiedz, jak lubisz zwiedzać. Agent sam znajdzie miejsca, sprawdzi pogodę, odległości i godziny otwarcia, a potem pokaże propozycję dni do zatwierdzenia.','Tell us how you like to explore. The agent finds places, checks the weather, distances and opening hours, then shows a day-by-day proposal to approve.'))}</p>
     <form class="ai-form ag-form" data-agent-form autocomplete="off" onsubmit="return false">
       <fieldset class="ai-chips"><legend>${esc(L2('Dni zwiedzania','Days'))}</legend>${days.length?days.map((d,i)=>chk('days',d.value,F.days.includes(d.value),L2(`Dzień ${i+1} · ${d.label}`,`Day ${i+1} · ${d.label}`))).join(''):`<small>${esc(L2('Podróż nie ma jeszcze dat — dodaj daty, aby zaplanować dni.','The trip has no dates yet — add them to plan days.'))}</small>`}</fieldset>
@@ -7003,7 +7003,7 @@ function agentPropHtml(f){
     <small>${esc(L2(`Pieszo ok. ${d.walkKm} km · koniec ok. ${d.ends}`,`About ${d.walkKm} km on foot · ends about ${d.ends}`))}${d.fits?'':` · <b>${esc(L2('dłuższy niż Twój dzień','longer than your day'))}</b>`}</small></li>`).join('');
   const ideas=P.ideas.length?`<p><b>${esc(L2('Do „Moich miejsc” (bez dnia):','To “My places” (no day):'))}</b> ${esc(P.ideas.map(x=>x.name).join(', '))}</p>`:'';
   const tips=P.tips.length?`<ul class="ag-tips">${P.tips.map(t=>`<li>${esc(t)}</li>`).join('')}</ul>`:'';
-  return `<div class="xp-proposal ag-prop" role="region" aria-label="${esc(L2('Propozycja agenta AI','AI agent proposal'))}"><b><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> ${esc(L2('Propozycja agenta AI','AI agent proposal'))}</b>${P.summary?`<p>${esc(P.summary)}</p>`:''}<ol class="ag-days">${days}</ol>${ideas}${tips}
+  return `<div class="xp-proposal ag-prop" role="region" aria-label="${esc(L2('Propozycja agenta AI','AI agent proposal'))}"><b><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> ${esc(AIP.names?.agent?L2(`Propozycja: ${AIP.names.agent}`,`Proposal: ${AIP.names.agent}`):L2('Propozycja agenta AI','AI agent proposal'))}</b>${P.summary?`<p>${esc(P.summary)}</p>`:''}<ol class="ag-days">${days}</ol>${ideas}${tips}
     <small>${esc(L2('Po „Zastosuj” te dni dostaną nowe miejsca; to, co z nich zejdzie, wraca do „Moich miejsc”. Odwiedzone miejsca i rezerwacje zostają. Czasy dojść to szacunek.','After “Apply” these days get the new places; anything moved off them goes back to “My places”. Visited places and bookings stay. Walking times are estimates.'))}</small>
     <div class="xa-addform-btns"><button type="button" class="btn-grad" data-agent-apply>${esc(L2('Zastosuj','Apply'))}</button><button type="button" class="btn-ghost" data-agent-open>${esc(L2('Zmień formularz','Change the form'))}</button><button type="button" class="btn-ghost" data-agent-discard>${esc(L2('Odrzuć','Discard'))}</button></div></div>`;
 }
@@ -7790,7 +7790,7 @@ const AI_PACE=[['relaxed','Spokojne'],['balanced','Umiarkowane'],['packed','Inte
 const aiKey=(f,c)=>`${f.tid}|${c.label}`;
 async function aiInit(){
   if(AIP.enabled!==null || !FAV.user) return; AIP.enabled=false;
-  try{ const r=await fetch('/api/ai/status'), b=r.ok?await r.json():{}; AIP.enabled=!!b.enabled; AIP.ask=!!b.ask; AIP.agent=!!b.agent; }catch(e){ console.warn('Plan od AI', e); }
+  try{ const r=await fetch('/api/ai/status'), b=r.ok?await r.json():{}; AIP.enabled=!!b.enabled; AIP.ask=!!b.ask; AIP.agent=!!b.agent; AIP.names=b.names||{}; }catch(e){ console.warn('Plan od AI', e); }
   if(AIP.enabled || AIP.ask || AIP.agent) renderTripPage();
 }
 async function aiLoad(f, c){
