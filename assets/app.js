@@ -3396,6 +3396,12 @@ function flightHints(P, C){
   // Lotniska
   if(P.prefer && C.closest && C.closest!==P.prefer && preferFlies)
     groups.info.push(hint('location-crosshairs','Start z najbliższego lotniska', line(esc(`Plan startuje z lotniska ${label(C.closest)}.`))+line(esc(`Loty z ${P.prefer} też są na liście.`))));
+  // Cel w mieście z kilkoma lotniskami albo lotnisko bez lotów bezpośrednich: na które lotniska celu da się dolecieć.
+  const dests=F.destAirports||[], served=dests.filter(a=>a.served), nearest=dests[0];
+  if(F.destCity && served.length && (served.length>1 || !nearest?.served))
+    groups.info.push(hint('plane-arrival',L2(`${F.destCity.city}: wszystkie lotniska`,`${F.destCity.city}: all airports`), line(esc(L2('Szukamy lotów na każde lotnisko miasta. Z lotami bezpośrednimi:','We search every airport of the city. With direct flights:')))+`<div class="fh-chips">${served.map(a=>`<span class="fh-chip"><b>${esc(a.code)}</b> ${esc(a.city)} · ${a.km} km</span>`).join('')}</div>`));
+  else if(nearest && !nearest.served && served.length)
+    groups.info.push(hint('plane-arrival',L2('Lotniska w okolicy celu','Airports around the destination'), line(esc(L2(`Do ${nearest.city} (${nearest.code}) nie ma lotów bezpośrednich z lotnisk w pobliżu. Szukamy też na najbliższych lotniskach z takimi lotami:`,`No direct flights to ${nearest.city} (${nearest.code}) from airports nearby. We also search the nearest airports that have them:`)))+`<div class="fh-chips">${served.map(a=>`<span class="fh-chip"><b>${esc(a.code)}</b> ${esc(a.city)} · ${a.km} km</span>`).join('')}</div>`));
   const near=(F.originAirports||[]).filter(a=>C.outs.some(f=>f.from===a.code));
   if(near.length) groups.info.push(hint('tower-control','Lotniska z lotami do celu', line(esc(`w ${radiusText()}`))+`<div class="fh-chips">${near.map(a=>`<span class="fh-chip ${a.code===C.closest?'near':''} ${a.code===P.prefer?'pref':''}"><b>${esc(a.code)}</b> ${esc(a.city)} · ${a.km} km</span>`).join('')}</div>`));
   const names={warn:['Ważne','circle-exclamation'], save:['Okazje','tags'], info:['Lotniska','plane-departure']};
@@ -3605,6 +3611,10 @@ function planSummaryCard(f, P){
     <div class="fl-pricebox">${priceHeadline(P,f)}<button class="btn-ghost ps-more" type="button" data-open-flight="plan" aria-expanded="${open}">${open?'Zwiń szczegóły':'Zobacz szczegóły'}</button>${book}${alertButton(f)}${o?`<div class="plan-save-row">${planEditMenu()}</div>`:''}</div>
   </div>`;
 }
+// Lotnisko celu z lotem bezpośrednim: kliknięcie ustawia je jako cel i szuka od nowa.
+function altDestButton(a){
+  return `<button type="button" class="fl-none-opt" data-alt-dest="${esc(a.code)}"><small>${esc(L2('Najbliższe lotnisko z lotem bezpośrednim','Nearest airport with a direct flight'))}</small><b>${esc(a.city)} (${esc(a.code)})</b><span>${esc(L2(`${a.km} km od celu · z ${a.from.join(', ')}`,`${a.km} km from the destination · from ${a.from.join(', ')}`))}</span></button>`;
+}
 function flightNote(P){
   if(P.flights===undefined) return searching('Szukam lotów…');
   if(P.flights===null) return '<div class="empty-note">Dane o lotach są chwilowo niedostępne.</div>';
@@ -3615,6 +3625,8 @@ function flightNote(P){
   if(next) opts.push(`<button type="button" class="fl-none-opt" data-day="${next.day}"><small>Najbliższy lot</small><b>${fmtDay(next.day)}${next.departure?' '+clockOf(next.departure):''}</b><span>${esc(next.from)} → ${esc(next.to)} · ${esc(airlineOf(next).name)} · ${next.priceType==='list'?'od ':''}${Math.round(next.pricePln)} zł</span></button>`);
   if(best && best.day!==next?.day && best.day!==date) opts.push(`<button type="button" class="fl-none-opt" data-day="${best.day}"><small>Najtaniej w pobliskich dniach</small><b>${fmtDay(best.day)}</b><span>wylot od ${best.cheapest} zł</span></button>`);
   const o=F.outside; if(o){ const need=RADIUS_STEPS.find(r=>r>=o.km)||600; opts.push(`<button type="button" class="fl-none-opt" data-radius="${need}"><small>Dalsze lotnisko</small><b>${esc(o.city)} (${esc(o.code)})</b><span>${o.km} km · pokaż lotniska do ${need} km</span></button>`); }
+  // Żadne lotnisko celu nie ma lotu bezpośredniego z lotnisk w promieniu: najbliższe lotniska, które mają.
+  if(!(F.destAirports||[]).some(a=>a.served)) for(const a of (F.alternatives||[]).slice(0,3)) opts.push(altDestButton(a));
   return `<div class="fl-none"><i class="fa-solid fa-calendar-xmark" aria-hidden="true"></i><div class="fl-none-body"><b>Brak lotów ${fmtDay(date)}${P.round?` z powrotem ${fmtDay(P.round.back)}`:''}</b><span>${opts.length?(next&&P.scanned?'Pierwszy lot na tej trasie:':'Wybierz inny dzień:'):P.scanned?'W ciągu roku nie ma lotów do tego celu z lotnisk w pobliżu. Spróbuj większego promienia lotnisk.':'Nie znamy jeszcze lotów do tego celu z lotnisk w pobliżu. Wybierz inny dzień albo większy promień lotnisk.'}</span>${opts.length?`<div class="fl-none-opts">${opts.join('')}</div>`:''}</div></div>`;
 }
 function bestText(best, P, R){
@@ -5191,9 +5203,23 @@ function airportPlace(q, loose){
     || (loose && head.length>=4 && list.find(a=>foldName(a.city)===head||foldName(a.city).startsWith(head+' ')||head.startsWith(foldName(a.city)+' ')));
   return hit?airportAsPlace(hit):null;
 }
+// Miasta z kilkoma lotniskami (src/airport-cities.js): „Londyn” to Heathrow, Gatwick, Stansted, Luton, City i Southend.
+// Wybrane miasto to jego środek; serwer szuka wtedy lotów do każdego lotniska miasta.
+const metroCities=()=>(FL.data?.cities||[]).filter(m=>m.country!=='Polska');
+const metroAsPlace=m=>({label:`${m.city}, ${m.country}`, code:'', points:[[m.lat,m.lon]], metro:m});
+const ALL_AIRPORTS_RE=/\s*[–—-]?\s*\(?\s*(wszystkie lotniska|all airports)\s*\)?\s*$/i;
+// „Londyn – wszystkie lotniska”, „London all airports”, „Londyn, Wielka Brytania” albo samo „London”.
+function metroPlace(q){
+  const text=String(q||'').split(',')[0], all=ALL_AIRPORTS_RE.test(text), name=foldName(text.replace(ALL_AIRPORTS_RE,''));
+  if(!name) return null;
+  const m=metroCities().find(m=>[m.city, ...(m.names||[])].some(n=>foldName(n)===name));
+  if(!m) return null;
+  return all || foldName(q)===foldName(`${m.city}, ${m.country}`) || (m.names||[]).some(n=>foldName(n)===foldName(q)) ? metroAsPlace(m) : null;
+}
 function foreignPlaces(){
   // Najpierw kierunki z lotami w bazie, potem wszystkie znane lotniska za granicą (np. Burgas, gdy lotów jeszcze nie pobrano).
   const seen=new Set(), out=[];
+  for(const m of metroCities()){ const p=metroAsPlace(m); seen.add(p.label); out.push(p); }
   for(const a of [...(FL.data?.destinations||[]), ...(FL.data?.airports||[])]){
     if(!a?.city || !a.country || a.country==='Polska' || a.lat==null || a.lon==null) continue;
     const label=`${a.city}, ${a.country}`; if(seen.has(label)) continue;
@@ -8933,9 +8959,13 @@ function attachSuggest(input, {streets, onPick, local:suggest, near, field, addr
   };
   const abroad=q=>{
     if(input.id==='ttStop') return [];
-    const f=foldText(q.trim()), code=q.trim().toUpperCase();
-    return foreignPlaces().filter(p=>foldText(p.label).startsWith(f) || (code.length===3 && p.code===code))
-      .sort((a,b)=>natSort(a.label,b.label)).slice(0,2).map(p=>{ const [main,...rest]=p.label.split(', '); return {label:p.label, main, sub:rest.join(', '), kind:'lot'}; });
+    const f=foldText(q.trim().replace(ALL_AIRPORTS_RE,'')), code=q.trim().toUpperCase();
+    // Miasto z kilkoma lotniskami jako pierwsza podpowiedź („Londyn – wszystkie lotniska”), także po angielskiej nazwie.
+    const metros=metroCities().filter(m=>[m.city, ...(m.names||[])].some(n=>foldText(n).startsWith(f)) || (code.length===3 && m.airports.includes(code)))
+      .slice(0,1).map(m=>({label:`${m.city}, ${m.country}`, main:L2(`${m.city} – wszystkie lotniska`,`${m.city} – all airports`), sub:`${m.country} · ${m.airports.join(', ')}`, kind:'lot'}));
+    const taken=new Set(metros.map(m=>m.label));
+    return [...metros, ...foreignPlaces().filter(p=>!p.metro && !taken.has(p.label) && (foldText(p.label).startsWith(f) || (code.length===3 && p.code===code)))
+      .sort((a,b)=>natSort(a.label,b.label)).slice(0,metros.length?3:2).map(p=>{ const [main,...rest]=p.label.split(', '); return {label:p.label, main, sub:rest.join(', ')+(p.code?` · ${p.code}`:''), kind:'lot'}; })];
   };
   input.addEventListener('input', ()=>{
     clearTimeout(timer); const q=input.value.trim(), my=++req;
@@ -9035,7 +9065,7 @@ async function resolvePlace(text, field){
   const addrOnly=field==='from' && S.agency==='podroz';
   const exact=!addrOnly && allStopNames().find(n=>n.toLowerCase()===q.toLowerCase());
   if(exact) return GT.groups.has(exact) ? stopPlace(exact) : stationPlace(exact);
-  const abroad=foreignPlaces().find(p=>p.label.toLowerCase()===q.toLowerCase()) || airportPlace(q,false);
+  const abroad=metroPlace(q) || foreignPlaces().find(p=>p.label.toLowerCase()===q.toLowerCase()) || airportPlace(q,false);
   if(abroad) return streetPlace(abroad);
   const chosen=S.placeChoice[field];
   if(chosen && chosen.q===q) return streetPlace(chosen.place, chosen.approximate);
@@ -9511,6 +9541,7 @@ document.getElementById('planResults').addEventListener('click', e=>{
   const fs=e.target.closest('[data-flight-step]'); if(fs){ const P=stageOf(fs); P.flightStep=+fs.dataset.flightStep; if(P.flightStep<4) P.planOpen=undefined; runPlan(false); document.querySelector('[data-sec="plane"]')?.scrollIntoView({behavior:'smooth', block:'start'}); return; }
   const of=e.target.closest('[data-open-flight]'); if(of){ const P=stageOf(of); P.planOpen=!P.planOpen; runPlan(false); return; }
   const pf=e.target.closest('[data-pick-flight]'); if(pf){ const P=stageOf(pf); if(pf.dataset.pickFlight==='out') P.selOut=pf.dataset.key; else P.selRet=pf.dataset.key; P.flightStep=1; runPlan(false); return; }
+  const ad=e.target.closest('[data-alt-dest]'); if(ad){ const a=(stageOf(ad)?.flights?.alternatives||[]).find(x=>x.code===ad.dataset.altDest); if(a){ plTo.value=`${a.city} (${a.code})`; delete S.placeChoice.to; document.getElementById('planForm').requestSubmit(); } return; }
   const rd=e.target.closest('[data-radius]'); if(rd){ const sel=document.getElementById('plRadius'); sel.value=rd.dataset.radius; store('rzbus.plan.radius', rd.dataset.radius); document.getElementById('planForm').requestSubmit(); return; }
   const ap=e.target.closest('[data-acc-pick]'); if(ap){ const P=stageOf(ap); (P.accessPick||(P.accessPick=new Map())).set(ap.dataset.accPick, ap.dataset.accId); runPlan(false); return; }
   const jl=e.target.closest('[data-jl]'); if(jl){ openJourneyDetail(jl.dataset.jl); return; }

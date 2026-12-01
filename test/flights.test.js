@@ -570,3 +570,39 @@ test("the first available flight is the earliest from any airport within the rad
   assert.equal(result.first.fare.day, "2027-05-01");
   assert.equal(result.first.from, "KRK");
 });
+
+test("a city with several airports is searched at all of them: London City and central London find Stansted and Luton", async () => {
+  const saved = {};
+  const store = createFlightStore({ database: { readFares: async () => [], replaceFares: async () => {}, saveNetwork: async (value) => { saved.value = value; }, readNetwork: async () => saved.value }, now: () => new Date(`${TODAY}T10:00:00Z`) });
+  await store.saveNetwork({ airports: [], updatedAt: new Date().toISOString(), routes: [
+    { from: "RZE", to: "STN", airlines: ["RYANAIR"] },
+    { from: "KTW", to: "LTN", airlines: ["WIZZ"] },
+  ] });
+  const rzeszow = { lat: 50.04, lon: 22.0 };
+  for (const dest of [{ lat: 51.5074, lon: -0.1278 }, { lat: 51.5155, lon: -0.0922 }, { lat: 51.505, lon: 0.055 }, { lat: 51.885, lon: 0.235 }]) {
+    assert.deepEqual(store.tripPairs({ origin: rzeszow, dest }).map((p) => `${p.from}-${p.to}`), ["RZE-STN", "KTW-LTN"]);
+  }
+  const result = store.options({ origin: rzeszow, dest: { lat: 51.505, lon: 0.055 }, date: "2026-11-16" });
+  assert.equal(result.destCity.city, "Londyn");
+  assert.deepEqual(result.destCity.airports, ["LHR", "LGW", "STN", "LTN", "LCY", "SEN"]);
+  assert.deepEqual(result.destAirports.filter((a) => a.served).map((a) => a.code), ["STN", "LTN"]);
+  // The fare API asks the city's main hubs, not the airport nearest the spot.
+  assert.deepEqual([...new Set(store.apiPairs({ origin: rzeszow, dest: { lat: 51.5155, lon: -0.0922 } }).map((p) => p.to))], ["LHR", "LGW"]);
+  // The city list reaches the browser for the "Londyn – wszystkie lotniska" suggestion.
+  assert.ok(store.search({}).cities.some((c) => c.city === "Londyn" && c.names.includes("London")));
+});
+
+test("without a direct flight to the destination's airports the nearest airports that have one are suggested, with the distance", async () => {
+  const saved = {};
+  const store = createFlightStore({ database: { readFares: async () => [], replaceFares: async () => {}, saveNetwork: async (value) => { saved.value = value; }, readNetwork: async () => saved.value }, now: () => new Date(`${TODAY}T10:00:00Z`) });
+  await store.saveNetwork({ airports: [], updatedAt: new Date().toISOString(), routes: [
+    { from: "RZE", to: "EDI", airlines: ["RYANAIR"] },
+    { from: "KRK", to: "MAN", airlines: ["RYANAIR"] },
+  ] });
+  const rzeszow = { lat: 50.04, lon: 22.0 };
+  const inverness = { lat: 57.48, lon: -4.22 };
+  const result = store.options({ origin: rzeszow, dest: inverness, date: "2026-11-16" });
+  assert.deepEqual(result.alternatives.map((a) => [a.code, a.km, a.from]), [["EDI", 178, ["RZE"]], ["MAN", 475, ["KRK"]]]);
+  // The trip search then asks about the nearest such airport within reach.
+  assert.deepEqual(store.tripPairs({ origin: rzeszow, dest: inverness }).map((p) => `${p.from}-${p.to}`), ["RZE-EDI"]);
+});
