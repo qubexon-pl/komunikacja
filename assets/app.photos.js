@@ -226,18 +226,24 @@
   document.addEventListener('visibilitychange', () => { if(!document.hidden) run(); });
 
   /* ---------- saving a photo to the phone (web) ---------- */
-  // In the app a camera shot already goes to the gallery. In the browser a page cannot write to the gallery, so each
-  // photo has a button that hands it to the phone: the share sheet ("Save image") where there is one, else a download.
+  // In the app a camera shot already goes to the gallery. In the browser a page cannot write to the gallery itself, so
+  // the ⤓ button saves the file: a download everywhere (Android puts it in Downloads, which the gallery shows), except
+  // on iPhone and iPad, where Safari keeps downloads in Files; there the only way into Photos is the share sheet's
+  // "Save Image", so we open it and say which option to pick.
+  const iOS = () => /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const note = (text) => { if(typeof window.toast === 'function') window.toast(text); };
   async function saveToPhone(p){
     const ext = (p.type.split('/')[1] || 'jpg').replace('jpeg', 'jpg');
     const file = new File([p.blob], `podroz-${(p.takenAt || '').slice(0, 10) || 'zdjecie'}-${p.id.slice(0, 6)}.${ext}`, { type: p.type });
-    if(navigator.canShare && navigator.canShare({ files: [file] })){
+    if(iOS() && navigator.canShare && navigator.canShare({ files: [file] })){
+      note(t('Wybierz „Zachowaj obraz”, aby zapisać zdjęcie w Zdjęciach.', 'Choose “Save Image” to save the photo to Photos.'));
       try{ await navigator.share({ files: [file] }); return; }catch(e){ if(e && e.name === 'AbortError') return; }
     }
     const a = document.createElement('a');
     a.href = URL.createObjectURL(file); a.download = file.name;
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    note(t('Zapisano zdjęcie w telefonie (Pobrane).', 'Photo saved to your phone (Downloads).'));
   }
 
   /* ---------- trip page section ---------- */
