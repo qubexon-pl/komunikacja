@@ -117,10 +117,13 @@ test("short labels: Bez dnia, icon buttons for Filtry/Zaznacz, one-row select ba
   assert.match(icons, /fa-church/); assert.match(icons, /fa-chess-rook/); assert.match(icons, /fa-monument/);
   const stats = PVP.dayStats(p, D1, { mins: [10], back: 10 });
   const head = PVP.dayHeadHtml(p, D1, stats, { days, t });
-  assert.match(head, /class="xp-dayrow"[\s\S]*Rozpocznij<\/button>[\s\S]*Najkrócej<\/button>[\s\S]*data-day-done/);
+  // „Gotowe” sits in the day title row next to the settings button; Start and Shortest stay in the row below.
+  assert.match(head, /class="xp-dayttl"><h4>[\s\S]*<\/h4><span class="xp-ttlacts">[^]*?data-day-done[^]*?data-xp-settings[^]*?<\/span><\/div>/);
+  assert.match(head, /class="xp-dayrow"[\s\S]*Rozpocznij<\/button>[\s\S]*Najkrócej<\/button><\/div>/);
   p.days[D1] = { run: { done: true } };
   const done = PVP.dayHeadHtml(p, D1, PVP.dayStats(p, D1, { mins: [10], back: 10 }), { days, t });
   assert.match(done, /data-day-done aria-pressed="true"/);
   assert.doesNotMatch(done, /data-run-start/);
+  assert.doesNotMatch(done, /xp-dayrow/);
   assert.match(read("assets/app.js"), /if\(g\('\[data-day-done\]'\)\)/);
 });
