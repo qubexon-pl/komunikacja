@@ -1314,6 +1314,9 @@ async function syncSharedSettings(){
   catch(e){ return; } // bez internetu zostaje kopia z ostatniej wizyty
   if(JSON.stringify(shared)===JSON.stringify(store(SHARED_KEY)||{})) return;
   store(SHARED_KEY, shared);
+  // Inna kolejność pól albo zmiana bez znaczenia dla tej karty: nic nie przeładowujemy.
+  const norm=(o)=>JSON.stringify(Object.keys(o).sort().map(k=>[k,o[k]]));
+  if(norm(settingsFrom(shared))===norm(CFG)) return;
   try{ applySettings(settingsFrom(shared)); }catch(e){ console.warn('Wspólne ustawienia', e); location.reload(); }
 }
 // Zmiana administratora dociera do otwartych kart: co 5 minut i po powrocie do karty.
@@ -10488,8 +10491,11 @@ function weatherBoot(){ clearInterval(WX.timer); renderWeather(); if(CFG.weather
    ============================================================ */
 const loaderEl=document.getElementById('mapLoader');
 let loaderTimer=null;
-function showOverlay(t){ clearTimeout(loaderTimer); loaderEl.classList.remove('hidden'); document.getElementById('loaderText').textContent=t; }
-function hideOverlay(){ clearTimeout(loaderTimer); loaderTimer=setTimeout(()=>loaderEl.classList.add('hidden'), 250); }
+// Zasłona „Łączenie…” tylko przy pierwszym uruchomieniu; później dane wczytują się w tle za mapą (status w nagłówku),
+// więc powrót do aplikacji z tła nie zasłania ekranu za każdym razem.
+const BOOTED_KEY='onward.bootedOnce';
+function showOverlay(t){ if(store(BOOTED_KEY)) return; clearTimeout(loaderTimer); loaderEl.classList.remove('hidden'); document.getElementById('loaderText').textContent=t; }
+function hideOverlay(){ clearTimeout(loaderTimer); loaderTimer=setTimeout(()=>loaderEl.classList.add('hidden'), 250); if(GT.loaded||S.lastOk) store(BOOTED_KEY, 1); }
 let kickerMode='loading';
 function liveClockText(){
   return (kickerMode==='live' ? 'Na żywo · ' : 'Demo · ') + fmtClockS(nowSec());
