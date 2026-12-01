@@ -232,18 +232,24 @@
   // "Save Image", so we open it and say which option to pick.
   const iOS = () => /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const note = (text) => { if(typeof window.toast === 'function') window.toast(text); };
+  // Photos already saved to the phone: the ⤓ button is not offered again (kept on this device).
+  const SAVED_KEY = 'pv.photos.saved';
+  const savedIds = () => { try{ return new Set(JSON.parse(localStorage.getItem(SAVED_KEY) || '[]')); }catch(e){ return new Set(); } };
+  function markSaved(id){ try{ const s = savedIds(); s.add(id); localStorage.setItem(SAVED_KEY, JSON.stringify([...s].slice(-2000))); }catch(e){} }
   async function saveToPhone(p){
     const ext = (p.type.split('/')[1] || 'jpg').replace('jpeg', 'jpg');
     const file = new File([p.blob], `podroz-${(p.takenAt || '').slice(0, 10) || 'zdjecie'}-${p.id.slice(0, 6)}.${ext}`, { type: p.type });
     if(iOS() && navigator.canShare && navigator.canShare({ files: [file] })){
       note(t('Wybierz „Zachowaj obraz”, aby zapisać zdjęcie w Zdjęciach.', 'Choose “Save Image” to save the photo to Photos.'));
-      try{ await navigator.share({ files: [file] }); return; }catch(e){ if(e && e.name === 'AbortError') return; }
+      try{ await navigator.share({ files: [file] }); markSaved(p.id); return true; }catch(e){ if(e && e.name === 'AbortError') return false; }
     }
     const a = document.createElement('a');
     a.href = URL.createObjectURL(file); a.download = file.name;
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 10000);
     note(t('Zapisano zdjęcie w telefonie (Pobrane).', 'Photo saved to your phone (Downloads).'));
+    markSaved(p.id);
+    return true;
   }
 
   /* ---------- trip page section ---------- */
@@ -297,6 +303,7 @@
     // byPlace: photos grouped under the Plan zwiedzania place they were taken at; placesOnly: only those groups,
     // without the add buttons and the cloud switch (the summary at the end of the plan).
     const placesOnly = box.dataset.places === 'only', byPlace = placesOnly || box.dataset.places === 'group';
+    const saved = savedIds();
     const mine = (await locals()).filter(x => x.tripId === tripId).sort((a, b) => String(a.takenAt).localeCompare(String(b.takenAt)));
     const queue = new Map((await queued()).filter(x => x.tripId === tripId).map(x => [x.id, x]));
     // Photos already in the cloud but not on this device (taken on another phone, or before this version).
@@ -330,7 +337,7 @@
       if(removing.has(p.id)) return tile(`<figure class="tp-photo removing" data-id="${esc(p.id)}"><img data-local="${esc(p.id)}" alt="" decoding="async">${busyHtml(removing.get(p.id), t('Usuwanie…', 'Removing…'))}</figure>`);
       return tile(`<figure class="tp-photo ${cls}" data-id="${esc(p.id)}"><img data-local="${esc(p.id)}" decoding="async" alt="${esc(p.caption || p.placeName || t('Zdjęcie z podróży', 'Trip photo'))}">${badge}
         <button type="button" class="tp-photo-x" data-photo-remove="${esc(p.id)}" aria-label="${t('Usuń zdjęcie z podróży', 'Remove photo from the trip')}">×</button>
-        ${isNative() ? '' : `<button type="button" class="tp-photo-save" data-photo-save="${esc(p.id)}" title="${t('Zapisz w telefonie', 'Save to phone')}" aria-label="${t('Zapisz w telefonie', 'Save to phone')}"><i class="fa-solid fa-download" aria-hidden="true"></i></button>`}</figure>`);
+        ${isNative() ? '' : saved.has(p.id) ? `<span class="tp-photo-saved" title="${t('Zapisane w telefonie', 'Saved to your phone')}" aria-label="${t('Zapisane w telefonie', 'Saved to your phone')}"><i class="fa-solid fa-check" aria-hidden="true"></i></span>` : `<button type="button" class="tp-photo-save" data-photo-save="${esc(p.id)}" title="${t('Zapisz w telefonie', 'Save to phone')}" aria-label="${t('Zapisz w telefonie', 'Save to phone')}"><i class="fa-solid fa-download" aria-hidden="true"></i></button>`}</figure>`);
     }).join('');
     const cloudHtml = cloudOnly.map(p => (h => (tiles.push({ html: h, placeId: p.placeId || '', placeName: p.placeName || '', at: p.takenAt || p.createdAt || '' }), h))(removing.has(p.id) ? `<figure class="tp-photo removing" data-id="${esc(p.id)}"><img data-photo="${esc(p.id)}" alt="">${busyHtml(removing.get(p.id), t('Usuwanie…', 'Removing…'))}</figure>` : `<figure class="tp-photo" data-id="${esc(p.id)}"><img data-photo="${esc(p.id)}" alt="${esc(p.caption || t('Zdjęcie z podróży', 'Trip photo'))}"><span class="tp-photo-cloud" title="${t('Tylko w chmurze', 'Only in the cloud')}"><i class="fa-solid fa-cloud" aria-hidden="true"></i></span><button type="button" class="tp-photo-x" data-photo-delete="${esc(p.id)}" aria-label="${t('Usuń zdjęcie', 'Delete photo')}">×</button></figure>`)).join('');
     const noteHtml = note ? `<p class="tp-photo-note ${note.failed ? 'err' : ''}" role="status"><i class="fa-solid fa-${note.failed ? 'circle-exclamation' : 'circle-info'}" aria-hidden="true"></i> <span>${note.text}</span>${note.retry ? ` <button type="button" class="btn-ghost tp-photo-retry" data-photo-retry="all"><i class="fa-solid fa-rotate" aria-hidden="true"></i> ${t('Wyślij teraz', 'Send now')}</button>` : ''}</p>` : '';
@@ -403,7 +410,7 @@
         return;
       }
       const save = e.target.closest('[data-photo-save]');
-      if(save){ const p = await getLocal(save.dataset.photoSave); if(p) saveToPhone(p); return; }
+      if(save){ const p = await getLocal(save.dataset.photoSave); if(p && await saveToPhone(p)) render(box, tripId); return; }
       const rm = e.target.closest('[data-photo-remove]');
       if(rm){
         const p = await getLocal(rm.dataset.photoRemove); if(!p) return;
