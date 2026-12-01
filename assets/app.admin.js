@@ -19,6 +19,8 @@
   function message(el, text, kind = 'ok') { el.hidden = !text; el.textContent = text || ''; el.className = `adm-msg ${kind}`; }
 
   /* ---------- zakładki ---------- */
+  // Karty z liczbami (jak w Podavo Clean) otwierają swoją sekcję.
+  document.querySelectorAll('[data-go]').forEach((k) => k.addEventListener('click', () => document.querySelector(`.adm-tab[data-tab="${k.dataset.go}"]`)?.click()));
   document.querySelectorAll('.adm-tab').forEach((tab) => tab.addEventListener('click', () => {
     document.querySelectorAll('.adm-tab').forEach((t) => { const on = t === tab; t.classList.toggle('on', on); t.setAttribute('aria-selected', String(on)); $('tab-' + t.dataset.tab).hidden = !on; });
     history.replaceState(null, '', '#' + tab.dataset.tab);
@@ -111,6 +113,7 @@
       const data = await api('/api/admin/users?q=' + encodeURIComponent(q));
       USERS.loaded = true; USERS.me = data.me;
       $('stUsers').textContent = data.total; $('stAdmins').textContent = data.admins; $('stRecent').textContent = data.recent;
+      const meta = $('admMeta'); if (meta) { meta.textContent = `${data.total} ${data.total === 1 ? 'konto' : data.total % 10 >= 2 && data.total % 10 <= 4 && (data.total % 100 < 10 || data.total % 100 >= 20) ? 'konta' : 'kont'}${data.recent ? ` · ${data.recent} nowe w 30 dni` : ''}`; meta.hidden = false; }
       $('usersBody').innerHTML = data.users.length ? data.users.map(userRow).join('') : `<tr><td colspan="3" class="text-soft">${q ? 'Nikt nie pasuje do wyszukiwania.' : 'Brak użytkowników.'}</td></tr>`;
     } catch (e) { message($('usersMsg'), e.message, 'err'); $('usersBody').innerHTML = ''; }
   }

@@ -74,3 +74,73 @@
 .adm-bars{display:flex; align-items:flex-end; gap:3px; height:80px; padding:6px 0; border-bottom:1px solid var(--line); margin-bottom:6px}
 .adm-bars span{flex:1 1 0; min-width:3px; background:var(--info); border-radius:3px 3px 0 0; opacity:.85}
 .adm-bars span:hover{opacity:1}
+
+/* ===== Wygląd jak panel administratora Podavo Clean (jasne tło, białe karty, segmentowe zakładki) =====
+   Te same wartości co w Clean: tokens.css (--c-*), PageHead.css, app.css (.card, .tabs, .field, .button), management.css. */
+.admin-page{--adm-ink:#13203A; --adm-text:#4A5A70; --adm-muted:#5F6E82; --adm-border:#E3E8EE; --adm-bg:#F5F7F9; --adm-navy:#1A2B4C; --adm-accent:#2878D0; --adm-accent-bg:#E8F1FB; --adm-accent-text:#1F5EA8;
+  background:var(--adm-bg); color:var(--adm-ink)}
+.admin-page .adm-shell{max-width:1120px; padding:24px 20px 72px}
+/* Nagłówek strony: pasek z lewej, tytuł, liczba kont, opis */
+.admin-page .page-head{display:flex; align-items:center; justify-content:space-between; gap:12px 16px; flex-wrap:wrap; margin:0 0 16px; padding-left:12px; border-left:4px solid var(--adm-accent)}
+.admin-page .page-head__copy{min-width:0; flex:1 1 260px}
+.admin-page .page-head__row{display:flex; align-items:center; flex-wrap:wrap; gap:6px 10px}
+.admin-page .page-head__title{margin:0; font-size:26px; line-height:1.15; font-weight:800; letter-spacing:-.025em; color:var(--adm-ink)}
+.admin-page .page-head__meta{font-size:12px; font-weight:700; color:var(--adm-accent-text); background:var(--adm-accent-bg); padding:4px 10px; border-radius:999px; white-space:nowrap}
+.admin-page .page-head__text{margin:4px 0 0; font-size:14px; line-height:1.45; color:var(--adm-muted); max-width:72ch}
+/* Liczby: białe karty, klikalne */
+.admin-page .adm-stats{grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:16px; margin-bottom:20px}
+.admin-page .adm-stat{display:grid; gap:4px; padding:18px 20px; background:#fff; border:1px solid var(--adm-border); border-radius:18px; text-align:left; font:inherit; color:inherit}
+.admin-page .adm-kpi{cursor:pointer; transition:border-color .15s, transform .15s}
+.admin-page .adm-kpi:hover{border-color:var(--adm-accent); transform:translateY(-1px)}
+.admin-page .adm-kpi:focus-visible{outline:3px solid #F6C85F; outline-offset:2px}
+.admin-page .adm-stat .lbl{font-size:13px; font-weight:500; color:var(--adm-muted)}
+.admin-page .adm-stat b{font-size:26px; font-weight:800; margin-top:0; color:var(--adm-ink)}
+.admin-page .adm-stat b.small-val{font-size:15px; margin-top:6px}
+/* Zakładki: szary pasek, wybrana biała */
+.admin-page .adm-tabs{display:inline-flex; flex-wrap:nowrap; gap:6px; padding:5px; background:#E9EEF2; border-radius:14px; margin-bottom:20px; max-width:100%; overflow-x:auto; scrollbar-width:none}
+.admin-page .adm-tabs::-webkit-scrollbar{display:none}
+.admin-page .adm-tab{border:0; background:transparent; min-height:40px; padding:8px 16px; border-radius:10px; font-size:14px; font-weight:700; color:var(--adm-text); white-space:nowrap}
+.admin-page .adm-tab i{display:none}
+.admin-page .adm-tab:hover{color:var(--adm-ink); border-color:transparent}
+.admin-page .adm-tab.on{background:#fff; color:var(--adm-ink); border-color:transparent; box-shadow:0 1px 3px rgba(19,32,58,.1)}
+/* Karty sekcji */
+.admin-page .adm-card{background:#fff; border:1px solid var(--adm-border); border-radius:18px; padding:24px; box-shadow:none}
+.admin-page .adm-h2{font-size:18px; font-weight:800; color:var(--adm-ink); border-top-color:var(--adm-border)}
+.admin-page .adm-h3{font-size:15px; font-weight:800; color:var(--adm-ink)}
+.admin-page .text-soft,.admin-page .form-text{color:var(--adm-muted)!important}
+/* Pola jak w Clean: etykieta 13 px pogrubiona, pole 48 px, zaokrąglenie 12 px */
+.admin-page .form-label,.admin-page .form-check-label{font-size:13px; font-weight:700; color:var(--adm-ink)}
+.admin-page .form-control,.admin-page .form-select{max-width:100%; box-sizing:border-box; text-overflow:ellipsis; min-height:48px; border:1px solid #D5DCE4; border-radius:12px; padding:10px 14px; background-color:#fff; color:var(--adm-ink); font-size:16px; font-weight:600}
+.admin-page textarea.form-control{font-weight:500; line-height:1.5; min-height:72px}
+.admin-page .form-control:focus,.admin-page .form-select:focus{border-color:var(--adm-accent); box-shadow:0 0 0 3px rgba(40,120,208,.18)}
+.admin-page .form-check-input:checked{background-color:var(--adm-accent); border-color:var(--adm-accent)}
+.admin-page .form-range::-webkit-slider-thumb{background:var(--adm-accent)}
+.admin-page .form-range::-moz-range-thumb{background:var(--adm-accent)}
+/* Przyciski jak w Clean: granatowy główny, obrysowany drugi */
+.admin-page .btn-grad{display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:44px; padding:10px 16px; border:1px solid transparent; border-radius:12px; background:var(--adm-navy); color:#fff; font-weight:700; box-shadow:none}
+.admin-page .btn-grad:hover{background:#13203A; color:#fff}
+.admin-page .btn-ghost{display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:44px; padding:10px 16px; border:1px solid var(--adm-border); border-radius:12px; background:transparent; color:var(--adm-ink); font-weight:700}
+.admin-page .btn-ghost:hover{background:#F0F3F6}
+/* Tabele jak w Clean */
+.admin-page .adm-table{font-size:14px}
+.admin-page .adm-table th{font-size:12px; font-weight:700; color:var(--adm-muted); padding:6px 8px; border-bottom:1px solid var(--adm-border)}
+.admin-page .adm-table td{padding:8px; border-color:var(--adm-border)}
+.admin-page .adm-badge{background:#EEF2F6; color:var(--adm-text); font-size:12px; padding:3px 9px}
+.admin-page .adm-msg{border-radius:12px; font-size:14px}
+.admin-page .set-group{background:#F8FAFB; border:1px solid var(--adm-border); border-radius:14px; padding:14px 16px; margin-bottom:14px}
+@media (max-width:700px){
+  .admin-page .adm-shell{padding:16px 12px 64px}
+  .admin-page .page-head{padding-left:10px; margin-bottom:12px}
+  .admin-page .page-head__title{font-size:22px}
+  .admin-page .page-head__text{display:none}
+  .admin-page .adm-stats{grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px}
+  .admin-page .adm-stat{padding:14px 16px; border-radius:14px}
+  .admin-page .adm-stat b{font-size:22px}
+  .admin-page .adm-card{padding:18px 16px; border-radius:14px}
+  .admin-page .adm-tabs{display:flex}
+}
+.admin-page .form-label{display:block; margin-bottom:6px}
+.admin-page .form-control,.admin-page .form-select{display:block; width:100%}
+.admin-page .adm-search input{padding-left:40px}
+.admin-page .adm-search i{left:14px; z-index:1}
+.admin-page .form-text{font-size:13px; line-height:1.45; margin-top:6px}

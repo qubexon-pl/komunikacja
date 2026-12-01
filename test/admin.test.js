@@ -146,3 +146,17 @@ test("the app takes its settings from the administrator, not from this browser, 
   for (const link of html.match(/<li[^>]*admin-link[^>]*>/g)) assert.match(link, /admin-only/);
   assert.ok(html.indexOf("app.defaults.js") < html.indexOf("/assets/app.js"));
 });
+
+test("the admin panel looks like Podavo Clean's: page head with count, clickable number cards, segmented tabs, white cards", () => {
+  const fs = require("node:fs"), path = require("node:path");
+  const html = fs.readFileSync(path.join(__dirname, "..", "admin.html"), "utf8");
+  const css = fs.readFileSync(path.join(__dirname, "..", "assets/app.admin.css"), "utf8");
+  const js = fs.readFileSync(path.join(__dirname, "..", "assets/app.admin.js"), "utf8");
+  assert.match(html, /<header class="page-head adm-head">[\s\S]*page-head__title">Panel administratora<\/h1><span class="page-head__meta" id="admMeta"/);
+  assert.match(html, /<button type="button" class="adm-stat adm-kpi" data-go="users">/);
+  assert.doesNotMatch(html, /localStorage\.getItem\('rzbus\.theme'\)/, "always light, like Clean");
+  assert.match(css, /\.admin-page \.adm-tabs\{display:inline-flex;[^}]*background:#E9EEF2; border-radius:14px/);
+  assert.match(css, /\.admin-page \.adm-card\{background:#fff; border:1px solid var\(--adm-border\); border-radius:18px; padding:24px; box-shadow:none\}/);
+  assert.match(js, /document\.querySelectorAll\('\[data-go\]'\)/);
+  assert.match(js, /meta\.textContent = `\$\{data\.total\}/);
+});
