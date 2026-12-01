@@ -102,3 +102,23 @@ test("one request for the dashboard, maps and details only on demand, the old pa
   assert.match(read("index.html"), /app\.dashboard\.js/);
   assert.match(read("index.html"), /app\.dashboard\.css/);
 });
+
+test("the whole journey flags a missing leg from the centre to the stay, and stops flagging it once it is planned", () => {
+  const { PVD } = load();
+  const centre = { lat: 42.4975, lon: 27.47 }, sunnyBeach = { lat: 42.695, lon: 27.7105 }, nearCentre = { lat: 42.4985, lon: 27.4725 };
+  const bus = { kind: "bus" };
+  const far = PVD.stayLeg({ hotel: true, hotelAt: sunnyBeach, from: centre, xfer: bus });
+  assert.equal(far.needed, true); assert.equal(far.planned, false);
+  assert.ok(far.km > 25 && far.km < 45, `road distance ${far.km}`);
+  assert.ok(far.est.taxi > 30 && far.est.taxi < 70, `taxi ${far.est.taxi} min`);
+  assert.equal(PVD.stayLeg({ hotel: true, hotelAt: sunnyBeach, from: centre, xfer: bus, plan: { kind: "transit" } }).planned, true);
+  const near = PVD.stayLeg({ hotel: true, hotelAt: nearCentre, from: centre, xfer: bus });
+  assert.equal(near.needed, false); assert.equal(near.walk, true, "a short walk counts as planned");
+  for (const xfer of [{ kind: "taxi" }, { skip: true }, null]) assert.equal(PVD.stayLeg({ hotel: true, hotelAt: sunnyBeach, from: centre, xfer }).needed, false, JSON.stringify(xfer));
+  assert.equal(PVD.stayLeg({ hotel: false, from: centre, xfer: bus }).needed, false);
+  assert.match(PVD.flowTag("noxfer", t), /tag-miss.*brak transferu/);
+  assert.match(PVD.flowTag("planned", t, "pieszo"), /tag-planned.*pieszo/);
+  const ids = (x) => PVD.nextActions(x, t).map((a) => a.id);
+  assert.ok(ids({ state: "PRE_DEPARTURE", hotel: true, stayNights: 3, xferNeeded: true, xfer: true, stayMissing: true, stayFrom: "Burgas", explore: { collected: 3 } }).includes("stay"));
+  assert.ok(!ids({ state: "PRE_DEPARTURE", hotel: true, stayNights: 3, xferNeeded: true, xfer: true, explore: { collected: 3 } }).includes("stay"));
+});

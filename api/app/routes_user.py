@@ -63,7 +63,8 @@ async def put_preferences(request: Request, user: dict = Depends(require_user)):
 # ---------- photos ----------
 
 def _public_photo(photo: dict) -> dict:
-    return {k: photo[k] for k in ("id", "tripId", "contentType", "size", "received", "status", "caption", "takenAt", "createdAt")}
+    return {k: photo[k] for k in ("id", "tripId", "contentType", "size", "received", "status", "caption", "takenAt", "createdAt")} | {
+        "placeId": photo.get("placeId") or "", "placeName": photo.get("placeName") or ""}
 
 
 def _signature_ok(content_type: str, head: bytes) -> bool:
@@ -106,7 +107,9 @@ async def start_photo(request: Request, user: dict = Depends(require_user)):
         taken_at = None
     photo_id = str(uuid.uuid4())
     photo = {"id": photo_id, "userId": user["id"], "tripId": trip_id, "path": f"{user['id']}/{trip_id}/{photo_id}.{TYPES[content_type]}",
-             "contentType": content_type, "size": size, "caption": str(body.get("caption") or "").strip()[:200], "takenAt": taken_at}
+             "contentType": content_type, "size": size, "caption": str(body.get("caption") or "").strip()[:200], "takenAt": taken_at,
+             # The Plan zwiedzania place the photo belongs to (its id in the plan and its name, for grouping).
+             "placeId": str(body.get("placeId") or "").strip()[:40], "placeName": str(body.get("placeName") or "").strip()[:160]}
     request.app.state.storage.create(photo["path"])
     repo.create_photo(photo)
     return {"photo": _public_photo({**photo, "received": 0, "status": "uploading", "takenAt": taken, "createdAt": None}),

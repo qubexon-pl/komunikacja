@@ -586,6 +586,11 @@ BEGIN
 END;
 GO
 
+-- The sightseeing place (Plan zwiedzania) a photo was taken at, so the trip's photos can be grouped by place.
+IF COL_LENGTH(N'dbo.TripPhoto', N'place_id') IS NULL
+    ALTER TABLE dbo.TripPhoto ADD place_id VARCHAR(40) NULL, place_name NVARCHAR(160) NULL;
+GO
+
 -- A saved trip (the owner's favourite with this tid) shared with other registered users. Members see it read-only.
 -- No foreign key on member_user_id: deleting a member's account must not be blocked; queries join AppUser instead.
 IF OBJECT_ID(N'dbo.TripShare', N'U') IS NULL

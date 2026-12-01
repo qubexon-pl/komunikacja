@@ -48,6 +48,7 @@ const { createInfra } = require("./infra");
 const { createAiPlanner, createPlanStore, createAnthropicClient } = require("./ai-planner");
 const { createExplorePlans, summarizePlans, aggregatePlans } = require("./explore-plans");
 const { createDayPlanner } = require("./day-planner");
+const { createPlanAgent } = require("./plan-agent");
 const { createPlaceCatalog, fromAttraction } = require("./place-catalog");
 const { createDiscoverPlaces } = require("./discover-places");
 const { createPksFares } = require("./pks-fares");
@@ -635,6 +636,21 @@ async function serveCityAsk(req, res, cityAsk) {
   }
 }
 
+// The AI agent that writes the whole sightseeing plan of a city from the form (src/plan-agent.js): POST the form,
+// get a proposal (days with places in order, ideas, tips). Nothing is saved here: the app applies it to the plan.
+async function servePlanAgent(req, res, planAgent) {
+  if (req.method !== "POST") { res.setHeader("Allow", "POST"); json(res, 405, { error: "Method not allowed." }); return; }
+  if (!planAgent?.enabled()) { json(res, 503, { error: "Agent AI nie jest włączony na tym serwerze." }); return; }
+  try {
+    requireSameOrigin(req);
+    json(res, 200, { plan: await planAgent.generate(req.user.id, await readJson(req, 128 * 1024)) });
+  } catch (error) {
+    const status = error.expose ? error.status : [400, 403, 413].includes(error.statusCode) ? error.statusCode : 502;
+    if (status === 502) console.error("Plan agent failed:", error.message);
+    json(res, status, { error: status === 502 && !error.expose ? "Agent AI jest chwilowo niedostępny. Spróbuj ponownie za chwilę." : error.message });
+  }
+}
+
 // Local exploring plans of a saved trip: GET ?trip=TID lists them, PUT /:id saves one (with the version it was made
 // from), DELETE /:id removes it. Answers 503 code "not-migrated" until dbo.ExplorePlan exists.
 async function serveExplorePlans(req, res, url, explorePlans, segments) {
@@ -697,9 +713,9 @@ async function serveTripsSummary(req, res, url, placeInfo, explorePlans) {
   json(res, 200, { explore: plans ? explore : null, art });
 }
 
-async function serveAiPlan(req, res, url, aiPlanner, segments, cityAsk = null) {
+async function serveAiPlan(req, res, url, aiPlanner, segments, cityAsk = null, planAgent = null) {
   if (segments.length === 3 && segments[2] === "status" && req.method === "GET") {
-    json(res, 200, { enabled: !!aiPlanner?.enabled(), ask: !!cityAsk?.enabled() });
+    json(res, 200, { enabled: !!aiPlanner?.enabled(), ask: !!cityAsk?.enabled(), agent: !!planAgent?.enabled() });
     return;
   }
   if (!aiPlanner) {
@@ -1490,7 +1506,7 @@ async function serveTour(res, url, tour) {
   }
 }
 
-function createServer({ database, auth, fetchSource = fetch, geocode = createGeocoder({ fetchSource }), suggestStreets = createStreetSuggester({ fetchSource }), timetables = null, snapshots = null, plk = null, flights = null, collector = null, drive = createDrivingRouter({ fetchSource }), findPath = createPathRouter({ fetchSource }), tour = createTourRouter({ fetchSource }), walkDistances = createWalkTable({ fetchSource }), alerts = null, fareRates = createRates({ fetchSource }), wizz = null, pksFares = createPksFares({ fetchSource }), tripWeather = createTripWeather({ fetchSource }), transfers = null, cityTransit = null, ryanair = null, duffel = null, hotels = createHotels({ fetchSource }), aiPlanner = null, explorePlans = null, dayPlanner = null, placeCatalog = null, push = null, knowledge = createKnowledge({ fetchSource }), nearbyPlaces = createNearby({ fetchSource }), cityAttractions = createAttractions({ fetchSource }), cityAsk = null, sharedSettings = null, adminUsers = null, plans = null, payments = null, llmSettings = null, llm = null, infra = null, staticRoot = ROOT }) {
+function createServer({ database, auth, fetchSource = fetch, geocode = createGeocoder({ fetchSource }), suggestStreets = createStreetSuggester({ fetchSource }), timetables = null, snapshots = null, plk = null, flights = null, collector = null, drive = createDrivingRouter({ fetchSource }), findPath = createPathRouter({ fetchSource }), tour = createTourRouter({ fetchSource }), walkDistances = createWalkTable({ fetchSource }), alerts = null, fareRates = createRates({ fetchSource }), wizz = null, pksFares = createPksFares({ fetchSource }), tripWeather = createTripWeather({ fetchSource }), transfers = null, cityTransit = null, ryanair = null, duffel = null, hotels = createHotels({ fetchSource }), aiPlanner = null, explorePlans = null, dayPlanner = null, placeCatalog = null, push = null, knowledge = createKnowledge({ fetchSource }), nearbyPlaces = createNearby({ fetchSource }), cityAttractions = createAttractions({ fetchSource }), cityAsk = null, planAgent = null, sharedSettings = null, adminUsers = null, plans = null, payments = null, llmSettings = null, llm = null, infra = null, staticRoot = ROOT }) {
   // Database first: geocoding, driving routes, paths, walking times, weather, hotel and PKS prices are read from the
   // stored answers and only asked from the outside service when nothing fresh is stored.
   const keep = createStoredAnswers(snapshots);
@@ -2001,12 +2017,16 @@ function createServer({ database, auth, fetchSource = fetch, geocode = createGeo
           }
           return;
         }
+        if (segments[1] === "ai" && segments.length === 3 && segments[2] === "plan-agent") {
+          await servePlanAgent(req, res, planAgent);
+          return;
+        }
         if (segments[1] === "ai" && segments.length === 3 && segments[2] === "ask") {
           await serveCityAsk(req, res, cityAsk);
           return;
         }
         if (segments[1] === "ai" && segments.length === 3) {
-          await serveAiPlan(req, res, url, aiPlanner, segments, cityAsk);
+          await serveAiPlan(req, res, url, aiPlanner, segments, cityAsk, planAgent);
           return;
         }
         if (segments[1] === "alerts" && segments.length <= 3) {
@@ -2355,6 +2375,11 @@ async function main() {
     llm,
     infra,
     cityAsk: createCityAsk({ llm }),
+    planAgent: createPlanAgent({
+      llm,
+      nearby: (() => { const osm = createNearby(); return (q) => osm.nearby(q); })(),
+      forecast: (() => { const weather = createTripWeather(); return (q) => weather.forecast(q); })(),
+    }),
     explorePlans: createExplorePlans(pool),
     dayPlanner: createDayPlanner({ llm }),
     placeCatalog: createPlaceCatalog(pool),

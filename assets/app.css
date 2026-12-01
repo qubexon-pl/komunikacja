@@ -2347,6 +2347,12 @@ body.offline .offline-bar{display:block; position:fixed; left:12px; right:12px; 
 .tp-photos-btns{display:flex; flex-wrap:wrap; gap:8px}
 .tp-photos-btns .oi{width:18px; height:18px}
 .tp-photo-grid{display:grid; grid-template-columns:repeat(auto-fill,minmax(130px,1fr)); gap:10px}
+/* Zdjęcia pogrupowane po miejscach z Planu zwiedzania */
+.tp-photo-place + .tp-photo-place{margin-top:14px}
+.tp-photo-place h5{display:flex; align-items:baseline; gap:6px; margin:0 0 8px; font-size:.92rem; font-weight:800}
+.tp-photo-place h5 i{color:var(--pv-gold-ink, #b7791f)}
+.tp-photo-place h5 span{min-width:0; overflow-wrap:anywhere}
+.tp-photo-place h5 small{font-weight:600; color:var(--ink-soft)}
 .tp-photo{position:relative; margin:0; border-radius:14px; overflow:hidden; background:var(--soft); aspect-ratio:1}
 .tp-photo img{width:100%; height:100%; object-fit:cover; display:block}
 .tp-photo figcaption{position:absolute; left:0; right:0; bottom:0; padding:6px 8px; background:linear-gradient(transparent,rgba(10,26,52,.8)); color:#fff; font-size:.74rem}
