@@ -2,12 +2,12 @@
 :root{
   --pv-navy:#173B65; --pv-gold:#F4C75E;
   --pv-explore-bg:#FFF5DE; --pv-stay-bg:#EAF2FA; --pv-nav-bg:#EAF3EB; --pv-budget-bg:#F4EFE8; --pv-memories-bg:#F1EDF8; --pv-alert-bg:#FCEDE5;
-  --pv-explore-ink:#7A4E00; --pv-stay-ink:#1D4E89; --pv-nav-ink:#1F6B3A; --pv-budget-ink:#6B4A26; --pv-memories-ink:#5B3E96; --pv-alert-ink:#9A3412;
+  --pv-accent:#173B65; --pv-explore-ink:#7A4E00; --pv-stay-ink:#1D4E89; --pv-nav-ink:#1F6B3A; --pv-budget-ink:#6B4A26; --pv-memories-ink:#5B3E96; --pv-alert-ink:#9A3412;
 }
-[data-theme="dark"]{ --pv-explore-bg:#3a3020; --pv-stay-bg:#1d2b3d; --pv-nav-bg:#1e3326; --pv-budget-bg:#332b22; --pv-memories-bg:#2c2640; --pv-alert-bg:#3d2620;
+[data-theme="dark"]{ --pv-accent:#A9CBF5; --pv-explore-bg:#3a3020; --pv-stay-bg:#1d2b3d; --pv-nav-bg:#1e3326; --pv-budget-bg:#332b22; --pv-memories-bg:#2c2640; --pv-alert-bg:#3d2620;
   --pv-explore-ink:#FFD98A; --pv-stay-ink:#A9CBF5; --pv-nav-ink:#9FDCB3; --pv-budget-ink:#E4C7A4; --pv-memories-ink:#CBB8F2; --pv-alert-ink:#FFB59A; }
 /* System dark mode without a manual choice gets the same tokens as the dark theme toggle. */
-@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){ --pv-explore-bg:#3a3020; --pv-stay-bg:#1d2b3d; --pv-nav-bg:#1e3326; --pv-budget-bg:#332b22; --pv-memories-bg:#2c2640; --pv-alert-bg:#3d2620;
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){ --pv-accent:#A9CBF5; --pv-explore-bg:#3a3020; --pv-stay-bg:#1d2b3d; --pv-nav-bg:#1e3326; --pv-budget-bg:#332b22; --pv-memories-bg:#2c2640; --pv-alert-bg:#3d2620;
   --pv-explore-ink:#FFD98A; --pv-stay-ink:#A9CBF5; --pv-nav-ink:#9FDCB3; --pv-budget-ink:#E4C7A4; --pv-memories-ink:#CBB8F2; --pv-alert-ink:#FFB59A; }
   :root:not([data-theme="light"]) .tp-tag.tag-planned{background:#1e3326; color:#9FDCB3}
   :root:not([data-theme="light"]) .dash .dash-flow .tp-flow .tp-point > small, :root:not([data-theme="light"]) .lp-go, :root:not([data-theme="light"]) .dash-flow-big{color:var(--ink)} }
@@ -46,25 +46,38 @@
 .dash-primary .dash-pi{display:grid; place-items:center; width:44px; height:44px; border-radius:12px; background:var(--pv-gold); color:var(--pv-navy); font-size:1.1rem}
 .dash-ptx{display:grid; gap:2px; min-width:0} .dash-ptx b{font-size:1rem} .dash-ptx small{font-size:.8rem; opacity:.85}
 .dash-more{list-style:none; margin:8px 0 0; padding:0; display:grid; gap:6px}
-.dash-more button{width:100%; display:grid; grid-template-columns:28px 1fr; align-items:center; gap:10px; padding:10px 12px; border:1px solid var(--card-border, #dbe3ee); border-radius:12px; background:var(--bg, #fff); color:var(--ink); text-align:left; cursor:pointer}
-.dash-more i{color:var(--pv-navy); text-align:center} .dash-more span{display:grid} .dash-more b{font-size:.88rem} .dash-more small{font-size:.76rem; color:var(--ink-soft)}
+.dash-more button{width:100%; display:grid; grid-template-columns:40px 1fr 14px; align-items:center; gap:12px; padding:12px; border:1px solid var(--card-border, #dbe3ee); border-radius:16px; background:var(--bg-alt, #fff); color:var(--ink); text-align:left; cursor:pointer; box-shadow:0 1px 3px rgba(23,59,101,.05); transition:border-color .15s, transform .15s} .dash-more button>span:not(.dash-tile){display:grid} .dash-more b{font-size:.88rem} .dash-more small{font-size:.76rem; color:var(--ink-soft)}
+/* Kafelek z ikoną (jak w zakładkach): delikatne tło w kolorze funkcji, ta sama forma w całym pulpicie */
+.dash-tile{flex:none; display:grid; place-items:center; width:40px; height:40px; border-radius:12px; background:color-mix(in srgb,var(--pv-accent) 10%,var(--bg-alt, #fff)); color:var(--pv-accent); font-size:1.1rem}
+.dash-chev{font-size:.72rem; color:var(--ink-soft); justify-self:end; transition:transform .2s}
+.dash-more button:hover,.dash-leg:is(button):hover,.dash-card:hover,.dash-flow>summary:hover{transform:translateY(-1px)}
+.dash-more button:hover,.dash-leg:is(button):hover{border-color:color-mix(in srgb,var(--pv-gold) 60%,var(--card-border))}
+.dash-more button:focus-visible,.dash-leg:is(button):focus-visible,.dash-card:focus-visible,.dash-flow>summary:focus-visible,.dash-support button:focus-visible{outline:2px solid var(--pv-gold); outline-offset:2px}
+@media (prefers-reduced-motion:reduce){ .dash-more button,.dash-leg,.dash-card,.dash-flow>summary,.dash-chev{transition:none} .dash-more button:hover,.dash-leg:is(button):hover,.dash-card:hover,.dash-flow>summary:hover{transform:none} }
 /* Karta podróży */
-.dash-passcard{display:grid; gap:10px; padding:12px; border-radius:16px; background:var(--bg, #fff); border:1px solid var(--card-border, #dbe3ee)}
-.dash-leave{margin:0; display:flex; flex-wrap:wrap; align-items:center; gap:8px; font-weight:700; font-size:.88rem}
-.dash-leave i{color:var(--pv-navy)}
-.dash-leg{display:grid; gap:6px; padding-top:10px; border-top:1px dashed var(--card-border, #dbe3ee)}
-.dash-leg:first-of-type{border-top:0; padding-top:0}
-.dash-legl{font-size:.74rem; font-weight:800; color:var(--ink-soft); text-transform:uppercase; letter-spacing:.03em}
-.dash-pass{display:grid; grid-template-columns:1fr auto 1fr; align-items:center; gap:8px}
-.dash-pass>div{display:grid; min-width:0} .dash-pass .dash-r{text-align:right}
-.dash-pass b{font-size:1.45rem; line-height:1; color:var(--pv-navy); letter-spacing:.02em}
+.dash-passcard{display:grid; gap:10px}
+.dash-leave{margin:0; display:flex; flex-wrap:wrap; align-items:center; gap:10px; padding:10px 12px; border-radius:16px; background:var(--bg-alt, #fff); border:1px solid var(--card-border, #dbe3ee); font-weight:700; font-size:.88rem}
+.dash-leave .dash-tile{width:34px; height:34px; border-radius:10px}
+.dash-leg{width:100%; display:grid; gap:12px; padding:14px; border:1px solid var(--card-border, #dbe3ee); border-radius:18px; background:var(--bg-alt, #fff); color:var(--ink); text-align:left; font:inherit; box-shadow:0 1px 3px rgba(23,59,101,.05), 0 6px 18px -12px rgba(23,59,101,.18); transition:border-color .15s, transform .15s}
+.dash-leg:is(button){cursor:pointer}
+.dash-leghead{display:grid; grid-template-columns:40px minmax(0,1fr) 14px; align-items:center; gap:12px}
+.dash-legtt,.dash-flowtt{display:grid; gap:1px; min-width:0} .dash-legtt b,.dash-flowtt b{font-size:1rem; line-height:1.25; color:var(--pv-accent)} .dash-legtt small,.dash-flowtt small{font-size:.8rem; color:var(--ink-soft)}
+.dash-pass{display:grid; grid-template-columns:1fr minmax(56px,.8fr) 1fr; align-items:center; gap:8px}
+.dash-pass>span{display:grid; min-width:0} .dash-pass .dash-r{text-align:right}
+.dash-pass b{font-size:1.5rem; line-height:1.05; color:var(--pv-accent); letter-spacing:.02em}
 .dash-pass small{font-size:.76rem; color:var(--ink-soft); overflow-wrap:anywhere}
-.dash-pass em{font-style:normal; font-weight:800; font-size:1rem}
-.dash-pass-ic{color:var(--pv-gold); font-size:1.1rem}
-.dash-legmeta{display:flex; flex-wrap:wrap; gap:8px; align-items:center; font-size:.76rem; color:var(--ink-soft)}
+.dash-pass em{font-style:normal; font-weight:800; font-size:1.05rem; margin-top:2px}
+.dash-pass-mid{position:relative; display:grid; place-items:center; height:28px}
+.dash-pass-mid::before{content:""; position:absolute; left:0; right:0; top:50%; border-top:2px dotted color-mix(in srgb,var(--pv-accent) 35%,transparent)}
+.dash-pass-ic{position:relative; display:grid; place-items:center; width:32px; height:32px; border-radius:50%; background:color-mix(in srgb,var(--pv-gold) 26%,var(--bg-alt, #fff)); color:var(--pv-accent); font-size:.9rem}
+.dash-legmeta{display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px; align-items:center; padding-top:10px; border-top:1px solid var(--card-border, #e9eef5); font-size:.8rem; color:var(--ink-soft)}
 .dash-st{display:inline-flex; align-items:center; gap:4px; padding:1px 8px; border-radius:999px; font-size:.7rem; font-weight:800}
 .st-confirmed{background:#E6F4EA; color:#1F6B3A} .st-scheduled{background:var(--pv-stay-bg); color:var(--pv-stay-ink)} .st-estimated{background:var(--pv-explore-bg); color:var(--pv-explore-ink)} .st-missing{background:#EEF0F3; color:#55606E}
-.dash-flow{margin-top:8px} .dash-flow>summary{cursor:pointer; font-weight:700; font-size:.86rem; color:var(--pv-navy); padding:6px 0}
+.dash-flow{margin-top:10px}
+.dash-flow>summary{list-style:none; display:grid; grid-template-columns:40px minmax(0,1fr) 14px; align-items:center; gap:12px; padding:12px 14px; border-radius:18px; background:var(--pv-stay-bg); color:var(--ink); cursor:pointer; transition:transform .15s}
+.dash-flow>summary::-webkit-details-marker{display:none}
+.dash-flow>summary .dash-tile{background:color-mix(in srgb,var(--bg-alt, #fff) 70%,transparent)}
+.dash-flow[open]>summary{margin-bottom:8px} .dash-flow[open]>summary .dash-chev{transform:rotate(90deg)}
 /* Cały przebieg podróży: pionowa oś. Po lewej data i godzina, w środku linia z ikoną etapu, po prawej nazwa etapu,
    miejsce, pogoda i etykieta stanu („zaplanowane”, „brak transferu”). Ta sama siatka na telefonie i komputerze,
    więc etykiety nigdy nie nachodzą na daty. Selektory z .dash, żeby wygrać z poziomym paskiem z app.css/app.shell.css. */
@@ -113,27 +126,32 @@
 .lp-saved div{display:grid} .lp-saved small{color:var(--ink-soft); font-size:.78rem}
 @media (max-width:420px){ .lp-opt{grid-template-columns:34px minmax(0,1fr)} .lp-go{display:none} .lp-saved{grid-template-columns:auto minmax(0,1fr)} .lp-saved .btn-ghost{grid-column:1/-1; justify-self:start} }
 /* Plan zwiedzania — wyróżniona karta */
-.dash-explore{position:relative; display:grid; grid-template-columns:110px 1fr; gap:12px; align-items:center; padding:14px; border-radius:18px; background:var(--pv-explore-bg); color:var(--ink)}
+.dash-explore{position:relative; display:grid; grid-template-columns:110px 1fr; gap:12px; align-items:center; padding:16px; border-radius:20px; background:linear-gradient(135deg,var(--pv-explore-bg),color-mix(in srgb,var(--pv-gold) 14%,var(--pv-explore-bg))); border:1px solid color-mix(in srgb,var(--pv-gold) 35%,transparent); color:var(--ink)}
 .dash-explore-ill{width:110px; height:auto}
-.dash-explore h4{margin:0 0 6px; font-size:1.05rem; color:var(--pv-navy)}
+.dash-explore h4{margin:0; font-size:1.2rem; color:var(--pv-accent)}
+.dash-explore p.dash-explore-sub{margin:0 0 8px; font-size:.82rem; font-weight:600; color:var(--pv-explore-ink)}
 .dash-explore p{margin:0 0 8px; font-size:.84rem}
-.dash-stats{display:flex; gap:14px; margin-bottom:8px} .dash-stats span{display:grid} .dash-stats b{font-size:1.25rem; color:var(--pv-navy); line-height:1.1} .dash-stats small{font-size:.72rem; color:var(--pv-explore-ink)}
+.dash-stats{display:flex; gap:14px; margin-bottom:8px} .dash-stats span{display:grid} .dash-stats b{font-size:1.25rem; color:var(--pv-accent); line-height:1.1} .dash-stats small{font-size:.72rem; color:var(--pv-explore-ink)}
 .dash-nextact{font-weight:700} .dash-nextact i{color:var(--pv-explore-ink)}
 .dash-explore .btn-grad{min-height:38px}
 /* Karty drugiego planu */
 .dash-cards{display:grid; grid-template-columns:1fr 1fr; gap:8px}
-.dash-card{display:grid; grid-template-columns:36px 1fr; align-items:center; gap:10px; min-height:64px; padding:10px; border:0; border-radius:14px; text-align:left; cursor:pointer}
-.dash-ci{display:grid; place-items:center; width:36px; height:36px; border-radius:10px; background:rgba(255,255,255,.65)}
-.dash-ctx{display:grid; min-width:0} .dash-ctx b{font-size:.86rem} .dash-ctx small{font-size:.74rem; opacity:.85; overflow-wrap:anywhere; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden}
+.dash-card{display:grid; grid-template-columns:40px minmax(0,1fr) 12px; align-items:center; gap:10px; min-height:70px; padding:12px; border:1px solid color-mix(in srgb,currentColor 14%,transparent); border-radius:18px; text-align:left; cursor:pointer; transition:transform .15s}
+.dash-card .dash-chev{color:inherit; opacity:.6}
+@media (max-width:1023px){ .dash-card{grid-template-columns:40px minmax(0,1fr)} .dash-card .dash-chev{display:none} }
+.dash-ci{display:grid; place-items:center; width:40px; height:40px; border-radius:12px; background:color-mix(in srgb,var(--bg-alt, #fff) 75%,transparent)}
+.dash-ctx{display:grid; min-width:0} .dash-ctx b{font-size:.92rem} .dash-ctx small{font-size:.74rem; opacity:.85; overflow-wrap:anywhere; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden}
 .tone-stay{background:var(--pv-stay-bg); color:var(--pv-stay-ink)} .tone-nav{background:var(--pv-nav-bg); color:var(--pv-nav-ink)} .tone-budget{background:var(--pv-budget-bg); color:var(--pv-budget-ink)}
 .tone-memories{background:var(--pv-memories-bg); color:var(--pv-memories-ink)} .tone-alert{background:var(--pv-alert-bg); color:var(--pv-alert-ink)} .tone-explore{background:var(--pv-explore-bg); color:var(--pv-explore-ink)}
 .dash-primary.tone-explore .dash-pi{background:var(--pv-gold)} .dash-primary.tone-memories .dash-pi{background:#CBB8F2}
 /* Wiersze pomocnicze */
-.dash-support ul{list-style:none; margin:0; padding:0; border:1px solid var(--card-border, #dbe3ee); border-radius:14px; overflow:hidden; background:var(--bg, #fff)}
+.dash-support ul{list-style:none; margin:0; padding:0; border:1px solid var(--card-border, #dbe3ee); border-radius:18px; overflow:hidden; background:var(--bg-alt, #fff); box-shadow:0 1px 3px rgba(23,59,101,.05)}
 .dash-support li+li{border-top:1px solid var(--card-border, #e9eef5)}
-.dash-support button{width:100%; display:grid; grid-template-columns:24px 1fr auto 14px; align-items:center; gap:10px; min-height:46px; padding:6px 12px; border:0; background:none; color:var(--ink); text-align:left; font-size:.86rem; cursor:pointer}
-.dash-support button>i:first-child{color:var(--pv-navy); text-align:center} .dash-support small{color:var(--ink-soft); font-size:.74rem} .dash-chev{font-size:.66rem; color:var(--ink-soft)}
-.dash-support button.on>i:first-child{color:#c2410c}
+.dash-support button{width:100%; display:grid; grid-template-columns:34px 1fr auto 14px; align-items:center; gap:12px; min-height:54px; padding:8px 12px; border:0; background:none; color:var(--ink); text-align:left; font-size:.9rem; font-weight:600; cursor:pointer}
+.dash-support button:hover{background:var(--soft)} .dash-support .dash-chev{grid-column:4}
+.dash-support .dash-tile{width:34px; height:34px; border-radius:10px; font-size:.88rem} .dash-support small{color:var(--ink-soft); font-size:.74rem; font-weight:500}
+.dash-support button.on .dash-tile{background:var(--pv-alert-bg); color:var(--pv-alert-ink)}
+.dash-support [data-tp-remove] .dash-tile{background:var(--pv-alert-bg); color:var(--pv-alert-ink)}
 /* Telefon: zwarto; komputer: dwie kolumny, pasek boczny */
 .dash-grid{display:grid; gap:12px}
 .dash-main,.dash-side{display:grid; gap:12px; align-content:start; min-width:0}
@@ -201,9 +219,9 @@ body.pv-trip-dash > .hero{display:none}
 .mt-row img{width:52px; height:52px; border-radius:10px; object-fit:cover} .mt-row img.painted{filter:url(#pvPaint)}
 .mt-rowtx{display:grid; min-width:0} .mt-rowtx b{font-size:.92rem; overflow-wrap:anywhere} .mt-rowtx small{font-size:.76rem; color:var(--ink-soft)}
 .mt-rowcd{font-size:.74rem; font-weight:800; color:var(--pv-navy); white-space:nowrap}
-.dash-readiness ul{list-style:none; margin:0; padding:0; border:1px solid var(--card-border, #dbe3ee); border-radius:14px; overflow:hidden; background:var(--bg, #fff)}
+.dash-readiness ul{list-style:none; margin:0; padding:0; border:1px solid var(--card-border, #dbe3ee); border-radius:18px; overflow:hidden; background:var(--bg-alt, #fff); box-shadow:0 1px 3px rgba(23,59,101,.05)}
 .dash-readiness li+li{border-top:1px solid var(--card-border, #e9eef5)}
 .dash-readiness button{width:100%; display:grid; grid-template-columns:22px 1fr auto; align-items:center; gap:10px; min-height:44px; padding:6px 12px; border:0; background:none; color:var(--ink); font-size:.86rem; text-align:left; cursor:pointer}
-.dash-readiness button>i{color:var(--pv-navy); text-align:center} .dash-readiness small{color:var(--ink-soft)}
+.dash-readiness button>i{color:var(--pv-accent); text-align:center} .dash-readiness small{color:var(--ink-soft)}
 @media (min-width:700px){ .mt-grid{grid-template-columns:repeat(auto-fill, minmax(300px, 380px))} }
 @media (max-width:420px){ .mt-row{grid-template-columns:44px 1fr auto auto} .mt-row img{width:44px; height:44px} .mt-rowcd{display:none} }
