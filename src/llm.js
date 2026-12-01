@@ -15,13 +15,30 @@
 //   OpenAI API: *_OPENAI_API_KEY, *_OPENAI_MODEL (required)
 //   Claude API: *_ANTHROPIC_API_KEY or ANTHROPIC_API_KEY (the key the AI sightseeing plan already uses)
 //   None: the feature reports itself as off and the rest of the app works as before.
+//
+// settings (src/llm-settings.js): what an administrator chose in /admin → AI. When it gives an environment, that one
+// replaces the real one for every setting below; null keeps the real one. Effort and timeout come from it too.
 
 const PREFIXES = ["VOYAGE_", "TIDY_"];
 
-function createLlm({ env = process.env, fetchSource = fetch, anthropic = null } = {}) {
+function createLlm({ env: realEnv = process.env, fetchSource = fetch, anthropic = null, settings = null } = {}) {
+  // The panel's environment, when it has one; a change of it drops the clients made for the previous one.
+  let env = realEnv;
+  let envKey = "";
+  const sync = () => {
+    const panel = settings?.env?.() || null;
+    const next = panel ? JSON.stringify(panel) : "";
+    if (next !== envKey) { envKey = next; env = panel || realEnv; if (!anthropic) client = null; azureToken = null; }
+  };
   const get = (name) => {
+    sync();
     for (const p of PREFIXES) { const v = String(env[p + name] || "").trim(); if (v) return v; }
     return "";
+  };
+  const tuned = (ask) => {
+    const s = settings?.current?.();
+    if (!s || s.provider === "auto") return ask;
+    return { ...ask, effort: s.effort || ask.effort, timeoutMs: Math.max(ask.timeoutMs || 0, (s.timeoutSec || 60) * 1000) };
   };
   const foundry = () => !!(get("FOUNDRY_RESOURCE") || get("FOUNDRY_BASE_URL"));
   const azure = () => !foundry() && !!get("AZURE_OPENAI_ENDPOINT");
@@ -111,7 +128,8 @@ function createLlm({ env = process.env, fetchSource = fetch, anthropic = null } 
   }
 
   // Asks the model and parses its JSON answer. A refusal throws an error with .refusal = true.
-  async function askJson(ask) {
+  async function askJson(input) {
+    const ask = tuned(input);
     const p = provider();
     if (p === "none") throw new Error(`${ask.name}: no model configured`);
     return p === "azure-openai" || p === "openai" ? askOpenAI(ask) : askClaude(ask);

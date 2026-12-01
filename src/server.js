@@ -41,6 +41,10 @@ const { createNearby } = require("./nearby");
 const { createAttractions } = require("./attractions");
 const { createCityAsk } = require("./city-ask");
 const { createLlm } = require("./llm");
+const { createLlmSettings } = require("./llm-settings");
+const { createPlans } = require("./plans");
+const { createPayments } = require("./payments");
+const { createInfra } = require("./infra");
 const { createAiPlanner, createPlanStore, createAnthropicClient } = require("./ai-planner");
 const { createExplorePlans, summarizePlans, aggregatePlans } = require("./explore-plans");
 const { createDayPlanner } = require("./day-planner");
@@ -90,7 +94,7 @@ const ANDROID_APK_PATH = "/download/voyage.apk";
 const PLK_ROUTES = new Set(["schedules", "operations"]);
 const PLK_KEY_SETTING = "plk_api_key";
 const PLK_KEY_MAX_LENGTH = 512;
-const PUBLIC_LIMITS = { placediscover: 60, streets: 120, geocode: 30, reverse: 30, feeds: 120, timetable: 20, schedule: 20, plk: 60, live: 120, flights: 120, driving: 30, path: 120, walk: 60, fuel: 30, "pks-price": 120, weather: 60, transfers: 120, "transfer-trips": 30, "transfer-options": 30, "city-plan": 30, vehicles: 120, "city-list": 60, "city-stops": 120, departures: 120, "city-lines": 60, hotels: 30, rates: 30, "transport-info": 120, "transport-departures": 120, discover: 30, places: 30, nearby: 20, attractions: 20, country: 10 };
+const PUBLIC_LIMITS = { placediscover: 60, streets: 120, geocode: 30, reverse: 30, feeds: 120, timetable: 20, schedule: 20, plk: 60, live: 120, flights: 120, driving: 30, path: 120, walk: 60, fuel: 30, "pks-price": 120, weather: 60, transfers: 120, "transfer-trips": 30, "transfer-options": 30, "city-plan": 30, vehicles: 120, "city-list": 60, "city-stops": 120, departures: 120, "city-lines": 60, hotels: 30, rates: 30, "transport-info": 120, "transport-departures": 120, discover: 30, places: 30, nearby: 20, attractions: 20, country: 10, payments: 10 };
 const authAttempts = new Map();
 const publicRequests = new Map();
 const GTFS_SOURCE_PATHS = new Map([
@@ -1262,6 +1266,99 @@ async function serveAdminUsers(req, res, url, segments, adminUsers) {
   json(res, 405, { error: "Method not allowed." });
 }
 
+// Paid plans, payments, the model connection and the infrastructure report (src/plans.js, src/payments.js,
+// src/llm-settings.js, src/infra.js). Everything under /api/admin/… is for administrators only.
+const methodNotAllowed = (res, allow) => { res.setHeader("Allow", allow); json(res, 405, { error: "Method not allowed." }); };
+function planError(res, error) {
+  if (error?.name !== "PlanError") throw error;
+  json(res, error.statusCode || 400, { error: error.message, ...(error.plan && { plan: error.plan }) });
+}
+async function servePlans(req, res, url, segments, { plans, payments, llmSettings, llm, infra }) {
+  const [, area, what, extra] = segments;
+  try {
+    if (area === "plan" && segments.length === 2) {
+      if (req.method !== "GET") return methodNotAllowed(res, "GET");
+      json(res, 200, { plan: await plans.summary(req.user), payments: Boolean((await payments?.status())?.configured) });
+      return;
+    }
+    if (area === "payments" && segments.length === 2) {
+      if (req.method !== "POST") return methodNotAllowed(res, "POST");
+      requireSameOrigin(req);
+      if (!takePublicRequest(req, "payments")) { json(res, 429, { error: "Za dużo prób. Spróbuj za minutę." }); return; }
+      const body = await readJson(req);
+      json(res, 200, await payments.start(req.user, body, { ip: clientAddress(req), origin: requestOrigin(req) }));
+      return;
+    }
+    if (area === "payments" && segments.length === 3) {
+      if (req.method !== "GET") return methodNotAllowed(res, "GET");
+      json(res, 200, { payment: await payments.read(what, req.user, isAppAdmin(req.user)), plan: await plans.summary(req.user) });
+      return;
+    }
+    // ----- administrators -----
+    if (!isAppAdmin(req.user)) { json(res, 403, { error: "Ta część jest tylko dla administratorów." }); return; }
+    const write = req.method === "PUT" || req.method === "POST";
+    if (write) requireSameOrigin(req);
+    if (what === "pricing" && segments.length === 3) {
+      if (req.method === "GET") json(res, 200, { pricing: await plans.readPricing() });
+      else if (req.method === "PUT") { const body = await readJson(req); json(res, 200, { pricing: await plans.savePricing(body.pricing ?? body, req.user) }); }
+      else methodNotAllowed(res, "GET, PUT");
+      return;
+    }
+    if (what === "user-limit" && segments.length === 3) {
+      if (req.method === "GET") json(res, 200, await plans.userLimitState());
+      else if (req.method === "PUT") { const { limit } = await readJson(req); json(res, 200, await plans.setUserLimit(limit, req.user)); }
+      else methodNotAllowed(res, "GET, PUT");
+      return;
+    }
+    if (what === "payu" && segments.length === 3) {
+      if (!payments) { json(res, 503, { error: "Płatności nie są dostępne na tym serwerze." }); return; }
+      if (req.method === "GET") json(res, 200, await payments.status());
+      else if (req.method === "PUT") json(res, 200, await payments.saveConfig(await readJson(req), req.user));
+      else methodNotAllowed(res, "GET, PUT");
+      return;
+    }
+    if (what === "payments" && segments.length === 3) {
+      if (req.method !== "GET") return methodNotAllowed(res, "GET");
+      json(res, 200, await payments.list({ limit: url.searchParams.get("limit") || 200 }));
+      return;
+    }
+    if (what === "llm" && segments.length === 3) {
+      if (!llmSettings) { json(res, 503, { error: "Ustawienia AI nie są dostępne na tym serwerze." }); return; }
+      if (req.method === "GET") json(res, 200, { llm: llmSettings.view(), active: { provider: llm?.provider?.() || "none", label: llm?.label?.() || "—", model: llm?.enabled?.() ? llm.model() : "" } });
+      else if (req.method === "PUT") { const saved = await llmSettings.set(await readJson(req), req.user); json(res, 200, { llm: saved, active: { provider: llm?.provider?.() || "none", label: llm?.label?.() || "—", model: llm?.enabled?.() ? llm.model() : "" } }); }
+      else methodNotAllowed(res, "GET, PUT");
+      return;
+    }
+    if (what === "llm" && extra === "test" && segments.length === 4) {
+      if (req.method !== "POST") return methodNotAllowed(res, "POST");
+      if (!llm?.enabled()) { json(res, 409, { error: "Model nie jest skonfigurowany." }); return; }
+      const started = Date.now();
+      try {
+        const answer = await llm.askJson({ name: "connection_test", system: "Answer with JSON only.", user: "Reply with ok=true and the word 'Podavo' in word.", maxTokens: 200, effort: "low", timeoutMs: 30000,
+          schema: { type: "object", properties: { ok: { type: "boolean" }, word: { type: "string" } }, required: ["ok", "word"], additionalProperties: false } });
+        json(res, 200, { ok: answer?.ok === true, ms: Date.now() - started, provider: llm.label(), model: llm.model() });
+      } catch (error) {
+        json(res, 200, { ok: false, ms: Date.now() - started, provider: llm.label(), model: llm.model(), error: String(error.message || error).slice(0, 300) });
+      }
+      return;
+    }
+    if (what === "infra" && segments.length === 3) {
+      if (req.method !== "GET") return methodNotAllowed(res, "GET");
+      if (!infra) { json(res, 503, { error: "Analiza infrastruktury nie jest dostępna na tym serwerze." }); return; }
+      json(res, 200, await infra.report());
+      return;
+    }
+    json(res, 404, { error: "Not found." });
+  } catch (error) {
+    planError(res, error);
+  }
+}
+function requestOrigin(req) {
+  if (process.env.APP_BASE_URL) return new URL(process.env.APP_BASE_URL).origin;
+  const proto = String(req.headers["x-forwarded-proto"] || "").split(",")[0].trim() || (req.socket.encrypted ? "https" : "http");
+  return `${proto}://${req.headers.host}`;
+}
+
 // The saved key is never sent back: an administrator can replace it but not read it.
 async function servePlkKey(req, res, plk) {
   if (!isAppAdmin(req.user)) {
@@ -1393,7 +1490,7 @@ async function serveTour(res, url, tour) {
   }
 }
 
-function createServer({ database, auth, fetchSource = fetch, geocode = createGeocoder({ fetchSource }), suggestStreets = createStreetSuggester({ fetchSource }), timetables = null, snapshots = null, plk = null, flights = null, collector = null, drive = createDrivingRouter({ fetchSource }), findPath = createPathRouter({ fetchSource }), tour = createTourRouter({ fetchSource }), walkDistances = createWalkTable({ fetchSource }), alerts = null, fareRates = createRates({ fetchSource }), wizz = null, pksFares = createPksFares({ fetchSource }), tripWeather = createTripWeather({ fetchSource }), transfers = null, cityTransit = null, ryanair = null, duffel = null, hotels = createHotels({ fetchSource }), aiPlanner = null, explorePlans = null, dayPlanner = null, placeCatalog = null, push = null, knowledge = createKnowledge({ fetchSource }), nearbyPlaces = createNearby({ fetchSource }), cityAttractions = createAttractions({ fetchSource }), cityAsk = null, sharedSettings = null, adminUsers = null, staticRoot = ROOT }) {
+function createServer({ database, auth, fetchSource = fetch, geocode = createGeocoder({ fetchSource }), suggestStreets = createStreetSuggester({ fetchSource }), timetables = null, snapshots = null, plk = null, flights = null, collector = null, drive = createDrivingRouter({ fetchSource }), findPath = createPathRouter({ fetchSource }), tour = createTourRouter({ fetchSource }), walkDistances = createWalkTable({ fetchSource }), alerts = null, fareRates = createRates({ fetchSource }), wizz = null, pksFares = createPksFares({ fetchSource }), tripWeather = createTripWeather({ fetchSource }), transfers = null, cityTransit = null, ryanair = null, duffel = null, hotels = createHotels({ fetchSource }), aiPlanner = null, explorePlans = null, dayPlanner = null, placeCatalog = null, push = null, knowledge = createKnowledge({ fetchSource }), nearbyPlaces = createNearby({ fetchSource }), cityAttractions = createAttractions({ fetchSource }), cityAsk = null, sharedSettings = null, adminUsers = null, plans = null, payments = null, llmSettings = null, llm = null, infra = null, staticRoot = ROOT }) {
   // Database first: geocoding, driving routes, paths, walking times, weather, hotel and PKS prices are read from the
   // stored answers and only asked from the outside service when nothing fresh is stored.
   const keep = createStoredAnswers(snapshots);
@@ -1822,9 +1919,29 @@ function createServer({ database, auth, fetchSource = fetch, geocode = createGeo
           await serveSharedSettings(req, res, sharedSettings);
           return;
         }
+        // PayU's notifications: signed with the second key, no session.
+        if (segments[1] === "payu" && segments[2] === "notify" && segments.length === 3 && req.method === "POST") {
+          if (!payments) { json(res, 404, { error: "Not found." }); return; }
+          const raw = (await readBody(req, 64 * 1024)).toString("utf8");
+          const taken = await payments.notify(raw, req.headers["openpayu-signature"]).catch((error) => { console.error("PayU notification:", error.message); throw error; });
+          json(res, taken ? 200 : 400, taken ? { ok: true } : { error: "Bad signature." });
+          return;
+        }
+        // Prices and the promotion, for the welcome page and the app before sign-in.
+        if (segments[1] === "pricing" && segments.length === 2 && req.method === "GET") {
+          if (!plans) { json(res, 404, { error: "Not found." }); return; }
+          const { updatedBy, ...pricing } = await plans.readPricing();
+          json(res, 200, { pricing });
+          return;
+        }
         req.user = await auth.resolveSession(readCookie(req, SESSION_COOKIE));
         if (!req.user) {
           json(res, 401, { error: "Zaloguj się, aby kontynuować." });
+          return;
+        }
+        infra?.countUser(req.user.id);
+        if (plans && (segments[1] === "plan" || segments[1] === "payments" || (segments[1] === "admin" && ["pricing", "user-limit", "payu", "payments", "llm", "infra"].includes(segments[2])))) {
+          await servePlans(req, res, url, segments, { plans, payments, llmSettings, llm, infra });
           return;
         }
         if (segments[1] === "flights" && segments[2] === "fill" && segments.length === 3) {
@@ -1995,6 +2112,11 @@ function createServer({ database, auth, fetchSource = fetch, geocode = createGeo
             requireSameOrigin(req);
             const { favorites } = await readJson(req, MAX_FAVORITES_BYTES);
             const saved = normalizeFavorites(favorites);
+            // Paid plans: each newly saved trip needs a place in the person's plan (402 with the plan otherwise).
+            if (plans) {
+              try { await plans.admitTrips(req.user, await auth.getFavorites(req.user.id), saved); }
+              catch (error) { planError(res, error); return; }
+            }
             await auth.saveFavorites(req.user.id, saved);
             auth.publishSharedCalendar?.(req.user).catch(() => {}); // booked trips are part of the shared calendar
             json(res, 200, { favorites: saved });
@@ -2038,6 +2160,7 @@ function createServer({ database, auth, fetchSource = fetch, geocode = createGeo
         return;
       }
 
+      if (infra && req.method === "GET" && ["/", "/plan", "/welcome"].includes(url.pathname)) infra.countVisit(clientAddress(req));
       // Visitors who are not signed in start on the welcome page; signed-in users go straight to the app.
       if (url.pathname === "/") {
         const user = await auth.resolveSession(readCookie(req, SESSION_COOKIE)).catch(() => null);
@@ -2126,7 +2249,14 @@ async function main() {
   trustSystemCertificates();
   const sql = require("mssql");
   const pool = await new sql.ConnectionPool(createSqlConfig()).connect();
-  const auth = createAuthService(pool);
+  const settingsStore = { readSetting: (key) => readSetting(pool, key), saveSetting: (key, value) => saveSetting(pool, key, value) };
+  const plans = createPlans({ pool, ...settingsStore });
+  const payments = createPayments({ pool, plans, ...settingsStore });
+  const llmSettings = createLlmSettings({ read: settingsStore.readSetting, save: settingsStore.saveSetting });
+  llmSettings.start();
+  const llm = createLlm({ settings: llmSettings });
+  const infra = createInfra();
+  const auth = createAuthService(pool, { admitNewUser: (email) => plans.assertRoomForNewUser(email) });
   const timetables = createTimetableStore();
   timetables.start();
   const snapshots = createSnapshots(pool);
@@ -2219,9 +2349,14 @@ async function main() {
       forecast: (() => { const weather = createTripWeather(); return (q) => weather.forecast(q); })(),
       places: (() => { const osm = createNearby(); return (q) => osm.nearby(q); })(),
     }),
-    cityAsk: createCityAsk({ llm: createLlm() }),
+    plans,
+    payments,
+    llmSettings,
+    llm,
+    infra,
+    cityAsk: createCityAsk({ llm }),
     explorePlans: createExplorePlans(pool),
-    dayPlanner: createDayPlanner({ llm: createLlm() }),
+    dayPlanner: createDayPlanner({ llm }),
     placeCatalog: createPlaceCatalog(pool),
     database: {
       health: async () => pool.request().query("SELECT 1 AS ok"),

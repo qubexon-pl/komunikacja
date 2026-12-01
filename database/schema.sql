@@ -759,3 +759,51 @@ BEGIN
     CREATE INDEX IX_Place_Alt ON dbo.Place (alt_key) WHERE alt_key IS NOT NULL;
 END;
 GO
+
+-- Paid plans (src/plans.js, src/payments.js). UserPlan: the subscription's end and the single trips paid for.
+-- TripEntitlement: each trip saved to the account and what paid for it (promo, exempt, free, sub, credit).
+-- Payment: every PayU payment started in the app.
+IF OBJECT_ID(N'dbo.UserPlan', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.UserPlan (
+        user_id UNIQUEIDENTIFIER NOT NULL CONSTRAINT PK_UserPlan PRIMARY KEY,
+        subscription_until DATETIME2(0) NULL,
+        trip_credits INT NOT NULL CONSTRAINT DF_UserPlan_Credits DEFAULT (0),
+        updated_at DATETIME2(0) NOT NULL CONSTRAINT DF_UserPlan_UpdatedAt DEFAULT (SYSUTCDATETIME()),
+        CONSTRAINT FK_UserPlan_User FOREIGN KEY (user_id) REFERENCES dbo.AppUser (user_id) ON DELETE CASCADE
+    );
+END;
+GO
+
+IF OBJECT_ID(N'dbo.TripEntitlement', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.TripEntitlement (
+        user_id UNIQUEIDENTIFIER NOT NULL,
+        trip_id NVARCHAR(200) NOT NULL,
+        source VARCHAR(10) NOT NULL,
+        created_at DATETIME2(0) NOT NULL CONSTRAINT DF_TripEntitlement_CreatedAt DEFAULT (SYSUTCDATETIME()),
+        CONSTRAINT PK_TripEntitlement PRIMARY KEY (user_id, trip_id),
+        CONSTRAINT CK_TripEntitlement_Source CHECK (source IN ('promo', 'exempt', 'free', 'sub', 'credit')),
+        CONSTRAINT FK_TripEntitlement_User FOREIGN KEY (user_id) REFERENCES dbo.AppUser (user_id) ON DELETE CASCADE
+    );
+END;
+GO
+
+IF OBJECT_ID(N'dbo.Payment', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.Payment (
+        payment_id UNIQUEIDENTIFIER NOT NULL CONSTRAINT PK_Payment PRIMARY KEY,
+        user_id UNIQUEIDENTIFIER NOT NULL,
+        kind VARCHAR(16) NOT NULL,
+        amount DECIMAL(10, 2) NOT NULL,
+        status VARCHAR(32) NOT NULL,
+        provider_order_id VARCHAR(64) NULL,
+        created_at DATETIME2(0) NOT NULL CONSTRAINT DF_Payment_CreatedAt DEFAULT (SYSUTCDATETIME()),
+        updated_at DATETIME2(0) NOT NULL CONSTRAINT DF_Payment_UpdatedAt DEFAULT (SYSUTCDATETIME()),
+        completed_at DATETIME2(0) NULL,
+        CONSTRAINT CK_Payment_Kind CHECK (kind IN ('subscription', 'trip'))
+    );
+    CREATE INDEX IX_Payment_User ON dbo.Payment (user_id, created_at DESC);
+    CREATE INDEX IX_Payment_Created ON dbo.Payment (created_at DESC);
+END;
+GO

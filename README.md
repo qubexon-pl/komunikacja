@@ -76,6 +76,23 @@ Settings that used to live in each browser (data sources, map tiles, thresholds,
 
 On a computer (mouse or touchpad), the app and the admin page sign the user out after an hour without activity, with a warning two minutes before. Administrators can change the time or turn it off under Sesja. Phones and the Android/iOS apps stay signed in.
 
+### User limit, paid plans, AI connection and infrastructure
+
+These sections follow Podavo Clean (`tidy/react/server/userLimit.ts`, `pricing.ts`, `payu.ts`, `infra.ts`). Run `npm run db:migrate` first: it adds `dbo.UserPlan`, `dbo.TripEntitlement` and `dbo.Payment`.
+
+- **Użytkownicy → Limit użytkowników** (`/api/admin/user-limit`, `dbo.AppSetting` `userLimit`): how many people may start using Voyage (no limit by default). At the limit, a person without a Voyage account cannot sign in; everyone who already has one signs in as usual. Admins are not counted and never stopped.
+- **Plany i płatności** (`/api/admin/pricing`, public read at `/api/pricing`; [`src/plans.js`](./src/plans.js)): "Za darmo teraz" (on by default, so nothing changes until it is switched off), a monthly subscription (10 zł, 2 trips a month), one trip at a time (10 zł) and free trips to start with (1). Each new trip saved to an account takes one place in the plan, in this order: free, subscription month, paid single trips. Trips saved before payments were switched on, and trips saved during the promotion, stay free. Admins never pay. When nothing is left, `PUT /api/favorites` answers 402 and the app shows "Zapisz kolejną podróż" with both options ([`assets/app.plans.js`](./assets/app.plans.js)).
+- **PayU** ([`src/payments.js`](./src/payments.js)): the four keys from the PayU panel (pos_id, client_id, client_secret, second key) and sandbox or production, set on the page (secrets are never sent back) or as `PAYU_POS_ID`, `PAYU_CLIENT_ID`, `PAYU_CLIENT_SECRET`, `PAYU_SECOND_KEY`, `PAYU_BASE_URL`. PayU calls `POST /api/payu/notify` (set `VOYAGE_APP_URL` or `APP_BASE_URL` to the public address); the person comes back to `/plan?platnosc=<id>`. The page lists every payment with totals. Automatic monthly renewal from a saved card (Clean's `PAYU_RECURRING`) is not ported yet: the subscription is paid again each month.
+- **AI** (`/api/admin/llm`, [`src/llm-settings.js`](./src/llm-settings.js)): the model every AI feature uses (city "Zapytaj", the day planner, the sightseeing AI agent): Microsoft Foundry (Claude), Azure OpenAI, OpenAI API, Claude API, or off. "Automatycznie" keeps the `VOYAGE_*` / `TIDY_*` App Service settings described below. The key is stored, never shown; empty Foundry / Azure OpenAI keys mean the managed identity. "Sprawdź połączenie" asks the model a one-line question. New AI code gets the shared client as `llm` in `createServer` (`llm.askJson({ name, system, user, schema })`).
+- **Infrastruktura** (`/api/admin/infra`, [`src/infra.js`](./src/infra.js)): the App Service plan's CPU and memory, the app's requests, 5xx errors and response time, and the Azure SQL database over the last 24 hours, with plain advice on whether a bigger plan is worth it, plus visitors counted by the app. It reads Azure Monitor, which never wakes the database; give the web app's managed identity "Monitoring Reader" and "Reader" on `rg-komunikacja-plc` once:
+
+  ```
+  az role assignment create --assignee <principalId of podavo-voyage> --role "Monitoring Reader" --scope /subscriptions/<sub>/resourceGroups/rg-komunikacja-plc
+  az role assignment create --assignee <principalId of podavo-voyage> --role "Reader" --scope /subscriptions/<sub>/resourceGroups/rg-komunikacja-plc
+  ```
+
+  On App Service the subscription, group and app name are read from the platform's own settings; elsewhere set `VOYAGE_AZURE_SUBSCRIPTION` (and `VOYAGE_SQL_RESOURCE_GROUP` if the database is in another group).
+
 ## Database design
 
 The schema in [`database/schema.sql`](./database/schema.sql) separates agencies, routes, stops, services, service calendars, service exceptions, trips, stop times, shapes, shape points, and feed import metadata. Account data is separated into users, local credentials, external identities, sessions, and short-lived email challenges; pending registrations are stored separately and do not create an account before email verification. Composite primary and foreign keys keep IDs scoped to their agency and enforce the timetable relationships. The source URL is represented in storage only by a SHA-256 hash.

@@ -88,7 +88,7 @@ function mdmConfig(env = process.env) {
  * codePepper: secret for sign-in code hashes; adminEmails: e-mails that are always Voyage admins.
  */
 function createAccounts({ mdm, local, deliver, codePepper = process.env.AUTH_CODE_PEPPER || "", adminEmails = process.env.ADMIN_EMAILS || "",
-  devCodes = false, googleAudiences = [], fetchSource = fetch } = {}) {
+  devCodes = false, googleAudiences = [], fetchSource = fetch, admitNewUser = null } = {}) {
   const admins = new Set(String(adminEmails).split(",").map((e) => e.trim().toLowerCase()).filter(Boolean));
   const m = async () => (typeof mdm === "function" ? mdm() : mdm);
   const pwFails = new Map(); // e-mail → failed password times (this instance): 10 in 15 min lock passwords for 15 min
@@ -135,6 +135,15 @@ function createAccounts({ mdm, local, deliver, codePepper = process.env.AUTH_COD
 
   // ---- sessions ----
   async function createSession(account) {
+    // "Limit użytkowników" (src/plans.js): someone who has never used Voyage starts only while there is room.
+    if (admitNewUser) {
+      const guid = String(account.AccountGuid).toLowerCase();
+      const known = await local.request().input("id", sql.UniqueIdentifier, guid).query("SELECT 1 AS ok FROM dbo.AppUser WHERE user_id = @id");
+      if (!known.recordset.length) {
+        try { await admitNewUser(account.Email || ""); }
+        catch (error) { throw new AuthError(error.message, error.statusCode || 403); }
+      }
+    }
     const token = newToken();
     await (await m()).request().input("h", sql.Binary(32), sha256(token)).input("id", sql.VarChar(40), account.AccountId).input("app", sql.VarChar(16), APP)
       .input("days", sql.Int, SESSION_DAYS)

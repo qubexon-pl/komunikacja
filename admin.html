@@ -48,6 +48,9 @@
   <nav class="adm-tabs" role="tablist" aria-label="Sekcje panelu">
     <button type="button" role="tab" class="adm-tab on" data-tab="settings" aria-selected="true"><i class="fa-solid fa-sliders" aria-hidden="true"></i> Ustawienia dla wszystkich</button>
     <button type="button" role="tab" class="adm-tab" data-tab="users" aria-selected="false"><i class="fa-solid fa-users" aria-hidden="true"></i> Użytkownicy</button>
+    <button type="button" role="tab" class="adm-tab" data-tab="plans" aria-selected="false"><i class="fa-solid fa-credit-card" aria-hidden="true"></i> Plany i płatności</button>
+    <button type="button" role="tab" class="adm-tab" data-tab="ai" aria-selected="false"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> AI</button>
+    <button type="button" role="tab" class="adm-tab" data-tab="infra" aria-selected="false"><i class="fa-solid fa-server" aria-hidden="true"></i> Infrastruktura</button>
     <button type="button" role="tab" class="adm-tab" data-tab="keys" aria-selected="false"><i class="fa-solid fa-key" aria-hidden="true"></i> Klucze</button>
   </nav>
 
@@ -148,6 +151,21 @@
   <!-- Użytkownicy -->
   <section class="adm-card" id="tab-users" role="tabpanel" hidden>
     <div class="adm-msg" id="usersMsg" role="status" aria-live="polite" hidden></div>
+    <h2 class="adm-h2">Limit użytkowników</h2>
+    <p class="text-soft small">Ile osób może zacząć korzystać z podavo.voyage. Po osiągnięciu limitu nowe osoby nie wejdą do aplikacji; każdy, kto już ma konto, loguje się jak zwykle. Administratorzy nie są liczeni.</p>
+    <div class="adm-limit">
+      <select class="form-select" id="ulPreset" aria-label="Limit użytkowników">
+        <option value="0">Bez limitu</option>
+        <option value="50">50</option><option value="100">100</option><option value="250">250</option><option value="500">500</option>
+        <option value="1000">1000</option><option value="2000">2000</option><option value="5000">5000</option>
+        <option value="custom">Inna liczba…</option>
+      </select>
+      <input class="form-control" id="ulCustom" type="number" min="1" max="1000000" step="1" placeholder="np. 300" hidden aria-label="Własny limit">
+      <button type="button" class="btn-grad" id="ulSave">Zapisz limit</button>
+    </div>
+    <div class="adm-meter" aria-hidden="true"><span id="ulBar"></span></div>
+    <div class="form-text text-soft mb-3" id="ulNote" role="status"></div>
+    <h2 class="adm-h2">Osoby</h2>
     <div class="adm-search">
       <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
       <input class="form-control" id="userSearch" type="search" placeholder="Szukaj po imieniu lub e-mailu" autocomplete="off">
@@ -159,6 +177,147 @@
       </table>
     </div>
     <p class="form-text text-soft mb-0">Osoby z listy ADMIN_EMAILS w konfiguracji serwera są administratorami zawsze; ich uprawnienia zmienia się w ustawieniach aplikacji w Azure. Nie możesz odebrać uprawnień samemu sobie.</p>
+  </section>
+
+  <!-- Plany i płatności -->
+  <section class="adm-card" id="tab-plans" role="tabpanel" hidden>
+    <div class="adm-msg" id="plansMsg" role="status" aria-live="polite" hidden></div>
+    <form id="pricingForm" novalidate>
+      <h2 class="adm-h2">Ceny</h2>
+      <div class="set-group adm-promo">
+        <div class="form-check form-switch mb-2">
+          <input class="form-check-input" type="checkbox" id="prPromo">
+          <label class="form-check-label" for="prPromo"><b>Za darmo teraz</b>: nikt nic nie płaci, każda zapisana podróż jest bezpłatna (na zawsze)</label>
+        </div>
+        <input class="form-control" id="prNote" maxlength="120" placeholder="Opcjonalny dopisek, np. „Do końca stycznia”">
+      </div>
+      <div class="row g-3 mb-2">
+        <div class="col-sm-6 col-lg-3">
+          <label class="form-label" for="prMonthly">Abonament miesięczny (zł)</label>
+          <input class="form-control" id="prMonthly" type="number" min="0" max="10000" step="0.01">
+        </div>
+        <div class="col-sm-6 col-lg-3">
+          <label class="form-label" for="prMonthlyTrips">Podróże w abonamencie / mies.</label>
+          <input class="form-control" id="prMonthlyTrips" type="number" min="0" max="50" step="1">
+        </div>
+        <div class="col-sm-6 col-lg-3">
+          <label class="form-label" for="prTrip">Jedna podróż (zł)</label>
+          <input class="form-control" id="prTrip" type="number" min="0" max="10000" step="0.01">
+        </div>
+        <div class="col-sm-6 col-lg-3">
+          <label class="form-label" for="prFree">Darmowe podróże na start</label>
+          <input class="form-control" id="prFree" type="number" min="0" max="50" step="1">
+        </div>
+      </div>
+      <p class="form-text text-soft">Liczy się każda nowa podróż zapisana na koncie. Najpierw idą darmowe, potem podróże z abonamentu w bieżącym miesiącu, na końcu opłacone pojedynczo. Podróże zapisane przed włączeniem płatności zostają bez opłat. Administratorzy nie płacą.</p>
+      <div class="adm-actions">
+        <span class="text-soft small" id="pricingMeta"></span>
+        <button type="submit" class="btn-grad" id="pricingSave">Zapisz ceny</button>
+      </div>
+    </form>
+
+    <form id="payuForm" novalidate>
+      <h2 class="adm-h2">PayU</h2>
+      <p class="text-soft small" id="payuState">Wczytuję…</p>
+      <div class="row g-3 mb-2">
+        <div class="col-md-4">
+          <label class="form-label" for="puMode">Środowisko</label>
+          <select class="form-select" id="puMode"><option value="sandbox">Sandbox (testowe)</option><option value="production">Produkcja</option></select>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label" for="puPos">Id punktu płatności (pos_id)</label>
+          <input class="form-control" id="puPos" inputmode="numeric" autocomplete="off" spellcheck="false">
+        </div>
+        <div class="col-md-4">
+          <label class="form-label" for="puClient">client_id (OAuth)</label>
+          <input class="form-control" id="puClient" autocomplete="off" spellcheck="false">
+        </div>
+        <div class="col-md-6">
+          <label class="form-label" for="puSecret">client_secret (OAuth)</label>
+          <input class="form-control" id="puSecret" type="password" autocomplete="off" spellcheck="false">
+        </div>
+        <div class="col-md-6">
+          <label class="form-label" for="puSecond">Drugi klucz (MD5)</label>
+          <input class="form-control" id="puSecond" type="password" autocomplete="off" spellcheck="false">
+        </div>
+      </div>
+      <p class="form-text text-soft">Klucze z panelu PayU → Moje sklepy → Punkty płatności. Zapisanych kluczy nie da się odczytać, tylko zastąpić; puste pole zostawia zapisany. Adres powiadomień: <code id="puNotify">/api/payu/notify</code>. Bez kompletu kluczy płatności są wyłączone, a ustawienia serwera PAYU_* nadal działają.</p>
+      <div class="adm-actions">
+        <button type="submit" class="btn-grad" id="payuSave">Zapisz PayU</button>
+      </div>
+    </form>
+
+    <h2 class="adm-h2">Płatności</h2>
+    <section class="adm-stats adm-stats-sm" aria-label="Płatności">
+      <div class="adm-stat"><span class="lbl">Opłacone</span><b id="pmPaid">–</b></div>
+      <div class="adm-stat"><span class="lbl">Razem</span><b id="pmTotal">–</b></div>
+      <div class="adm-stat"><span class="lbl">Ostatnie 30 dni</span><b id="pmLast30">–</b></div>
+      <div class="adm-stat"><span class="lbl">Aktywne abonamenty</span><b id="pmSubs">–</b></div>
+    </section>
+    <div class="table-responsive">
+      <table class="table adm-table">
+        <thead><tr><th>Kiedy</th><th>Kto</th><th>Za co</th><th class="text-end">Kwota</th><th>Status</th></tr></thead>
+        <tbody id="paymentsBody"><tr><td colspan="5" class="text-soft">Wczytuję…</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- AI -->
+  <section class="adm-card" id="tab-ai" role="tabpanel" hidden>
+    <form id="llmForm" novalidate>
+      <div class="adm-msg" id="llmMsg" role="status" aria-live="polite" hidden></div>
+      <h2 class="adm-h2">Połączenie z modelem</h2>
+      <p class="text-soft small">Jeden model dla wszystkich funkcji AI w Voyage: „Zapytaj” w zwiedzaniu miasta, planowanie dnia i agent AI planu zwiedzania. Teraz działa: <b id="llmActive">–</b>.</p>
+      <div class="row g-3 mb-2">
+        <div class="col-md-6">
+          <label class="form-label" for="llmProvider">Dostawca</label>
+          <select class="form-select" id="llmProvider">
+            <option value="auto">Automatycznie (ustawienia serwera VOYAGE_* / TIDY_*)</option>
+            <option value="foundry">Microsoft Foundry (Claude)</option>
+            <option value="azure-openai">Azure OpenAI</option>
+            <option value="openai">OpenAI API</option>
+            <option value="claude">Claude API (Anthropic)</option>
+            <option value="off">Wyłączone</option>
+          </select>
+        </div>
+        <div class="col-md-6" data-llm="endpoint">
+          <label class="form-label" for="llmEndpoint" id="llmEndpointLbl">Adres</label>
+          <input class="form-control" id="llmEndpoint" spellcheck="false" autocomplete="off">
+        </div>
+        <div class="col-md-6" data-llm="model">
+          <label class="form-label" for="llmModel" id="llmModelLbl">Model</label>
+          <input class="form-control" id="llmModel" spellcheck="false" autocomplete="off">
+        </div>
+        <div class="col-md-6" data-llm="key">
+          <label class="form-label" for="llmKey">Klucz API</label>
+          <input class="form-control" id="llmKey" type="password" spellcheck="false" autocomplete="off">
+          <div class="form-check mt-1" id="llmKeyClearBox" hidden><input class="form-check-input" type="checkbox" id="llmKeyClear"><label class="form-check-label small" for="llmKeyClear">Usuń zapisany klucz (tożsamość zarządzana)</label></div>
+        </div>
+        <div class="col-md-3" data-llm="tune">
+          <label class="form-label" for="llmEffort">Staranność</label>
+          <select class="form-select" id="llmEffort"><option value="low">Niska (szybko, tanio)</option><option value="medium">Średnia</option><option value="high">Wysoka</option></select>
+        </div>
+        <div class="col-md-3" data-llm="tune">
+          <label class="form-label" for="llmTimeout">Limit czasu (s)</label>
+          <input class="form-control" id="llmTimeout" type="number" min="10" max="300" step="5">
+        </div>
+      </div>
+      <p class="form-text text-soft" id="llmHelp"></p>
+      <div class="adm-actions">
+        <span class="text-soft small" id="llmMeta"></span>
+        <button type="button" class="btn-ghost" id="llmTest">Sprawdź połączenie</button>
+        <button type="submit" class="btn-grad" id="llmSave">Zapisz</button>
+      </div>
+    </form>
+  </section>
+
+  <!-- Infrastruktura -->
+  <section class="adm-card" id="tab-infra" role="tabpanel" hidden>
+    <div class="adm-infra-head">
+      <h2 class="adm-h2 m-0 p-0 border-0">Infrastruktura Azure · ostatnie 24 godziny</h2>
+      <button type="button" class="btn-ghost" id="infraReload"><i class="fa-solid fa-rotate" aria-hidden="true"></i> Odśwież</button>
+    </div>
+    <div id="infraBody"><p class="text-soft">Wczytuję…</p></div>
   </section>
 
   <!-- Klucze -->
