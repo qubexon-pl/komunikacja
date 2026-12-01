@@ -6385,6 +6385,7 @@ function paintTripPage(page, f, T, head, flow, stepPanel, costs, cityBox, day, b
   }
   mountTripCity(f,T,day,back);
   xpMount();
+  if(TRIPV.sheet==='city') xpPhotosMount(f);
 }
 function openTripSheet(key, back=''){
   TRIPV.back=back;
@@ -6930,12 +6931,13 @@ function exploreBox(f, c, more){
   if(XP.tab==='plan' && doc){
     const day=xpActiveDay(f.trip,localKey(c)), {T, back}=expDayCtx(f,c,day), stats=PVP.dayStats(plan, day, {mins:T.mins, back});
     const st=PVP.settingsFor(plan, day), tl=expTimeline(f,c,plan,day,P,T,back), running=stats.runStarted && edit;
-    timeline=EDIT.open&&EDIT.day===day&&edit?edEditorHtml(f,c,plan,day):PVP.timelineHtml(tl.entries, {sel:XP.sel??-1, t:L2, edit, gdir:tl.gdir, run:running});
-    head=save+(running?PVP.runHtml(plan, day, tl.entries, {t:L2, gdir:tl.gdir, ai:!!AIP.ask, aiBusy:!!EXP.aiBusy, proposal:EXP.proposal}):PVP.dayHeadHtml(plan, day, stats, {days, edit, t:L2, waiting:PVP.unassigned(plan), proposal:EXP.proposal, ai:!!AIP.ask, aiBusy:!!EXP.aiBusy}))
+    timeline=EDIT.open&&EDIT.day===day&&edit?edEditorHtml(f,c,plan,day):PVP.timelineHtml(tl.entries, {sel:XP.sel??-1, t:L2, edit, gdir:tl.gdir, run:running, photos:xpPhotosOn(f)});
+    head=save+(running?PVP.runHtml(plan, day, tl.entries, {t:L2, gdir:tl.gdir, ai:!!AIP.ask, aiBusy:!!EXP.aiBusy, proposal:EXP.proposal, photos:xpPhotosOn(f)}):PVP.dayHeadHtml(plan, day, stats, {days, edit, t:L2, waiting:PVP.unassigned(plan), proposal:EXP.proposal, ai:!!AIP.ask, aiBusy:!!EXP.aiBusy}))
       +(EXP.settings?`<div class="xp-modal" role="dialog" aria-modal="true" aria-label="${esc(L2('Ustawienia dnia','Day settings'))}"><div class="xp-modal-box"><h4>${esc(L2('Ustawienia dnia','Day settings'))}</h4>${PVP.settingsHtml(st, {scope:'day', t:L2, hotel:f.trip.hotel?.name||''})}</div></div>`:'');
   }
   const dayArg=XP.tab==='plan'?{...xpDayInfo(f,c,data), compact:!!doc}:null;
-  const panel=XP.tab==='plan'?PVX.planHtml({items, ctx:P.ctx, edit, t:L2, adding:XP.adding, startTime:xpStartTime(f,c), fromEdit:XP.fromEdit, sugg:edit?XP.sugg:null, trip:xpTripState(f,c), day:dayArg, others:P.others, mapFull:XP.mapFull, google:xpGoogle(P), head, timeline, editing:EDIT.open})
+  const panel=XP.tab==='plan'?PVX.planHtml({items, ctx:P.ctx, edit, t:L2, adding:XP.adding, startTime:xpStartTime(f,c), fromEdit:XP.fromEdit, sugg:edit?XP.sugg:null, trip:xpTripState(f,c), day:dayArg, others:P.others, mapFull:XP.mapFull, google:xpGoogle(P), head, timeline, editing:EDIT.open, photos:xpPhotosOn(f)})
+      +(xpPhotosOn(f)?'<section class="tp-photos xp-photos" id="xpPhotos" aria-live="polite" hidden></section>':'')
       +(doc?`<button type="button" class="btn-ghost xp-transit" data-xa-tab="more"><i class="fa-solid fa-bus" aria-hidden="true"></i> ${esc(L2('Transport i okolica','Transport and nearby'))}</button>`:'')
     :XP.tab==='mine'?PVP.collectionHtml(plan, {days, filter:EXP.filter, f:EXP.mp.f, sel:EXP.mp.sel, selecting:EXP.mp.selecting&&edit, collapsed:EXP.mp.collapsed, edit, t:L2, save, proposal:EXP.proposal, ai:edit&&!!AIP.ask, aiBusy:!!EXP.aiBusy})+mpSheet(f,c,plan,days)
     :XP.tab==='ask'?PVX.askHtml({thread:XP.chats.get(`${f.tid}|${localKey(c)}`)||[], busy:XP.asking===`${f.tid}|${localKey(c)}`, err:XP.askErr, byId, inPlan, edit, t:L2, city:xpCityName(c)})
@@ -6948,6 +6950,25 @@ function exploreBox(f, c, more){
   const tabs=doc?PVP.tabsHtml(XP.tab==='more'?'plan':XP.tab, {saved:plan.places.length, planned:plan.places.filter(p=>p.day).length, ask}, L2):PVX.tabsHtml(XP.tab, {attr:data?.attractions?.length||0, plan:items.length, ask}, L2);
   TRIPV.cityHead=cityHeadHtml(xpCityName(c), XP.info.get(key));
   return `<div class="xa${doc?' xa-v2':''}${XP.tab==='mine'?' xa-mine':''}">${trip}${tabs}<div class="xa-panel" role="tabpanel">${panel}${dayForm}</div></div>`;
+}
+/* Zdjęcia z miejsc: aparat przy każdym miejscu planu (oś dnia, tryb zwiedzania, lista) dodaje zdjęcie do zdjęć podróży
+   z przypisanym miejscem; pod planem zdjęcia pogrupowane po miejscach. Zdjęcia są w app.photos.js (najpierw na urządzeniu). */
+const xpPhotosOn=f=>!!(f?.tid && !f.shared && window.TripPhotos?.takeFor);
+function xpPhotoCounts(tid){
+  if(!window.TripPhotos?.placeCounts) return;
+  TripPhotos.placeCounts(tid).then(m=>document.querySelectorAll('#tripPage [data-photo-n]').forEach(el=>{ const n=m.get(el.dataset.photoN)||0; el.textContent=n?String(n):''; el.hidden=!n; el.closest('[data-xp-photo]')?.classList.toggle('has', !!n); })).catch(()=>{});
+}
+function xpPhotosMount(f){
+  if(!xpPhotosOn(f)) return;
+  const box=document.getElementById('xpPhotos'); if(box && box.dataset.trip!==String(f.tid)) TripPhotos.mount(box, f.tid, {places:'only'});
+  xpPhotoCounts(f.tid);
+}
+if(window.TripPhotos?.onChange) TripPhotos.onChange(tid=>{ if(S.sub==='trip' && TRIPV.sheet==='city' && String(findTrip(TRIPV.id)?.tid)===String(tid)) xpPhotoCounts(tid); });
+async function xpTakePhoto(f, id, name){
+  try{
+    const n=await TripPhotos.takeFor(f.tid, {id, name});
+    if(n) toast(L2(`Zdjęcie dodane do: ${name}`,`Photo added to: ${name}`));
+  }catch(err){ if(!/cancel/i.test(String(err?.message))){ console.warn('photo', err); toast(L2('Nie udało się dodać zdjęcia.','Could not add the photo.')); } }
 }
 // Zwięzły nagłówek okna zwiedzania: miasto, pod nim kraj i „Zwiedzanie”, ikona informacji (liczba mieszkańców i reszta w oknie „O mieście”).
 function cityHeadHtml(name, info){
@@ -7392,6 +7413,7 @@ function xpClick(e, f){
   const g=s=>e.target.closest(s);
   let b;
   if((b=g('[data-xp-add]'))){ const a=xpAttraction(f,b.dataset.xpAdd); if(a) xpAddAttraction(f,a); return true; }
+  if((b=g('[data-xp-photo]'))){ if(xpPhotosOn(f)) xpTakePhoto(f, b.dataset.xpPhoto, b.dataset.xpPhotoName||''); return true; }
   // Plan dnia: wybór dnia, pieszo/autem, „Ułóż plan na ten dzień”, mapa (cały plan, pełny ekran).
   if((b=g('[data-xp-dayc]'))){ if(EDIT.open&&EDIT.d?.dirty&&!confirm(L2('Odrzucić zmiany w planie dnia?','Discard the changes to the day plan?'))) return true; EDIT.open=false; EDIT.d=null; XP.days.set(`${TRIPV.id}|${localKey(c)}`, b.dataset.xpDayc); XP.sugg=null; XP.adding=false; XP.fromEdit=''; renderTripPage(); return true; }
   if((b=g('[data-xp-mode]'))){ if(f.shared) return true; const key=localKey(c), m=b.dataset.xpMode==='car'?'car':'walk'; if(xpMode(f,c)!==m){ xpSave(f, key, xpItems(f.trip,key), {mode:m}); if(XP.sugg){ xpSuggest(f,c,XP.sugg.budget); renderTripPage(); } } return true; }
