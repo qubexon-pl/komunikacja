@@ -99,9 +99,13 @@
     if(!rows.length) return;
 
     // the field, drawn again above the dimmed page so the user sees what they are choosing for
-    const cs=root.getComputedStyle(sel), rect=sel.getBoundingClientRect();
+    // A select drawn inside a styled box (a pill with an icon, e.g. the map's "Moje punkty…") names that box with
+    // data-pv-sel-anchor: the field is redrawn as that box, with its icon, and the list lines up with it.
+    const anchor=sel.closest('[data-pv-sel-anchor]')||sel, box=()=>anchor.getBoundingClientRect();
+    const cs=root.getComputedStyle(sel), acs=anchor===sel?cs:root.getComputedStyle(anchor), rect=box();
     Object.assign(field.style, {top:`${rect.top}px`, left:`${rect.left}px`, width:`${rect.width}px`, height:`${rect.height}px`,
-      borderRadius:cs.borderRadius, font:cs.font, paddingLeft:cs.paddingLeft});
+      borderRadius:acs.borderRadius, font:cs.font, paddingLeft:acs.paddingLeft});
+    if(anchor!==sel){ field.classList.add('pv-sel-anchored'); const ic=anchor.querySelector(':scope > i'); if(ic){ const c=ic.cloneNode(true); c.classList.add('pv-sel-lead'); field.appendChild(c); } }
     const ft=d.createElement('span'); ft.textContent=sel.selectedOptions[0]?.label||''; field.appendChild(ft);
     const fc=d.createElement('i'); fc.className='fa-solid fa-chevron-up'; field.appendChild(fc);
 
@@ -110,10 +114,10 @@
     (sel.closest('.modal, dialog')||d.body).appendChild(layer);
 
     const position=()=>{
-      const r=sel.getBoundingClientRect();
+      const r=box();
       Object.assign(field.style, {top:`${r.top}px`, left:`${r.left}px`, width:`${r.width}px`, height:`${r.height}px`});
       Object.assign(list.style, {maxHeight:'none', width:'max-content'});
-      const natural=Math.ceil(list.getBoundingClientRect().width)+2;
+      const natural=Math.max(Math.ceil(list.getBoundingClientRect().width)+2, anchor!==sel?280:0); // a box-anchored list gets room for longer names
       list.style.width=`${Math.max(r.width, MIN_W)}px`;
       const p=place(r, root.innerWidth, root.innerHeight, list.scrollHeight, natural);
       Object.assign(list.style, {top:`${p.top}px`, left:`${p.left}px`, width:`${p.width}px`, maxHeight:`${p.maxHeight}px`});
