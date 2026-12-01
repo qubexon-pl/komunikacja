@@ -166,3 +166,26 @@ test("the app offers the agent on the sightseeing plan, with a form and a propos
   assert.match(css, /\.ag-modal/);
   assert.ok(fs.existsSync(path.join(__dirname, "..", "docs", "AI_PLAN_AGENT.md")));
 });
+
+test("with a Foundry prompt agent the app gathers attractions, places and weather first and sends them as data", async () => {
+  const seen = [];
+  const llm = {
+    enabled: () => true, model: () => "podavo-voyage-trip v1", label: () => "Foundry Agent (podavo-voyage-trip v1)", prefersData: () => true,
+    runAgent: async () => { throw new Error("must not run the tool loop"); },
+    askJson: async (ask) => {
+      seen.push(ask);
+      return { summary: "S", tips: [], ideas: [], days: [{ day: D1, title: "T", why: "", stops: [{ ref: "w:pl:1", minutes: 90, priority: "must", note: "" }, { ref: "o:n77", minutes: 60, priority: "nice", note: "" }] }] };
+    },
+  };
+  const agent = createPlanAgent({ llm, nearby: async () => OSM, forecast: async () => ({ days: [{ day: D1, min: 1, max: 5, rainChance: 10 }] }) });
+  const plan = await agent.generate("u1", BODY);
+  assert.equal(seen.length, 1);
+  assert.equal(seen[0].schema, SCHEMA);
+  const ctx = JSON.parse(seen[0].user);
+  assert.equal(ctx.data.attractions.length, 3);
+  assert.equal(ctx.data.places[0].ref, "o:n77");
+  assert.equal(ctx.data.weather[0].rainChance, 10);
+  assert.match(seen[0].system, /check_day/);
+  assert.deepEqual(plan.days[0].stops.map((s) => s.name).sort(), ["Pod Wawelem", "Wawel"]);
+  assert.ok(plan.steps.some((s) => s.tool === "search_places"));
+});

@@ -258,8 +258,8 @@
   const STEP_HINT = {
     config: 'Brak konfiguracji: ustaw model w „Połączenie z modelem” powyżej i zapisz.',
     off: 'Agent jest wyłączony.',
-    auth: 'Brak dostępu do modelu: sprawdź klucz API albo rolę tożsamości zarządzanej („Cognitive Services User”) na zasobie.',
-    http: 'Dostawca modelu odpowiedział błędem: sprawdź adres i nazwę modelu lub wdrożenia (wielkość liter).',
+    auth: 'Brak dostępu do modelu: sprawdź klucz API albo rolę tożsamości zarządzanej („Cognitive Services User”) na zasobie. Dla agenta Foundry: rola „Azure AI User” na projekcie albo FOUNDRY_TENANT_ID/CLIENT_ID/CLIENT_SECRET jak w Clean.',
+    http: 'Dostawca modelu odpowiedział błędem: sprawdź adres i nazwę modelu lub wdrożenia (wielkość liter). Dla agenta Foundry: nazwę i wersję agenta w projekcie.',
     timeout: 'Agent nie odpowiedział w czasie: zwiększ jego limit czasu albo wybierz szybszy model lub niższą staranność.',
     refused: 'Model odmówił odpowiedzi lub zadziałał filtr treści. Sprawdź dodatkowe instrukcje agenta.',
     format: 'Model nie odpowiedział poprawnym JSON. Spróbuj innego modelu (Claude lub GPT z obsługą JSON schema).',
@@ -277,6 +277,9 @@
       <div class="row g-2 mt-1">
         <div class="col-sm-8"><label class="form-label small" for="ag-name-${a.key}">Nazwa agenta (widzą ją podróżni)</label><input class="form-control" id="ag-name-${a.key}" data-f="name" maxlength="40" value="${esc(a.name)}" placeholder="${esc(a.defaultName)}"></div>
         <div class="col-sm-4"><label class="form-label small" for="ag-t-${a.key}">Limit czasu (s)</label><input class="form-control" id="ag-t-${a.key}" data-f="timeoutSec" type="number" min="10" max="300" step="5" value="${a.timeoutSec}"></div>
+        <div class="col-sm-8"><label class="form-label small" for="ag-fa-${a.key}">Agent Foundry (nazwa, opcjonalnie)</label><input class="form-control" id="ag-fa-${a.key}" data-f="foundryAgent" maxlength="63" value="${esc(a.foundryAgent || '')}" placeholder="pusto = model z „Połączenie z modelem”" autocomplete="off" spellcheck="false"></div>
+        <div class="col-sm-4"><label class="form-label small" for="ag-fv-${a.key}">Wersja agenta</label><input class="form-control" id="ag-fv-${a.key}" data-f="foundryVersion" inputmode="numeric" maxlength="6" value="${esc(a.foundryVersion || '')}" placeholder="najnowsza"></div>
+        <p class="col-12 small text-soft mb-0">${a.via === 'foundry' ? `<i class="fa-solid fa-cloud" aria-hidden="true"></i> Odpowiada agent Foundry <b>${esc(a.foundryAgent)}${a.foundryVersion ? ` v${esc(a.foundryVersion)}` : ''}</b>${a.key === 'agent' ? '. Aplikacja najpierw sama zbiera atrakcje, miejsca i pogodę i podaje je agentowi, a kolejność i godziny przystanków liczy sama (agent z Foundry nie wywołuje narzędzi aplikacji).' : '.'}` : a.foundryAgent ? '<i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> Agent Foundry jest wpisany, ale brak adresu projektu — odpowiada model.' : 'Odpowiada model z „Połączenie z modelem”.'}</p>
         <div class="col-12"><label class="form-label small" for="ag-i-${a.key}">Dodatkowe instrukcje (opcjonalnie)</label><textarea class="form-control" id="ag-i-${a.key}" data-f="instructions" rows="2" maxlength="1000" placeholder="np. Proponuj też miejsca mniej znane turystom. Odpowiadaj krótko.">${esc(a.instructions)}</textarea></div>
       </div>
       <p class="small text-soft mt-2 mb-1">Od ${when(AG.since)}: ${st.calls} wywołań, ${st.ok} udanych, ${st.errors} błędów${st.avgMs !== null ? `, średnio ${secs(st.avgMs)}` : ''}${st.lastAt ? `, ostatnio ${when(st.lastAt)}` : ''}.</p>
@@ -290,6 +293,13 @@
     AG.since = r.since;
     $('agentsList').innerHTML = r.agents.map(agentCard).join('');
     if (r.model) $('agentsModel').textContent = r.model.enabled ? `Model: ${r.model.label} · ${r.model.model}.` : 'Model nie jest ustawiony — agenci nie działają.';
+    if (r.foundry) {
+      const f = r.foundry;
+      $('fdEndpoint').value = f.fromPanel ? f.endpoint : ''; $('fdEndpoint').placeholder = !f.fromPanel && f.endpoint ? f.endpoint : 'https://zasob.services.ai.azure.com/api/projects/projekt';
+      $('fdKey').value = ''; $('fdKeyClear').checked = false; $('fdKey').placeholder = f.hasPanelKey ? 'zapisany (wklej nowy, aby zastąpić)' : 'bez klucza';
+      const authTxt = { 'service-principal': 'jednostka usługi (FOUNDRY_TENANT_ID, FOUNDRY_CLIENT_ID, FOUNDRY_CLIENT_SECRET), jak w Clean', 'api-key': 'klucz API', 'managed-identity': 'tożsamość zarządzana aplikacji (potrzebuje roli „Azure AI User” na projekcie)' }[f.auth] || f.auth;
+      $('fdStatus').textContent = f.endpoint ? `Projekt: ${f.endpoint}${f.fromPanel ? '' : ' (ze zmiennej środowiskowej)'}. Logowanie: ${authTxt}.` : 'Projekt Foundry nie jest ustawiony — agenci używają modelu z „Połączenie z modelem”.';
+    }
     $('agentsMeta').textContent = r.updatedAt ? `Ostatnia zmiana: ${when(r.updatedAt)}${r.updatedBy ? `, ${r.updatedBy}` : ''}` : 'Obowiązują ustawienia domyślne.';
   }
   async function loadAgents() { try { fillAgents(await api('/api/admin/ai-agents')); } catch (e) { $('agentsList').innerHTML = `<div class="adm-msg err">${esc(e.message)}</div>`; } }
@@ -297,7 +307,7 @@
     const out = {};
     document.querySelectorAll('.adm-agent').forEach((card) => {
       const v = (f) => card.querySelector(`[data-f="${f}"]`);
-      out[card.dataset.agent] = { enabled: v('enabled').checked, name: v('name').value.trim(), timeoutSec: Number(v('timeoutSec').value) || undefined, instructions: v('instructions').value };
+      out[card.dataset.agent] = { enabled: v('enabled').checked, name: v('name').value.trim(), timeoutSec: Number(v('timeoutSec').value) || undefined, instructions: v('instructions').value, foundryAgent: v('foundryAgent').value.trim(), foundryVersion: v('foundryVersion').value.trim() };
     });
     return out;
   }
@@ -305,7 +315,7 @@
   $('agentsForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     $('agentsSave').disabled = true;
-    try { await api('/api/admin/ai-agents', { method: 'PUT', body: JSON.stringify({ agents: readAgents() }) }); await loadAgents(); message($('agentsMsg'), 'Zapisano. Agenci działają z nowymi ustawieniami w ciągu minuty.', 'ok'); }
+    try { await api('/api/admin/ai-agents', { method: 'PUT', body: JSON.stringify({ agents: readAgents(), foundry: { endpoint: $('fdEndpoint').value.trim(), apiKey: $('fdKey').value.trim(), apiKeyClear: $('fdKeyClear').checked } }) }); await loadAgents(); message($('agentsMsg'), 'Zapisano. Agenci działają z nowymi ustawieniami w ciągu minuty.', 'ok'); }
     catch (err) { message($('agentsMsg'), err.message, 'err'); }
     finally { $('agentsSave').disabled = false; }
   });

@@ -1362,7 +1362,7 @@ async function servePlans(req, res, url, segments, { plans, payments, llmSetting
     if (what === "ai-agents" && segments.length === 3) {
       if (!aiAgents) { json(res, 503, { error: "Agenci AI nie są dostępni na tym serwerze." }); return; }
       if (req.method === "GET") json(res, 200, { ...aiAgents.report(), model: { label: llm?.label?.() || "—", model: llm?.enabled?.() ? llm.model() : "", enabled: Boolean(llm?.enabled?.()) } });
-      else if (req.method === "PUT") { await aiAgents.set((await readJson(req, 32 * 1024)).agents, req.user); json(res, 200, aiAgents.report()); }
+      else if (req.method === "PUT") { const body = await readJson(req, 32 * 1024); await aiAgents.set(body.agents, req.user, body.foundry); json(res, 200, aiAgents.report()); }
       else methodNotAllowed(res, "GET, PUT");
       return;
     }
