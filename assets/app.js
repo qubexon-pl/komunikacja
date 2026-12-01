@@ -3671,7 +3671,7 @@ function airportTransfer(code, P){
   }
   return XFER.get(code);
 }
-const XMODE={rail:['train','Pociąg / metro'], bus:['bus','Autobus'], taxi:['taxi','Taksówka'], tram:['train-tram','Tramwaj'], metro:['train-subway','Metro'], ferry:['ferry','Prom'], plane:['plane','Samolot']};
+const XMODE={rail:['train','Pociąg / metro'], bus:['bus','Autobus'], taxi:['taxi','Taksówka'], tram:['train-tram','Tramwaj'], metro:['train-subway','Metro'], ferry:['ferry','Prom'], plane:['plane','Samolot'], walk:['person-walking','Pieszo']};
 // Krok 4 „Na miejscu”: wszystkie sposoby dojazdu z lotniska (do centrum, gdy celem jest samo lotnisko) z ceną, czasem
 // i miejscem odjazdu; poniżej mapa komunikacji miasta z pojazdami na żywo i planer przejazdów po mieście.
 // Rozkłady i pojazdy: Transitous (otwarte dane GTFS, opóźnienia tam, gdzie przewoźnik je publikuje), pytany przez serwer.
@@ -5834,7 +5834,7 @@ function tripAccessDetails(T, f){
 }
 function tripXferCard(T){
   const x=T.xfer, centre=ptOf(T.centre)||ptOf(T.dest), day=T.out?.arrDay||T.out?.day;
-  if(!x) return '<div class="empty-note">Nie wybrano dojazdu z lotniska. Otwórz podróż w planerze, aby go wybrać.</div>';
+  if(!x) return '<div class="empty-note">Nie wybrano dojazdu z lotniska.</div>';
   if(x.skip) return `<div class="tp-line"><div><b>Ktoś mnie odbierze</b><small>Bez dojazdu komunikacją z lotniska.</small></div>${wxChip(centre,day)}</div>`;
   const [ic,modeName]=XMODE[x.kind]||XMODE.bus, air=T.out?.toPoint||ptOf(T.airport), board=x.boardAt||null;
   return `<div class="tp-line"><div class="tp-x"><span class="cs-mode ${esc(x.kind)}"><i class="fa-solid fa-${ic}" aria-hidden="true"></i></span><div><b>${esc(x.name)}</b>
@@ -5853,17 +5853,123 @@ function tripFlightRows(T){
 // Przebieg podróży jako klikalna oś: każdy punkt pokazuje pod spodem swoje szczegóły i miejsce na mapie.
 const TRIP_STEPS=['go','out','arr','xfer','hotel','ret','home'];
 const STEP_MAP={go:'access', out:'out-from', arr:'out-to', xfer:'xfer', hotel:'hotel', ret:'ret-from', home:'ret-to'};
+// Etykieta stanu przy punkcie przebiegu (PVD.flowTag): „zaplanowane”, „wg rozkładu”, „brak transferu”…
+const flowTag=(kind, text='')=>window.PVD?PVD.flowTag(kind, L2, text):'';
+const flowPt=(cur)=>(key,icon,label,time,place,wx,cls='',tag='')=>`<button type="button" class="tp-point ${cls} ${key===cur?'on':''}" data-tp-step="${key}" aria-pressed="${key===cur}"><i class="fa-solid fa-${icon}" aria-hidden="true"></i><small>${label}</small><b>${esc(time||'—')}</b><span>${esc(place||'')}</span>${wx||''}${tag}</button>`;
+/* Odcinek z miejsca, w którym kończy się transfer z lotniska (centrum), do noclegu. Brakuje go, gdy nocleg jest
+   dalej niż ~800 m, a transfer nie dowozi pod drzwi (taksówka, odbiór, dojazd zaplanowany od razu do noclegu). */
+function tripStayLeg(T){
+  if(!window.PVD || !T.out) return {needed:false, planned:false, walk:false, km:null, est:{}};
+  const h=hotelPoint(T);
+  return PVD.stayLeg({hotel:!!T.hotel, hotelAt:h, from:ptOf(T.centre)||ptOf(T.dest), xfer:T.xfer?{kind:T.xfer.toHotel?'taxi':T.xfer.kind, skip:T.xfer.skip}:null, plan:T.stayXfer||null});
+}
+const legName=x=>x?.kind==='walk'?L2('Pieszo','On foot'):x?.kind==='taxi'?L2('Taksówka','Taxi'):x?.kind==='own'?L2('Własny dojazd','My own way'):x?.name||'';
 function tripFlow(T){
-  const x=T.xfer, centre=ptOf(T.centre)||ptOf(T.dest), cur=TRIPV.step||'go';
-  const pt=(key,icon,label,time,place,wx,cls='')=>`<button type="button" class="tp-point ${cls} ${key===cur?'on':''}" data-tp-step="${key}" aria-pressed="${key===cur}"><i class="fa-solid fa-${icon}" aria-hidden="true"></i><small>${label}</small><b>${esc(time||'—')}</b><span>${esc(place||'')}</span>${wx||''}</button>`;
+  const x=T.xfer, centre=ptOf(T.centre)||ptOf(T.dest), cur=TRIPV.step||'go', pt=flowPt(cur);
   const pts=[];
-  if(T.access) pts.push(pt('go','house','Wyjście',fmtTs(T.access.leave),T.home?.label,wxChip(ptOf(T.home),T.access.leave?dayOfTs(T.access.leave):T.out?.day)));
-  if(T.out){ pts.push(pt('out','plane-departure','Wylot',`${fmtDay(T.out.day)} ${T.out.dep}`,T.out.fromLabel,wxChip(T.out.fromPoint,T.out.day))); pts.push(pt('arr','plane-arrival','Przylot',T.out.arr,T.out.toLabel,wxChip(T.out.toPoint||centre,T.out.arrDay||T.out.day))); }
-  if(x) pts.push(x.skip?pt('xfer','car-side','Odbiór','z lotniska','ktoś odbiera','','soft'):pt('xfer',(XMODE[x.kind]||XMODE.bus)[0],'Do centrum',x.minutes!=null?`ok. ${fmtDuration(x.minutes)}`:'',x.name,''));
-  pts.push(T.hotel?pt('hotel','hotel','Nocleg',T.hotel.checkin?`${fmtDay(T.hotel.checkin)}–${fmtDay(T.hotel.checkout)}`:'hotel',T.hotel.name,''):pt('hotel','bed','Nocleg','dodaj hotel','szukaj lub wpisz','','soft'));
+  if(T.access) pts.push(pt('go','house','Wyjście',fmtTs(T.access.leave),T.home?.label,wxChip(ptOf(T.home),T.access.leave?dayOfTs(T.access.leave):T.out?.day),'',flowTag('planned')));
+  else if(T.out) pts.push(pt('go','house',L2('Dojazd na lotnisko','To the airport'),'—',T.home?.label||L2('z domu','from home'),'','soft gap',flowTag('noaccess')));
+  if(T.out){ pts.push(pt('out','plane-departure','Wylot',`${fmtDay(T.out.day)} ${T.out.dep}`,T.out.fromLabel,wxChip(T.out.fromPoint,T.out.day),'',flowTag('scheduled'))); pts.push(pt('arr','plane-arrival','Przylot',T.out.arr,T.out.toLabel,wxChip(T.out.toPoint||centre,T.out.arrDay||T.out.day),'',flowTag('scheduled'))); }
+  if(x) pts.push(x.skip?pt('xfer','car-side','Odbiór','z lotniska','ktoś odbiera','','soft',flowTag('planned',L2('odbiór','pickup'))):pt('xfer',(XMODE[x.kind]||XMODE.bus)[0],x.toHotel?L2('Do noclegu','To your stay'):'Do centrum',x.minutes!=null?`ok. ${fmtDuration(x.minutes)}`:'',x.name,'','',flowTag('planned')));
+  else if(T.out) pts.push(pt('xfer','bus',L2('Z lotniska','From the airport'),'—',L2('wybierz dojazd','choose a ride'),'','soft gap',flowTag('noxfer')));
+  const leg=tripStayLeg(T), sx=T.stayXfer, cName=String(T.centre?.label||T.dest?.label||L2('centrum','the centre')).split(',')[0];
+  if(T.hotel && x && !x.skip && !x.toHotel && !/taxi|car|rent/i.test(String(x.kind||''))){
+    if(sx) pts.push(pt('stay',sx.kind==='walk'?'person-walking':sx.kind==='taxi'?'taxi':sx.kind==='own'?'car-side':(XMODE[sx.mode]||XMODE.bus)[0],L2('Do noclegu','To your stay'),sx.minutes?`ok. ${fmtDuration(sx.minutes)}`:'',legName(sx),'','',flowTag('planned')));
+    else if(leg.walk) pts.push(pt('stay','person-walking',L2('Do noclegu','To your stay'),`ok. ${fmtDuration(leg.est.walk)}`,L2(`pieszo z ${cName}`,`walk from ${cName}`),'','',flowTag('planned',L2('pieszo','on foot'))));
+    else if(leg.needed) pts.push(pt('stay','route',L2('Do noclegu','To your stay'),'—',`${cName} → ${T.hotel.name||L2('nocleg','stay')}`,'','soft gap',flowTag('noxfer')));
+  }
+  pts.push(T.hotel?pt('hotel','hotel','Nocleg',T.hotel.checkin?`${fmtDay(T.hotel.checkin)}–${fmtDay(T.hotel.checkout)}`:'hotel',T.hotel.name,'','',flowTag('planned')):pt('hotel','bed','Nocleg','dodaj hotel','szukaj lub wpisz','','soft gap',flowTag('nostay')));
   pts.push(...tourFlowPoints(T));
-  if(T.ret){ pts.push(pt('ret','plane-departure','Powrót',`${fmtDay(T.ret.day)} ${T.ret.dep}`,T.ret.fromLabel,wxChip(T.ret.fromPoint||centre,T.ret.day))); pts.push(pt('home','plane-arrival','Lądowanie',T.ret.arr,T.ret.toLabel,wxChip(ptOf(T.home)||T.ret.toPoint,T.ret.arrDay||T.ret.day))); }
+  if(T.ret){ pts.push(pt('ret','plane-departure','Powrót',`${fmtDay(T.ret.day)} ${T.ret.dep}`,T.ret.fromLabel,wxChip(T.ret.fromPoint||centre,T.ret.day),'',flowTag('scheduled'))); pts.push(pt('home','plane-arrival','Lądowanie',T.ret.arr,T.ret.toLabel,wxChip(ptOf(T.home)||T.ret.toPoint,T.ret.arrDay||T.ret.day),'',flowTag('scheduled'))); }
   return `<nav class="tp-flow" aria-label="Przebieg podróży">${pts.join('<span class="tp-conn" aria-hidden="true"></span>')}</nav>`;
+}
+/* ---------- Planowanie brakującego odcinka (z lotniska, z centrum do noclegu, z dworca do hotelu) ----------
+   Połączenia komunikacją z /api/transit/plan (Transitous) na godzinę po przylocie, do tego pieszo i taksówka
+   z odległości oraz „mam własny sposób”. Wybór zapisuje się w podróży: T.stayXfer (do noclegu) albo T.xfer
+   (z lotniska, gdy nie był wybrany w planerze — ten sam kształt co z planera). */
+const LEGP=new Map();
+function addClock(day, clock, min){
+  if(!day || !/^\d\d:\d\d/.test(clock||'')) return '';
+  const d=new Date(`${day}T${clock.slice(0,5)}:00Z`); d.setUTCMinutes(d.getUTCMinutes()+(min||0));
+  return d.toISOString().slice(0,16);
+}
+function legPlanLoad(a, b, time, zone){
+  const k=`${a.map(v=>(+v).toFixed(4))}|${b.map(v=>(+v).toFixed(4))}|${time}|${zone}`;
+  if(LEGP.has(k)) return {k, ...LEGP.get(k)};
+  LEGP.set(k, {loading:true});
+  const q={from:`${a[0]},${a[1]}`, to:`${b[0]},${b[1]}`, zone, time};
+  const get=qq=>fetch('/api/transit/plan?'+new URLSearchParams(qq)).then(r=>r.ok?r.json():null).catch(()=>null);
+  (async ()=>{
+    let d=await get(q), proxy='';
+    // Rozkłady miast są publikowane na kilka tygodni naprzód: dalszy dzień liczymy z tego samego dnia tygodnia w najbliższym tygodniu.
+    const want=time.slice(0,10), today=localNow(zone).slice(0,10);
+    if(d && !d.error && !d.trips?.length && want>today){
+      const wd=new Date(want+'T12:00:00Z').getUTCDay(), base=new Date(today+'T12:00:00Z'); let n=1; while(new Date(base.getTime()+n*86400000).getUTCDay()!==wd) n++;
+      const day=new Date(base.getTime()+n*86400000).toISOString().slice(0,10);
+      if(day<want){ const d2=await get({...q, time:day+time.slice(10)}); if(d2?.trips?.length){ d=d2; proxy=day; } }
+    }
+    LEGP.set(k, {trips:(d?.trips||[]).slice(0,3), proxy, error:!d||!!d.error});
+    if(S.sub==='trip') renderTripPage();
+  })();
+  return {k, loading:true};
+}
+function legPlannerHtml({key, from, to, day='', clock='', zone='', saved=null, edit=true}){
+  const est=window.PVD?PVD.legEstimate(PVD.km(from.at,to.at)):{};
+  const gUrl=from.at&&to.at?gDir(from.at,to.at,'transit'):`https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(from.label)}&destination=${encodeURIComponent(to.label)}&travelmode=transit`;
+  const head=`<div class="tp-line"><div><b>${esc(from.label)} → ${esc(to.label)}</b><small>${[est.km!=null?fmtKm(est.km):'', clock?L2(`po ${clock}`,`after ${clock}`):''].filter(Boolean).join(' · ')}</small></div><span class="tp-icons">${from.at&&to.at?iconMap(key,'Na mapie'):''}${iconLink(gUrl,'diamond-turn-right','Trasa w Google Maps')}</span></div>`;
+  if(saved) return head+`<div class="lp-saved">${flowTag('planned')}<div><b>${esc(legName(saved))}</b><small>${[saved.minutes?`ok. ${fmtDuration(saved.minutes)}`:'', saved.dep&&saved.arr?`${saved.dep}–${saved.arr}`:'', saved.transfers!=null&&saved.kind==='transit'?(saved.transfers?`${saved.transfers} ${saved.transfers===1?'przesiadka':'przesiadki'}`:'bez przesiadek'):''].filter(Boolean).map(esc).join(' · ')}</small></div>${edit?`<button type="button" class="btn-ghost" data-lp-change="${esc(key)}"><i class="fa-solid fa-pen" aria-hidden="true"></i> ${L2('Zmień','Change')}</button>`:''}</div>`;
+  if(!edit) return head+`<div class="empty-note">${L2('Ten odcinek nie jest jeszcze zaplanowany.','This leg is not planned yet.')}</div>`;
+  const time=addClock(day, clock, 0), st=from.at&&to.at&&time&&zone?legPlanLoad(from.at, to.at, time, zone):null;
+  const opt=(pick, icon, title, sub, extra='')=>`<button type="button" class="lp-opt" data-lp-pick="${esc(key)}|${pick}"${st?` data-lp-k="${esc(st.k)}"`:''}><span class="lp-ic"><i class="fa-solid fa-${icon}" aria-hidden="true"></i></span><span class="lp-tx"><b>${title}</b>${sub?`<small>${sub}</small>`:''}${extra}</span><span class="lp-go">${L2('Wybierz','Choose')}</span></button>`;
+  const trips=st?.trips||[];
+  const transit=!from.at||!to.at?`<p class="lp-note">${L2('Nie znamy jeszcze dokładnego położenia — wybierz sposób poniżej albo sprawdź trasę w Google Maps.','We don’t know the exact location yet — pick a way below or check the route in Google Maps.')}</p>`
+    :st?.loading?`<p class="lp-note"><span class="spin sm" aria-hidden="true"></span> ${L2('Szukam połączeń komunikacją…','Finding public transport…')}</p>`
+    :trips.length?trips.map((t,i)=>opt(`t:${i}`, (XMODE[(t.steps||[]).find(x=>x.kind!=='walk')?.kind]||XMODE.bus)[0], `${L2('Komunikacja','Public transport')} · ${esc(fmtDuration(t.minutes))}`, esc([`${t.dep?.clock||''}–${t.arr?.clock||''}`, t.transfers?`${t.transfers} ${t.transfers===1?'przesiadka':'przesiadki'}`:L2('bez przesiadek','direct')].join(' · ')), window.PVT?`<span class="tr-seq">${PVT.modeSequence(t.steps)}</span>`:'')).join('')+(st.proxy?`<p class="lp-note">${L2(`Rozkład na ten dzień nie jest jeszcze opublikowany — połączenia z ${fmtDay(st.proxy)} (ten sam dzień tygodnia).`,`The timetable for that day isn’t out yet — connections from ${fmtDay(st.proxy)} (same weekday).`)}</p>`:'')
+    :`<p class="lp-note">${L2('Brak połączeń komunikacją w otwartych rozkładach dla tej trasy.','No public transport found in the open timetables for this route.')}</p>`;
+  return head+`<p class="lp-lead">${flowTag(key==='air'?'noxfer':'noxfer')} ${L2('Wybierz, jak pokonasz ten odcinek — zapiszemy go w przebiegu podróży.','Choose how you’ll cover this leg — we’ll save it in the journey.')}</p><div class="lp-opts">${transit}
+    ${est.walk!=null&&est.walk<=45?opt('walk','person-walking',`${L2('Pieszo','On foot')} · ok. ${esc(fmtDuration(est.walk))}`, L2('szacunek z odległości','estimated from the distance')):''}
+    ${opt('taxi','taxi',`${L2('Taksówka','Taxi')}${est.taxi!=null?` · ok. ${esc(fmtDuration(est.taxi))}`:''}`, L2('pod same drzwi','door to door'))}
+    ${opt('own','car-side',key==='air'?L2('Ktoś mnie odbierze','Someone picks me up'):L2('Mam własny sposób','I have my own way'), L2('np. odbiór, wynajęte auto','e.g. a pickup or a rental car'))}</div>`;
+}
+// Zapis wybranego sposobu na odcinek.
+function legPick(f, key, pick, lk){
+  const T=f.trip; if(!T || f.shared) return;
+  let x;
+  if(pick.startsWith('t:')){ const t=LEGP.get(lk)?.trips?.[+pick.slice(2)]; if(!t) return;
+    const rides=(t.steps||[]).filter(s=>s.kind!=='walk');
+    x={kind:'transit', mode:rides[0]?.kind||'bus', name:rides.map(s=>[(XMODE[s.kind]||XMODE.bus)[1], s.line].filter(Boolean).join(' ')).join(' + ')||L2('Komunikacja','Public transport'), minutes:t.minutes, transfers:t.transfers, dep:t.dep?.clock||'', arr:t.arr?.clock||''}; }
+  else { const legs=key==='air'?airLegEnds(T):stayLegEnds(T), est=window.PVD?PVD.legEstimate(PVD.km(legs.from.at,legs.to.at)):{}; x={kind:pick, minutes:pick==='walk'?est.walk:pick==='taxi'?est.taxi:null}; }
+  if(key==='air'){
+    const toHotel=!!airLegEnds(T).hotel;
+    f.trip={...T, xfer:pick==='own'?{skip:true, self:true}:{kind:x.kind==='transit'?x.mode:x.kind, name:x.kind==='transit'?x.name:legName(x), minutes:x.minutes, transfers:x.transfers, self:true, toHotel}};
+  } else f.trip={...T, stayXfer:x};
+  saveFavorites().catch(()=>{}); renderTripPage();
+}
+function legClear(f, key){
+  const T=f.trip; if(!T || f.shared) return;
+  const t={...T}; if(key==='air'){ if(T.xfer?.self) delete t.xfer; } else delete t.stayXfer;
+  f.trip=t; saveFavorites().catch(()=>{}); renderTripPage();
+}
+// Końce odcinków: z lotniska (do noclegu, gdy go znamy, inaczej do centrum) i z centrum do noclegu.
+function airLegEnds(T){
+  const h=hotelPoint(T), centre=ptOf(T.centre)||ptOf(T.dest);
+  return {from:{label:T.out?.toLabel||T.airport?.city||L2('Lotnisko','Airport'), at:ptOf(T.out?.toPoint)||ptOf(T.airport)}, to:T.hotel?{label:T.hotel.name, at:h?[h.lat,h.lon]:null}:{label:T.centre?.label||T.dest?.label||L2('Centrum','City centre'), at:centre}, hotel:!!T.hotel};
+}
+function stayLegEnds(T){
+  const h=hotelPoint(T), V=T.ground||T.multi?groundView(T):null;
+  const from=V?{label:V.arr?.to||T.dest?.label||'', at:ptOf(T.dest)}:{label:String(T.centre?.label||T.dest?.label||L2('Centrum','City centre')).split(',')[0], at:ptOf(T.centre)||ptOf(T.dest)};
+  return {from, to:{label:T.hotel?.name||L2('Nocleg','Stay'), at:h?[h.lat,h.lon]:null}};
+}
+const legZone=(T,f)=>tripCities(T,f)[0]?.zone||T.airport?.zone||'Europe/Warsaw';
+function stayLegBody(T, f){
+  const e=stayLegEnds(T), V=T.ground||T.multi?groundView(T):null;
+  const day=V?V.arr?.arrDay:(T.out?.arrDay||T.out?.day), base=V?V.arr?.arrive:T.out?.arr;
+  const at=addClock(day, base, V?10:(T.xfer?.minutes||30)+15);
+  return legPlannerHtml({key:'stay', from:e.from, to:e.to, day:at.slice(0,10), clock:at.slice(11,16), zone:legZone(T,f), saved:T.stayXfer||null, edit:!f.shared});
+}
+function airLegBody(T, f){
+  const e=airLegEnds(T), at=addClock(T.out?.arrDay||T.out?.day, T.out?.arr, 20);
+  return legPlannerHtml({key:'air', from:e.from, to:e.to, day:at.slice(0,10), clock:at.slice(11,16), zone:legZone(T,f), saved:null, edit:!f.shared});
 }
 function flightBox(x, label, key){
   const ap=(p,name,k,day)=>`<span class="tp-ap"><b>${esc(name)}</b>${wxChip(p,day)}<span class="tp-icons">${p?iconMap(k,'Lotnisko na mapie'):''}${iconLink(gPlace(p,name+' airport'),'diamond-turn-right','Lotnisko w Google Maps')}</span></span>`;
@@ -5874,12 +5980,13 @@ function tripStepPanel(T, f, price){
   const step=TRIPV.step||'go', home=ptOf(T.home), a=T.access, mode=a?.mode==='car'?'driving':'transit', centre=ptOf(T.centre)||ptOf(T.dest);
   const box=(icon,title,body)=>`<section class="tp-sec tp-panel"><h4><i class="fa-solid fa-${icon}" aria-hidden="true"></i> ${title}</h4><div class="tp-sec-body">${body}</div></section>`;
   if(step==='go') return box('route','Dojazd na lotnisko', a?`<div class="tp-line"><div><b>${esc((a.title||'').replace(/ \+ samolot$/,''))}</b><small>${a.leave?`wyjście ${fmtTs(a.leave)} · `:''}${esc(T.home?.label||f.from)} → ${esc(T.out?.fromLabel||'')}</small></div>
-      <span class="tp-icons">${home&&T.out?.fromPoint?iconMap('access','Trasa na mapie'):''}${iconLink(gDir(home,T.out?.fromPoint,mode),'diamond-turn-right','Wskazówki dojazdu (Google Maps)')}</span></div>${a.steps?.length?stepsHtml(a.steps):''}`:'<div class="empty-note">Bez zapisanego dojazdu.</div>');
+      <span class="tp-icons">${home&&T.out?.fromPoint?iconMap('access','Trasa na mapie'):''}${iconLink(gDir(home,T.out?.fromPoint,mode),'diamond-turn-right','Wskazówki dojazdu (Google Maps)')}</span></div>${a.steps?.length?stepsHtml(a.steps):''}`:`<p class="lp-lead">${flowTag('noaccess')} ${L2('Dojazd z domu na lotnisko nie jest zapisany. Wybierz go w planerze — policzymy też godzinę wyjścia z domu.','The ride from home to the airport isn’t saved. Choose it in the planner — we’ll also work out when to leave home.')}</p>${f.shared?'':`<button type="button" class="btn-grad" data-tp-plan><i class="fa-solid fa-pen" aria-hidden="true"></i> ${L2('Zaplanuj w planerze','Plan it in the planner')}</button>`}`);
   if(step==='out' && T.out) return box('plane-departure','Wylot', flightBox(T.out,'Wylot','out')+price);
   if(step==='arr' && T.out) return box('plane-arrival',`Przylot: ${esc(T.out.toLabel)}`, `<div class="tp-line"><div><b>${esc(T.out.arr)} · ${longDay(T.out.arrDay||T.out.day,{weekday:'short', day:'numeric', month:'long'})}</b><small>${esc(T.out.toLabel)}</small></div><span class="tp-icons">${T.out.toPoint?iconMap('out-to','Lotnisko na mapie'):''}${iconLink(gPlace(T.out.toPoint,T.out.toLabel+' airport'),'diamond-turn-right','Lotnisko w Google Maps')}</span></div>
       <div class="tp-where">${wxChip(T.out.toPoint||centre,T.out.arrDay||T.out.day)} <small>pogoda w dniu przylotu</small></div>
       <div class="tp-where"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> Dalej: ${T.xfer?.skip?'odbiór z lotniska':T.xfer?`${esc(T.xfer.name)}${T.xfer.board?` — odjazd: ${esc(T.xfer.board)}`:''}`:'wybierz dojazd do centrum w planerze'} <button type="button" class="btn-ghost tp-next" data-tp-step="xfer">Zobacz <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></button></div>`);
-  if(step==='xfer') return box('map-location-dot',`Z lotniska ${esc(T.airport?.code||'')} do centrum`, tripXferCard(T));
+  if(step==='xfer') return box('map-location-dot',T.xfer?.toHotel?L2(`Z lotniska ${esc(T.airport?.code||'')} do noclegu`,`From ${esc(T.airport?.code||'the airport')} to your stay`):`Z lotniska ${esc(T.airport?.code||'')} do centrum`, T.xfer?tripXferCard(T)+(T.xfer.self&&!f.shared?`<div class="tp-where"><button type="button" class="btn-ghost" data-lp-change="air"><i class="fa-solid fa-pen" aria-hidden="true"></i> ${L2('Zmień dojazd','Change the ride')}</button></div>`:'')+(tripStayLeg(T).needed?`<div class="tp-where"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> ${L2('Dalej: dojazd do noclegu','Next: the ride to your stay')} <button type="button" class="btn-ghost tp-next" data-tp-step="stay">${L2('Zobacz','See')} <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></button></div>`:''):airLegBody(T,f));
+  if(step==='stay') return box('route', L2('Dojazd do noclegu','Ride to your stay'), stayLegBody(T,f)+`<div class="tp-where"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> ${L2('Dalej: nocleg','Next: your stay')} <button type="button" class="btn-ghost tp-next" data-tp-step="hotel">${L2('Zobacz','See')} <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></button></div>`);
   if(step==='hotel') return box('hotel','Nocleg', hotelSection(f,T));
   if(step==='ret' && T.ret) return box('plane-departure','Powrót', flightBox(T.ret,'Powrót','ret')+price);
   if(step==='home') return box('house','Powrót do domu', a?.backSteps?.length?`<div class="tp-line"><div><b>${esc(T.ret?.toLabel||'')} → ${esc(T.home?.label||'')}</b><small>po lądowaniu ${esc(T.ret?.arr||'')}</small></div><span class="tp-icons">${iconLink(gDir(T.ret?.toPoint,home,mode),'diamond-turn-right','Wskazówki powrotu (Google Maps)')}</span></div>${stepsHtml(a.backSteps)}`
@@ -6276,7 +6383,8 @@ function tripDashboard(f, T, flow, costs, cityBox, day, back){
   // Fakty do „Co dalej?” i kart.
   const ex=dashExplore(f, T, d?.explore, today), h=T.hotel, plane=!!T.out, alertOk=fl&&!f.shared&&(fl.back||fl.day)>=ymdOf(0), alertSet=alertOk?ALERTS.list.find(x=>x.from===fl.from&&x.to===fl.to&&x.day===fl.day):null;
   const leave=T.access?.leave?fmtTs(T.access.leave):(T.ground||T.multi)?(()=>{ const V=groundView(T); return V.go?.leave?`${fmtDay(V.go.day)} ${V.go.leave}`:''; })():'';
-  const facts={state:st, shared:!!f.shared, hotel:!!h, stayNights:nights, xferNeeded:plane, xfer:!!T.xfer, leave, accessTitle:T.access?.title?String(T.access.title).replace(/ \+ samolot$/,''):'', retTime:T.ret?.dep||'', daysLeft:left, explore:ex, prep:T.prep?PVD.prepCount(T.prep):{done:0,total:0,docsLeft:0}, checkoutTime:h?.checkoutTime||'', alertPossible:alertOk, alert:!!alertSet, alertAttrs:alertSet?`data-alert-edit="${esc(alertSet.id)}"`:alertOk?`data-fav-alert="${esc(favKey(f))}"`:''};
+  const sLeg=plane?tripStayLeg(T):null;
+  const facts={state:st, shared:!!f.shared, hotel:!!h, stayNights:nights, xferNeeded:plane, xfer:!!T.xfer, stayMissing:!!(sLeg?.needed&&!sLeg.planned), stayFrom:String(T.centre?.label||T.dest?.label||'').split(',')[0], leave, accessTitle:T.access?.title?String(T.access.title).replace(/ \+ samolot$/,''):'', retTime:T.ret?.dep||'', daysLeft:left, explore:ex, prep:T.prep?PVD.prepCount(T.prep):{done:0,total:0,docsLeft:0}, checkoutTime:h?.checkoutTime||'', alertPossible:alertOk, alert:!!alertSet, alertAttrs:alertSet?`data-alert-edit="${esc(alertSet.id)}"`:alertOk?`data-fav-alert="${esc(favKey(f))}"`:''};
   const next=PVD.nextHtml(PVD.nextActions(facts, L2), L2);
   // Karta podróży.
   const code=s=>(/\(([A-Z]{3})\)/.exec(s||'')||[])[1]||'';
@@ -6286,7 +6394,10 @@ function tripDashboard(f, T, flow, costs, cityBox, day, back){
   else if(T.ground||T.multi){ const V=groundView(T); mode=V.arr?.icon==='train'?'train':V.arr?.icon==='bus'?'bus':'car';
     out={from:T.home?.label||f.from, to:V.arr?.to||f.to, dep:V.go?.leave||'', arr:V.arr?.arrive||'', date:V.go?.day?longDay(V.go.day,{weekday:'short', day:'numeric', month:'short'}):'', status:V.go?.leave?'scheduled':'missing'};
     if(V.back) ret={from:V.back.from||f.to, to:T.home?.label||f.from, dep:V.back.leave||'', arr:V.back.arrive||'', date:V.back.day?longDay(V.back.day,{weekday:'short', day:'numeric', month:'short'}):'', status:V.back.leave?'scheduled':'missing'}; }
-  const journey=PVD.journeyHtml({out, ret, leave, leaveStatus:leave?'estimated':'missing', mode, flow, open:DASH.flowOpen||st==='DEPARTURE_DAY'||st==='RETURN_DAY', t:L2});
+  // Rozwinięty przebieg ma nad osią mapę podróży (ta sama mapa co w oknie „Mapa podróży”; gdy okno mapy jest otwarte, mapa jest tam).
+  const flowOpen=DASH.flowOpen||st==='DEPARTURE_DAY'||st==='RETURN_DAY';
+  const flowMap=flowOpen&&!TRIPV.map?`<div class="dash-flow-mapbox"><div class="tp-map-slot dash-flow-map"></div><button type="button" class="dash-flow-big" data-tp-sheet="map" aria-label="${esc(L2('Powiększ mapę podróży','Open the trip map'))}"><i class="fa-solid fa-expand" aria-hidden="true"></i></button></div>`:'';
+  const journey=PVD.journeyHtml({out, ret, leave, leaveStatus:leave?'estimated':'missing', mode, flow:flowMap+flow, open:flowOpen, t:L2});
   const explore=cityBox?PVD.exploreHtml({...ex, state:st, base:ONWARD, t:L2}):'';
   const stays=(T.stopHotels||[]).length+(h?1:0);
   const cards=[{tone:'stay', icon:'bed', title:L2('Nocleg','Stay'), sub:h?`${h.name}${stays>1?` +${stays-1}`:''}`:L2('Dodaj nocleg','Add a stay'), attrs:'data-tp-sheet="hotel"'},
@@ -6376,7 +6487,7 @@ function paintTripPage(page, f, T, head, flow, stepPanel, costs, cityBox, day, b
   }
   // Wspólne zachowanie okien (app.ui.js): przycisk Wstecz zamyka okno, strona pod spodem się nie przewija, Tab zostaje w oknie.
   if(window.PVUI){ if(TRIPV.sheet && !TRIPV.closing) PVUI.layer.enter('trip', why=>closeTripSheet(why)); else if(!TRIPV.sheet) PVUI.layer.leave('trip'); }
-  if(TRIPV.map){ mountTripMap(f,T); setTimeout(()=>TRIPMAP.map?.invalidateSize(), 220); }
+  if(TRIPV.map || page.querySelector('.dash-flow-map')){ mountTripMap(f,T); setTimeout(()=>TRIPMAP.map?.invalidateSize(), 220); }
   if(f.tid && FAV.user && SHARED.ok){ if(PEOPLE.key!==`${tripOwner(f)}|${f.tid}`) PEOPLE.data=null; watchPeople(f,T); } else clearInterval(PEOPLE.timer);
   if(f.tid && window.TripPhotos){
     const box=document.getElementById('tripPhotos'); if(box) window.TripPhotos.mount(box, f.tid);
@@ -6827,7 +6938,7 @@ function xpTripDays(f){
 // Ikony „Zwiedzanie” w przebiegu podróży: plany miast dodane do podróży. Otwierają plan zwiedzania.
 function tourFlowPoints(T){
   const n=k=>`${k} ${L2(k===1?'miejsce':k%10>=2&&k%10<=4&&(k%100<12||k%100>14)?'miejsca':'miejsc', k===1?'place':'places')}`;
-  return xpGroups(T).filter(g=>g.inTrip && (g.items.length||g.trip)).sort((a,b)=>String(a.day||'').localeCompare(String(b.day||''))).map(g=>`<button type="button" class="tp-point tp-tour" data-tp-sheet="city" data-xp-tour="${esc(g.city)}"><i class="fa-solid fa-${g.trip?'route':'person-walking'}" aria-hidden="true"></i><small>${g.trip?L2('Wycieczka','Day trip'):L2('Zwiedzanie','Sightseeing')}</small><b>${esc(`${g.day?fmtDay(g.day)+' ':''}${g.start||'09:00'}`)}</b><span>${esc(`${g.name||String(g.city).split(',')[0]} · ${n(g.items.length)}`)}</span></button>`);
+  return xpGroups(T).filter(g=>g.inTrip && (g.items.length||g.trip)).sort((a,b)=>String(a.day||'').localeCompare(String(b.day||''))).map(g=>`<button type="button" class="tp-point tp-tour" data-tp-sheet="city" data-xp-tour="${esc(g.city)}"><i class="fa-solid fa-${g.trip?'route':'person-walking'}" aria-hidden="true"></i><small>${g.trip?L2('Wycieczka','Day trip'):L2('Zwiedzanie','Sightseeing')}</small><b>${esc(`${g.day?fmtDay(g.day)+' ':''}${g.start||'09:00'}`)}</b><span>${esc(`${g.name||String(g.city).split(',')[0]} · ${n(g.items.length)}`)}</span>${flowTag('planned')}</button>`);
 }
 const xpStartTime=(f,c)=>{ const v=xpGroupOf(f.trip,localKey(c))?.start; return /^\d\d:\d\d$/.test(v||'')?v:'09:00'; };
 const xpBudget=(f,c)=>{ const v=+xpGroupOf(f.trip,localKey(c))?.budget; return v>=30&&v<=720?v:240; };
@@ -7752,15 +7863,18 @@ function groundView(T){
   return {go:at(g0), arr:at(gn), back:b?at(b):null, backG:b||null, roundBack:T.ground.roundBack||null, title:legs.map(g=>g.title).join(' › '), lastKind:gn.kind};
 }
 function groundFlow(T){
-  const V=groundView(T), cur=TRIPV.step||'go', home=ptOf(T.home), dest=ptOf(T.dest), h=T.hotel;
-  const pt=(key,icon,label,time,place,wx,cls='')=>`<button type="button" class="tp-point ${cls} ${key===cur?'on':''}" data-tp-step="${key}" aria-pressed="${key===cur}"><i class="fa-solid fa-${icon}" aria-hidden="true"></i><small>${label}</small><b>${esc(time||'—')}</b><span>${esc(place||'')}</span>${wx||''}</button>`;
+  const V=groundView(T), cur=TRIPV.step||'go', home=ptOf(T.home), dest=ptOf(T.dest), h=T.hotel, pt=flowPt(cur), sx=T.stayXfer;
+  const near=h&&window.PVD?PVD.stayLeg({hotel:true, hotelAt:hotelPoint(T), from:dest, xfer:{kind:'transit'}, plan:sx||null}):null;
   const pts=[
-    pt('go','house','Wyjazd',`${fmtDay(V.go.day)} ${V.go.leave}`.trim(),T.home?.label,wxChip(home,V.go.day)),
-    pt('arr',V.arr.icon,'Przyjazd',V.arr.arrive,V.arr.to,wxChip(dest,V.arr.arrDay)),
-    pt('xfer','diamond-turn-right','Do hotelu',h?'trasa':'—',h?h.name:'najpierw wybierz hotel','',h?'':'soft'),
-    h?pt('hotel','hotel','Nocleg',h.checkin?`${fmtDay(h.checkin)}–${fmtDay(h.checkout)}`:'hotel',h.name,''):pt('hotel','bed','Nocleg','dodaj hotel','szukaj lub wpisz','','soft'), ...tourFlowPoints(T)];
-  if(V.back){ pts.push(pt('ret',V.back.icon,'Powrót',`${fmtDay(V.back.day)} ${V.back.leave}`.trim(),V.back.from,wxChip(dest,V.back.day))); pts.push(pt('home','house','W domu',V.back.arrive,T.home?.label,wxChip(home,V.back.arrDay))); }
-  else if(V.roundBack) pts.push(pt('ret','rotate-left','Powrót',fmtDay(V.roundBack),'nie wybrano połączenia','','soft'));
+    pt('go','house','Wyjazd',`${fmtDay(V.go.day)} ${V.go.leave}`.trim(),T.home?.label,wxChip(home,V.go.day),'',flowTag(V.go.leave?'scheduled':'planned')),
+    pt('arr',V.arr.icon,'Przyjazd',V.arr.arrive,V.arr.to,wxChip(dest,V.arr.arrDay),'',flowTag('scheduled')),
+    !h?pt('xfer','diamond-turn-right','Do hotelu','—','najpierw wybierz hotel','','soft')
+      :sx?pt('xfer',sx.kind==='walk'?'person-walking':sx.kind==='taxi'?'taxi':sx.kind==='own'?'car-side':(XMODE[sx.mode]||XMODE.bus)[0],'Do hotelu',sx.minutes?`ok. ${fmtDuration(sx.minutes)}`:'trasa',legName(sx),'','',flowTag('planned'))
+      :near?.walk?pt('xfer','person-walking','Do hotelu',`ok. ${fmtDuration(near.est.walk)}`,h.name,'','',flowTag('planned',L2('pieszo','on foot')))
+      :pt('xfer','diamond-turn-right','Do hotelu','—',h.name,'','soft gap',flowTag('noxfer')),
+    h?pt('hotel','hotel','Nocleg',h.checkin?`${fmtDay(h.checkin)}–${fmtDay(h.checkout)}`:'hotel',h.name,'','',flowTag('planned')):pt('hotel','bed','Nocleg','dodaj hotel','szukaj lub wpisz','','soft gap',flowTag('nostay')), ...tourFlowPoints(T)];
+  if(V.back){ pts.push(pt('ret',V.back.icon,'Powrót',`${fmtDay(V.back.day)} ${V.back.leave}`.trim(),V.back.from,wxChip(dest,V.back.day),'',flowTag('scheduled'))); pts.push(pt('home','house','W domu',V.back.arrive,T.home?.label,wxChip(home,V.back.arrDay),'',flowTag('scheduled'))); }
+  else if(V.roundBack) pts.push(pt('ret','rotate-left','Powrót',fmtDay(V.roundBack),'nie wybrano połączenia','','soft gap',flowTag('noret')));
   return `<nav class="tp-flow" aria-label="Przebieg podróży">${pts.join('<span class="tp-conn" aria-hidden="true"></span>')}</nav>`;
 }
 function groundStepPanel(T, f){
@@ -7778,12 +7892,7 @@ function groundStepPanel(T, f){
   }
   if(step==='arr') return box('location-dot',`Przyjazd: ${esc(V.arr.to)}`, `<div class="tp-line"><div><b>${esc(V.arr.arrive||'—')} · ${longDay(V.arr.arrDay,{weekday:'short', day:'numeric', month:'long'})}</b><small>${esc(V.arr.to)}</small></div><span class="tp-icons">${dest?iconMap('centre','Na mapie'):''}${iconLink(gPlace(null,V.arr.to),'diamond-turn-right','Google Maps')}</span></div>
       <div class="tp-where">${wxChip(dest,V.arr.arrDay)} <small>pogoda w dniu przyjazdu</small></div>${next('xfer','dojazd do hotelu')}`);
-  if(step==='xfer'){
-    const to=hp?hp.join(','):h?`${h.name}, ${h.address||T.dest?.label||''}`:'';
-    const href=h?`https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(V.arr.to)}&destination=${encodeURIComponent(to)}&travelmode=${V.lastKind==='car'?'driving':'transit'}`:'';
-    return box('diamond-turn-right','Dojazd do hotelu', h?`<div class="tp-line"><div><b>${esc(V.arr.to)} → ${esc(h.name)}</b><small>${V.arr.arrive?`przyjazd ${esc(V.arr.arrive)}`:''}${h.address?` · ${esc(h.address)}`:''}</small></div><span class="tp-icons">${hp?iconMap('hotel','Hotel na mapie'):''}${iconLink(href,'diamond-turn-right','Wskazówki (Google Maps)')}</span></div>${next('hotel','nocleg')}`
-      :`<div class="empty-note">Wybierz nocleg, a pokażemy tu drogę do hotelu.</div>${next('hotel','wybierz nocleg')}`);
-  }
+  if(step==='xfer') return box('diamond-turn-right','Dojazd do hotelu', h?stayLegBody(T,f)+next('hotel','nocleg'):`<div class="empty-note">Wybierz nocleg, a pokażemy tu drogę do hotelu.</div>${next('hotel','wybierz nocleg')}`);
   if(step==='hotel') return box('hotel','Nocleg', hotelSection(f,T)+(V.back||V.roundBack?next('ret','powrót'):''));
   if(step==='ret'){
     if(V.backG) return box(V.back.icon,`Powrót: ${esc(V.backG.title)}`, legBody(V.backG,dest,home)+next('home','w domu'));
@@ -8163,7 +8272,10 @@ function tripGoogleHtml(T){
 function mountTripMap(f, T){
   const slot=document.querySelector('#tripPage .tp-map-slot'); if(!slot) return;
   if(!TRIPMAP.el){ TRIPMAP.el=document.createElement('div'); TRIPMAP.el.className='tp-map'; }
+  // Mapa przeniesiona do innego miejsca (oś przebiegu ↔ okno mapy) zmienia rozmiar: po ułożeniu strony dopasowujemy ją do trasy.
+  const moved=TRIPMAP.el.parentElement!==slot;
   slot.appendChild(TRIPMAP.el);
+  if(moved && TRIPMAP.map) setTimeout(()=>{ if(!TRIPMAP.el.isConnected) return; TRIPMAP.map.invalidateSize(); if(TRIPMAP.pts?.length) TRIPMAP.map.fitBounds(L.latLngBounds(TRIPMAP.pts),{padding:[30,30], maxZoom:13}); }, 240);
   if(!TRIPMAP.map){ TRIPMAP.map=PVMap.create(TRIPMAP.el,{name:'trip', maxZoom:18, persist:true}); TRIPMAP.map.attributionControl.setPrefix(false); TRIPMAP.layer=L.layerGroup().addTo(TRIPMAP.map); }
   pickBaseLayer(TRIPMAP.map, TRIPMAP);
   setTimeout(()=>TRIPMAP.map.invalidateSize(),0);
@@ -8200,7 +8312,9 @@ function mountTripMap(f, T){
   line(arr,board,{mode:'walk', road:'walk'});
   if(hotel){ line(board||arr,hotel,{mode:T.xfer&&!/car|taxi|rent/i.test(String(T.xfer?.kind||''))?'transit':'car', road:'car'}); line(hotel,centre,{mode:'back', road:'car'}); }
   else line(board||arr,centre,{mode:'car', road:'car'});
+  TRIPMAP.pts=pts;
   if(pts.length) TRIPMAP.map.fitBounds(L.latLngBounds(pts),{padding:[30,30], maxZoom:13}); else TRIPMAP.map.setView([50,15],4);
+  setTimeout(()=>{ if(TRIPMAP.el?.isConnected && pts.length){ TRIPMAP.map.invalidateSize(); TRIPMAP.map.fitBounds(L.latLngBounds(pts),{padding:[30,30], maxZoom:13}); } }, 260);
 }
 // Mapa podróży wczytuje kafelki dopiero, gdy ktoś o nią poprosi (przycisk, „na mapie” przy kroku albo osoba).
 function tripMapBox(){
@@ -8220,7 +8334,7 @@ function hideTripPageMap(){
 function showOnTripMap(key, scroll=true, open=false){
   if(!TRIPV.map && !(open && showTripPageMap())) return;
   const m=TRIPMAP.map; if(!m) return;
-  const groups={access:['home','out-from'], xfer:['out-to','board','centre'], 'ret-to':['ret-to','home'], ground:['home','centre']};
+  const groups={access:['home','out-from'], xfer:['out-to','board','centre'], 'ret-to':['ret-to','home'], ground:['home','centre'], stay:['centre','hotel'], air:['out-to','hotel','centre']};
   const names=groups[key]||[key], marks=names.map(n=>TRIPMAP.marks[n]).filter(Boolean);
   if(!marks.length) return;
   setTimeout(()=>{ if(marks.length===1){ m.setView(marks[0].getLatLng(), 14); marks[0].openPopup(); } else m.fitBounds(L.latLngBounds(marks.map(x=>x.getLatLng())),{padding:[40,40], maxZoom:15}); }, 350);
@@ -8332,7 +8446,7 @@ document.getElementById('tripPage').addEventListener('click', e=>{
     f.trip={...f.trip, dash}; if(!dash) delete f.trip.dash; saveFavorites().catch(()=>{}); renderTripPage(); return; }
   if(e.target.closest('[data-dash-rename]')){ DASH.renaming=true; renderTripPage(); setTimeout(()=>document.querySelector('[data-dash-rename-form] input')?.focus(),30); return; }
   if(e.target.closest('[data-dash-rename-cancel]')){ DASH.renaming=false; renderTripPage(); return; }
-  const flowBox=e.target.closest('[data-dash-flow] > summary'); if(flowBox){ DASH.flowOpen=!flowBox.parentElement.open; }
+  const flowBox=e.target.closest('[data-dash-flow] > summary'); if(flowBox){ e.preventDefault(); DASH.flowOpen=!flowBox.parentElement.open; renderTripPage(); return; }
   if(e.target.closest('[data-tp-share]')){ openPeople(f); return; }
   if(e.target.closest('[data-tp-remove]')){ askConfirm(L2('Usunąć tę podróż?','Delete this trip?'), {detail:f.title||`${f.from} → ${f.to}`, ok:L2('Usuń podróż','Delete trip'), danger:true}).then(ok=>{ if(!ok) return; const booked=f.status==='booked'; FAV.items=FAV.items.filter(x=>x!==f); saveFavorites().catch(err=>console.warn('Nie zapisano', err)); renderFavorites(); syncStars(); goPage('podroz', booked?'moje':'ulubione', 'podroz'); }); return; }
   if(e.target.closest('[data-ai-go]')){ const c=aiCity(f); if(c) aiGenerate(f,c); return; }
@@ -8346,6 +8460,8 @@ document.getElementById('tripPage').addEventListener('click', e=>{
   const lo=e.target.closest('[data-lp-sort]'); if(lo){ sortLocalTrips(f, lo.dataset.lpSort); return; }
   const ls=e.target.closest('[data-lp-show]'); if(ls){ showLocalTrip(f, ls.dataset.lpShow); return; }
   if(e.target.closest('[data-tp-city]')){ TRIPV.city=!TRIPV.city; renderTripPage(); if(TRIPV.city) setTimeout(()=>document.querySelector('#tripPage .city-panel')?.scrollIntoView({behavior:'smooth', block:'start'}),80); return; }
+  const lp=e.target.closest('[data-lp-pick]'); if(lp){ const [k,pick]=lp.dataset.lpPick.split('|'); legPick(f, k, pick, lp.dataset.lpK||''); return; }
+  const lpc=e.target.closest('[data-lp-change]'); if(lpc){ legClear(f, lpc.dataset.lpChange); return; }
   const ts=e.target.closest('[data-tp-step]'); if(ts){ openTripSheet('step:'+ts.dataset.tpStep); return; }
   const nc=e.target.closest('[data-near-cat]'); if(nc){ NEAR.cat=nc.dataset.nearCat; NEAR.limit=12; renderTripPage(); return; }
   if(e.target.closest('[data-near-more]')){ NEAR.limit+=12; renderTripPage(); return; }

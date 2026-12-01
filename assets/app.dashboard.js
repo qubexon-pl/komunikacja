@@ -56,6 +56,7 @@
     if(s==='COMPLETED'){ add('photos','images',t('Dodaj zdjęcia z podróży','Add your trip photos'), t('Wspomnienia w jednym miejscu','Memories in one place'), 'data-tp-sheet="photos"', 'memories'); return a; }
     if(x.stayNights>0 && !x.hotel) add('hotel','bed',t('Dodaj nocleg','Add your stay'), t('Hotel lub adres — start dnia i dojazdy liczymy od niego','Hotel or address — days and rides start there'), 'data-tp-sheet="hotel"', 'stay');
     if(x.xferNeeded && !x.xfer && s!=='DEPARTURE_DAY') add('xfer','bus',t('Zaplanuj dojazd z lotniska','Plan the airport transfer'), t('Jak dostać się z lotniska do noclegu','How to get from the airport to your stay'), 'data-tp-step="xfer"');
+    if(x.stayMissing && s!=='COMPLETED') add('stay','route',t('Zaplanuj dojazd do noclegu','Plan the ride to your stay'), x.stayFrom?t(`Z ${x.stayFrom} do noclegu — tego odcinka brakuje`,`From ${x.stayFrom} to your stay — this leg is missing`):t('Tego odcinka brakuje w przebiegu','This leg is missing from the journey'), 'data-tp-step="stay"');
     if(!ex.collected) add('collect','compass',t('Zbierz atrakcje','Collect places to see'), t('Zapisz, co chcesz zobaczyć — dni przypiszesz później','Save what you want to see — assign days later'), 'data-dash-explore="attr"', 'explore');
     else if(ex.unassigned) add('assign','calendar-days',t(`Przypisz ${ex.unassigned} ${ex.unassigned===1?'miejsce':ex.unassigned<5?'miejsca':'miejsc'} do dni`,`Assign ${ex.unassigned} place${ex.unassigned===1?'':'s'} to days`), t('„Rozplanuj na dni” zrobi to za Ciebie','“Spread over the days” can do it for you'), 'data-dash-explore="mine"', 'explore');
     if(s==='PLANNING' && x.alertPossible && !x.alert) add('alert','bell',t('Ustaw alert cenowy','Set a price alert'), t('Damy znać, gdy lot stanieje','We’ll tell you when the flight gets cheaper'), x.alertAttrs||'', 'alert');
@@ -153,6 +154,41 @@
     return {PLANNING:['explore','cards','journey'], PRE_DEPARTURE:['journey','explore','cards'], DEPARTURE_DAY:['journey','cards','explore'], IN_PROGRESS:['explore','cards','journey'], RETURN_DAY:['journey','cards','explore'], COMPLETED:['cards','explore','journey']}[state]||['explore','cards','journey'];
   }
 
+  // ---------- Cały przebieg podróży: stan każdego etapu i brakujące odcinki ----------
+  /* Przy każdym punkcie przebiegu mała etykieta: „zaplanowane”, „wg rozkładu”, „pieszo 6 min” albo brak („brak transferu”,
+     „brak dojazdu”, „brak noclegu”). Odcinek z centrum (koniec transferu z lotniska) do noclegu jest potrzebny, gdy
+     nocleg jest dalej niż ~800 m od miejsca, w którym kończy się transfer, a transfer nie jest taksówką ani odbiorem
+     (te dowożą pod drzwi). Wszystko z faktów o podróży, bez AI. */
+  const WALK_OK_KM=0.8, WALK_FACTOR=1.3, WALK_KMH=4.5;
+  function km(a, b){
+    const P=x=>Array.isArray(x)?x:x&&x.lat!=null?[+x.lat,+x.lon]:null, p=P(a), q=P(b); if(!p||!q) return null;
+    const r=Math.PI/180, dLa=(q[0]-p[0])*r, dLo=(q[1]-p[1])*r, h=Math.sin(dLa/2)**2+Math.cos(p[0]*r)*Math.cos(q[0]*r)*Math.sin(dLo/2)**2;
+    return 6371*2*Math.asin(Math.min(1,Math.sqrt(h)));
+  }
+  // Szacunek z odległości w linii prostej: pieszo (z objazdami ulic) i taksówką (pierwsze 8 km miastem ~25 km/h, dalej ~60 km/h, plus podjazd).
+  function legEstimate(dist){
+    if(dist==null) return {walk:null, taxi:null, km:null};
+    const road=dist*WALK_FACTOR;
+    return {km:Math.round(road*10)/10, walk:Math.max(1,Math.round(road/WALK_KMH*60)), taxi:Math.max(5,Math.round(Math.min(road,8)/25*60+Math.max(0,road-8)/60*60)+5)};
+  }
+  /* Czy brakuje dojazdu do noclegu? x: {hotel, hotelAt, from (koniec transferu), xfer:{kind, skip}|null, plan (zapisany)}
+     → {needed, planned, walk, km, est} */
+  function stayLeg({hotel=false, hotelAt=null, from=null, xfer=null, plan=null}={}){
+    const est=legEstimate(km(from, hotelAt));
+    if(!hotel || !xfer || xfer.skip || /taxi|car|rent/i.test(String(xfer.kind||''))) return {needed:false, planned:false, walk:false, km:est.km, est};
+    if(plan) return {needed:true, planned:true, walk:plan.kind==='walk', km:est.km, est};
+    if(est.km!=null && est.km/WALK_FACTOR<WALK_OK_KM) return {needed:false, planned:true, walk:true, km:est.km, est};
+    return {needed:true, planned:false, walk:false, km:est.km, est};
+  }
+  const TAG={planned:['circle-check',['zaplanowane','planned']], scheduled:['clock',['wg rozkładu','scheduled']], estimated:['wave-square',['szacunek','estimate']],
+    noxfer:['triangle-exclamation',['brak transferu','missing transfer']], noaccess:['triangle-exclamation',['brak dojazdu','no ride planned']], nostay:['triangle-exclamation',['brak noclegu','no stay yet']], noret:['triangle-exclamation',['brak połączenia','no connection']]};
+  // Etykieta punktu przebiegu. kind: klucz z TAG; text: własny tekst (np. „pieszo 6 min”) w stylu „zaplanowane”.
+  function flowTag(kind, t=PL, text=''){
+    const m=TAG[kind]; if(!m) return '';
+    const bad=/^no/.test(kind);
+    return `<em class="tp-tag ${bad?'tag-miss':`tag-${kind}`}"><i class="fa-solid fa-${m[0]}" aria-hidden="true"></i> ${esc(text||t(m[1][0],m[1][1]))}</em>`;
+  }
+
   // ---------- Przygotowanie: lista pakowania i dokumenty (etap 6) ----------
   /* Lista startowa z faktów o podróży (bez AI): samolot, kraj w UE czy poza, morze, zimno/deszcz w prognozie,
      długość pobytu, dzieci w grupie… Zapisywana w podróży jako trip.prep = {pack:[{n, i:[{t, d}]}], docs:[{t, d, x}]}.
@@ -202,5 +238,5 @@
   function artRead(){ try{ return JSON.parse(root.localStorage?.getItem(ART_KEY)||'{}')||{}; }catch(e){ return {}; } }
   function artGet(key){ const v=artRead()[key]; return v&&Date.now()-v.at<ART_TTL?v:null; }
   function artPut(key, v){ try{ const all=artRead(); all[key]={...v, at:Date.now()}; const keys=Object.keys(all); if(keys.length>120) keys.sort((a,b)=>all[a].at-all[b].at).slice(0,keys.length-120).forEach(k=>delete all[k]); root.localStorage?.setItem(ART_KEY, JSON.stringify(all)); }catch(e){} }
-  root.PVD={PAINT_FILTER, artKey, artGet, artPut, prepDefaults, prepMerge, prepCount, prepHtml, STATES, STATE_LABEL, tzOffset, todayAt, daysBetween, lifecycle, nextActions, artUrl, fallbackArt, sceneSvg, heroHtml, stateMenuHtml, nextHtml, journeyHtml, exploreHtml, secondaryHtml, supportHtml, order, esc};
+  root.PVD={km, legEstimate, stayLeg, flowTag, PAINT_FILTER, artKey, artGet, artPut, prepDefaults, prepMerge, prepCount, prepHtml, STATES, STATE_LABEL, tzOffset, todayAt, daysBetween, lifecycle, nextActions, artUrl, fallbackArt, sceneSvg, heroHtml, stateMenuHtml, nextHtml, journeyHtml, exploreHtml, secondaryHtml, supportHtml, order, esc};
 })(typeof window!=='undefined'?window:globalThis);

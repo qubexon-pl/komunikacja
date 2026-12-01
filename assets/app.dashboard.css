@@ -6,6 +6,12 @@
 }
 [data-theme="dark"]{ --pv-explore-bg:#3a3020; --pv-stay-bg:#1d2b3d; --pv-nav-bg:#1e3326; --pv-budget-bg:#332b22; --pv-memories-bg:#2c2640; --pv-alert-bg:#3d2620;
   --pv-explore-ink:#FFD98A; --pv-stay-ink:#A9CBF5; --pv-nav-ink:#9FDCB3; --pv-budget-ink:#E4C7A4; --pv-memories-ink:#CBB8F2; --pv-alert-ink:#FFB59A; }
+/* System dark mode without a manual choice gets the same tokens as the dark theme toggle. */
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){ --pv-explore-bg:#3a3020; --pv-stay-bg:#1d2b3d; --pv-nav-bg:#1e3326; --pv-budget-bg:#332b22; --pv-memories-bg:#2c2640; --pv-alert-bg:#3d2620;
+  --pv-explore-ink:#FFD98A; --pv-stay-ink:#A9CBF5; --pv-nav-ink:#9FDCB3; --pv-budget-ink:#E4C7A4; --pv-memories-ink:#CBB8F2; --pv-alert-ink:#FFB59A; }
+  :root:not([data-theme="light"]) .tp-tag.tag-planned{background:#1e3326; color:#9FDCB3}
+  :root:not([data-theme="light"]) .dash .dash-flow .tp-flow .tp-point > small, :root:not([data-theme="light"]) .lp-go, :root:not([data-theme="light"]) .dash-flow-big{color:var(--ink)} }
+[data-theme="dark"] .dash .dash-flow .tp-flow .tp-point > small, [data-theme="dark"] .lp-go, [data-theme="dark"] .dash-flow-big{color:var(--ink)}
 .tp-dash{max-width:1180px; margin:0 auto}
 .dash{display:grid; gap:12px}
 .dash-h{margin:0 0 8px; font-size:.78rem; font-weight:800; letter-spacing:.04em; text-transform:uppercase; color:var(--ink-soft)}
@@ -59,11 +65,53 @@
 .dash-st{display:inline-flex; align-items:center; gap:4px; padding:1px 8px; border-radius:999px; font-size:.7rem; font-weight:800}
 .st-confirmed{background:#E6F4EA; color:#1F6B3A} .st-scheduled{background:var(--pv-stay-bg); color:var(--pv-stay-ink)} .st-estimated{background:var(--pv-explore-bg); color:var(--pv-explore-ink)} .st-missing{background:#EEF0F3; color:#55606E}
 .dash-flow{margin-top:8px} .dash-flow>summary{cursor:pointer; font-weight:700; font-size:.86rem; color:var(--pv-navy); padding:6px 0}
-/* Przebieg w rozwinięciu: pionowo, bez poziomego przewijania */
-.dash-flow .tp-flow{display:grid; grid-auto-flow:row; gap:6px; overflow:visible; padding:6px 0}
-.dash-flow .tp-conn{display:none}
-.dash-flow .tp-point{width:100%; min-width:0; display:grid; grid-template-columns:28px 90px 1fr; grid-template-areas:"i s b" "i x p"; align-items:center; text-align:left; gap:0 8px; padding:8px 10px}
-.dash-flow .tp-point>i{grid-area:i} .dash-flow .tp-point>small{grid-area:s} .dash-flow .tp-point>b{grid-area:b} .dash-flow .tp-point>span{grid-area:p; white-space:normal}
+/* Cały przebieg podróży: pionowa oś. Po lewej data i godzina, w środku linia z ikoną etapu, po prawej nazwa etapu,
+   miejsce, pogoda i etykieta stanu („zaplanowane”, „brak transferu”). Ta sama siatka na telefonie i komputerze,
+   więc etykiety nigdy nie nachodzą na daty. Selektory z .dash, żeby wygrać z poziomym paskiem z app.css/app.shell.css. */
+.dash .dash-flow .tp-flow{display:grid; grid-auto-flow:row; gap:0; overflow:visible; padding:6px 4px; justify-content:stretch; flex-wrap:nowrap; scroll-snap-type:none}
+.dash .dash-flow .tp-conn{display:none}
+.dash .dash-flow .tp-flow .tp-point{position:relative; width:100%; min-width:0; max-width:none; flex:none; display:grid; grid-template-columns:88px 36px minmax(0,1fr);
+  grid-template-areas:"b i s" "b i p" "b i w" "b i t"; align-items:start; justify-items:start; text-align:left; column-gap:8px; row-gap:1px; padding:10px 8px; border-radius:12px; scroll-snap-align:none}
+.dash .dash-flow .tp-flow .tp-point::before{content:''; position:absolute; left:calc(8px + 88px + 8px + 17px); top:0; bottom:0; width:2px; background:color-mix(in srgb,var(--pv-gold) 55%,var(--line)); z-index:0}
+.dash .dash-flow .tp-flow > .tp-point:first-child::before{top:22px} .dash .dash-flow .tp-flow > .tp-point:last-child::before{bottom:calc(100% - 22px)}
+/* Ikona etapu: kółko to ::after punktu (ikony z pakietu Podavo są maską na samym <i>, więc nie mogą mieć tła). */
+.dash .dash-flow .tp-flow .tp-point::after{content:''; position:absolute; left:calc(8px + 88px + 8px + 2px); top:10px; width:32px; height:32px; box-sizing:border-box; border-radius:50%; background:var(--pv-explore-bg); border:2px solid var(--pv-gold); z-index:0}
+.dash .dash-flow .tp-flow .tp-point > i{grid-area:i; position:relative; z-index:1; justify-self:center; width:16px; height:16px; margin-top:8px; font-size:15px; line-height:16px; text-align:center; color:var(--pv-explore-ink)}
+.dash .dash-flow .tp-flow .tp-point > small{grid-area:s; font-size:.95rem; font-weight:800; color:var(--pv-navy); line-height:1.25}
+.dash .dash-flow .tp-flow .tp-point > b{grid-area:b; justify-self:stretch; font-size:.86rem; font-weight:800; line-height:1.3; white-space:normal; overflow-wrap:anywhere; color:var(--ink); padding-top:6px}
+.dash .dash-flow .tp-flow .tp-point > span:not(.wx-chip){grid-area:p; max-width:100%; white-space:normal; overflow:visible; font-size:.84rem; color:var(--ink-soft); line-height:1.3; overflow-wrap:anywhere}
+.dash .dash-flow .tp-flow .tp-point > .wx-chip{grid-area:w; margin-top:4px}
+.dash .dash-flow .tp-flow .tp-point > .tp-tag{grid-area:t; margin-top:5px}
+.dash .dash-flow .tp-flow .tp-point.on{box-shadow:none; border-color:transparent; background:color-mix(in srgb,var(--pv-gold) 14%,transparent)}
+.dash .dash-flow .tp-flow .tp-point:hover{background:var(--soft)}
+.dash .dash-flow .tp-flow .tp-point.gap > i{color:var(--pv-alert-ink)} .dash .dash-flow .tp-flow .tp-point.gap::after{background:var(--pv-alert-bg); border-style:dashed; border-color:var(--pv-alert-ink)}
+.dash .dash-flow .tp-flow .tp-point.gap > small{color:var(--pv-alert-ink)}
+.dash .dash-flow .tp-flow .tp-point.tp-tour > i{color:var(--pv-nav-ink)} .dash .dash-flow .tp-flow .tp-point.tp-tour::after{background:var(--pv-nav-bg); border-color:#7DBB91}
+.dash .dash-flow .tp-flow .tp-point.soft > b{color:var(--ink-soft); font-weight:600}
+/* Etykieta stanu przy etapie (też w poziomym pasku bez pulpitu) */
+.tp-tag{display:inline-flex; align-items:center; gap:4px; padding:1px 8px; border-radius:999px; font-style:normal; font-size:.7rem; font-weight:800; line-height:1.6; white-space:nowrap}
+.tp-tag.tag-planned{background:#E6F4EA; color:#1F6B3A} .tp-tag.tag-scheduled{background:var(--pv-stay-bg); color:var(--pv-stay-ink)} .tp-tag.tag-estimated{background:var(--pv-explore-bg); color:var(--pv-explore-ink)}
+.tp-tag.tag-miss{background:var(--pv-alert-bg); color:var(--pv-alert-ink)}
+[data-theme="dark"] .tp-tag.tag-planned{background:#1e3326; color:#9FDCB3}
+.tp-flow:not(.dash .tp-flow) .tp-point .tp-tag{margin-top:3px; align-self:flex-start}
+/* Mapa podróży nad osią */
+.dash-flow-mapbox{position:relative; margin:4px 0 10px}
+.dash .dash-flow-map .tp-map{height:280px; margin:0; border-radius:14px}
+.dash-flow-big{position:absolute; top:10px; right:10px; z-index:500; display:grid; place-items:center; width:38px; height:38px; border:1px solid var(--line); border-radius:10px; background:var(--bg-alt); color:var(--pv-navy); box-shadow:var(--shadow-soft); cursor:pointer}
+@media (max-width:560px){ .dash .dash-flow-map .tp-map{height:220px} .dash .dash-flow .tp-flow .tp-point{grid-template-columns:70px 34px minmax(0,1fr); padding:10px 4px}
+  .dash .dash-flow .tp-flow .tp-point::before{left:calc(4px + 70px + 8px + 16px)} .dash .dash-flow .tp-flow .tp-point::after{left:calc(4px + 70px + 8px + 1px)} }
+/* Planowanie brakującego odcinka (okno etapu) */
+.lp-lead{display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin:10px 0 8px; font-size:.86rem}
+.lp-note{margin:4px 0; font-size:.8rem; color:var(--ink-soft)}
+.lp-opts{display:grid; gap:8px}
+.lp-opt{display:grid; grid-template-columns:38px minmax(0,1fr) auto; align-items:center; gap:10px; width:100%; padding:10px 12px; border:1px solid var(--line); border-radius:14px; background:var(--bg-alt); color:var(--ink); text-align:left; font:inherit; cursor:pointer}
+.lp-opt:hover,.lp-opt:focus-visible{border-color:var(--pv-gold); background:color-mix(in srgb,var(--pv-gold) 10%,var(--bg-alt))}
+.lp-ic{display:grid; place-items:center; width:38px; height:38px; border-radius:12px; background:var(--pv-stay-bg); color:var(--pv-stay-ink)}
+.lp-tx{display:grid; gap:2px; min-width:0} .lp-tx b{font-size:.9rem} .lp-tx small{font-size:.78rem; color:var(--ink-soft)} .lp-tx .tr-seq{display:flex; flex-wrap:wrap; align-items:center; gap:3px; margin-top:2px}
+.lp-go{font-size:.78rem; font-weight:800; color:var(--pv-navy); white-space:nowrap}
+.lp-saved{display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:10px; margin-top:10px; padding:10px 12px; border-radius:14px; background:color-mix(in srgb,#2E9E5B 8%,var(--bg-alt)); border:1px solid color-mix(in srgb,#2E9E5B 30%,var(--line))}
+.lp-saved div{display:grid} .lp-saved small{color:var(--ink-soft); font-size:.78rem}
+@media (max-width:420px){ .lp-opt{grid-template-columns:34px minmax(0,1fr)} .lp-go{display:none} .lp-saved{grid-template-columns:auto minmax(0,1fr)} .lp-saved .btn-ghost{grid-column:1/-1; justify-self:start} }
 /* Plan zwiedzania — wyróżniona karta */
 .dash-explore{position:relative; display:grid; grid-template-columns:110px 1fr; gap:12px; align-items:center; padding:14px; border-radius:18px; background:var(--pv-explore-bg); color:var(--ink)}
 .dash-explore-ill{width:110px; height:auto}

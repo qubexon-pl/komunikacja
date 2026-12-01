@@ -92,5 +92,6 @@
     return `<li class="mt-row${v.nearest?' nearest':''}" data-mt-open="${esc(v.key)}" tabindex="0"><img src="${esc(v.art||v.scene)}" alt="" loading="lazy" class="${v.art?'painted':''}" referrerpolicy="no-referrer">
       <span class="mt-rowtx"><b>${esc(v.title)}</b><small>${esc([v.dates, v.nights?t(`${v.nights} n.`,`${v.nights} n.`):'', v.dest].filter(Boolean).join(' · '))}</small></span>${v.countdown?`<span class="mt-rowcd">${esc(v.countdown)}</span>`:''}${st}${menuHtml(v, menu, t)}</li>`;
   }
-  root.PVT={readiness, group, exploreAgg, exploreText, cardHtml, rowHtml, menuHtml, readyChip, STATUS_TX};
+  // app.transport.js also publishes PVT (route cards, timelines): add to it instead of replacing it.
+  root.PVT=Object.assign(root.PVT||{}, {readiness, group, exploreAgg, exploreText, cardHtml, rowHtml, menuHtml, readyChip, STATUS_TX});
 })(typeof window!=='undefined'?window:globalThis);
