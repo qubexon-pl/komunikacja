@@ -32,6 +32,8 @@ Bus and PKS pages list every departure from a stop for today or the next six day
 
 Trips by plane are planned between any two places: a Polish address, or a city anywhere in Europe (typed by name, such as "Zurych", "Lizbona" or "Ryga", or by airport code). The planner looks for flights from the airports nearest the start (within the chosen radius) to the airports within 200 km of the destination, and ranks them by the whole journey, including the trip to and from the airport. In a multi-stop trip each stage can start abroad, for example Barcelona to Rome.
 
+Cities with several airports are listed in `src/airport-cities.js` (London: Heathrow, Gatwick, Stansted, Luton, City and Southend; Paris, Rome, Milan, Stockholm, Oslo, Brussels, Barcelona and others). A destination within 60 km of such a city's centre is searched at every one of its airports, and the planner suggests "Londyn – wszystkie lotniska". When none of the destination's airports has a direct flight from the airports within the radius, the planner offers the nearest airports that do, with their distance.
+
 Airports come from the built-in list in `src/airports.js`, which covers the capitals and main holiday and business airports of Europe, and from the route lists of Ryanair and Wizz Air, refreshed weekly. Fares come from three sources:
 
 1. **Ryanair** through its public fare finder and timetable (`src/ryanair-api.js`). No key is needed; `RYANAIR_API=off` turns it off.

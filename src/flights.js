@@ -3,6 +3,7 @@
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const { AIRPORTS, BY_CODE, addAirports, airportLabel, airportsNear, kmBetween: kmPoints } = require("./airports");
+const { airportCities, metroNear } = require("./airport-cities");
 
 const WINDOW_DAYS = 14;
 const CITY_KM = 70; // airports this close in one country serve the same place
@@ -23,8 +24,13 @@ const ORIGIN_AIRPORT_KM = 600;
 // "Any distance" in the planner: every airport the app knows, nearest first.
 const ANY_RADIUS_KM = 5000;
 const TRIP_ORIGINS = 3;
-const TRIP_MAX_PAIRS = 6;
+const TRIP_MAX_PAIRS = 8;
 const DEST_AIRPORT_KM = 200;
+// Airports asked about at the destination: every airport of a city with several (airport-cities.js), plus the
+// nearest few. When none of them has a direct flight from the start, the nearest airports that do (up to this far).
+const DEST_NEAREST = 3;
+const ALTERNATIVE_KM = 600;
+const ALTERNATIVES = 4;
 const ROAD_FACTOR = 1.25;
 const GROUND_PLN_PER_KM = 0.6;
 const MAX_RESULTS = 200;
@@ -304,6 +310,16 @@ function dayPrices(outbound, returns, date) {
   return days;
 }
 
+// The airports of the destination: all within DEST_AIRPORT_KM (nearest first), and the ones a trip search asks the
+// airlines about (main): the nearest few, plus every airport of the city when the place lies in a multi-airport city.
+function destinationAirports(dest) {
+  const near = airportsNear(dest, DEST_AIRPORT_KM);
+  const metro = metroNear(dest);
+  const inMetro = new Set(metro ? metro.airports : []);
+  const main = near.filter((airport, i) => i < DEST_NEAREST || inMetro.has(airport.code));
+  return { near, main, metro };
+}
+
 function createFlightStore({ database, file = process.env.FLIGHT_FARES_FILE || "", readFile = readFareFile, statFile = lastChange, now = () => new Date(), checkIntervalMs = CHECK_INTERVAL_MS }) {
   let fares = [];
   let lastModified = 0;
@@ -447,6 +463,7 @@ function createFlightStore({ database, file = process.env.FLIGHT_FARES_FILE || "
       days: [...days].sort(([a], [b]) => a.localeCompare(b)).map(([day, cheapest]) => ({ day, cheapest })),
       collectedAt: stamps.length ? new Date(Math.max(...stamps)).toISOString() : null,
       ...summarize(all),
+      cities: airportCities(),
     };
   }
 
@@ -454,7 +471,7 @@ function createFlightStore({ database, file = process.env.FLIGHT_FARES_FILE || "
   // radius: how far from the start the traveller is willing to go to an airport (km), at most ORIGIN_AIRPORT_KM.
   function options({ origin, dest, date = "", back = "", radius = ORIGIN_AIRPORT_KM, prefer = "" }) {
     const originAirports = airportsNear(origin, Math.min(Math.max(Number(radius) || ORIGIN_AIRPORT_KM, 30), ANY_RADIUS_KM));
-    const destAirports = airportsNear(dest, DEST_AIRPORT_KM);
+    const { near: destAirports, main: destMain, metro } = destinationAirports(dest);
     const all = current();
     const day = date || today();
     const outbound = rankFares(all, originAirports, destAirports);
@@ -488,6 +505,11 @@ function createFlightStore({ database, file = process.env.FLIGHT_FARES_FILE || "
     const first = firstFromCode ? { from: firstFromCode, fromLabel: airportLabel(firstFromCode), preferred: firstFromCode === prefer, fare: firstFare ? presentFare(timed(firstFare)) : null } : null;
     // The next flight after the chosen day from any airport within the radius, for "nothing that day, try …".
     const nextFare = toDest.find((fare) => originCodes.has(fare.from) && fare.day > (date || "") && !fare.priceUnknown);
+    // Destination airports with a direct flight from an airport within the radius (route list or a stored fare).
+    const servedDest = new Map();
+    const serve = (from, to) => { if (originCodes.has(from) && !originCodes.has(to)) (servedDest.get(to) || servedDest.set(to, new Set()).get(to)).add(from); };
+    for (const route of network.routes) serve(route.from, route.to);
+    for (const fare of all) serve(fare.from, fare.to);
     return {
       suggested: suggested?.from && suggested?.to ? suggested : null,
       options: (back ? pairReturns(onDay, returns, back) : onDay).slice(0, MAX_RESULTS).map(timedTrip),
@@ -500,7 +522,12 @@ function createFlightStore({ database, file = process.env.FLIGHT_FARES_FILE || "
       days: perAirline(outbound, returns, (o, r) => dayPrices(o, r, day, back)),
       backDays: perAirline(outbound, returns, (o, r) => backDayPrices(o, r, day, back)),
       originAirports: originAirports.slice(0, 12),
-      destAirports: destAirports.slice(0, 3),
+      // The destination's airports the search covers (every airport of a multi-airport city), each marked when a
+      // direct flight from an airport within the radius is known; and the nearest airports with such a flight.
+      destAirports: destMain.map((airport) => ({ ...airport, served: servedDest.has(airport.code) })),
+      destCity: metro ? { city: metro.city, country: metro.country, airports: metro.airports.filter((code) => destMain.some((a) => a.code === code)) } : null,
+      alternatives: airportsNear(dest, ALTERNATIVE_KM).filter((airport) => servedDest.has(airport.code)).slice(0, ALTERNATIVES)
+        .map(({ code, city, country, lat, lon, km }) => ({ code, city, country, lat, lon, km, from: [...servedDest.get(code)].slice(0, 4) })),
     };
   }
 
@@ -580,17 +607,25 @@ function createFlightStore({ database, file = process.env.FLIGHT_FARES_FILE || "
   // Routes worth asking the airlines about for one trip: from the nearest airports that fly to the destination at all.
   function tripPairs({ origin, dest, prefer = "", radius = ORIGIN_AIRPORT_KM }) {
     const origins = airportsNear(origin, Math.min(Math.max(Number(radius) || ORIGIN_AIRPORT_KM, 30), ORIGIN_AIRPORT_KM));
-    const dests = new Set(airportsNear(dest, DEST_AIRPORT_KM).slice(0, 3).map((airport) => airport.code));
+    const { near, main } = destinationAirports(dest);
     if (!network.routes.length) {
-      return origins.slice(0, 2).flatMap((airport) => [...dests].slice(0, 2).map((to) => ({ from: airport.code, to, airlines: ["RYANAIR", "WIZZ"] })));
+      return origins.slice(0, 2).flatMap((airport) => main.slice(0, 2).map((to) => ({ from: airport.code, to: to.code, airlines: ["RYANAIR", "WIZZ"] })));
     }
     // A preferred airport of the traveller is always asked about, ahead of the nearest ones.
     const ordered = prefer ? [...origins.filter((airport) => airport.code === prefer), ...origins.filter((airport) => airport.code !== prefer)] : origins;
-    const served = ordered.filter((airport) => network.routes.some((route) => route.from === airport.code && dests.has(route.to))).slice(0, TRIP_ORIGINS);
-    return served
-      .flatMap((airport) => network.routes.filter((route) => route.from === airport.code && dests.has(route.to)))
-      .slice(0, TRIP_MAX_PAIRS)
-      .map((route) => ({ from: route.from, to: route.to, airlines: [...route.airlines] }));
+    const pairsTo = (destList) => {
+      const rank = new Map(destList.map((airport, i) => [airport.code, i]));
+      const served = ordered.filter((airport) => network.routes.some((route) => route.from === airport.code && rank.has(route.to))).slice(0, TRIP_ORIGINS);
+      return served
+        .flatMap((airport) => network.routes.filter((route) => route.from === airport.code && rank.has(route.to)).sort((a, b) => rank.get(a.to) - rank.get(b.to)))
+        .slice(0, TRIP_MAX_PAIRS)
+        .map((route) => ({ from: route.from, to: route.to, airlines: [...route.airlines] }));
+    };
+    // No direct flight to the destination's own airports: the nearest airports within DEST_AIRPORT_KM that have one.
+    const own = pairsTo(main);
+    if (own.length) return own;
+    const flown = near.filter((airport) => network.routes.some((route) => route.to === airport.code && ordered.some((o) => o.code === route.from)));
+    return pairsTo(flown.slice(0, 2));
   }
 
   // Routes for the fare API, which knows every airline: the nearest airports at both ends, whether or not Ryanair or
@@ -598,7 +633,10 @@ function createFlightStore({ database, file = process.env.FLIGHT_FARES_FILE || "
   function apiPairs({ origin, dest, prefer = "", radius = ORIGIN_AIRPORT_KM, perEnd = 2 }) {
     const near = airportsNear(origin, Math.min(Math.max(Number(radius) || ORIGIN_AIRPORT_KM, 30), ORIGIN_AIRPORT_KM));
     const origins = [...near.filter((airport) => airport.code === prefer), ...near.filter((airport) => airport.code !== prefer)].slice(0, perEnd);
-    const dests = airportsNear(dest, DEST_AIRPORT_KM).slice(0, perEnd);
+    // In a multi-airport city the main hubs first (Heathrow, Gatwick), not the airport nearest the spot.
+    const { near: around, metro } = destinationAirports(dest);
+    const hubs = metro ? metro.airports.map((code) => around.find((airport) => airport.code === code)).filter(Boolean) : [];
+    const dests = [...hubs, ...around.filter((airport) => !hubs.includes(airport))].slice(0, perEnd);
     return origins.flatMap((a) => dests.filter((b) => b.code !== a.code).map((b) => ({ from: a.code, to: b.code, airlines: [] })));
   }
 
