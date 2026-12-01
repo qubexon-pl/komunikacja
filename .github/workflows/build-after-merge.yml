@@ -50,10 +50,12 @@ jobs:
           rm -rf node_modules
           npm ci --omit=dev
           mkdir -p package
-          cp -r src assets data database index.html login.html welcome.html package.json package-lock.json node_modules package/
+          cp -r src assets data database index.html login.html welcome.html admin.html package.json package-lock.json node_modules package/
           cd package
           # The packaged server must load all its modules (a missing one crashes it and Azure answers 503).
           node -e "require('./src/server.js')"
+          # Every page the server serves must be in the package, or it answers "Not found." (the admin page once was missing).
+          for page in index.html login.html welcome.html admin.html; do test -f "$page" || { echo "::error::$page is missing from the package"; exit 1; }; done
           zip -qr ../podavo-voyage.zip .
 
       - uses: actions/upload-artifact@v4
