@@ -57,3 +57,64 @@ test("Sprawdź agenta runs the real feature once and names the failing step", as
   await agents.set({ day: { enabled: false } }, {});
   assert.equal((await agents.test("day", { dayPlanner: { enabled: () => true } })).step, "off");
 });
+
+const { createFoundryAgents, parseJsonText } = require("../src/foundry-agent");
+const { normalizeFoundry } = require("../src/ai-agents");
+const PROJECT = "https://podavo.services.ai.azure.com/api/projects/podavo";
+const foundryFetch = (routes) => {
+  const calls = [];
+  const fetchSource = async (url, init) => {
+    calls.push({ url, body: JSON.parse(init.body), headers: init.headers });
+    const r = routes(url, calls.length);
+    return { ok: r.status < 400, status: r.status, json: async () => r.body };
+  };
+  return { calls, fetchSource };
+};
+
+test("a Foundry agent is called by name on its endpoint, with the app's rules as a developer message", async () => {
+  const { calls, fetchSource } = foundryFetch(() => ({ status: 200, body: { status: "completed", output: [{ type: "message", content: [{ type: "output_text", text: "```json\n{\"ok\":true}\n```" }] }] } }));
+  const f = createFoundryAgents({ project: () => ({ endpoint: PROJECT, apiKey: "k1" }), env: {}, fetchSource });
+  assert.deepEqual(await f.ask({ agent: "podavo-voyage-trip", version: "1", system: "Rules.", user: "{}", schema: { type: "object" } }), { ok: true });
+  assert.equal(calls[0].url, `${PROJECT}/agents/podavo-voyage-trip/endpoint/protocols/openai/responses?api-version=v1`);
+  assert.equal(calls[0].headers["api-key"], "k1");
+  assert.equal(calls[0].body.input[0].role, "developer");
+  assert.match(calls[0].body.input[0].content, /Rules\.[\s\S]*JSON schema/);
+  assert.equal(f.status().auth, "api-key");
+  assert.equal(JSON.stringify(f.status()).includes("k1"), false);
+});
+
+test("when the agent endpoint is missing the project route is used with the agent's name and version", async () => {
+  const { calls, fetchSource } = foundryFetch((url, n) => (n === 1 ? { status: 404, body: { error: { message: "nope" } } } : { status: 200, body: { output_text: "{\"a\":1}" } }));
+  const f = createFoundryAgents({ project: () => ({ endpoint: PROJECT, apiKey: "k" }), env: {}, fetchSource });
+  assert.deepEqual(await f.ask({ agent: "podavo-voyage-trip", version: "1", user: "x" }), { a: 1 });
+  assert.equal(calls[1].url, `${PROJECT}/openai/v1/responses`);
+  assert.deepEqual(calls[1].body.agent_reference, { type: "agent_reference", name: "podavo-voyage-trip", version: "1" });
+  const { fetchSource: denied } = foundryFetch(() => ({ status: 401, body: { error: { message: "bad key" } } }));
+  const err = await createFoundryAgents({ project: () => ({ endpoint: PROJECT, apiKey: "k" }), env: {}, fetchSource: denied }).ask({ agent: "x", user: "" }).catch((e) => e);
+  assert.equal(stepOf(err), "auth");
+  assert.equal(parseJsonText("Here: {\"b\":2} done").b, 2);
+});
+
+test("an agent with a Foundry name answers through Foundry; the panel validates the project and keeps the key", async () => {
+  const { calls, fetchSource } = foundryFetch(() => ({ status: 200, body: { output_text: "{\"answer\":\"Wawel\",\"places\":[]}" } }));
+  const agents = createAiAgents({ env: {}, fetchSource });
+  await agents.set({ ask: { foundryAgent: "podavo-voyage-trip", foundryVersion: "1" } }, {}, { endpoint: PROJECT, apiKey: "secret" });
+  const llm = fakeLlm(new Error("the model must not be called"));
+  const view = agents.wrap(llm, "ask");
+  assert.equal(view.prefersData(), true);
+  assert.equal(view.label(), "Foundry Agent (podavo-voyage-trip v1)");
+  assert.deepEqual(await view.askJson({ name: "q", system: "Base.", user: "{}", schema: {} }), { answer: "Wawel", places: [] });
+  assert.equal(llm.calls.length, 0);
+  assert.equal(calls.length, 1);
+  const r = agents.report();
+  assert.equal(r.agents.find((a) => a.key === "ask").via, "foundry");
+  assert.equal(r.foundry.hasPanelKey, true);
+  assert.equal(JSON.stringify(r).includes("secret"), false);
+  await agents.set({ ask: { foundryAgent: "podavo-voyage-trip" } }, {}, { endpoint: PROJECT });
+  assert.equal(agents.report().foundry.hasPanelKey, true, "an empty key field keeps the saved key");
+  assert.throws(() => normalizeFoundry({ endpoint: "http://x/api/projects/p" }), /Adres projektu/);
+  await assert.rejects(agents.set({ ask: { foundryAgent: "zła nazwa!" } }, {}), /nieprawidłowe znaki/);
+  const plain = createAiAgents({ env: {} });
+  await plain.set({ ask: { foundryAgent: "podavo-voyage-trip" } }, {});
+  assert.equal((await plain.test("ask", { cityAsk: { enabled: () => true } })).step, "config");
+});

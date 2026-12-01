@@ -1,0 +1,107 @@
+"use strict";
+
+// Microsoft Foundry prompt agents, called the way Podavo Clean calls podavo-moderator and podavo-clean-estimator
+// (tidy/react/server/llm.ts askAgent): the agent lives in the Foundry project with its own model and instructions;
+// the app sends one request through the Responses API and reads the JSON in its text answer. Each call is a fresh
+// response: nothing is shared between travellers or requests.
+//
+//   POST {project}/agents/{name}/endpoint/protocols/openai/responses?api-version=v1   (role "Foundry Agent Consumer")
+//   and, when that route does not exist (404), the project route with an agent reference (name and version):
+//   POST {project}/openai/v1/responses  { agent_reference: { type: "agent_reference", name, version }, input }
+//
+// The app's own rules and the JSON contract go with every request as a developer message, so the agent's
+// instructions in Foundry may stay short (tone, language, house style): the app's contract always applies.
+//
+// Project and sign-in (Admin → AI → Agenci AI, or the environment, under VOYAGE_*, TIDY_* or the bare name):
+//   FOUNDRY_PROJECT_ENDPOINT   https://{resource}.services.ai.azure.com/api/projects/{project}
+//   FOUNDRY_TENANT_ID + FOUNDRY_CLIENT_ID + FOUNDRY_CLIENT_SECRET   a service principal (as in Clean), else
+//   FOUNDRY_AGENT_API_KEY      a key of the Foundry resource (or the key saved in the panel), else
+//   (none)                     the web app's managed identity, which needs "Azure AI User" on the project.
+
+const PREFIXES = ["VOYAGE_", "TIDY_", ""];
+
+class AgentHttpError extends Error {
+  constructor(message, status) { super(message); this.name = "AgentHttpError"; this.status = status; }
+}
+
+// The JSON object in an agent's text answer (it may wrap it in a code fence or a sentence).
+function parseJsonText(text) {
+  const t = String(text).trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
+  try { return JSON.parse(t); } catch {
+    const a = t.indexOf("{"), b = t.lastIndexOf("}");
+    if (a >= 0 && b > a) return JSON.parse(t.slice(a, b + 1));
+    throw new Error("agent: the answer is not JSON");
+  }
+}
+// The text of a Responses API answer.
+function responseText(body) {
+  if (typeof body?.output_text === "string" && body.output_text) return body.output_text;
+  const parts = [];
+  for (const item of Array.isArray(body?.output) ? body.output : [])
+    for (const c of Array.isArray(item?.content) ? item.content : []) {
+      if (c?.type === "output_text" && typeof c.text === "string") parts.push(c.text);
+      else if (c?.type === "refusal") throw Object.assign(new Error("agent: refusal"), { refusal: true });
+    }
+  return parts.join("");
+}
+function responsesUrl(base, version) {
+  const u = new URL(base);
+  if (!/\/responses\/?$/.test(u.pathname)) u.pathname = `${u.pathname.replace(/\/+$/, "")}/responses`;
+  if (!u.searchParams.has("api-version")) u.searchParams.set("api-version", version || "v1");
+  return u.toString();
+}
+
+// project(): { endpoint, apiKey } from the panel (may be empty: then the environment).
+function createFoundryAgents({ project = () => ({}), env = process.env, fetchSource = fetch, credential = null } = {}) {
+  const get = (name) => { for (const p of PREFIXES) { const v = String(env[p + name] || "").trim(); if (v) return v; } return ""; };
+  const endpoint = () => String(project().endpoint || get("FOUNDRY_PROJECT_ENDPOINT")).trim().replace(/\/+$/, "");
+  const servicePrincipal = () => !!(get("FOUNDRY_TENANT_ID") && get("FOUNDRY_CLIENT_ID") && get("FOUNDRY_CLIENT_SECRET"));
+  const apiKey = () => String(project().apiKey || get("FOUNDRY_AGENT_API_KEY")).trim();
+  const auth = () => (servicePrincipal() ? "service-principal" : apiKey() ? "api-key" : "managed-identity");
+  let tokenFor = null, tokenKind = "";
+  async function headers() {
+    const h = { "content-type": "application/json" };
+    if (auth() === "api-key") { h["api-key"] = apiKey(); return h; }
+    if (!tokenFor || tokenKind !== auth()) {
+      const identity = require("@azure/identity");
+      const cred = credential || (servicePrincipal()
+        ? new identity.ClientSecretCredential(get("FOUNDRY_TENANT_ID"), get("FOUNDRY_CLIENT_ID"), get("FOUNDRY_CLIENT_SECRET"))
+        : new identity.DefaultAzureCredential());
+      tokenFor = identity.getBearerTokenProvider(cred, "https://ai.azure.com/.default");
+      tokenKind = auth();
+    }
+    h.authorization = `Bearer ${await tokenFor()}`;
+    return h;
+  }
+
+  // ask: { agent, version, name, system, user, schema, timeoutMs } → the parsed JSON answer.
+  async function ask({ agent, version = "", name = "agent", system = "", user = "", schema = null, timeoutMs = 60000 }) {
+    const project = endpoint();
+    if (!project) throw new Error(`${name}: set the Foundry project endpoint (no model configured)`);
+    if (!agent) throw new Error(`${name}: no agent configured`);
+    const rules = `${system}${schema ? `\n\nAnswer with one JSON object only (no prose, no code fence) that follows this JSON schema:\n${JSON.stringify(schema)}` : ""}`;
+    const input = [{ role: "developer", content: rules }, { role: "user", content: user }];
+    const h = await headers();
+    const post = (url, payload) => fetchSource(url, { method: "POST", headers: h, body: JSON.stringify(payload), signal: AbortSignal.timeout(timeoutMs) });
+    let via = "agent endpoint";
+    let res = await post(responsesUrl(`${project}/agents/${encodeURIComponent(agent)}/endpoint/protocols/openai`), { input });
+    if (res.status === 404) {
+      via = "project route";
+      res = await post(`${project}/openai/v1/responses`, { agent_reference: { type: "agent_reference", name: agent, ...(version ? { version: String(version) } : {}) }, input });
+    }
+    const body = await res.json().catch(() => null);
+    if (body?.error?.code === "content_filter" || body?.incomplete_details?.reason === "content_filter") throw Object.assign(new Error(`${name}: content filter`), { refusal: true });
+    if (!res.ok) throw new AgentHttpError(`${name}: Foundry agent ${agent} (${via}): HTTP ${res.status} ${body?.error?.message || ""}`.trim(), res.status);
+    if (body?.status === "failed") throw new Error(`${name}: Foundry agent failed ${body?.error?.message || ""}`.trim());
+    const text = responseText(body);
+    if (!text) throw new Error(`${name}: Foundry agent gave no text (status ${body?.status})`);
+    return parseJsonText(text);
+  }
+
+  // For the admin page: what is set, never a secret.
+  const status = () => ({ endpoint: endpoint(), fromPanel: !!project().endpoint, auth: auth(), hasPanelKey: !!project().apiKey,
+    env: { FOUNDRY_PROJECT_ENDPOINT: !!get("FOUNDRY_PROJECT_ENDPOINT"), FOUNDRY_TENANT_ID: !!get("FOUNDRY_TENANT_ID"), FOUNDRY_CLIENT_ID: !!get("FOUNDRY_CLIENT_ID"), FOUNDRY_CLIENT_SECRET: !!get("FOUNDRY_CLIENT_SECRET") } });
+  return { ask, status, configured: () => !!endpoint() };
+}
+
+module.exports = { AgentHttpError, createFoundryAgents, parseJsonText, responseText, responsesUrl };

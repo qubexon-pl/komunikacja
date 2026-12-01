@@ -320,6 +320,31 @@ function placeOut(ref, p) {
   };
 }
 
+// Interests → OpenStreetMap kinds, for the data a Foundry prompt agent gets up front.
+const INTEREST_SEARCH = { museums: ["museum"], history: ["sight"], architecture: ["sight"], art: ["museum"], food: ["food"], cafes: ["cafe"], nightlife: ["nightlife"], nature: ["park", "nature"], views: ["view"], shopping: ["shopping"], kids: ["family"], sport: ["activity"], religious: ["sight"], hidden: ["sight", "view"] };
+const DATA_NOTE = `
+
+Tools are not available in this request. The app has already run them for you and put their results in "data" of the user message: data.attractions (list_attractions), data.places (search_places around the stay or the centre, for the traveller's interests and food) and data.weather (get_weather). Use only refs from "data" or "inPlan". You cannot run check_day: keep each day compact (places close to each other, the stay first), and the app will order the stops and work out the times itself.`;
+
+// A Foundry prompt agent answers once and cannot call the app's tools, so the tools run first and their results go with the request.
+async function gatherData(input, registry, deps) {
+  const byName = new Map(tools(input, registry, deps).map((t) => [t.name, t]));
+  const trace = [];
+  const run = async (name, args) => {
+    const started = Date.now();
+    try { const out = await byName.get(name).run(args); trace.push({ tool: name, ms: Date.now() - started }); return out; }
+    catch (error) { trace.push({ tool: name, ms: Date.now() - started, error: String(error?.message || error).slice(0, 200) }); return { error: "not available" }; }
+  };
+  const at = input.home || input.centre;
+  const categories = [...new Set([...input.form.interests.flatMap((i) => INTEREST_SEARCH[i] || []), "food", "cafe"])].slice(0, 6);
+  const [attractions, places, weather] = await Promise.all([
+    run("list_attractions", { kind: "all" }),
+    run("search_places", { categories, lat: at.lat, lon: at.lon, radius_m: 2500 }),
+    run("get_weather", {}),
+  ]);
+  return { data: { attractions: attractions.places || [], places: places.places || [], weather: weather.days || [] }, trace };
+}
+
 function createPlanAgent({ llm, nearby = null, forecast = null, now = Date.now } = {}) {
   const used = new Map();
   function allow(userId) {
@@ -331,7 +356,7 @@ function createPlanAgent({ llm, nearby = null, forecast = null, now = Date.now }
   }
 
   async function generate(userId, body = {}) {
-    if (!llm?.enabled() || !llm.runAgent) throw bad("Agent AI nie jest włączony na tym serwerze.", 503);
+    if (!llm?.enabled() || !(llm.runAgent || llm.prefersData?.())) throw bad("Agent AI nie jest włączony na tym serwerze.", 503);
     const input = cleanInput(body);
     if (!allow(userId)) throw bad(`Agent AI może przygotować plan ${PER_USER_PER_HOUR} razy na godzinę. Spróbuj ponownie później.`, 429);
     const registry = new Map();
@@ -344,7 +369,11 @@ function createPlanAgent({ llm, nearby = null, forecast = null, now = Date.now }
     };
     let run;
     try {
-      run = await llm.runAgent({
+      if (llm.prefersData?.()) {
+        const { data, trace } = await gatherData(input, registry, { nearby, forecast });
+        const result = await llm.askJson({ name: "sightseeing_plan", system: SYSTEM + DATA_NOTE, user: JSON.stringify({ ...context, data }), schema: SCHEMA, maxTokens: 16000, effort: "medium", timeoutMs: 150000 });
+        run = { result, trace };
+      } else run = await llm.runAgent({
         name: "sightseeing_plan", system: SYSTEM, user: JSON.stringify(context), schema: SCHEMA,
         tools: tools(input, registry, { nearby, forecast }), maxSteps: MAX_STEPS, effort: "medium", maxTokens: 16000, timeoutMs: 150000,
       });
@@ -359,7 +388,7 @@ function createPlanAgent({ llm, nearby = null, forecast = null, now = Date.now }
     return { ...plan, form: input.form, city: input.city, steps: run.trace, model: run.model || llm.model(), provider: llm.label?.() || "" };
   }
 
-  return { generate, enabled: () => !!(llm?.enabled() && llm.runAgent) };
+  return { generate, enabled: () => !!(llm?.enabled() && (llm.runAgent || llm.prefersData?.())) };
 }
 
 module.exports = { createPlanAgent, cleanInput, cleanForm, sanitize, tools, SCHEMA, SYSTEM, INTERESTS, PER_USER_PER_HOUR, MAX_STEPS };

@@ -14,6 +14,8 @@ const AGENTS = {
   day: { title: "Planer dni", what: "Rozkłada zebrane miejsca na dni w „Moich miejscach”.", name: "Planer Podavo", timeoutSec: 90 },
 };
 const KEYS = Object.keys(AGENTS);
+const { createFoundryAgents } = require("./foundry-agent");
+const AGENT_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$/;
 
 const clampInt = (v, min, max, fallback) => { const n = Number(v); return Number.isInteger(n) && n >= min && n <= max ? n : fallback; };
 const line = (v, max) => (typeof v === "string" ? v.replace(/[\u0000-\u001f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, max) : "");
@@ -29,16 +31,34 @@ function normalizeAgents(input) {
       name: line(a.name, 40) || d.name,
       timeoutSec: clampInt(a.timeoutSec, 10, 300, d.timeoutSec),
       instructions: typeof a.instructions === "string" ? a.instructions.replace(/\r/g, "").trim().slice(0, 1000) : "",
+      // A Microsoft Foundry prompt agent that answers for this feature instead of the model set above ("" = the model).
+      foundryAgent: typeof a.foundryAgent === "string" && AGENT_NAME.test(a.foundryAgent.trim()) ? a.foundryAgent.trim() : "",
+      foundryVersion: /^\d{1,6}$/.test(String(a.foundryVersion ?? "").trim()) ? String(a.foundryVersion).trim() : "",
     };
+    if (typeof a.foundryAgent === "string" && a.foundryAgent.trim() && !out[key].foundryAgent) throw Object.assign(new Error(`Nazwa agenta Foundry „${a.foundryAgent.trim().slice(0, 40)}” ma nieprawidłowe znaki (litery, cyfry, - _ .).`), { name: "PlanError", statusCode: 400 });
   }
   return out;
+}
+
+// The Foundry project of the agents; the key is kept unless a new one comes or it is cleared.
+function normalizeFoundry(input, previous = {}) {
+  const o = input && typeof input === "object" ? input : {};
+  const endpoint = typeof o.endpoint === "string" ? o.endpoint.trim().replace(/\/+$/, "") : "";
+  if (endpoint) {
+    let url = null;
+    try { url = new URL(endpoint); } catch { url = null; }
+    if (!url || url.protocol !== "https:" || !/\/api\/projects\/[^/]+$/.test(url.pathname)) throw Object.assign(new Error("Adres projektu Foundry: https://{zasób}.services.ai.azure.com/api/projects/{projekt}"), { name: "PlanError", statusCode: 400 });
+  }
+  const key = typeof o.apiKey === "string" ? o.apiKey.trim() : "";
+  if (key && (key.length > 200 || /\s/.test(key))) throw Object.assign(new Error("Klucz Foundry ma nieprawidłowy format."), { name: "PlanError", statusCode: 400 });
+  return { endpoint, apiKey: o.apiKeyClear === true ? "" : key || previous.apiKey || "" };
 }
 
 // Which step a failure belongs to (the same words as Clean's "Sprawdź połączenie").
 function stepOf(error) {
   const m = String(error?.message || error || "");
   if (error?.refusal) return "refused";
-  if (/no model configured|nie jest włączon|set the model/i.test(m)) return "config";
+  if (/no model configured|no agent configured|project endpoint|nie jest włączon|set the model/i.test(m)) return "config";
   if (/HTTP 40[13]|credential|token|AADSTS|authenticat|unauthori[sz]ed|forbidden|api.?key/i.test(m)) return "auth";
   if (/timeout|timed out|aborted/i.test(m)) return "timeout";
   if (/JSON|Unexpected token/i.test(m)) return "format";
@@ -46,8 +66,10 @@ function stepOf(error) {
   return "other";
 }
 
-function createAiAgents({ read, save, now = Date.now } = {}) {
+function createAiAgents({ read, save, now = Date.now, env = process.env, fetchSource = fetch, credential = null } = {}) {
   let settings = normalizeAgents(null);
+  let project = { endpoint: "", apiKey: "" };
+  const foundry = createFoundryAgents({ project: () => project, env, fetchSource, credential });
   let meta = { updatedAt: null, updatedBy: null };
   const stats = Object.fromEntries(KEYS.map((k) => [k, { calls: 0, ok: 0, errors: 0, totalMs: 0, lastAt: null, lastError: null }]));
   const since = new Date(now()).toISOString();
@@ -57,18 +79,21 @@ function createAiAgents({ read, save, now = Date.now } = {}) {
     try {
       const row = await read("aiAgents");
       const stored = row ? JSON.parse(row.value) : null;
-      settings = normalizeAgents(stored?.agents);
+      try { settings = normalizeAgents(stored?.agents); } catch { settings = normalizeAgents(null); }
+      project = normalizeFoundry(stored?.foundry);
       meta = { updatedAt: row?.updatedAt ? new Date(row.updatedAt).toISOString() : null, updatedBy: stored?.updatedBy || null };
     } catch (error) { console.warn("AI agents settings not readable:", error.message); }
     return settings;
   }
   let timer = null;
   function start(refreshMs = 60000) { refresh(); timer = setInterval(refresh, refreshMs); timer.unref?.(); }
-  async function set(input, user) {
+  async function set(input, user, foundryInput) {
     const next = normalizeAgents(input);
+    const nextProject = foundryInput === undefined ? project : normalizeFoundry(foundryInput, project);
     const updatedBy = String(user?.displayName || user?.email || "");
-    if (save) await save("aiAgents", JSON.stringify({ agents: next, updatedBy }));
+    if (save) await save("aiAgents", JSON.stringify({ agents: next, foundry: nextProject, updatedBy }));
     settings = next;
+    project = nextProject;
     meta = { updatedAt: new Date(now()).toISOString(), updatedBy };
     return settings;
   }
@@ -94,12 +119,20 @@ function createAiAgents({ read, save, now = Date.now } = {}) {
       }
     }
     const tune = (ask) => ({ ...ask, system: system(ask.system || ""), timeoutMs: cfg().timeoutSec * 1000 });
+    // The feature's Foundry agent answers when one is set and the project is known; otherwise the model.
+    const viaFoundry = () => Boolean(cfg().foundryAgent && foundry.configured());
+    const agentLabel = () => `${cfg().foundryAgent}${cfg().foundryVersion ? ` v${cfg().foundryVersion}` : ""}`;
     const view = {
-      enabled: () => Boolean(llm?.enabled?.() && cfg().enabled),
-      askJson: (ask) => track(() => llm.askJson(tune(ask))),
-      provider: (...a) => llm?.provider?.(...a),
-      model: (...a) => llm?.model?.(...a),
-      label: (...a) => llm?.label?.(...a),
+      enabled: () => Boolean(cfg().enabled && (viaFoundry() || llm?.enabled?.())),
+      askJson: (ask) => track(() => {
+        const t = tune(ask);
+        return viaFoundry() ? foundry.ask({ agent: cfg().foundryAgent, version: cfg().foundryVersion, name: t.name, system: t.system, user: t.user, schema: t.schema, timeoutMs: t.timeoutMs }) : llm.askJson(t);
+      }),
+      // A Foundry prompt agent cannot call the app's tools during its answer: the feature gathers the data first.
+      prefersData: () => viaFoundry(),
+      provider: (...a) => (viaFoundry() ? "foundry-agent" : llm?.provider?.(...a)),
+      model: (...a) => (viaFoundry() ? agentLabel() : llm?.model?.(...a)),
+      label: (...a) => (viaFoundry() ? `Foundry Agent (${agentLabel()})` : llm?.label?.(...a)),
     };
     if (llm?.runAgent) view.runAgent = (ask) => track(() => llm.runAgent(tune(ask)));
     return view;
@@ -110,10 +143,11 @@ function createAiAgents({ read, save, now = Date.now } = {}) {
     return {
       since,
       ...meta,
+      foundry: foundry.status(),
       agents: KEYS.map((key) => {
         const s = stats[key];
         const done = s.ok + s.errors;
-        return { key, title: AGENTS[key].title, what: AGENTS[key].what, defaultName: AGENTS[key].name, ...settings[key],
+        return { key, via: settings[key].foundryAgent && foundry.configured() ? "foundry" : "model", title: AGENTS[key].title, what: AGENTS[key].what, defaultName: AGENTS[key].name, ...settings[key],
           stats: { calls: s.calls, ok: s.ok, errors: s.errors, avgMs: done ? Math.round(s.totalMs / done) : null, lastAt: s.lastAt }, lastError: s.lastError };
       }),
     };
@@ -126,6 +160,7 @@ function createAiAgents({ read, save, now = Date.now } = {}) {
     const feature = { agent: planAgent, ask: cityAsk, day: dayPlanner }[key];
     if (!feature) return { ok: false, step: "config", message: "Ta funkcja nie jest uruchomiona na tym serwerze.", ms: 0 };
     if (!settings[key].enabled) return { ok: false, step: "off", message: "Agent jest wyłączony. Włącz go i zapisz, aby go sprawdzić.", ms: 0 };
+    if (settings[key].foundryAgent && !foundry.configured()) return { ok: false, step: "config", message: `Agent Foundry „${settings[key].foundryAgent}” jest ustawiony, ale brak adresu projektu Foundry (pole „Projekt Foundry” poniżej).`, ms: 0 };
     if (!feature.enabled()) return { ok: false, step: "config", message: "Model nie jest skonfigurowany (Admin → AI → Połączenie z modelem).", ms: 0 };
     const user = `admin-test-${now()}`;
     const tomorrow = new Date(now() + 86400000).toISOString().slice(0, 10);
@@ -155,7 +190,7 @@ function createAiAgents({ read, save, now = Date.now } = {}) {
         const tools = (r?.steps || []).map((s) => s.tool || s.name).filter(Boolean);
         message = `Plan na ${r?.days?.length || 0} dzień, ${stops} miejsc${tools.length ? `; narzędzia: ${[...new Set(tools)].join(", ")}` : ""}.`;
       }
-      return { ok: true, message, ms: now() - started };
+      return { ok: true, message: `${settings[key].foundryAgent && foundry.configured() ? `Foundry Agent ${settings[key].foundryAgent}: ` : ""}${message}`, ms: now() - started };
     } catch (error) {
       // The feature hides the model's own error behind a message for travellers; the wrapper kept the real one.
       const after = stats[key].lastError;
@@ -167,4 +202,4 @@ function createAiAgents({ read, save, now = Date.now } = {}) {
   return { refresh, start, stop: () => clearInterval(timer), set, wrap, report, names, test, current: () => settings };
 }
 
-module.exports = { AGENTS, createAiAgents, normalizeAgents, stepOf };
+module.exports = { AGENTS, createAiAgents, normalizeAgents, normalizeFoundry, stepOf };

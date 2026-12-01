@@ -317,6 +317,16 @@
       <div class="adm-msg" id="agentsMsg" role="status" aria-live="polite" hidden></div>
       <h2 class="adm-h2" id="agentsH">Agenci AI</h2>
       <p class="text-soft small">Każda funkcja AI w Voyage to agent: nazwa widoczna dla podróżnych, włącznik, limit czasu i Twoje dodatkowe instrukcje. „Sprawdź agenta” uruchamia prawdziwą funkcję raz, na przykładzie Krakowa, i pokazuje, który krok nie działa. <span id="agentsModel"></span></p>
+      <fieldset class="adm-agent mb-3" id="foundryBox">
+        <legend class="adm-h3">Projekt Microsoft Foundry (agenci z Foundry, jak w Podavo Clean)</legend>
+        <p class="text-soft small mb-2">Wpisz adres projektu, a przy agencie poniżej nazwę agenta z Foundry (np. <code>podavo-voyage-trip</code>). Agent z Foundry odpowiada wtedy zamiast modelu z „Połączenie z modelem”. Puste pole = adres ze zmiennej środowiskowej FOUNDRY_PROJECT_ENDPOINT.</p>
+        <div class="row g-2">
+          <div class="col-sm-8"><label class="form-label small" for="fdEndpoint">Adres projektu Foundry</label><input class="form-control" id="fdEndpoint" type="url" maxlength="300" placeholder="https://zasob.services.ai.azure.com/api/projects/projekt" autocomplete="off"></div>
+          <div class="col-sm-4"><label class="form-label small" for="fdKey">Klucz API (opcjonalnie)</label><input class="form-control" id="fdKey" type="password" maxlength="200" autocomplete="new-password" placeholder="bez zmian"></div>
+          <div class="col-12"><div class="form-check"><input class="form-check-input" type="checkbox" id="fdKeyClear"><label class="form-check-label small" for="fdKeyClear">Usuń zapisany klucz</label></div></div>
+        </div>
+        <p class="small text-soft mt-2 mb-0" id="fdStatus"></p>
+      </fieldset>
       <div id="agentsList" class="adm-agents"><p class="text-soft">Wczytuję…</p></div>
       <div class="adm-actions">
         <span class="text-soft small" id="agentsMeta"></span>
