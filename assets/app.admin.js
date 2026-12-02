@@ -305,7 +305,7 @@
   async function loadAgents() { try { fillAgents(await api('/api/admin/ai-agents')); } catch (e) { $('agentsList').innerHTML = `<div class="adm-msg err">${esc(e.message)}</div>`; } }
   function readAgents() {
     const out = {};
-    document.querySelectorAll('.adm-agent').forEach((card) => {
+    document.querySelectorAll('.adm-agent[data-agent]').forEach((card) => {
       const v = (f) => card.querySelector(`[data-f="${f}"]`);
       out[card.dataset.agent] = { enabled: v('enabled').checked, name: v('name').value.trim(), timeoutSec: Number(v('timeoutSec').value) || undefined, instructions: v('instructions').value, foundryAgent: v('foundryAgent').value.trim(), foundryVersion: v('foundryVersion').value.trim() };
     });
