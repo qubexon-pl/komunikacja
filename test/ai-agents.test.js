@@ -191,3 +191,21 @@ test("the app never sends reasoning; when the agent's model refuses its own reas
   const err = await createFoundryAgents({ project: () => ({ endpoint: PROJECT, apiKey: "k" }), env: {}, fetchSource: always.fetchSource }).ask({ agent: "a", user: "x" }).catch((e) => e);
   assert.match(err.message, /reasoning\.effort.*definicji agenta w Foundry/);
 });
+
+test("a card's output limit goes to Foundry as max_output_tokens; refused, the request goes again without it", async () => {
+  const { calls, fetchSource } = foundryFetch(() => ({ status: 200, body: { output_text: "{\"answer\":\"Wawel\",\"places\":[]}" } }));
+  const agents = createAiAgents({ env: {}, fetchSource });
+  await agents.set({ ask: { foundryAgent: "podavo-voyage-trip", foundryVersion: "2", maxOutputTokens: "1500" } }, {}, { endpoint: PROJECT, apiKey: "k" });
+  assert.equal(agents.current().ask.maxOutputTokens, 1500);
+  await agents.wrap({ enabled: () => false }, "ask").askJson({ name: "q", system: "S", user: "{}", schema: {} });
+  assert.equal(calls[0].body.max_output_tokens, 1500);
+  assert.equal(normalizeAgents({ ask: { maxOutputTokens: "" } }).ask.maxOutputTokens, 0);
+  let n = 0;
+  const refused = foundryFetch(() => (++n === 1 ? { status: 400, body: { error: { message: "Unsupported parameter: 'max_output_tokens'" } } } : { status: 200, body: { output_text: "{\"a\":1}" } }));
+  assert.deepEqual(await createFoundryAgents({ project: () => ({ endpoint: PROJECT, apiKey: "k" }), env: {}, fetchSource: refused.fetchSource }).ask({ agent: "a", version: "2", user: "", maxOutputTokens: 800 }), { a: 1 });
+  assert.equal(refused.calls[0].body.max_output_tokens, 800);
+  assert.equal("max_output_tokens" in refused.calls[1].body, false);
+  const cut = foundryFetch(() => ({ status: 200, body: { status: "incomplete", incomplete_details: { reason: "max_output_tokens" }, output_text: "{\"a\":" } }));
+  const err = await createFoundryAgents({ project: () => ({ endpoint: PROJECT, apiKey: "k" }), env: {}, fetchSource: cut.fetchSource }).ask({ agent: "a", version: "2", user: "", maxOutputTokens: 300 }).catch((e) => e);
+  assert.match(err.message, /ucięta przez limit 300/);
+});

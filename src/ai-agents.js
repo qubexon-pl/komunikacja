@@ -30,6 +30,8 @@ function normalizeAgents(input) {
       enabled: a.enabled !== false,
       name: line(a.name, 40) || d.name,
       timeoutSec: clampInt(a.timeoutSec, 10, 300, d.timeoutSec),
+      // A cap on the answer's length for a Foundry agent (max_output_tokens); 0 = Foundry's default.
+      maxOutputTokens: a.maxOutputTokens === "" || a.maxOutputTokens == null ? 0 : clampInt(Number(a.maxOutputTokens), 0, 64000, 0),
       instructions: typeof a.instructions === "string" ? a.instructions.replace(/\r/g, "").trim().slice(0, 1000) : "",
       // A Microsoft Foundry prompt agent that answers for this feature instead of the model set above ("" = the model).
       foundryAgent: typeof a.foundryAgent === "string" && AGENT_NAME.test(a.foundryAgent.trim()) ? a.foundryAgent.trim() : "",
@@ -151,7 +153,7 @@ function createAiAgents({ read, save, now = Date.now, env = process.env, fetchSo
       askJson: (ask) => track(() => {
         const t = tune(ask);
         const r = routeFor(key, llm);
-        return r ? foundry.ask({ agent: r.agent, version: r.version, name: t.name, system: t.system, user: t.user, schema: t.schema, timeoutMs: t.timeoutMs }) : llm.askJson(t);
+        return r ? foundry.ask({ agent: r.agent, version: r.version, maxOutputTokens: cfg().maxOutputTokens, name: t.name, system: t.system, user: t.user, schema: t.schema, timeoutMs: t.timeoutMs }) : llm.askJson(t);
       }),
       // A Foundry prompt agent cannot call the app's tools during its answer: the feature gathers the data first.
       prefersData: () => viaFoundry(),
