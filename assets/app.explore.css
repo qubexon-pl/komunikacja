@@ -248,6 +248,16 @@ a.xa-mapbtn{display:grid; place-items:center; text-decoration:none}
 .xp-modal-box h4{margin:0 0 10px; font-size:1rem}
 .xp-settings{display:grid; gap:12px}
 .xp-checks{display:grid; gap:6px}
+/* Pola wyboru w „Ustawieniach dnia”: zwykły rozmiar, tuż przy opisie (ogólna reguła .xp-settings input dawała im szerokość 100%). */
+.xp-settings .xp-check{display:flex; align-items:center; gap:10px; min-height:40px; font-size:.86rem; cursor:pointer}
+.xp-settings .xp-check input{flex:none; width:20px; height:20px; min-height:0; margin:0; padding:0; accent-color:var(--blue, #2563eb)}
+.xp-clearday{display:grid; gap:4px; padding-top:10px; border-top:1px solid var(--card-border, #dbe3ee)}
+.xp-clearday small{color:var(--ink-soft); font-size:.76rem}
+.xp-danger{justify-self:start; color:#c0392b; border-color:rgba(192,57,43,.35)} .xp-danger.armed{background:#c0392b; color:#fff; border-color:#c0392b}
+/* Okno ustawień nad dolnym paskiem i pod górnym (telefon): przyciski są widoczne. */
+.xp-set-modal{box-sizing:border-box; padding:var(--app-top,0px) 0 calc(var(--app-bottom,0px) + env(safe-area-inset-bottom,0px))}
+.xp-set-modal .xp-modal-box{max-height:calc(100dvh - var(--app-top,0px) - var(--app-bottom,0px) - env(safe-area-inset-bottom,0px) - 8px)}
+@media (min-width:768px){ .xp-set-modal{padding:24px} .xp-set-modal .xp-modal-box{max-height:calc(100dvh - 48px)} }
 .xp-transit,.xp-back{margin:4px 0 12px; min-height:36px; font-size:.82rem}
 @media (min-width:768px){ .xp-modal{place-items:center} .xp-modal-box{border-radius:18px} }
 
@@ -480,6 +490,7 @@ a.xa-mapbtn{display:grid; place-items:center; text-decoration:none}
 .mp-day.on{border-color:var(--navy); background:color-mix(in srgb, var(--navy) 6%, transparent)}
 @media (min-width:768px){ .mp-sheet .xp-modal-box{width:min(440px, 100%)} }
 /* Komunikat z „Cofnij” */
+.toast-note{touch-action:none; user-select:none; transition:translate .18s ease, opacity .18s ease} .toast-note.dragging{transition:none; cursor:grabbing}
 .toast-undo{margin-left:10px; padding:4px 10px; min-height:32px; border:1px solid rgba(255,255,255,.5); border-radius:10px; background:transparent; color:#F6C85F; font-weight:800; cursor:pointer}
 @media (max-width:360px){ .mp-seg button{padding:0 5px; font-size:.76rem} .mp-selbtn{padding:0 8px} .mp-tabs .xa-tab{font-size:.72rem} }
 

@@ -5286,7 +5286,19 @@ let toastTimer=null;
 let toastUndo=null;
 function toast(text, undo=null){ const el=document.getElementById('toastNote'); el.textContent=text; toastUndo=typeof undo==='function'?undo:null;
   if(toastUndo){ const b=document.createElement('button'); b.type='button'; b.className='toast-undo'; b.textContent=L2('Cofnij','Undo'); b.addEventListener('click',()=>{ const u=toastUndo; toastUndo=null; el.hidden=true; u?.(); }); el.append(' ', b); }
+  el.style.translate=''; el.style.opacity=''; el.classList.remove('dragging');
   el.hidden=false; clearTimeout(toastTimer); toastTimer=setTimeout(()=>{ el.hidden=true; toastUndo=null; },toastUndo?7000:9000); }
+// Komunikat można odsunąć palcem (w bok albo w dół) — nie zasłania wtedy treści do końca odliczania.
+(function toastSwipe(){ const el=document.getElementById('toastNote'); if(!el) return; let sx=0, sy=0, dx=0, dy=0, on=false, id=null;
+  const reset=()=>{ el.classList.remove('dragging'); el.style.translate=''; el.style.opacity=''; };
+  el.addEventListener('pointerdown', e=>{ if(e.target.closest('button')) return; on=true; id=e.pointerId; sx=e.clientX; sy=e.clientY; dx=dy=0; el.classList.add('dragging'); try{ el.setPointerCapture(id); }catch(x){} });
+  el.addEventListener('pointermove', e=>{ if(!on||e.pointerId!==id) return; dx=e.clientX-sx; dy=Math.max(0,e.clientY-sy); const d=Math.max(Math.abs(dx),dy);
+    el.style.translate=Math.abs(dx)>=dy?`${dx}px 0`:`0 ${dy}px`; el.style.opacity=String(Math.max(.2,1-d/220)); });
+  const end=e=>{ if(!on||e.pointerId!==id) return; on=false; const d=Math.max(Math.abs(dx),dy);
+    if(d>60){ el.classList.remove('dragging'); el.style.translate=Math.abs(dx)>=dy?`${dx<0?-110:110}% 0`:'0 140%'; el.style.opacity='0'; clearTimeout(toastTimer); toastUndo=null; setTimeout(()=>{ el.hidden=true; reset(); },180); }
+    else reset(); };
+  el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
+})();
 // Moje miejsca na komputerze: przeciągnij miejsce na grupę dnia albo na dzień w „Przeglądzie dni” (zawsze jest też menu ⋯).
 document.addEventListener('dragstart', e=>{ const r=e.target.closest?.('[data-mp-row]'); if(!r) return; EXP.mp.drag=r.dataset.mpRow; e.dataTransfer.effectAllowed='move'; try{ e.dataTransfer.setData('text/plain', r.dataset.mpRow); }catch(x){} r.classList.add('dragging'); });
 document.addEventListener('dragend', e=>{ e.target.closest?.('[data-mp-row]')?.classList.remove('dragging'); document.querySelectorAll('.mp-drop').forEach(x=>x.classList.remove('mp-drop')); EXP.mp.drag=''; });
@@ -6792,6 +6804,16 @@ function expSettingsSave(f, c, form, scope){
   });
   toast(scope==='trip'?L2('Ustawienia zapisane dla wszystkich dni (dni z własnymi ustawieniami je zachowują).','Settings saved for all days (days with their own settings keep them).'):L2('Ustawienia dnia zapisane.','Day settings saved.'));
 }
+// „Wyczyść cały dzień”: wszystkie miejsca dnia wracają do Moich miejsc (nieprzypisane), stan zwiedzania dnia znika; „Cofnij” przywraca oba.
+function expClearDay(f, c){
+  const key=localKey(c), plan=expPlan(f,key), day=xpActiveDay(f.trip,key), ids=PVP.dayPlaces(plan,day).map(p=>p.id);
+  if(!ids.length){ renderTripPage(); return; }
+  const snap=JSON.stringify(plan.places), run=plan.days?.[day]?.run?JSON.stringify(plan.days[day].run):'';
+  EXP.proposal=null;
+  expChange(f,c,pl=>{ PVP.assignMany(pl, ids, ''); if(pl.days?.[day]) delete pl.days[day].run; });
+  toast(L2(`Wyczyszczono dzień: ${mpN(ids.length)} wróciło do Moich miejsc.`,`Day cleared: ${mpN(ids.length)} back in My places.`), ()=>{ const g=findTrip(TRIPV.id); if(g!==f) return;
+    expChange(f,c,pl=>{ pl.places=JSON.parse(snap); if(run){ pl.days=pl.days||{}; pl.days[day]={...(pl.days[day]||{}), run:JSON.parse(run)}; } }); toast(L2('Cofnięto zmianę.','Change undone.')); });
+}
 // Propozycje zmian pokazujemy przed zastosowaniem: kolejność dnia albo rozplanowanie nieprzypisanych miejsc na dni.
 function expPropose(f, c, kind){
   const key=localKey(c), plan=expPlan(f,key), days=xpTripDays(f);
@@ -7212,7 +7234,7 @@ function exploreBox(f, c, more){
     const st=PVP.settingsFor(plan, day), tl=expTimeline(f,c,plan,day,P,T,back), running=stats.runStarted && edit;
     timeline=EDIT.open&&EDIT.day===day&&edit?edEditorHtml(f,c,plan,day):PVP.timelineHtml(tl.entries, {sel:XP.sel??-1, t:L2, edit, gdir:tl.gdir, run:running, photos:xpPhotosOn(f)});
     head=save+(running?PVP.runHtml(plan, day, tl.entries, {t:L2, gdir:tl.gdir, ai:!!AIP.ask, aiBusy:!!EXP.aiBusy, proposal:EXP.proposal, photos:xpPhotosOn(f)}):PVP.dayHeadHtml(plan, day, stats, {days, edit, t:L2, waiting:PVP.unassigned(plan), proposal:EXP.proposal, ai:!!AIP.ask, aiBusy:!!EXP.aiBusy}))
-      +(EXP.settings?`<div class="xp-modal" role="dialog" aria-modal="true" aria-label="${esc(L2('Ustawienia dnia','Day settings'))}"><div class="xp-modal-box"><h4>${esc(L2('Ustawienia dnia','Day settings'))}</h4>${PVP.settingsHtml(st, {scope:'day', t:L2, hotel:f.trip.hotel?.name||''})}</div></div>`:'');
+      +(EXP.settings?`<div class="xp-modal xp-set-modal" role="dialog" aria-modal="true" aria-label="${esc(L2('Ustawienia dnia','Day settings'))}"><div class="xp-modal-box"><h4>${esc(L2('Ustawienia dnia','Day settings'))}</h4>${PVP.settingsHtml(st, {scope:'day', t:L2, hotel:f.trip.hotel?.name||'', count:edit?stats.count:0})}</div></div>`:'');
   }
   const dayArg=XP.tab==='plan'?{...xpDayInfo(f,c,data), compact:!!doc}:null;
   const panel=XP.tab==='plan'?PVX.planHtml({items, ctx:P.ctx, edit, t:L2, adding:XP.adding, startTime:xpStartTime(f,c), fromEdit:XP.fromEdit, sugg:edit?XP.sugg:null, trip:xpTripState(f,c), day:dayArg, others:P.others, mapFull:XP.mapFull, google:xpGoogle(P), head, timeline, editing:EDIT.open, photos:xpPhotosOn(f)})
@@ -7721,6 +7743,7 @@ function xpClick(e, f){
     if((b=g('[data-xp-assign-here]'))){ const day=xpActiveDay(f.trip,localKey(c)); expChange(f,c,pl=>PVP.assign(pl, b.dataset.xpAssignHere, day)); return true; }
     if(g('[data-xp-settings]')){ EXP.settings='day'; renderTripPage(); return true; }
     if(g('[data-xp-settings-close]')){ EXP.settings=''; renderTripPage(); return true; }
+    if(g('[data-xp-day-clear]')){ const b=g('[data-xp-day-clear]'); if(!b.dataset.armed){ b.dataset.armed='1'; b.classList.add('armed'); b.innerHTML=`<i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> ${esc(L2(`Na pewno? Wyczyść ${mpN(+b.dataset.xpDayClear)}`,`Sure? Clear ${mpN(+b.dataset.xpDayClear)}`))}`; return true; } EXP.settings=''; expClearDay(f,c); return true; }
     if(g('[data-xp-settings-default]')){ const form=document.querySelector('[data-xp-settings-form]'); if(form) expSettingsSave(f,c,form,'trip'); return true; }
     if(g('[data-xp-optimise]')){ expPropose(f,c,'order'); return true; }
     if((b=g('[data-xp-ai]'))){ expAiPlan(f,c,b.dataset.xpAi); return true; }

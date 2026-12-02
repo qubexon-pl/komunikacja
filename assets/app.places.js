@@ -173,7 +173,7 @@
     return `<div class="xp-proposal" role="region" aria-label="${esc(proposal.title)}"><b>${esc(proposal.title)}</b>${proposal.intro?`<p>${esc(proposal.intro)}</p>`:''}<ol>${proposal.lines.map(l=>`<li>${esc(l)}</li>`).join('')}</ol>${proposal.note?`<small>${esc(proposal.note)}</small>`:''}<div class="xa-addform-btns"><button type="button" class="btn-grad" data-xp-apply>${esc(t('Zastosuj','Apply'))}</button><button type="button" class="btn-ghost" data-xp-discard>${esc(t('Zostaw jak jest','Keep as it is'))}</button></div></div>`;
   }
   // Ustawienia dnia (i domyślne dla całej podróży) w osobnym oknie.
-  function settingsHtml(s, {scope='day', t=PL, hotel='', dayName=''}={}){
+  function settingsHtml(s, {scope='day', t=PL, hotel='', dayName='', count=0}={}){
     const opt=(v,l,cur)=>`<option value="${esc(v)}" ${String(cur)===String(v)?'selected':''}>${esc(l)}</option>`;
     const budgets=[120,180,240,300,360,420,480,540,600,720];
     return `<form class="xp-settings" data-xp-settings-form="${scope}" autocomplete="off">
@@ -193,6 +193,7 @@
         <label class="xp-check"><input type="checkbox" name="stepFree" ${s.stepFree?'checked':''}> ${esc(t('Bez schodów, gdzie się da (uwagi)','Step-free where possible (notes)'))}</label>
       </div>
       <div class="xa-addform-btns"><button type="submit" class="btn-grad">${esc(t('Zapisz','Save'))}</button>${scope==='day'?`<button type="button" class="btn-ghost" data-xp-settings-default>${esc(t('Ustaw dla całej podróży','Use for the whole trip'))}</button>`:''}<button type="button" class="btn-ghost" data-xp-settings-close>${esc(t('Anuluj','Cancel'))}</button></div>
+      ${scope==='day'&&count?`<div class="xp-clearday"><button type="button" class="btn-ghost xp-danger" data-xp-day-clear="${count}"><i class="fa-solid fa-broom" aria-hidden="true"></i> ${esc(t(`Wyczyść cały dzień (${count})`,`Clear the whole day (${count})`))}</button><small>${esc(t('Miejsca wrócą do Moich miejsc jako nieprzypisane.','Places go back to My places, unassigned.'))}</small></div>`:''}
     </form>`;
   }
   // Stan zapisu: „Zapisano”, „Zapisywanie…”, „Na tym urządzeniu” (bez konta albo serwer niedostępny), błąd.
