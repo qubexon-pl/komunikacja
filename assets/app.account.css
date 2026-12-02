@@ -1,0 +1,101 @@
+/* Konto (assets/app.account.js): the account page, laid out like Konto in Podavo Clean.
+   Phones: full-screen page. Desktop (≥992px): "Profil i ustawienia" dialog with categories on the left. */
+.acct-source{display:none !important}
+html.acct-open, html.acct-open body{overflow:hidden}
+.acct-ava{display:none}
+#userMenu.has-ava .acct-ava{display:inline-grid; place-items:center; width:28px; height:28px; border-radius:50%; background:var(--onward-amber,#F2B84B); color:#173B70; font-size:.85rem; font-weight:800; letter-spacing:0; flex-shrink:0}
+#userMenu.has-ava .fa-user{display:none}
+#userMenu.has-ava{gap:8px}
+@media (max-width:991.98px){ #userMenu.has-ava .acct-ava{width:26px; height:26px; font-size:.8rem} }
+.acct[hidden]{display:none !important}
+.acct{position:fixed; inset:0; z-index:1070; display:flex; justify-content:center; color:var(--ink,#172B45); font-family:var(--font-body)}
+.acct-scrim{position:absolute; inset:0; background:rgba(13,24,40,.42); opacity:0; transition:opacity .18s ease}
+.acct.is-in .acct-scrim{opacity:1}
+.acct-sheet{position:relative; display:flex; flex-direction:column; width:100%; height:100%; background:var(--bg,#F4F7FB); transform:translateX(16px); opacity:0; transition:transform .2s ease, opacity .2s ease}
+.acct.is-in .acct-sheet{transform:none; opacity:1}
+@media (prefers-reduced-motion: reduce){ .acct-sheet,.acct-scrim{transition:none} }
+
+.acct-head{display:flex; align-items:center; gap:12px; padding:calc(10px + env(safe-area-inset-top,0px)) 12px 10px 20px; background:var(--bg-alt,#fff); border-bottom:1px solid var(--line,#E2E9F2)}
+.acct-head h1{flex:1; margin:0; font-size:1.25rem; font-weight:800; letter-spacing:-.01em; color:inherit}
+.acct-close{display:grid; place-items:center; width:44px; height:44px; border:1px solid var(--line,#E2E9F2); border-radius:14px; background:var(--bg-alt,#fff); color:inherit; font-size:1.05rem}
+.acct-close:hover{background:var(--soft,#EEF3F9)}
+.acct-scroll{flex:1; overflow:auto; overscroll-behavior:contain; padding:16px 16px calc(24px + env(safe-area-inset-bottom,0px))}
+.acct-grid{display:block}
+.acct-main{display:grid; gap:12px}
+
+.acct-card{background:var(--bg-alt,#fff); border:1px solid var(--line,#E2E9F2); border-radius:20px; box-shadow:0 1px 2px rgba(23,59,112,.04)}
+.acct-who{display:flex; align-items:center; gap:14px; padding:16px 18px; margin-bottom:12px}
+.acct-avatar{display:grid; place-items:center; flex-shrink:0; width:56px; height:56px; border-radius:50%; background:#CFE3F7; color:#173B70; font-size:1.35rem; font-weight:800}
+.acct-avatar--guest{background:var(--soft,#EEF3F9); color:var(--ink-soft,#5A6B82); font-size:1.2rem}
+.acct-id{display:grid; gap:3px; flex:1; min-width:0}
+.acct-id strong{font-size:1.15rem; font-weight:800; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.acct-id small{color:var(--ink-soft,#5A6B82); font-size:.8rem; overflow-wrap:anywhere}
+.acct-id .acct-hint{font-size:.75rem}
+.acct-chips{display:flex; flex-wrap:wrap; gap:6px; margin-top:2px}
+.acct-chip{padding:2px 10px; border-radius:999px; background:var(--soft,#EEF3F9); color:var(--ink-soft,#5A6B82); font-size:.75rem; font-weight:700}
+.acct-chip.is-on{background:#E3F0FC; color:#1F63B3; box-shadow:inset 0 0 0 1.5px #2878D0}
+.acct-btn{flex-shrink:0; min-height:44px; padding:0 18px; border:0; border-radius:14px; background:var(--onward-blue,#2878D0); color:#fff; font-weight:700}
+.acct-btn:hover{background:#1F63B3}
+
+.acct-section{padding:4px 0; overflow:hidden}
+.acct-section h2{margin:10px 16px 4px; font-size:.75rem; font-weight:800; letter-spacing:.06em; text-transform:uppercase; color:var(--ink-soft,#5A6B82)}
+.acct-note{margin:0 16px 6px; font-size:.8rem; color:var(--ink-soft,#5A6B82)}
+.acct-rows{list-style:none; margin:0; padding:0}
+.acct-rows > li + li{border-top:1px solid var(--line,#E2E9F2)}
+.acct-row{display:flex; align-items:center; gap:12px; width:100%; min-height:56px; padding:8px 16px; border:0; background:transparent; color:inherit; text-align:left; font:inherit; cursor:pointer}
+.acct-row:hover{background:var(--soft,#EEF3F9)}
+.acct-row:focus-visible,.acct-close:focus-visible,.acct-nav button:focus-visible,.acct-seg button:focus-visible,.acct-btn:focus-visible{outline:3px solid var(--onward-blue,#2878D0); outline-offset:-3px}
+.acct-row--static,.acct-row.is-current{cursor:default}
+.acct-row--static:hover,.acct-row.is-current:hover{background:transparent}
+.acct-row__icon{display:grid; place-items:center; flex-shrink:0; width:36px; height:36px; border-radius:10px; background:#E3F0FC; color:#1F63B3; font-size:.95rem}
+.acct-row__text{display:grid; gap:2px; flex:1; min-width:0}
+.acct-row__text strong{font-size:.95rem; font-weight:750}
+.acct-row__text small{color:var(--ink-soft,#5A6B82); font-size:.8rem}
+.acct-row__chev{flex-shrink:0; color:var(--grey,#8B95A7); font-size:.8rem}
+.acct-row.is-current .acct-row__chev{color:var(--onward-blue,#2878D0); font-size:.95rem}
+.acct-row--clean .acct-row__icon{background:#DDF4EE; color:#14806F}
+.acct-row--danger .acct-row__text strong{color:#C93C3C}
+.acct-row--danger .acct-row__icon{background:#FDE8E8; color:#C93C3C}
+.acct-row.is-disabled{cursor:not-allowed; opacity:.6}
+.acct-row.is-disabled:hover{background:transparent}
+.acct-row--logout .acct-row__icon{background:#FDE7DF; color:#D2582F}
+.acct-seg{display:inline-flex; flex-shrink:0; padding:3px; border-radius:999px; background:var(--soft,#EEF3F9)}
+.acct-seg button{min-width:44px; min-height:36px; border:0; border-radius:999px; background:transparent; color:var(--ink-soft,#5A6B82); font-weight:800; font-size:.8rem}
+.acct-seg button[aria-pressed="true"]{background:var(--bg-alt,#fff); color:var(--ink,#172B45); box-shadow:0 1px 3px rgba(23,59,112,.18)}
+
+/* Desktop: "Profil i ustawienia" — profile card on top, categories left, the chosen category right. */
+.acct--wide{align-items:center; padding:32px}
+.acct--wide .acct-sheet{width:min(1040px,100%); height:auto; max-height:min(760px,calc(100vh - 64px)); border-radius:24px; overflow:hidden; box-shadow:0 30px 80px -30px rgba(13,24,40,.55); transform:translateY(8px)}
+.acct--wide.is-in .acct-sheet{transform:none}
+.acct--wide .acct-head{padding:20px 20px 0 28px; background:transparent; border:0}
+.acct--wide .acct-head h1{font-size:1.75rem}
+.acct--wide .acct-scroll{padding:16px 28px 28px}
+.acct--wide .acct-grid{display:grid; grid-template-columns:260px 1fr; gap:20px; align-items:start}
+.acct-nav{padding:8px}
+.acct-nav ul{list-style:none; margin:0; padding:0; display:grid; gap:2px}
+.acct-nav button{display:flex; align-items:center; gap:12px; width:100%; min-height:46px; padding:8px 12px; border:0; border-radius:12px; background:transparent; color:inherit; font-weight:600; text-align:left}
+.acct-nav button i{width:18px; text-align:center; color:var(--ink-soft,#5A6B82)}
+.acct-nav button:hover{background:var(--soft,#EEF3F9)}
+.acct-nav button[aria-current="true"]{background:#E3F0FC; color:#1F63B3; font-weight:800}
+.acct-nav button[aria-current="true"] i{color:#1F63B3}
+
+/* Dark */
+:root[data-theme="dark"] .acct-avatar{background:#1F3A60; color:#CFE3F7}
+:root[data-theme="dark"] .acct-row__icon,:root[data-theme="dark"] .acct-chip.is-on,:root[data-theme="dark"] .acct-nav button[aria-current="true"]{background:#1B3556; color:#8CC2FF}
+:root[data-theme="dark"] .acct-nav button[aria-current="true"] i{color:#8CC2FF}
+:root[data-theme="dark"] .acct-row--clean .acct-row__icon{background:#123F38; color:#6FD8C2}
+:root[data-theme="dark"] .acct-row--danger .acct-row__icon{background:#4A1F25; color:#FF9A9A}
+:root[data-theme="dark"] .acct-row--danger .acct-row__text strong{color:#FF9A9A}
+:root[data-theme="dark"] .acct-row--logout .acct-row__icon{background:#4A2A1F; color:#FFB394}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]) .acct-avatar{background:#1F3A60; color:#CFE3F7}
+  :root:not([data-theme="light"]) .acct-row__icon,:root:not([data-theme="light"]) .acct-chip.is-on,:root:not([data-theme="light"]) .acct-nav button[aria-current="true"]{background:#1B3556; color:#8CC2FF}
+  :root:not([data-theme="light"]) .acct-row--clean .acct-row__icon{background:#123F38; color:#6FD8C2}
+  :root:not([data-theme="light"]) .acct-row--danger .acct-row__icon{background:#4A1F25; color:#FF9A9A}
+  :root:not([data-theme="light"]) .acct-row--danger .acct-row__text strong{color:#FF9A9A}
+  :root:not([data-theme="light"]) .acct-row--logout .acct-row__icon{background:#4A2A1F; color:#FFB394}
+}
+/* Guest: the sign-in button under the text on phones. */
+.acct-who--guest{flex-wrap:wrap}
+.acct-who--guest .acct-id strong{white-space:normal}
+@media (max-width:991.98px){ .acct-who--guest .acct-btn{flex-basis:100%} }
