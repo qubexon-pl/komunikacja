@@ -311,11 +311,12 @@
     });
     return out;
   }
+  const saveAgents = () => api('/api/admin/ai-agents', { method: 'PUT', body: JSON.stringify({ agents: readAgents(), foundry: { endpoint: $('fdEndpoint').value.trim(), apiKey: $('fdKey').value.trim(), apiKeyClear: $('fdKeyClear').checked } }) });
   $('agentsList').addEventListener('change', (e) => { if (e.target.matches('[data-f="enabled"]')) e.target.nextElementSibling.textContent = e.target.checked ? 'Włączony' : 'Wyłączony'; });
   $('agentsForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     $('agentsSave').disabled = true;
-    try { await api('/api/admin/ai-agents', { method: 'PUT', body: JSON.stringify({ agents: readAgents(), foundry: { endpoint: $('fdEndpoint').value.trim(), apiKey: $('fdKey').value.trim(), apiKeyClear: $('fdKeyClear').checked } }) }); await loadAgents(); message($('agentsMsg'), 'Zapisano. Agenci działają z nowymi ustawieniami w ciągu minuty.', 'ok'); }
+    try { await saveAgents(); await loadAgents(); message($('agentsMsg'), 'Zapisano. Agenci działają z nowymi ustawieniami w ciągu minuty.', 'ok'); }
     catch (err) { message($('agentsMsg'), err.message, 'err'); }
     finally { $('agentsSave').disabled = false; }
   });
@@ -324,6 +325,8 @@
     const out = btn.nextElementSibling;
     btn.disabled = true; out.className = 'adm-agent-result'; out.textContent = btn.dataset.agentTest === 'agent' ? 'Sprawdzam… agent korzysta z narzędzi, to może potrwać do 2 minut.' : 'Sprawdzam…';
     try {
+      // The check runs with what is saved: save the form first, so what is typed is what is checked.
+      await saveAgents();
       const r = await api('/api/admin/ai-agents/test', { method: 'POST', body: JSON.stringify({ agent: btn.dataset.agentTest }) });
       out.className = `adm-agent-result ${r.ok ? 'ok' : 'bad'}`;
       out.innerHTML = `<p class="mb-1"><i class="fa-solid ${r.ok ? 'fa-circle-check' : 'fa-circle-xmark'}" aria-hidden="true"></i> <b>${r.ok ? 'Działa' : 'Nie działa'}</b> · ${secs(r.ms)} — ${esc(r.message)}</p>${!r.ok && r.step ? `<p class="small mb-0">${esc(STEP_HINT[r.step] || STEP_HINT.other)}</p>` : ''}`;

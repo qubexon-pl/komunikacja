@@ -118,3 +118,19 @@ test("an agent with a Foundry name answers through Foundry; the panel validates 
   await plain.set({ ask: { foundryAgent: "podavo-voyage-trip" } }, {});
   assert.equal((await plain.test("ask", { cityAsk: { enabled: () => true } })).step, "config");
 });
+
+test("Sprawdź agenta sees a Foundry agent saved a moment ago on another instance, and without one says what to fill in", async () => {
+  const db = new Map();
+  const store = { read: async (k) => (db.has(k) ? { value: db.get(k), updatedAt: new Date() } : null), save: async (k, v) => { db.set(k, v); } };
+  const { fetchSource } = foundryFetch(() => ({ status: 200, body: { output_text: "{\"answer\":\"Wawel\",\"places\":[]}" } }));
+  const here = createAiAgents({ ...store, env: {}, fetchSource });
+  const there = createAiAgents({ ...store, env: {} });
+  const noModel = { enabled: () => false };
+  const empty = await here.test("ask", { cityAsk: createCityAsk({ llm: here.wrap(noModel, "ask") }) });
+  assert.equal(empty.ok, false);
+  assert.match(empty.message, /nie ma zapisanego agenta Foundry/);
+  await there.set({ ask: { foundryAgent: "podavo-voyage-trip", foundryVersion: "1" } }, {}, { endpoint: PROJECT, apiKey: "k" });
+  const r = await here.test("ask", { cityAsk: createCityAsk({ llm: here.wrap(noModel, "ask") }) });
+  assert.equal(r.ok, true, r.message);
+  assert.match(r.message, /podavo-voyage-trip/);
+});
