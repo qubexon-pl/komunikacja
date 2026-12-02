@@ -200,6 +200,9 @@ test("a card's output limit goes to Foundry as max_output_tokens; refused, the r
   await agents.wrap({ enabled: () => false }, "ask").askJson({ name: "q", system: "S", user: "{}", schema: {} });
   assert.equal(calls[0].body.max_output_tokens, 1500);
   assert.equal(normalizeAgents({ ask: { maxOutputTokens: "" } }).ask.maxOutputTokens, 0);
+  await agents.set({ ask: { foundryAgent: "podavo-voyage-trip", foundryVersion: "2" } }, {}, { endpoint: PROJECT, apiKey: "k" });
+  await agents.wrap({ enabled: () => false }, "ask").askJson({ name: "q", system: "S", user: "{}", schema: {}, maxOutputTokens: 5000 });
+  assert.equal(calls.at(-1).body.max_output_tokens, 5000, "an empty card uses the feature's own limit");
   let n = 0;
   const refused = foundryFetch(() => (++n === 1 ? { status: 400, body: { error: { message: "Unsupported parameter: 'max_output_tokens'" } } } : { status: 200, body: { output_text: "{\"a\":1}" } }));
   assert.deepEqual(await createFoundryAgents({ project: () => ({ endpoint: PROJECT, apiKey: "k" }), env: {}, fetchSource: refused.fetchSource }).ask({ agent: "a", version: "2", user: "", maxOutputTokens: 800 }), { a: 1 });

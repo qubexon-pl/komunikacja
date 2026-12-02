@@ -153,7 +153,7 @@ function createAiAgents({ read, save, now = Date.now, env = process.env, fetchSo
       askJson: (ask) => track(() => {
         const t = tune(ask);
         const r = routeFor(key, llm);
-        return r ? foundry.ask({ agent: r.agent, version: r.version, maxOutputTokens: cfg().maxOutputTokens, name: t.name, system: t.system, user: t.user, schema: t.schema, timeoutMs: t.timeoutMs }) : llm.askJson(t);
+        return r ? foundry.ask({ agent: r.agent, version: r.version, maxOutputTokens: cfg().maxOutputTokens || t.maxOutputTokens || 0, name: t.name, system: t.system, user: t.user, schema: t.schema, timeoutMs: t.timeoutMs }) : llm.askJson(t);
       }),
       // A Foundry prompt agent cannot call the app's tools during its answer: the feature gathers the data first.
       prefersData: () => viaFoundry(),
