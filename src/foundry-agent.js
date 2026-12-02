@@ -9,7 +9,7 @@
 //     (the project route: exactly the version set in the panel, used first when a version is set), and
 //   POST {project}/agents/{name}/endpoint/protocols/openai/responses?api-version=v1   (role "Foundry Agent Consumer")
 //     (the agent's endpoint: its published version, used first when no version is set).
-//   When the first route answers 404 or 400, the other one is tried once.
+//   The agent endpoint falls back to the project route only on 404; the project route falls back on 401/403/404.
 //
 // The app's own rules and the JSON contract go with every request, ahead of the request in the user message, so the agent's
 // instructions in Foundry may stay short (tone, language, house style): the app's contract always applies.
@@ -98,15 +98,20 @@ function createFoundryAgents({ project = () => ({}), env = process.env, fetchSou
     let via = routes[0].via;
     let res = await routes[0].go();
     let first = "";
-    // Not found, or the request refused (e.g. a setting of another version): the other route once.
-    if (res.status === 404 || res.status === 400) {
-      if (res.status === 400) { const b = await res.json().catch(() => null); first = `${via}: HTTP 400 ${b?.error?.message || ""}`.trim(); }
+    // The agent endpoint is how Clean calls its agents (no extra role); the project route needs "agents/write"
+    // (role Azure AI User). So: the agent endpoint falls back only when it does not exist (404); the project route
+    // falls back to the agent endpoint when it is not allowed (401/403) or not found.
+    const fallBack = version ? [401, 403, 404] : [404];
+    if (fallBack.includes(res.status)) {
+      const b = await res.json().catch(() => null);
+      first = `${via}: HTTP ${res.status} ${b?.error?.message || ""}`.trim().slice(0, 160);
       via = routes[1].via;
       res = await routes[1].go();
     }
     const body = await res.json().catch(() => null);
     if (body?.error?.code === "content_filter" || body?.incomplete_details?.reason === "content_filter") throw Object.assign(new Error(`${name}: content filter`), { refusal: true });
-    if (!res.ok) throw new AgentHttpError(`${name}: Foundry agent ${agent} (${via}): HTTP ${res.status} ${body?.error?.message || ""}`.trim() + (first ? ` — wcześniej ${first}` : ""), res.status);
+    // The answer of the route that was tried last comes first (it is the one that matters), the other one after it.
+    if (!res.ok) throw new AgentHttpError(`${name}: Foundry agent ${agent} (${via}): HTTP ${res.status} ${body?.error?.message || ""}`.trim() + (first ? ` [wcześniej ${first}]` : ""), res.status);
     if (body?.status === "failed") throw new Error(`${name}: Foundry agent failed ${body?.error?.message || ""}`.trim());
     const text = responseText(body);
     if (!text) throw new Error(`${name}: Foundry agent gave no text (status ${body?.status})`);
