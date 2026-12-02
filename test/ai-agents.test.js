@@ -71,14 +71,17 @@ const foundryFetch = (routes) => {
   return { calls, fetchSource };
 };
 
-test("a Foundry agent is called by name on its endpoint, with the app's rules as a developer message", async () => {
+test("a Foundry agent is called by name on its endpoint, as one typed user message carrying the app's rules", async () => {
   const { calls, fetchSource } = foundryFetch(() => ({ status: 200, body: { status: "completed", output: [{ type: "message", content: [{ type: "output_text", text: "```json\n{\"ok\":true}\n```" }] }] } }));
   const f = createFoundryAgents({ project: () => ({ endpoint: PROJECT, apiKey: "k1" }), env: {}, fetchSource });
   assert.deepEqual(await f.ask({ agent: "podavo-voyage-trip", version: "1", system: "Rules.", user: "{}", schema: { type: "object" } }), { ok: true });
   assert.equal(calls[0].url, `${PROJECT}/agents/podavo-voyage-trip/endpoint/protocols/openai/responses?api-version=v1`);
   assert.equal(calls[0].headers["api-key"], "k1");
-  assert.equal(calls[0].body.input[0].role, "developer");
-  assert.match(calls[0].body.input[0].content, /Rules\.[\s\S]*JSON schema/);
+  assert.equal(calls[0].body.input.length, 1);
+  assert.equal(calls[0].body.input[0].type, "message");
+  assert.equal(calls[0].body.input[0].role, "user");
+  assert.equal(calls[0].body.input[0].content[0].type, "input_text");
+  assert.match(calls[0].body.input[0].content[0].text, /Rules\.[\s\S]*JSON schema[\s\S]*Request:\n\{\}$/);
   assert.equal(f.status().auth, "api-key");
   assert.equal(JSON.stringify(f.status()).includes("k1"), false);
 });

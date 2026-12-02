@@ -9,7 +9,7 @@
 //   and, when that route does not exist (404), the project route with an agent reference (name and version):
 //   POST {project}/openai/v1/responses  { agent_reference: { type: "agent_reference", name, version }, input }
 //
-// The app's own rules and the JSON contract go with every request as a developer message, so the agent's
+// The app's own rules and the JSON contract go with every request, ahead of the request in the user message, so the agent's
 // instructions in Foundry may stay short (tone, language, house style): the app's contract always applies.
 //
 // Project and sign-in (Admin → AI → Agenci AI, or the environment, under VOYAGE_*, TIDY_* or the bare name):
@@ -80,7 +80,10 @@ function createFoundryAgents({ project = () => ({}), env = process.env, fetchSou
     if (!project) throw new Error(`${name}: set the Foundry project endpoint (no model configured)`);
     if (!agent) throw new Error(`${name}: no agent configured`);
     const rules = `${system}${schema ? `\n\nAnswer with one JSON object only (no prose, no code fence) that follows this JSON schema:\n${JSON.stringify(schema)}` : ""}`;
-    const input = [{ role: "developer", content: rules }, { role: "user", content: user }];
+    // One typed user message: the agent endpoint rejects input items without "type" (HTTP 400 "Invalid value: ''")
+    // and may not accept developer or system messages next to the agent's own instructions.
+    const message = `${rules ? `Rules of the app for this request (follow them):\n${rules}\n\nRequest:\n` : ""}${user}`;
+    const input = [{ type: "message", role: "user", content: [{ type: "input_text", text: message }] }];
     const h = await headers();
     const post = (url, payload) => fetchSource(url, { method: "POST", headers: h, body: JSON.stringify(payload), signal: AbortSignal.timeout(timeoutMs) });
     let via = "agent endpoint";
