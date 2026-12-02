@@ -157,11 +157,15 @@ function createAiAgents({ read, save, now = Date.now, env = process.env, fetchSo
   // "Sprawdź agenta": the real feature once, with a sample from Kraków, through all its steps (and tools).
   async function test(key, { planAgent, cityAsk, dayPlanner }) {
     if (!AGENTS[key]) return { ok: false, step: "config", message: "Nieznany agent.", ms: 0 };
+    // What is saved now, also when it was saved on another instance of the app a moment ago.
+    await refresh();
     const feature = { agent: planAgent, ask: cityAsk, day: dayPlanner }[key];
     if (!feature) return { ok: false, step: "config", message: "Ta funkcja nie jest uruchomiona na tym serwerze.", ms: 0 };
     if (!settings[key].enabled) return { ok: false, step: "off", message: "Agent jest wyłączony. Włącz go i zapisz, aby go sprawdzić.", ms: 0 };
     if (settings[key].foundryAgent && !foundry.configured()) return { ok: false, step: "config", message: `Agent Foundry „${settings[key].foundryAgent}” jest ustawiony, ale brak adresu projektu Foundry (pole „Projekt Foundry” poniżej).`, ms: 0 };
-    if (!feature.enabled()) return { ok: false, step: "config", message: "Model nie jest skonfigurowany (Admin → AI → Połączenie z modelem).", ms: 0 };
+    if (!feature.enabled()) return { ok: false, step: "config", message: settings[key].foundryAgent
+      ? `Agent Foundry „${settings[key].foundryAgent}” jest ustawiony, ale ta funkcja nie może go użyć.`
+      : "Ta karta nie ma zapisanego agenta Foundry, a model w „Połączenie z modelem” nie jest ustawiony. Wpisz nazwę agenta Foundry (np. podavo-voyage-trip), zapisz i sprawdź ponownie.", ms: 0 };
     const user = `admin-test-${now()}`;
     const tomorrow = new Date(now() + 86400000).toISOString().slice(0, 10);
     const sights = [
