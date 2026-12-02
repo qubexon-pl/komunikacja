@@ -7,7 +7,8 @@
 //
 //   POST {project}/openai/v1/responses  { agent_reference: { type: "agent_reference", name, version }, input }
 //     (the project route: exactly the version set in the panel, used first when a version is set), and
-//   POST {project}/agents/{name}/endpoint/protocols/openai/responses?api-version=v1   (role "Foundry Agent Consumer")
+//   POST {project}/agents/{name}/endpoint/protocols/openai/conversations?api-version=v1  { items: [message] }, then
+//   POST {project}/agents/{name}/endpoint/protocols/openai/responses?api-version=v1  { conversation }  (as Foundry's sample)
 //     (the agent's endpoint: its published version, used first when no version is set).
 //   The agent endpoint falls back to the project route only on 404; the project route falls back on 401/403/404.
 //
@@ -90,8 +91,21 @@ function createFoundryAgents({ project = () => ({}), env = process.env, fetchSou
     const post = (url, payload) => fetchSource(url, { method: "POST", headers: h, body: JSON.stringify(payload), signal: AbortSignal.timeout(timeoutMs) });
     // The agent's own endpoint serves the agent's published (default) version and ignores the version number;
     // the project route runs exactly the version set in the panel. So: a version set → the project route first.
+    // The agent endpoint, exactly as Foundry's own sample (@azure/ai-projects getOpenAIClient({ agentName })):
+    // a conversation with the user's message first, then a response in that conversation; the conversation is
+    // deleted afterwards, so nothing is kept between travellers or requests.
+    const agentBase = `${project}/agents/${encodeURIComponent(agent)}/endpoint/protocols/openai`;
+    const at = (path) => `${agentBase}/${path}?api-version=v1`;
+    async function viaConversation() {
+      const c = await post(at("conversations"), { items: [{ type: "message", role: "user", content: message }] });
+      if (!c.ok) return c;
+      const conversation = await c.json().catch(() => null);
+      if (!conversation?.id) return { ok: false, status: 502, json: async () => ({ error: { message: "the conversation has no id" } }) };
+      try { return await post(at("responses"), { conversation: conversation.id }); }
+      finally { Promise.resolve(fetchSource(at(`conversations/${encodeURIComponent(conversation.id)}`), { method: "DELETE", headers: h, signal: AbortSignal.timeout(10000) })).catch(() => {}); }
+    }
     const routes = [
-      { via: "agent endpoint", go: () => post(responsesUrl(`${project}/agents/${encodeURIComponent(agent)}/endpoint/protocols/openai`), { input }) },
+      { via: "agent endpoint", go: viaConversation },
       { via: `project route${version ? `, v${version}` : ""}`, go: () => post(`${project}/openai/v1/responses`, { agent_reference: { type: "agent_reference", name: agent, ...(version ? { version: String(version) } : {}) }, input }) },
     ];
     if (version) routes.reverse();
