@@ -371,7 +371,9 @@ function createPlanAgent({ llm, nearby = null, forecast = null, now = Date.now }
     try {
       if (llm.prefersData?.()) {
         const { data, trace } = await gatherData(input, registry, { nearby, forecast });
-        const result = await llm.askJson({ name: "sightseeing_plan", system: SYSTEM + DATA_NOTE, user: JSON.stringify({ ...context, data }), schema: SCHEMA, maxTokens: 16000, effort: "medium", timeoutMs: 150000 });
+        const result = await llm.askJson({ name: "sightseeing_plan", system: SYSTEM + DATA_NOTE, user: JSON.stringify({ ...context, data }), schema: SCHEMA, maxTokens: 16000, effort: "medium", timeoutMs: 150000,
+          // A Foundry agent's output limit by the plan's length (unless the card sets its own): up to 3 days 5000, more 8000.
+          maxOutputTokens: input.days.length <= 3 ? 5000 : 8000 });
         run = { result, trace };
       } else run = await llm.runAgent({
         name: "sightseeing_plan", system: SYSTEM, user: JSON.stringify(context), schema: SCHEMA,

@@ -78,7 +78,7 @@ function createFoundryAgents({ project = () => ({}), env = process.env, fetchSou
   }
 
   // ask: { agent, version, name, system, user, schema, timeoutMs } → the parsed JSON answer.
-  async function ask({ agent, version = "", name = "agent", system = "", user = "", schema = null, timeoutMs = 60000 }) {
+  async function ask({ agent, version = "", name = "agent", system = "", user = "", schema = null, timeoutMs = 60000, maxOutputTokens = 0 }) {
     const project = endpoint();
     if (!project) throw new Error(`${name}: set the Foundry project endpoint (no model configured)`);
     if (!agent) throw new Error(`${name}: no agent configured`);
@@ -96,28 +96,33 @@ function createFoundryAgents({ project = () => ({}), env = process.env, fetchSou
     // deleted afterwards, so nothing is kept between travellers or requests.
     const agentBase = `${project}/agents/${encodeURIComponent(agent)}/endpoint/protocols/openai`;
     const at = (path) => `${agentBase}/${path}?api-version=v1`;
+    // A response request with the card's output limit (Admin → AI → Agenci AI). The app never sends "reasoning";
+    // the agent's own definition in Foundry does. When Foundry refuses a setting, ask once more with the limit
+    // left out (max_output_tokens refused) or the agent's reasoning cleared (reasoning refused).
+    async function respond(url, payload) {
+      const limit = Number(maxOutputTokens) > 0 ? { max_output_tokens: Number(maxOutputTokens) } : {};
+      const first = await post(url, { ...payload, ...limit });
+      if (first.status !== 400) return first;
+      const refused = await first.json().catch(() => null);
+      const why = String(refused?.error?.message || "");
+      const retry = /max_output_tokens/i.test(why) ? { ...payload } : /reasoning/i.test(why) ? { ...payload, ...limit, reasoning: null } : null;
+      const again = retry ? await post(url, retry) : null;
+      if (again?.ok) return again;
+      const more = again ? await again.json().catch(() => null) : null;
+      const note = /reasoning/i.test(why) ? " Aplikacja nie wysyła „reasoning”; to ustawienie pochodzi z definicji agenta w Foundry." : "";
+      return { ok: false, status: 400, json: async () => ({ error: { message: `${why}${again ? ` (ponownie: HTTP ${again.status} ${String(more?.error?.message || "").slice(0, 120)})` : ""}.${note}` } }) };
+    }
     async function viaConversation() {
       const c = await post(at("conversations"), { items: [{ type: "message", role: "user", content: message }] });
       if (!c.ok) return c;
       const conversation = await c.json().catch(() => null);
       if (!conversation?.id) return { ok: false, status: 502, json: async () => ({ error: { message: "the conversation has no id" } }) };
-      try {
-        const first = await post(at("responses"), { conversation: conversation.id });
-        if (first.status !== 400) return first;
-        // The app never sends "reasoning"; the agent's own definition in Foundry does. When its model refuses it,
-        // ask once more with the agent's reasoning setting cleared for this request.
-        const refused = await first.json().catch(() => null);
-        const why = String(refused?.error?.message || "");
-        const again = /reasoning/i.test(why) ? await post(at("responses"), { conversation: conversation.id, reasoning: null }) : null;
-        if (again?.ok) return again;
-        const more = again ? await again.json().catch(() => null) : null;
-        return { ok: false, status: 400, json: async () => ({ error: { message: `${why}${again ? ` (też z reasoning: null: HTTP ${again.status} ${String(more?.error?.message || "").slice(0, 120)})` : ""}. Aplikacja wysyła tylko { conversation }; to ustawienie pochodzi z definicji agenta w Foundry.` } }) };
-      }
+      try { return await respond(at("responses"), { conversation: conversation.id }); }
       finally { Promise.resolve(fetchSource(at(`conversations/${encodeURIComponent(conversation.id)}`), { method: "DELETE", headers: h, signal: AbortSignal.timeout(10000) })).catch(() => {}); }
     }
     const routes = [
       { via: "agent endpoint", go: viaConversation },
-      { via: `project route${version ? `, v${version}` : ""}`, go: () => post(`${project}/openai/v1/responses`, { agent_reference: { type: "agent_reference", name: agent, ...(version ? { version: String(version) } : {}) }, input }) },
+      { via: `project route${version ? `, v${version}` : ""}`, go: () => respond(`${project}/openai/v1/responses`, { agent_reference: { type: "agent_reference", name: agent, ...(version ? { version: String(version) } : {}) }, input }) },
     ];
     if (version) routes.reverse();
     let via = routes[0].via;
@@ -137,6 +142,7 @@ function createFoundryAgents({ project = () => ({}), env = process.env, fetchSou
     if (body?.error?.code === "content_filter" || body?.incomplete_details?.reason === "content_filter") throw Object.assign(new Error(`${name}: content filter`), { refusal: true });
     // The answer of the route that was tried last comes first (it is the one that matters), the other one after it.
     if (!res.ok) throw new AgentHttpError(`${name}: Foundry agent ${agent} (${via}): HTTP ${res.status} ${body?.error?.message || ""}`.trim() + (first ? ` [wcześniej ${first}]` : ""), res.status);
+    if (body?.status === "incomplete" && body?.incomplete_details?.reason === "max_output_tokens") throw Object.assign(new Error(`${name}: Foundry agent ${agent}: odpowiedź ucięta przez limit ${maxOutputTokens} tokenów wyjściowych. Zwiększ „Limit tokenów odpowiedzi” w Agenci AI.`), { tooLong: true });
     if (body?.status === "failed") throw new Error(`${name}: Foundry agent failed ${body?.error?.message || ""}`.trim());
     const text = responseText(body);
     if (!text) throw new Error(`${name}: Foundry agent gave no text (status ${body?.status})`);

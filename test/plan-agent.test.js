@@ -186,6 +186,7 @@ test("with a Foundry prompt agent the app gathers attractions, places and weathe
   assert.equal(ctx.data.places[0].ref, "o:n77");
   assert.equal(ctx.data.weather[0].rainChance, 10);
   assert.match(seen[0].system, /check_day/);
+  assert.equal(seen[0].maxOutputTokens, BODY.days.length <= 3 ? 5000 : 8000, "the output limit follows the number of days");
   assert.deepEqual(plan.days[0].stops.map((s) => s.name).sort(), ["Pod Wawelem", "Wawel"]);
   assert.ok(plan.steps.some((s) => s.tool === "search_places"));
 });

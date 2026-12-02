@@ -277,8 +277,9 @@
       <div class="row g-2 mt-1">
         <div class="col-sm-8"><label class="form-label small" for="ag-name-${a.key}">Nazwa agenta (widzą ją podróżni)</label><input class="form-control" id="ag-name-${a.key}" data-f="name" maxlength="40" value="${esc(a.name)}" placeholder="${esc(a.defaultName)}"></div>
         <div class="col-sm-4"><label class="form-label small" for="ag-t-${a.key}">Limit czasu (s)</label><input class="form-control" id="ag-t-${a.key}" data-f="timeoutSec" type="number" min="10" max="300" step="5" value="${a.timeoutSec}"></div>
-        <div class="col-sm-8"><label class="form-label small" for="ag-fa-${a.key}">Agent Foundry (nazwa, opcjonalnie)</label><input class="form-control" id="ag-fa-${a.key}" data-f="foundryAgent" maxlength="63" value="${esc(a.foundryAgent || '')}" placeholder="pusto = model z „Połączenie z modelem”" autocomplete="off" spellcheck="false"></div>
-        <div class="col-sm-4"><label class="form-label small" for="ag-fv-${a.key}">Wersja agenta</label><input class="form-control" id="ag-fv-${a.key}" data-f="foundryVersion" inputmode="numeric" maxlength="6" value="${esc(a.foundryVersion || '')}" placeholder="najnowsza"></div>
+        <div class="col-sm-6"><label class="form-label small" for="ag-fa-${a.key}">Agent Foundry (nazwa, opcjonalnie)</label><input class="form-control" id="ag-fa-${a.key}" data-f="foundryAgent" maxlength="63" value="${esc(a.foundryAgent || '')}" placeholder="pusto = model z „Połączenie z modelem”" autocomplete="off" spellcheck="false"></div>
+        <div class="col-sm-3"><label class="form-label small" for="ag-mt-${a.key}">Limit tokenów odpowiedzi</label><input class="form-control" id="ag-mt-${a.key}" data-f="maxOutputTokens" type="number" min="0" max="64000" step="100" value="${a.maxOutputTokens || ''}" placeholder="${a.key === 'agent' ? 'wg dni: ≤3 → 5000, więcej → 8000' : 'bez limitu'}"></div>
+        <div class="col-sm-3"><label class="form-label small" for="ag-fv-${a.key}">Wersja agenta</label><input class="form-control" id="ag-fv-${a.key}" data-f="foundryVersion" inputmode="numeric" maxlength="6" value="${esc(a.foundryVersion || '')}" placeholder="najnowsza"></div>
         <p class="col-12 small text-soft mb-0">${a.via === 'foundry' ? `<i class="fa-solid fa-cloud" aria-hidden="true"></i> Odpowiada agent Foundry <b>${a.sharedAgent ? esc(a.sharedAgent) : `${esc(a.foundryAgent)}${a.foundryVersion ? ` v${esc(a.foundryVersion)}` : ''}`}</b>${a.sharedFrom ? ` (z karty „${esc(a.sharedFrom)}”, bo model w „Połączenie z modelem” nie jest ustawiony)` : ''}${a.key === 'agent' ? '. Aplikacja najpierw sama zbiera atrakcje, miejsca i pogodę i podaje je agentowi, a kolejność i godziny przystanków liczy sama (agent z Foundry nie wywołuje narzędzi aplikacji).' : '.'}` : a.foundryAgent ? '<i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> Agent Foundry jest wpisany, ale brak adresu projektu — odpowiada model.' : 'Odpowiada model z „Połączenie z modelem”.'}</p>
         <div class="col-12"><label class="form-label small" for="ag-i-${a.key}">Dodatkowe instrukcje (opcjonalnie)</label><textarea class="form-control" id="ag-i-${a.key}" data-f="instructions" rows="2" maxlength="1000" placeholder="np. Proponuj też miejsca mniej znane turystom. Odpowiadaj krótko.">${esc(a.instructions)}</textarea></div>
       </div>
@@ -307,7 +308,7 @@
     const out = {};
     document.querySelectorAll('.adm-agent[data-agent]').forEach((card) => {
       const v = (f) => card.querySelector(`[data-f="${f}"]`);
-      out[card.dataset.agent] = { enabled: v('enabled').checked, name: v('name').value.trim(), timeoutSec: Number(v('timeoutSec').value) || undefined, instructions: v('instructions').value, foundryAgent: v('foundryAgent').value.trim(), foundryVersion: v('foundryVersion').value.trim() };
+      out[card.dataset.agent] = { enabled: v('enabled').checked, name: v('name').value.trim(), timeoutSec: Number(v('timeoutSec').value) || undefined, instructions: v('instructions').value, foundryAgent: v('foundryAgent').value.trim(), foundryVersion: v('foundryVersion').value.trim(), maxOutputTokens: v('maxOutputTokens').value.trim() };
     });
     return out;
   }
