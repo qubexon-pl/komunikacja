@@ -98,6 +98,30 @@ function createAiAgents({ read, save, now = Date.now, env = process.env, fetchSo
     return settings;
   }
 
+  // The Foundry agent of the first card that has one ("Agent planu zwiedzania" first): it answers for the other
+  // cards too while no model is set in "Połączenie z modelem", so one Foundry agent is enough for the whole app.
+  function sharedAgent() {
+    if (!foundry.configured()) return null;
+    for (const k of ["agent", ...KEYS]) if (settings[k].foundryAgent) return { agent: settings[k].foundryAgent, version: settings[k].foundryVersion, from: k };
+    return null;
+  }
+  // Who answers for a card: its own Foundry agent, else the model, else the shared Foundry agent (null = the model or nothing).
+  function routeFor(key, llm) {
+    const c = settings[key];
+    if (!foundry.configured()) return null;
+    if (c.foundryAgent) return { agent: c.foundryAgent, version: c.foundryVersion, from: key };
+    if (llm?.enabled?.()) return null;
+    return sharedAgent();
+  }
+  const labelOf = (r) => `${r.agent}${r.version ? ` v${r.version}` : ""}`;
+  // "Sprawdź połączenie" and the status line when no model is set: the shared Foundry agent.
+  const fallback = () => { const r = sharedAgent(); return r && { label: "Agent Foundry (z „Agenci AI”)", model: labelOf(r) }; };
+  function askShared(ask) {
+    const r = sharedAgent();
+    if (!r) throw new Error("no agent configured");
+    return foundry.ask({ agent: r.agent, version: r.version, name: ask.name, system: ask.system, user: ask.user, schema: ask.schema, timeoutMs: ask.timeoutMs || 60000 });
+  }
+
   // The feature's own view of the model.
   function wrap(llm, key) {
     const cfg = () => settings[key];
@@ -120,13 +144,14 @@ function createAiAgents({ read, save, now = Date.now, env = process.env, fetchSo
     }
     const tune = (ask) => ({ ...ask, system: system(ask.system || ""), timeoutMs: cfg().timeoutSec * 1000 });
     // The feature's Foundry agent answers when one is set and the project is known; otherwise the model.
-    const viaFoundry = () => Boolean(cfg().foundryAgent && foundry.configured());
-    const agentLabel = () => `${cfg().foundryAgent}${cfg().foundryVersion ? ` v${cfg().foundryVersion}` : ""}`;
+    const viaFoundry = () => Boolean(routeFor(key, llm));
+    const agentLabel = () => labelOf(routeFor(key, llm) || { agent: "" });
     const view = {
       enabled: () => Boolean(cfg().enabled && (viaFoundry() || llm?.enabled?.())),
       askJson: (ask) => track(() => {
         const t = tune(ask);
-        return viaFoundry() ? foundry.ask({ agent: cfg().foundryAgent, version: cfg().foundryVersion, name: t.name, system: t.system, user: t.user, schema: t.schema, timeoutMs: t.timeoutMs }) : llm.askJson(t);
+        const r = routeFor(key, llm);
+        return r ? foundry.ask({ agent: r.agent, version: r.version, name: t.name, system: t.system, user: t.user, schema: t.schema, timeoutMs: t.timeoutMs }) : llm.askJson(t);
       }),
       // A Foundry prompt agent cannot call the app's tools during its answer: the feature gathers the data first.
       prefersData: () => viaFoundry(),
@@ -139,7 +164,7 @@ function createAiAgents({ read, save, now = Date.now, env = process.env, fetchSo
   }
 
   // For the admin page: settings, what each agent did since the app started.
-  function report() {
+  function report(llm = null) {
     return {
       since,
       ...meta,
@@ -147,7 +172,8 @@ function createAiAgents({ read, save, now = Date.now, env = process.env, fetchSo
       agents: KEYS.map((key) => {
         const s = stats[key];
         const done = s.ok + s.errors;
-        return { key, via: settings[key].foundryAgent && foundry.configured() ? "foundry" : "model", title: AGENTS[key].title, what: AGENTS[key].what, defaultName: AGENTS[key].name, ...settings[key],
+        const r = routeFor(key, llm);
+        return { key, via: r ? "foundry" : "model", ...(r && r.from !== key ? { sharedFrom: AGENTS[r.from].title, sharedAgent: labelOf(r) } : {}), title: AGENTS[key].title, what: AGENTS[key].what, defaultName: AGENTS[key].name, ...settings[key],
           stats: { calls: s.calls, ok: s.ok, errors: s.errors, avgMs: done ? Math.round(s.totalMs / done) : null, lastAt: s.lastAt }, lastError: s.lastError };
       }),
     };
@@ -155,7 +181,7 @@ function createAiAgents({ read, save, now = Date.now, env = process.env, fetchSo
   const names = () => Object.fromEntries(KEYS.map((k) => [k, settings[k].name]));
 
   // "Sprawdź agenta": the real feature once, with a sample from Kraków, through all its steps (and tools).
-  async function test(key, { planAgent, cityAsk, dayPlanner }) {
+  async function test(key, { planAgent, cityAsk, dayPlanner, llm = null }) {
     if (!AGENTS[key]) return { ok: false, step: "config", message: "Nieznany agent.", ms: 0 };
     // What is saved now, also when it was saved on another instance of the app a moment ago.
     await refresh();
@@ -165,7 +191,9 @@ function createAiAgents({ read, save, now = Date.now, env = process.env, fetchSo
     if (settings[key].foundryAgent && !foundry.configured()) return { ok: false, step: "config", message: `Agent Foundry „${settings[key].foundryAgent}” jest ustawiony, ale brak adresu projektu Foundry (pole „Projekt Foundry” poniżej).`, ms: 0 };
     if (!feature.enabled()) return { ok: false, step: "config", message: settings[key].foundryAgent
       ? `Agent Foundry „${settings[key].foundryAgent}” jest ustawiony, ale ta funkcja nie może go użyć.`
-      : "Ta karta nie ma zapisanego agenta Foundry, a model w „Połączenie z modelem” nie jest ustawiony. Wpisz nazwę agenta Foundry (np. podavo-voyage-trip), zapisz i sprawdź ponownie.", ms: 0 };
+      : foundry.configured()
+        ? "Żadna karta nie ma zapisanego agenta Foundry, a model w „Połączenie z modelem” nie jest ustawiony. Wpisz nazwę agenta Foundry (np. podavo-voyage-trip) przy dowolnej karcie, zapisz i sprawdź ponownie."
+        : "Brak adresu projektu Foundry i modelu w „Połączenie z modelem”. Wpisz adres projektu i nazwę agenta Foundry, zapisz i sprawdź ponownie.", ms: 0 };
     const user = `admin-test-${now()}`;
     const tomorrow = new Date(now() + 86400000).toISOString().slice(0, 10);
     const sights = [
@@ -194,7 +222,8 @@ function createAiAgents({ read, save, now = Date.now, env = process.env, fetchSo
         const tools = (r?.steps || []).map((s) => s.tool || s.name).filter(Boolean);
         message = `Plan na ${r?.days?.length || 0} dzień, ${stops} miejsc${tools.length ? `; narzędzia: ${[...new Set(tools)].join(", ")}` : ""}.`;
       }
-      return { ok: true, message: `${settings[key].foundryAgent && foundry.configured() ? `Foundry Agent ${settings[key].foundryAgent}: ` : ""}${message}`, ms: now() - started };
+      const r = routeFor(key, llm);
+      return { ok: true, message: `${r ? `Foundry Agent ${labelOf(r)}: ` : ""}${message}`, ms: now() - started };
     } catch (error) {
       // The feature hides the model's own error behind a message for travellers; the wrapper kept the real one.
       const after = stats[key].lastError;
@@ -203,7 +232,7 @@ function createAiAgents({ read, save, now = Date.now, env = process.env, fetchSo
     }
   }
 
-  return { refresh, start, stop: () => clearInterval(timer), set, wrap, report, names, test, current: () => settings };
+  return { refresh, start, stop: () => clearInterval(timer), set, wrap, report, names, test, fallback, askShared, current: () => settings };
 }
 
 module.exports = { AGENTS, createAiAgents, normalizeAgents, normalizeFoundry, stepOf };
