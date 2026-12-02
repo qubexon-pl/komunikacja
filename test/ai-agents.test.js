@@ -64,7 +64,7 @@ const PROJECT = "https://podavo.services.ai.azure.com/api/projects/podavo";
 const foundryFetch = (routes) => {
   const calls = [];
   const fetchSource = async (url, init) => {
-    calls.push({ url, body: JSON.parse(init.body), headers: init.headers });
+    calls.push({ url, method: init.method, body: init.body ? JSON.parse(init.body) : null, headers: init.headers });
     const r = routes(url, calls.length);
     return { ok: r.status < 400, status: r.status, json: async () => r.body };
   };
@@ -99,9 +99,15 @@ test("a set version goes to the project route with the agent's name and version;
   assert.match(missing.calls[0].url, /agents\/podavo-voyage-trip\/endpoint/);
   assert.equal(missing.calls[1].url, `${PROJECT}/openai/v1/responses`);
   assert.deepEqual(missing.calls[1].body.agent_reference, { type: "agent_reference", name: "podavo-voyage-trip" });
-  const denied403 = foundryFetch((url, n) => (n === 1 ? { status: 403, body: { error: { message: "no agents/write" } } } : { status: 200, body: { output_text: "{\"a\":2}" } }));
+  const denied403 = foundryFetch((url, n) => (n === 1 ? { status: 403, body: { error: { message: "no agents/write" } } } : /\/conversations\?/.test(url) ? { status: 200, body: { id: "conv_1" } } : { status: 200, body: { output_text: "{\"a\":2}" } }));
   assert.deepEqual(await createFoundryAgents({ project: () => ({ endpoint: PROJECT, apiKey: "k" }), env: {}, fetchSource: denied403.fetchSource }).ask({ agent: "a", version: "2", user: "" }), { a: 2 });
-  assert.match(denied403.calls[1].url, /agents\/a\/endpoint/, "without agents/write the agent endpoint answers, as in Clean");
+  assert.equal(denied403.calls[1].url, `${PROJECT}/agents/a/endpoint/protocols/openai/conversations?api-version=v1`, "without agents/write the agent endpoint answers, as in Foundry's sample");
+  assert.deepEqual(denied403.calls[1].body, { items: [{ type: "message", role: "user", content: "" }] });
+  assert.equal(denied403.calls[2].url, `${PROJECT}/agents/a/endpoint/protocols/openai/responses?api-version=v1`);
+  assert.deepEqual(denied403.calls[2].body, { conversation: "conv_1" });
+  await new Promise((r) => setImmediate(r));
+  assert.equal(denied403.calls[3].method, "DELETE", "the conversation is deleted afterwards");
+  assert.match(denied403.calls[3].url, /conversations\/conv_1\?api-version=v1$/);
   const refused = foundryFetch(() => ({ status: 400, body: { error: { message: "Unsupported parameter: 'reasoning.effort'" } } }));
   const e2 = await createFoundryAgents({ project: () => ({ endpoint: PROJECT, apiKey: "k" }), env: {}, fetchSource: refused.fetchSource }).ask({ agent: "a", user: "" }).catch((e) => e);
   assert.equal(refused.calls.length, 1, "a 400 of the agent endpoint is the agent's own answer: no project route");
