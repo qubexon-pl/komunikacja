@@ -101,7 +101,18 @@ function createFoundryAgents({ project = () => ({}), env = process.env, fetchSou
       if (!c.ok) return c;
       const conversation = await c.json().catch(() => null);
       if (!conversation?.id) return { ok: false, status: 502, json: async () => ({ error: { message: "the conversation has no id" } }) };
-      try { return await post(at("responses"), { conversation: conversation.id }); }
+      try {
+        const first = await post(at("responses"), { conversation: conversation.id });
+        if (first.status !== 400) return first;
+        // The app never sends "reasoning"; the agent's own definition in Foundry does. When its model refuses it,
+        // ask once more with the agent's reasoning setting cleared for this request.
+        const refused = await first.json().catch(() => null);
+        const why = String(refused?.error?.message || "");
+        const again = /reasoning/i.test(why) ? await post(at("responses"), { conversation: conversation.id, reasoning: null }) : null;
+        if (again?.ok) return again;
+        const more = again ? await again.json().catch(() => null) : null;
+        return { ok: false, status: 400, json: async () => ({ error: { message: `${why}${again ? ` (też z reasoning: null: HTTP ${again.status} ${String(more?.error?.message || "").slice(0, 120)})` : ""}. Aplikacja wysyła tylko { conversation }; to ustawienie pochodzi z definicji agenta w Foundry.` } }) };
+      }
       finally { Promise.resolve(fetchSource(at(`conversations/${encodeURIComponent(conversation.id)}`), { method: "DELETE", headers: h, signal: AbortSignal.timeout(10000) })).catch(() => {}); }
     }
     const routes = [
