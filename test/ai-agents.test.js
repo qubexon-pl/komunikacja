@@ -174,3 +174,20 @@ test("with no model set, cards without their own Foundry agent use the plan card
   assert.equal(agents.wrap(model, "ask").prefersData(), false);
   assert.equal(agents.report(model).agents.find((a) => a.key === "ask").via, "model");
 });
+
+test("the app never sends reasoning; when the agent's model refuses its own reasoning setting, one retry clears it", async () => {
+  let n = 0;
+  const { calls, fetchSource } = foundryFetch((url) => {
+    if (/\/conversations\?/.test(url)) return { status: 200, body: { id: "c" } };
+    if (/\/responses\?/.test(url)) return ++n === 1 ? { status: 400, body: { error: { message: "Unsupported parameter: 'reasoning.effort' is not supported with this model." } } } : { status: 200, body: { output_text: "{\"ok\":true}" } };
+    return { status: 200, body: {} };
+  });
+  const f = createFoundryAgents({ project: () => ({ endpoint: PROJECT, apiKey: "k" }), env: {}, fetchSource });
+  assert.deepEqual(await f.ask({ agent: "a", user: "x", schema: { type: "object" } }), { ok: true });
+  const posts = calls.filter((c) => c.method === "POST");
+  assert.equal(posts.some((c, i) => i < 2 && "reasoning" in c.body), false, "nothing the app sends first has reasoning");
+  assert.deepEqual(posts[2].body, { conversation: "c", reasoning: null });
+  const always = foundryFetch((url) => (/\/conversations\?/.test(url) ? { status: 200, body: { id: "c" } } : { status: 400, body: { error: { message: "Unsupported parameter: 'reasoning.effort'" } } }));
+  const err = await createFoundryAgents({ project: () => ({ endpoint: PROJECT, apiKey: "k" }), env: {}, fetchSource: always.fetchSource }).ask({ agent: "a", user: "x" }).catch((e) => e);
+  assert.match(err.message, /reasoning\.effort.*definicji agenta w Foundry/);
+});
