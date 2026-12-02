@@ -131,9 +131,26 @@ test("Sprawdź agenta sees a Foundry agent saved a moment ago on another instanc
   const noModel = { enabled: () => false };
   const empty = await here.test("ask", { cityAsk: createCityAsk({ llm: here.wrap(noModel, "ask") }) });
   assert.equal(empty.ok, false);
-  assert.match(empty.message, /nie ma zapisanego agenta Foundry/);
+  assert.match(empty.message, /nazwę agenta Foundry/);
   await there.set({ ask: { foundryAgent: "podavo-voyage-trip", foundryVersion: "1" } }, {}, { endpoint: PROJECT, apiKey: "k" });
   const r = await here.test("ask", { cityAsk: createCityAsk({ llm: here.wrap(noModel, "ask") }) });
   assert.equal(r.ok, true, r.message);
   assert.match(r.message, /podavo-voyage-trip/);
+});
+
+test("with no model set, cards without their own Foundry agent use the plan card's agent; a model keeps them on the model", async () => {
+  const { calls, fetchSource } = foundryFetch(() => ({ status: 200, body: { output_text: "{\"answer\":\"Wawel\",\"places\":[]}" } }));
+  const agents = createAiAgents({ env: {}, fetchSource });
+  await agents.set({ agent: { foundryAgent: "podavo-voyage-trip", foundryVersion: "1" } }, {}, { endpoint: PROJECT, apiKey: "k" });
+  const r = await agents.test("ask", { cityAsk: createCityAsk({ llm: agents.wrap({ enabled: () => false }, "ask") }), llm: { enabled: () => false } });
+  assert.equal(r.ok, true, r.message);
+  assert.match(r.message, /podavo-voyage-trip v1/);
+  assert.match(calls[0].url, /agents\/podavo-voyage-trip\//);
+  const card = agents.report({ enabled: () => false }).agents.find((a) => a.key === "ask");
+  assert.equal(card.via, "foundry");
+  assert.equal(card.sharedAgent, "podavo-voyage-trip v1");
+  assert.deepEqual(agents.fallback(), { label: "Agent Foundry (z „Agenci AI”)", model: "podavo-voyage-trip v1" });
+  const model = fakeLlm({ answer: "Model", places: [] });
+  assert.equal(agents.wrap(model, "ask").prefersData(), false);
+  assert.equal(agents.report(model).agents.find((a) => a.key === "ask").via, "model");
 });

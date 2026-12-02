@@ -1290,6 +1290,14 @@ function planError(res, error) {
   if (error?.name !== "PlanError") throw error;
   json(res, error.statusCode || 400, { error: error.message, ...(error.plan && { plan: error.plan }) });
 }
+// What answers now, for "Połączenie z modelem": the model, else the Foundry agent from "Agenci AI", else nothing.
+function activeModel(llm, aiAgents) {
+  if (llm?.enabled?.()) return { provider: llm.provider?.() || "none", label: llm.label?.() || "—", model: llm.model() };
+  const shared = aiAgents?.fallback?.();
+  if (shared) return { provider: "foundry-agent", label: shared.label, model: shared.model };
+  return { provider: llm?.provider?.() || "none", label: llm?.label?.() || "—", model: "" };
+}
+
 async function servePlans(req, res, url, segments, { plans, payments, llmSettings, llm, infra, aiAgents, agentFeatures }) {
   const [, area, what, extra] = segments;
   try {
@@ -1341,14 +1349,26 @@ async function servePlans(req, res, url, segments, { plans, payments, llmSetting
     }
     if (what === "llm" && segments.length === 3) {
       if (!llmSettings) { json(res, 503, { error: "Ustawienia AI nie są dostępne na tym serwerze." }); return; }
-      if (req.method === "GET") json(res, 200, { llm: llmSettings.view(), active: { provider: llm?.provider?.() || "none", label: llm?.label?.() || "—", model: llm?.enabled?.() ? llm.model() : "" } });
-      else if (req.method === "PUT") { const saved = await llmSettings.set(await readJson(req), req.user); json(res, 200, { llm: saved, active: { provider: llm?.provider?.() || "none", label: llm?.label?.() || "—", model: llm?.enabled?.() ? llm.model() : "" } }); }
+      if (req.method === "GET") json(res, 200, { llm: llmSettings.view(), active: activeModel(llm, aiAgents) });
+      else if (req.method === "PUT") { const saved = await llmSettings.set(await readJson(req), req.user); json(res, 200, { llm: saved, active: activeModel(llm, aiAgents) }); }
       else methodNotAllowed(res, "GET, PUT");
       return;
     }
     if (what === "llm" && extra === "test" && segments.length === 4) {
       if (req.method !== "POST") return methodNotAllowed(res, "POST");
-      if (!llm?.enabled()) { json(res, 409, { error: "Model nie jest skonfigurowany." }); return; }
+      const shared = !llm?.enabled() ? aiAgents?.fallback?.() : null;
+      if (!llm?.enabled() && !shared) { json(res, 409, { error: "Model nie jest skonfigurowany. Ustaw dostawcę poniżej albo agenta Foundry w „Agenci AI”." }); return; }
+      if (shared) {
+        const started = Date.now();
+        try {
+          const answer = await aiAgents.askShared({ name: "connection_test", system: "Answer with JSON only.", user: "Reply with ok=true and the word 'Podavo' in word.", timeoutMs: 60000,
+            schema: { type: "object", properties: { ok: { type: "boolean" }, word: { type: "string" } }, required: ["ok", "word"], additionalProperties: false } });
+          json(res, 200, { ok: answer?.ok === true, ms: Date.now() - started, provider: shared.label, model: shared.model });
+        } catch (error) {
+          json(res, 200, { ok: false, ms: Date.now() - started, provider: shared.label, model: shared.model, error: String(error.message || error).slice(0, 300) });
+        }
+        return;
+      }
       const started = Date.now();
       try {
         const answer = await llm.askJson({ name: "connection_test", system: "Answer with JSON only.", user: "Reply with ok=true and the word 'Podavo' in word.", maxTokens: 200, effort: "low", timeoutMs: 30000,
@@ -1361,8 +1381,8 @@ async function servePlans(req, res, url, segments, { plans, payments, llmSetting
     }
     if (what === "ai-agents" && segments.length === 3) {
       if (!aiAgents) { json(res, 503, { error: "Agenci AI nie są dostępni na tym serwerze." }); return; }
-      if (req.method === "GET") json(res, 200, { ...aiAgents.report(), model: { label: llm?.label?.() || "—", model: llm?.enabled?.() ? llm.model() : "", enabled: Boolean(llm?.enabled?.()) } });
-      else if (req.method === "PUT") { const body = await readJson(req, 32 * 1024); await aiAgents.set(body.agents, req.user, body.foundry); json(res, 200, aiAgents.report()); }
+      if (req.method === "GET") json(res, 200, { ...aiAgents.report(llm), model: { label: llm?.label?.() || "—", model: llm?.enabled?.() ? llm.model() : "", enabled: Boolean(llm?.enabled?.()) } });
+      else if (req.method === "PUT") { const body = await readJson(req, 32 * 1024); await aiAgents.set(body.agents, req.user, body.foundry); json(res, 200, aiAgents.report(llm)); }
       else methodNotAllowed(res, "GET, PUT");
       return;
     }
@@ -1371,7 +1391,7 @@ async function servePlans(req, res, url, segments, { plans, payments, llmSetting
       if (!aiAgents) { json(res, 503, { error: "Agenci AI nie są dostępni na tym serwerze." }); return; }
       if (!takePublicRequest(req, "ai-test")) { json(res, 429, { error: "Za dużo sprawdzeń. Spróbuj za minutę." }); return; }
       const { agent } = await readJson(req);
-      json(res, 200, await aiAgents.test(String(agent || ""), agentFeatures));
+      json(res, 200, await aiAgents.test(String(agent || ""), { ...agentFeatures, llm }));
       return;
     }
     if (what === "infra" && segments.length === 3) {
