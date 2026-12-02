@@ -5,9 +5,11 @@
 // the app sends one request through the Responses API and reads the JSON in its text answer. Each call is a fresh
 // response: nothing is shared between travellers or requests.
 //
-//   POST {project}/agents/{name}/endpoint/protocols/openai/responses?api-version=v1   (role "Foundry Agent Consumer")
-//   and, when that route does not exist (404), the project route with an agent reference (name and version):
 //   POST {project}/openai/v1/responses  { agent_reference: { type: "agent_reference", name, version }, input }
+//     (the project route: exactly the version set in the panel, used first when a version is set), and
+//   POST {project}/agents/{name}/endpoint/protocols/openai/responses?api-version=v1   (role "Foundry Agent Consumer")
+//     (the agent's endpoint: its published version, used first when no version is set).
+//   When the first route answers 404 or 400, the other one is tried once.
 //
 // The app's own rules and the JSON contract go with every request, ahead of the request in the user message, so the agent's
 // instructions in Foundry may stay short (tone, language, house style): the app's contract always applies.
@@ -86,15 +88,25 @@ function createFoundryAgents({ project = () => ({}), env = process.env, fetchSou
     const input = [{ type: "message", role: "user", content: [{ type: "input_text", text: message }] }];
     const h = await headers();
     const post = (url, payload) => fetchSource(url, { method: "POST", headers: h, body: JSON.stringify(payload), signal: AbortSignal.timeout(timeoutMs) });
-    let via = "agent endpoint";
-    let res = await post(responsesUrl(`${project}/agents/${encodeURIComponent(agent)}/endpoint/protocols/openai`), { input });
-    if (res.status === 404) {
-      via = "project route";
-      res = await post(`${project}/openai/v1/responses`, { agent_reference: { type: "agent_reference", name: agent, ...(version ? { version: String(version) } : {}) }, input });
+    // The agent's own endpoint serves the agent's published (default) version and ignores the version number;
+    // the project route runs exactly the version set in the panel. So: a version set → the project route first.
+    const routes = [
+      { via: "agent endpoint", go: () => post(responsesUrl(`${project}/agents/${encodeURIComponent(agent)}/endpoint/protocols/openai`), { input }) },
+      { via: `project route${version ? `, v${version}` : ""}`, go: () => post(`${project}/openai/v1/responses`, { agent_reference: { type: "agent_reference", name: agent, ...(version ? { version: String(version) } : {}) }, input }) },
+    ];
+    if (version) routes.reverse();
+    let via = routes[0].via;
+    let res = await routes[0].go();
+    let first = "";
+    // Not found, or the request refused (e.g. a setting of another version): the other route once.
+    if (res.status === 404 || res.status === 400) {
+      if (res.status === 400) { const b = await res.json().catch(() => null); first = `${via}: HTTP 400 ${b?.error?.message || ""}`.trim(); }
+      via = routes[1].via;
+      res = await routes[1].go();
     }
     const body = await res.json().catch(() => null);
     if (body?.error?.code === "content_filter" || body?.incomplete_details?.reason === "content_filter") throw Object.assign(new Error(`${name}: content filter`), { refusal: true });
-    if (!res.ok) throw new AgentHttpError(`${name}: Foundry agent ${agent} (${via}): HTTP ${res.status} ${body?.error?.message || ""}`.trim(), res.status);
+    if (!res.ok) throw new AgentHttpError(`${name}: Foundry agent ${agent} (${via}): HTTP ${res.status} ${body?.error?.message || ""}`.trim() + (first ? ` — wcześniej ${first}` : ""), res.status);
     if (body?.status === "failed") throw new Error(`${name}: Foundry agent failed ${body?.error?.message || ""}`.trim());
     const text = responseText(body);
     if (!text) throw new Error(`${name}: Foundry agent gave no text (status ${body?.status})`);

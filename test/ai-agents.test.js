@@ -75,7 +75,7 @@ test("a Foundry agent is called by name on its endpoint, as one typed user messa
   const { calls, fetchSource } = foundryFetch(() => ({ status: 200, body: { status: "completed", output: [{ type: "message", content: [{ type: "output_text", text: "```json\n{\"ok\":true}\n```" }] }] } }));
   const f = createFoundryAgents({ project: () => ({ endpoint: PROJECT, apiKey: "k1" }), env: {}, fetchSource });
   assert.deepEqual(await f.ask({ agent: "podavo-voyage-trip", version: "1", system: "Rules.", user: "{}", schema: { type: "object" } }), { ok: true });
-  assert.equal(calls[0].url, `${PROJECT}/agents/podavo-voyage-trip/endpoint/protocols/openai/responses?api-version=v1`);
+  assert.equal(calls[0].url, `${PROJECT}/openai/v1/responses`);
   assert.equal(calls[0].headers["api-key"], "k1");
   assert.equal(calls[0].body.input.length, 1);
   assert.equal(calls[0].body.input[0].type, "message");
@@ -86,12 +86,23 @@ test("a Foundry agent is called by name on its endpoint, as one typed user messa
   assert.equal(JSON.stringify(f.status()).includes("k1"), false);
 });
 
-test("when the agent endpoint is missing the project route is used with the agent's name and version", async () => {
-  const { calls, fetchSource } = foundryFetch((url, n) => (n === 1 ? { status: 404, body: { error: { message: "nope" } } } : { status: 200, body: { output_text: "{\"a\":1}" } }));
+test("a set version goes to the project route with the agent's name and version; without one the agent endpoint, then the project route on 404", async () => {
+  const { calls, fetchSource } = foundryFetch(() => ({ status: 200, body: { output_text: "{\"a\":1}" } }));
   const f = createFoundryAgents({ project: () => ({ endpoint: PROJECT, apiKey: "k" }), env: {}, fetchSource });
-  assert.deepEqual(await f.ask({ agent: "podavo-voyage-trip", version: "1", user: "x" }), { a: 1 });
-  assert.equal(calls[1].url, `${PROJECT}/openai/v1/responses`);
-  assert.deepEqual(calls[1].body.agent_reference, { type: "agent_reference", name: "podavo-voyage-trip", version: "1" });
+  assert.deepEqual(await f.ask({ agent: "podavo-voyage-trip", version: "2", user: "x" }), { a: 1 });
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, `${PROJECT}/openai/v1/responses`);
+  assert.deepEqual(calls[0].body.agent_reference, { type: "agent_reference", name: "podavo-voyage-trip", version: "2" });
+  const missing = foundryFetch((url, n) => (n === 1 ? { status: 404, body: { error: { message: "nope" } } } : { status: 200, body: { output_text: "{\"a\":1}" } }));
+  const g = createFoundryAgents({ project: () => ({ endpoint: PROJECT, apiKey: "k" }), env: {}, fetchSource: missing.fetchSource });
+  assert.deepEqual(await g.ask({ agent: "podavo-voyage-trip", user: "x" }), { a: 1 });
+  assert.match(missing.calls[0].url, /agents\/podavo-voyage-trip\/endpoint/);
+  assert.equal(missing.calls[1].url, `${PROJECT}/openai/v1/responses`);
+  assert.deepEqual(missing.calls[1].body.agent_reference, { type: "agent_reference", name: "podavo-voyage-trip" });
+  const refused = foundryFetch((url, n) => (n === 1 ? { status: 400, body: { error: { message: "Unsupported parameter: 'reasoning.effort'" } } } : { status: 400, body: { error: { message: "still bad" } } }));
+  const e2 = await createFoundryAgents({ project: () => ({ endpoint: PROJECT, apiKey: "k" }), env: {}, fetchSource: refused.fetchSource }).ask({ agent: "a", version: "2", user: "" }).catch((e) => e);
+  assert.equal(refused.calls.length, 2);
+  assert.match(e2.message, /still bad.*reasoning\.effort/);
   const { fetchSource: denied } = foundryFetch(() => ({ status: 401, body: { error: { message: "bad key" } } }));
   const err = await createFoundryAgents({ project: () => ({ endpoint: PROJECT, apiKey: "k" }), env: {}, fetchSource: denied }).ask({ agent: "x", user: "" }).catch((e) => e);
   assert.equal(stepOf(err), "auth");
@@ -145,7 +156,7 @@ test("with no model set, cards without their own Foundry agent use the plan card
   const r = await agents.test("ask", { cityAsk: createCityAsk({ llm: agents.wrap({ enabled: () => false }, "ask") }), llm: { enabled: () => false } });
   assert.equal(r.ok, true, r.message);
   assert.match(r.message, /podavo-voyage-trip v1/);
-  assert.match(calls[0].url, /agents\/podavo-voyage-trip\//);
+  assert.deepEqual(calls[0].body.agent_reference, { type: "agent_reference", name: "podavo-voyage-trip", version: "1" });
   const card = agents.report({ enabled: () => false }).agents.find((a) => a.key === "ask");
   assert.equal(card.via, "foundry");
   assert.equal(card.sharedAgent, "podavo-voyage-trip v1");
