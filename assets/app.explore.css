@@ -547,6 +547,21 @@ a.xa-mapbtn{display:grid; place-items:center; text-decoration:none}
 .xp-photos .tp-photos-head h4{display:flex; align-items:center; gap:8px; font-size:1rem}
 @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) .tl-cam, :root:not([data-theme="light"]) .xa-cam{background:transparent; color:inherit} }
 :root[data-theme="dark"] .tl-cam, :root[data-theme="dark"] .xa-cam{background:transparent; color:inherit}
+/* Paski zakładek planu (Odkrywaj · Miejsca · Plan dni, Najciekawsze · W okolicy, Komunikacja · W okolicy) na jaśniejszej
+   karcie z ramką, żeby nie zlewały się z tłem okna; wybrana zakładka w kolorze marki. */
+.xa-tabs, .xa-scope, .xa-seg{background:var(--bg-alt, #fff); border:1px solid var(--line, #E2E9F2); box-shadow:var(--shadow-soft)}
+.xa-tab.on, .xa-scope-b.on, .xa-seg button.on{background:color-mix(in srgb, var(--violet, #2878D0) 13%, var(--bg-alt, #fff)); color:var(--violet, #2878D0); box-shadow:inset 0 0 0 1px color-mix(in srgb, var(--violet, #2878D0) 30%, transparent)}
+.xa-tab.on .xa-count{background:var(--violet, #2878D0)}
+/* Wycieczka jednodniowa: dzień i „Usuń wycieczkę” w jednym wierszu, przycisk mieści się w ramce. */
+.xa-daytrip .xa-addform-btns{display:flex; flex-wrap:wrap; align-items:center; gap:8px}
+.xa-daytrip .xa-day{display:flex; align-items:center; gap:8px; flex:1 1 180px; min-width:0}
+.xa-daytrip .xa-day select{flex:1 1 auto; min-width:0}
+.xa-daytrip [data-xp-daytrip-remove]{flex:0 0 auto; max-width:100%; white-space:nowrap}
+/* Miasta podróży: wycieczka jednodniowa połączona kropkowaną linią z miastem podróży, z dniem wycieczki. */
+.lp-tabs{align-items:center}
+.lp-link{display:inline-flex; align-items:center; gap:6px; color:var(--ink-soft, #5A6B82); font-size:.74rem; font-weight:700; white-space:nowrap}
+.lp-link::before, .lp-link::after{content:""; width:14px; border-top:2px dotted currentColor; opacity:.7}
+.lp-link span{padding:1px 7px; border-radius:999px; background:var(--soft, #EEF3F9); border:1px solid var(--line, #E2E9F2)}
 
 /* „Ustawienia dnia”: czytelne pola (biały arkusz, wyraźna ramka, ciemne opisy), X u góry zamiast „Anuluj”,
    a na telefonie arkusz zaczyna się tuż pod górnym paskiem (bez przerwy) i sięga do dolnego. */
