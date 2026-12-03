@@ -15,6 +15,7 @@ from fastapi.responses import StreamingResponse
 
 from .deps import require_user
 from .favorites import normalize_favorites, trip_ids
+from .storage import photo_metadata, photo_path
 
 router = APIRouter(prefix="/api")
 MAX_FAVORITES_BYTES = 512 * 1024
@@ -106,11 +107,14 @@ async def start_photo(request: Request, user: dict = Depends(require_user)):
     except ValueError:
         taken_at = None
     photo_id = str(uuid.uuid4())
-    photo = {"id": photo_id, "userId": user["id"], "tripId": trip_id, "path": f"{user['id']}/{trip_id}/{photo_id}.{TYPES[content_type]}",
+    # The Plan zwiedzania place the photo belongs to (its id in the plan and its name, for grouping).
+    place_id, place_name = str(body.get("placeId") or "").strip()[:40], str(body.get("placeName") or "").strip()[:160]
+    photo = {"id": photo_id, "userId": user["id"], "tripId": trip_id,
+             # The user's own container, the trip's directory, the place's directory (see storage.py).
+             "path": photo_path(user["id"], trip_id, place_id, photo_id, TYPES[content_type]),
              "contentType": content_type, "size": size, "caption": str(body.get("caption") or "").strip()[:200], "takenAt": taken_at,
-             # The Plan zwiedzania place the photo belongs to (its id in the plan and its name, for grouping).
-             "placeId": str(body.get("placeId") or "").strip()[:40], "placeName": str(body.get("placeName") or "").strip()[:160]}
-    request.app.state.storage.create(photo["path"])
+             "placeId": place_id, "placeName": place_name}
+    request.app.state.storage.create(photo["path"], content_type, photo_metadata(photo))
     repo.create_photo(photo)
     return {"photo": _public_photo({**photo, "received": 0, "status": "uploading", "takenAt": taken, "createdAt": None}),
             "chunkSize": settings.photo_chunk_bytes}
@@ -153,7 +157,7 @@ async def upload_chunk(request: Request, photo_id: str, user: dict = Depends(req
     received = offset + len(data)
     repo.photo_progress(photo["id"], received)
     if received == photo["size"]:
-        storage.flush(photo["path"], received)
+        storage.flush(photo["path"], received, photo["contentType"])
         digest = hashlib.sha256()
         for chunk in storage.read(photo["path"]):
             digest.update(chunk)

@@ -1,4 +1,5 @@
 import hashlib
+from urllib.parse import unquote
 
 from conftest import ORIGIN, U1, sign_in
 
@@ -81,12 +82,33 @@ def test_photo_upload_resumes_after_an_interruption_and_is_private(client):
     assert client.delete(f"/api/photos/{pid}", headers=bearer(token)).json() == {"deleted": True}
 
 
-def test_photos_are_stored_by_user_and_trip_id(client):
+def test_photos_are_stored_in_the_users_container_by_trip_and_place(client):
     token = native_login(client).json()["token"]
     _trip(client, token)
     pid = client.post("/api/photos", json={"tripId": "trip0001", "contentType": "image/jpeg", "size": 10}, headers=bearer(token)).json()["photo"]["id"]
-    user_dir, trip_dir, name = client.repo.photos_[pid]["path"].split("/")
-    assert user_dir and trip_dir == "trip0001" and name == f"{pid}.jpg"
+    container, trip_dir, place, name = client.repo.photos_[pid]["path"].split("/")
+    assert container == "u-" + client.repo.photos_[pid]["userId"].lower()
+    assert trip_dir == "trip0001" and place == "no-place" and name == f"{pid}.jpg"
+    body = {"tripId": "trip0001", "contentType": "image/jpeg", "size": 10, "placeId": "p wawel/../x", "placeName": "Wawel – Kraków"}
+    pid = client.post("/api/photos", json=body, headers=bearer(token)).json()["photo"]["id"]
+    path = client.repo.photos_[pid]["path"]
+    assert path.split("/")[1:3] == ["trip0001", "place-p_wawel____x"]
+    # The storage alone ties the photo back to its place in the trip plan.
+    meta = client.app.state.storage.metadata(path)
+    assert meta["photo_id"] == pid and meta["trip_id"] == "trip0001"
+    assert unquote(meta["place_id"]) == "p wawel/../x" and unquote(meta["place_name"]) == "Wawel – Kraków"
+    assert all(v.isascii() for v in meta.values())
+
+
+def test_adls_reads_old_paths_from_the_shared_file_system():
+    from app.storage import AdlsStorage, user_container
+
+    adls = AdlsStorage.__new__(AdlsStorage)
+    adls.legacy_fs = "trip-photos"
+    guid = "0b0e7f3a-9a1c-4d7e-9f00-1234567890ab"
+    assert adls._split(f"u-{guid}/trip0001/no-place/x.jpg") == (f"u-{guid}", "trip0001/no-place/x.jpg")
+    assert adls._split(f"{guid}/trip0001/x.jpg") == ("trip-photos", f"{guid}/trip0001/x.jpg")
+    assert user_container(guid.upper()) == f"u-{guid}"
 
 
 def test_a_photo_keeps_the_sightseeing_place_it_was_taken_at(client):
