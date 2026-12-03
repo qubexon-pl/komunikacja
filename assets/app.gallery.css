@@ -82,3 +82,20 @@ html.pg-viewing{overflow:hidden}
   .pv-nav{display:none}
 }
 @media (max-width: 380px){ .pg-tab .pg-num{display:none} }
+
+/* 01: photos, trips and the cloud space they take. */
+.pg-sum{margin:0 0 14px; padding:16px; border-radius:18px; background:var(--bg-alt); box-shadow:var(--shadow-soft)}
+.pg-stats{display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px}
+.pg-stat{display:flex; flex-direction:column; align-items:center; gap:2px; padding:10px 6px; border-radius:14px; background:var(--soft,#EEF2F7); text-align:center; min-width:0}
+.pg-stat b{font-size:1.35rem; font-weight:800; line-height:1.1; white-space:nowrap}
+.pg-stat small{color:var(--ink-soft); font-size:.78rem}
+.pg-quota{margin-top:14px}
+.pg-quota-top{display:flex; justify-content:space-between; align-items:baseline; gap:8px; font-size:.88rem}
+.pg-quota-top span{font-weight:800; color:var(--ink-soft)}
+.pg-quota-bar{height:10px; margin:8px 0 6px; border-radius:6px; background:var(--soft,#E2E9F2); overflow:hidden}
+.pg-quota-bar i{display:block; height:100%; border-radius:6px; background:var(--btn,#2563eb)}
+.pg-quota.is-warn .pg-quota-bar i{background:#D97706} .pg-quota.is-full .pg-quota-bar i{background:#C2383B}
+.pg-quota small{color:var(--ink-soft); font-size:.8rem}
+.pg-quota.is-full small{color:#A3292B; font-weight:700}
+/* Icons of the Moje podróże view tabs keep their size when the tabs are squeezed on a phone (Kalendarz lost its icon). */
+.mytrips-tabs .fav-filter > i{flex:none}

@@ -5759,7 +5759,15 @@ async function mtMenu(f, act){
 document.getElementById('myTripsPage')?.addEventListener('click', e=>{
   const g=s=>e.target.closest(s), find=k=>mtTrips().find(f=>favKey(f)===k);
   let b;
-  if((b=g('[data-mt-view]'))){ MTV.view=b.dataset.mtView; store('podavo.mytrips.view', MTV.view); MYT.tab=MTV.view==='calendar'||MTV.view==='photos'?MTV.view:'upcoming'; history.replaceState(null, '', pageUrl(S.agency, 'moje')); renderMyTrips(); return; }
+  if((b=g('[data-mt-view]'))){ MTV.view=b.dataset.mtView; store('podavo.mytrips.view', MTV.view); MYT.tab=MTV.view==='calendar'||MTV.view==='photos'?MTV.view:'upcoming'; history.replaceState(null, '', pageUrl(S.agency, 'moje'));
+    // The tabs stay where they were on the screen: a shorter view (or one still loading) must not throw the page back to the top.
+    const page=document.getElementById('myTripsPage'), top=b.closest('.mt-views')?.getBoundingClientRect().top;
+    if(page) page.style.minHeight=Math.max(page.offsetHeight, innerHeight)+'px';
+    renderMyTrips();
+    const now=page?.querySelector('.mt-views')?.getBoundingClientRect().top; if(top!=null&&now!=null) window.scrollBy(0, now-top);
+    page?.querySelector(`[data-mt-view="${MTV.view}"]`)?.focus({preventScroll:true});
+    if(page) setTimeout(()=>{ page.style.minHeight=MTV.view==='photos'?innerHeight+'px':''; }, 1500);
+    return; }
   if((b=g('[data-mt-menu]'))){ e.stopPropagation(); MTV.menu=MTV.menu===b.dataset.mtMenu?'':b.dataset.mtMenu; renderMyTrips(); setTimeout(()=>document.querySelector('.mt-menu [role=menuitem]')?.focus(),20); return; }
   if((b=g('[data-mt-menu-act]'))){ const f=find(b.dataset.mtKey); if(f) mtMenu(f, b.dataset.mtMenuAct); return; }
   if(MTV.menu && !g('.mt-menu')){ MTV.menu=''; renderMyTrips(); return; }
@@ -5785,6 +5793,7 @@ function renderMyTrips(){
   const wantArchive=MYT.tab==='archive'; if(MYT.tab==='calendar'||MYT.tab==='photos') MTV.view=MYT.tab; else if(wantArchive){ MTV.archiveOpen=true; if(MTV.view==='photos'||MTV.view==='calendar') MTV.view='cards'; }
   const all=mtTrips(), vms=all.map(mtVM), G=PVT.group(vms), view=MTV.view;
   if(view!=='calendar'&&view!=='photos') mtLoad(vms);
+  if(view!=='photos'&&FAV.user) window.PVGallery?.prefetch();
   const btn=(v,i,pl,en)=>`<button type="button" role="tab" class="fav-filter ${view===v?'on':''}" data-mt-view="${v}" aria-selected="${view===v}"><i class="fa-${v==='calendar'||v==='photos'?'regular':'solid'} fa-${i}" aria-hidden="true"></i> ${L2(pl,en)}</button>`;
   const tabs=`<div class="fav-filters mytrips-tabs mt-views" role="tablist" aria-label="${L2('Widok podróży','Trips view')}">${btn('cards','table-cells-large','Karty','Cards')}${btn('list','list','Lista','List')}${btn('calendar','calendar','Kalendarz','Calendar')}${btn('photos','images','Zdjęcia','Photos')}</div>`;
   if(view==='calendar'){ MYT.tab='calendar'; page.innerHTML=tabs+tripCalendarHtml(); return; }

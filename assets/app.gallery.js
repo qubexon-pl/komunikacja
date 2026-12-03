@@ -18,6 +18,7 @@
 
   const nPhotos = (k) => en() ? `${k} ${k === 1 ? 'photo' : 'photos'}`
     : `${k} ${k === 1 ? 'zdjęcie' : k % 10 >= 2 && k % 10 <= 4 && (k % 100 < 12 || k % 100 > 14) ? 'zdjęcia' : 'zdjęć'}`;
+  const pl3 = (k, one, few, many) => k === 1 ? one : k % 10 >= 2 && k % 10 <= 4 && (k % 100 < 12 || k % 100 > 14) ? few : many;
   const size = (n) => { const gb = n / 1024 ** 3, v = gb >= 1 ? `${gb.toFixed(1)} GB` : `${Math.max(0, Math.round(n / 1024 ** 2))} MB`; return en() ? v : v.replace('.', ','); };
   const when = (iso, o) => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleDateString(en() ? 'en-GB' : 'pl-PL', o); };
   const trip = (tid) => (G.ctx && G.ctx.trips.find(x => x.tid === tid)) || null;
@@ -99,6 +100,24 @@
       + (can ? `<button type="button" class="pg-selbar-btn" data-pg-save aria-label="${t('Pobierz zaznaczone', 'Save selected')}" ${n && !G.busy ? '' : 'disabled'}><i class="fa-solid fa-download" aria-hidden="true"></i><span>${t('Pobierz', 'Save')}</span></button>` : '')
       + `<button type="button" class="pg-selbar-btn danger" data-pg-del aria-label="${t('Usuń zaznaczone', 'Delete selected')}" ${n && !G.busy ? '' : 'disabled'}><i class="fa-regular fa-trash-can" aria-hidden="true"></i><span>${t('Usuń', 'Delete')}</span></button></div>`;
   }
+  // 01 starts with a summary: how many photos and trips, and how much of the cloud space they take and what is left.
+  function summaryHtml(list, trips){
+    const u = G.data.usage, local = list.filter(p => p.local).length;
+    const stat = (n, label) => `<div class="pg-stat"><b>${esc(n)}</b><small>${esc(label)}</small></div>`;
+    const stats = stat(list.length, en() ? (list.length === 1 ? 'photo' : 'photos') : pl3(list.length, 'zdjęcie', 'zdjęcia', 'zdjęć'))
+      + stat(trips, en() ? (trips === 1 ? 'trip' : 'trips') : pl3(trips, 'podróż', 'podróże', 'podróży'))
+      + (u ? stat(size(u.used), t('w chmurze', 'in the cloud')) : stat(local, t('na tym urządzeniu', 'on this device')));
+    let quota = '';
+    if(u && u.limit){
+      const pct = Math.min(100, Math.round(100 * u.used / u.limit)), left = Math.max(0, u.limit - u.used), tone = pct >= 100 ? 'full' : pct >= 90 ? 'warn' : '';
+      const hint = pct >= 100 ? t('Brak miejsca: nowe zdjęcia zostają tylko w telefonie. Usuń niepotrzebne, aby zrobić miejsce.', 'No space left: new photos stay on your phone only. Delete some to make room.')
+        : t(`Zostało ${size(left)} na zdjęcia ze wszystkich podróży.`, `${size(left)} left for photos from all your trips.`);
+      quota = `<div class="pg-quota${tone ? ' is-' + tone : ''}"><div class="pg-quota-top"><strong>${t(`Miejsce w chmurze: ${size(u.used)} z ${size(u.limit)}`, `Cloud space: ${size(u.used)} of ${size(u.limit)}`)}</strong><span>${pct}%</span></div>`
+        + `<div class="pg-quota-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}" aria-label="${t('Wykorzystane miejsce w chmurze', 'Cloud space used')}"><i style="width:${Math.max(pct, u.used ? 1 : 0)}%"></i></div>`
+        + `<small>${esc(hint)}</small></div>`;
+    }
+    return `<section class="pg-sum" aria-label="${t('Podsumowanie zdjęć', 'Photos summary')}"><div class="pg-stats">${stats}</div>${quota}</section>`;
+  }
   function paint(){
     const host = G.host; if(!host || !host.isConnected) return;
     const list = all(), trips = new Set(list.map(p => p.tripId)).size;
@@ -107,16 +126,15 @@
     if(!G.data) body = `<p class="pg-note"><i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> ${t('Wczytywanie zdjęć…', 'Loading photos…')}</p>`;
     else if(!list.length) body = `<div class="empty-note pg-empty"><i class="fa-regular fa-images" aria-hidden="true"></i><p>${t('Nie masz jeszcze zdjęć z podróży. Dodasz je na stronie podróży, w „Zdjęcia z podróży”.', 'No trip photos yet. Add them on a trip’s page, under “Trip photos”.')}</p></div>`;
     else body = G.tab === 'all' ? allHtml() : tripsHtml();
-    const u = G.data && G.data.usage;
-    const foot = [u ? t(`W chmurze: ${size(u.used)} z ${size(u.limit)}`, `In the cloud: ${size(u.used)} of ${size(u.limit)}`) : '',
-      G.data && !G.data.signedIn ? t('Widzisz zdjęcia z tego urządzenia. Zaloguj się, aby zobaczyć też te z chmury.', 'You see the photos on this device. Sign in to see your cloud photos too.') : '',
+    const foot = [G.data && !G.data.signedIn ? t('Widzisz zdjęcia z tego urządzenia. Zaloguj się, aby zobaczyć też te z chmury.', 'You see the photos on this device. Sign in to see your cloud photos too.') : '',
       G.data && G.data.error ? t('Nie udało się wczytać zdjęć z chmury.', 'Could not load your cloud photos.') : ''].filter(Boolean);
     const scroll = window.scrollY;
     host.innerHTML = `<div class="pg${G.select ? ' is-selecting' : ''}"><div class="pg-bar"><div class="pg-tabs" role="tablist" aria-label="${t('Widok zdjęć', 'Photos view')}">`
       + tab('all', '01', 'Wszystkie zdjęcia', 'All photos', list.length) + tab('trips', '02', 'Podróże', 'Trips', trips) + `</div></div>`
-      + `<div class="pg-sub"><p class="pg-foot">${foot.map(esc).join(' · ')}</p>`
+      + (G.data && G.tab === 'all' ? summaryHtml(list, trips) : '')
+      + (foot.length || list.length ? `<div class="pg-sub"><p class="pg-foot">${foot.map(esc).join(' · ')}</p>`
       + (list.length ? `<button type="button" class="btn-ghost pg-select-btn" data-pg-select aria-pressed="${G.select}"><i class="fa-regular fa-${G.select ? 'square-check' : 'square'}" aria-hidden="true"></i> ${G.select ? t('Gotowe', 'Done') : t('Zaznacz', 'Select')}</button>` : '')
-      + `</div><div class="pg-body">${body}</div>${barHtml()}</div>`;
+      + `</div>` : '') + `<div class="pg-body">${body}</div>${barHtml()}</div>`;
     if(Math.abs(window.scrollY - scroll) > 1) window.scrollTo(0, scroll);
     hydrate();
   }
@@ -348,5 +366,7 @@
     paint();
     load(false);
   }
-  window.PVGallery = { render };
+  // Moje podróże loads the list in the background, so Zdjęcia opens with the photos already there.
+  function prefetch(){ if(!G.data && !G.loading && TP() && TP().library) load(false); }
+  window.PVGallery = { render, prefetch };
 })();
