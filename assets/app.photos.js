@@ -531,6 +531,11 @@
     if(signedIn() && navigator.onLine !== false && (fresh || !libCache || Date.now() - libCache.at > CLOUD_LIST_MS)){
       const r = await api('/api/photos/library').catch(() => ({ ok: false }));
       if(r.ok) libCache = { at: Date.now(), photos: r.body.photos || [], usage: r.body.usage || null };
+      // The free space is shown even when the list could not be read.
+      if(!libCache || !libCache.usage){
+        const u = await api('/api/photos/usage').catch(() => ({ ok: false }));
+        if(u.ok && u.body.usage) libCache = { at: libCache ? libCache.at : 0, photos: libCache ? libCache.photos : [], usage: u.body.usage };
+      }
     }
     const saved = savedIds(), mine = await locals(), here = new Set(mine.map(p => p.serverId).filter(Boolean));
     const out = mine.map(p => ({ key: 'l:' + p.id, id: p.id, serverId: p.cloud === 'done' ? p.serverId : null, tripId: p.tripId, takenAt: p.takenAt || '',
