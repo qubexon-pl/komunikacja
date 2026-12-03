@@ -193,7 +193,7 @@
         <label class="xp-check"><input type="checkbox" name="meal" ${s.meal?'checked':''}> ${esc(t('Przerwa na posiłek','Meal break'))}</label>
         <label class="xp-check"><input type="checkbox" name="stepFree" ${s.stepFree?'checked':''}> ${esc(t('Bez schodów, gdzie się da (uwagi)','Step-free where possible (notes)'))}</label>
       </div>
-      <div class="xa-addform-btns"><button type="submit" class="btn-grad">${esc(t('Zapisz','Save'))}</button>${scope==='day'?`<button type="button" class="btn-ghost" data-xp-settings-default>${esc(t('Ustaw dla całej podróży','Use for the whole trip'))}</button>`:''}<button type="button" class="btn-ghost" data-xp-settings-close>${esc(t('Anuluj','Cancel'))}</button></div>
+      <div class="xa-addform-btns"><button type="submit" class="btn-grad">${esc(t('Zapisz','Save'))}</button>${scope==='day'?`<button type="button" class="btn-ghost" data-xp-settings-default>${esc(t('Ustaw dla całej podróży','Use for the whole trip'))}</button>`:''}</div>
       ${scope==='day'&&count?`<div class="xp-clearday"><button type="button" class="btn-ghost xp-danger" data-xp-day-clear="${count}"><i class="fa-solid fa-broom" aria-hidden="true"></i> ${esc(t(`Wyczyść cały dzień (${count})`,`Clear the whole day (${count})`))}</button><small>${esc(t('Miejsca wrócą do Moich miejsc jako nieprzypisane.','Places go back to My places, unassigned.'))}</small></div>`:''}
     </form>`;
   }

@@ -215,3 +215,129 @@
   api.close=()=>close(null, 'code');
   api.isOpen=()=>!!cur;
 })(typeof window!=='undefined'?window:this);
+
+/* In-app time picker for every <input type="time"> on a touch screen.
+
+   The Android clock dialog (and the one in the installed app's WebView) is drawn by the system: on narrow phones its
+   "Ustaw" button runs off the edge and it cannot be styled. A tap on a time field opens this sheet instead: the
+   hours as a grid (00–23), the minutes as a grid in the field's step (15 min → 00 15 30 45), and Wyczyść / Anuluj /
+   Ustaw that always fit. The <input> stays the source of truth: "Ustaw" sets its value and fires "input" and "change".
+
+   Mouse and keyboard keep the browser's own field (you can type the time there). Opt out: data-native.
+   Pure helper timeSteps() is exported for tests in node:vm. */
+(function(root){
+  'use strict';
+  const api=root.PVSelect||(root.PVSelect={});
+  // The minutes offered for a step in seconds (the input's step attribute): 900 → [0,15,30,45]; anything under 5 min → every 5 min.
+  function timeSteps(step){
+    const m=Math.round((Number(step)||60)/60);
+    const every=m>=5&&m<=60&&60%m===0?m:5;
+    const out=[]; for(let i=0;i<60;i+=every) out.push(i); return out;
+  }
+  api.timeSteps=timeSteps;
+  const d=root.document;
+  if(!d || !root.addEventListener) return;
+
+  const en=()=>d.documentElement.lang==='en';
+  const T=(pl,e)=>en()?e:pl;
+  const pad=n=>String(n).padStart(2,'0');
+  const eligible=el=>el && el.tagName==='INPUT' && el.type==='time' && !el.disabled && !el.readOnly
+    && !el.hasAttribute('data-native') && !el.closest('[data-native-selects]');
+  function labelOf(inp){
+    const a=inp.getAttribute('aria-label'); if(a) return a;
+    const l=inp.labels?.[0]; if(l){ const c=l.cloneNode(true); c.querySelectorAll('input,select').forEach(x=>x.remove()); const t=c.textContent.replace(/\s+/g,' ').trim(); if(t) return t; }
+    return inp.title||T('Godzina','Time');
+  }
+
+  let cur=null;
+  function close(value){
+    if(!cur) return;
+    const c=cur; cur=null;
+    if(value!=null && value!==c.inp.value){
+      c.inp.value=value;
+      c.inp.dispatchEvent(new Event('input', {bubbles:true}));
+      c.inp.dispatchEvent(new Event('change', {bubbles:true}));
+    }
+    root.removeEventListener('keydown', c.onKey, true);
+    c.layer.classList.remove('show');
+    setTimeout(()=>c.layer.remove(), 160);
+  }
+
+  function open(inp){
+    if(cur) close(null);
+    const mins=timeSteps(inp.step);
+    const m0=/^(\d{2}):(\d{2})/.exec(inp.value||'');
+    let h=m0?+m0[1]:null, m=m0?+m0[2]:null;
+    if(m!=null && !mins.includes(m)) m=mins.reduce((a,b)=>Math.abs(b-m)<Math.abs(a-m)?b:a, mins[0]);
+
+    const layer=d.createElement('div'); layer.className='pv-time-layer';
+    const box=d.createElement('div'); box.className='pv-time'; box.setAttribute('role','dialog'); box.setAttribute('aria-modal','true');
+    const name=labelOf(inp); box.setAttribute('aria-label', name);
+    const head=d.createElement('div'); head.className='pv-time-head';
+    const ttl=d.createElement('span'); ttl.className='pv-time-ttl'; ttl.textContent=name;
+    const x=d.createElement('button'); x.type='button'; x.className='pv-time-x'; x.setAttribute('aria-label',T('Zamknij','Close'));
+    x.innerHTML='<i class="fa-solid fa-xmark" aria-hidden="true"></i>';
+    head.append(ttl, x);
+    const show=d.createElement('output'); show.className='pv-time-show'; show.setAttribute('aria-live','polite');
+    const grid=(label, items, fmt, cls)=>{
+      const w=d.createElement('div'); w.className=`pv-time-sec ${cls}`;
+      const l=d.createElement('span'); l.className='pv-time-lbl'; l.textContent=label;
+      const g=d.createElement('div'); g.className='pv-time-grid'; g.setAttribute('role','group'); g.setAttribute('aria-label', label);
+      for(const v of items){ const b=d.createElement('button'); b.type='button'; b.className='pv-time-cell'; b.dataset.v=v; b.textContent=fmt(v); g.appendChild(b); }
+      w.append(l, g); return w;
+    };
+    const hrs=grid(T('Godzina','Hour'), [...Array(24).keys()], pad, 'pv-time-h');
+    const mns=grid(T('Minuty','Minutes'), mins, v=>`:${pad(v)}`, 'pv-time-m');
+    const btns=d.createElement('div'); btns.className='pv-time-btns';
+    const mk=(cls,txt)=>{ const b=d.createElement('button'); b.type='button'; b.className=cls; b.textContent=txt; return b; };
+    const clr=mk('btn-ghost pv-time-clear', T('Wyczyść','Clear'));
+    const ok=mk('btn-grad pv-time-ok', T('Ustaw','Set'));
+    if(!inp.required) btns.append(clr);
+    btns.append(ok);
+    box.append(head, show, hrs, mns, btns);
+    layer.appendChild(box);
+    (inp.closest('.modal, dialog')||d.body).appendChild(layer);
+
+    const paint=()=>{
+      show.textContent=`${h==null?'--':pad(h)}:${m==null?'--':pad(m)}`;
+      hrs.querySelectorAll('.pv-time-cell').forEach(b=>{ const on=+b.dataset.v===h; b.classList.toggle('is-sel',on); b.setAttribute('aria-pressed',on); });
+      mns.querySelectorAll('.pv-time-cell').forEach(b=>{ const on=+b.dataset.v===m; b.classList.toggle('is-sel',on); b.setAttribute('aria-pressed',on); });
+      ok.disabled=h==null;
+    };
+    paint();
+    hrs.addEventListener('click', e=>{ const b=e.target.closest('.pv-time-cell'); if(!b) return; h=+b.dataset.v; if(m==null) m=mins[0]; paint(); });
+    mns.addEventListener('click', e=>{ const b=e.target.closest('.pv-time-cell'); if(!b) return; m=+b.dataset.v; paint(); });
+    ok.addEventListener('click', ()=>{ if(h!=null) close(`${pad(h)}:${pad(m??0)}`); });
+    clr.addEventListener('click', ()=>close(''));
+    x.addEventListener('click', ()=>close(null));
+    layer.addEventListener('click', e=>{ if(e.target===layer) close(null); });
+    const onKey=e=>{ if(e.key==='Escape'){ e.preventDefault(); e.stopPropagation(); close(null); } };
+    root.addEventListener('keydown', onKey, true);
+    cur={inp, layer, onKey};
+    root.requestAnimationFrame?root.requestAnimationFrame(()=>layer.classList.add('show')):layer.classList.add('show');
+    (hrs.querySelector('.is-sel')||hrs.querySelector('.pv-time-cell')).focus({preventScroll:true});
+    hrs.querySelector('.is-sel')?.scrollIntoView?.({block:'nearest'});
+  }
+
+  // Touch only, on lift (a scroll that starts on the field still scrolls). Cancelling the tap stops the system clock.
+  let touch=null, lastTouch=0;
+  d.addEventListener('touchstart', e=>{
+    const s=e.target; if(!eligible(s) || e.touches.length!==1){ touch=null; return; }
+    touch={s, x:e.touches[0].clientX, y:e.touches[0].clientY};
+  }, {capture:true, passive:true});
+  d.addEventListener('touchend', e=>{
+    const t=touch; touch=null; if(!t || e.target!==t.s) return;
+    const p=e.changedTouches[0]; if(Math.hypot(p.clientX-t.x, p.clientY-t.y)>10) return;
+    e.preventDefault(); lastTouch=Date.now(); t.s.blur(); open(t.s);
+  }, {capture:true, passive:false});
+  // the click (and mousedown) a browser sends after a tap must not open the system clock
+  const swallow=e=>{ if(eligible(e.target) && Date.now()-lastTouch<800) e.preventDefault(); };
+  d.addEventListener('mousedown', swallow, true);
+  d.addEventListener('click', swallow, true);
+  // a touch-only device: the field never takes focus for typing, so the system clock never opens from focus either
+  d.addEventListener('pointerdown', e=>{ if(e.pointerType==='touch' && eligible(e.target)) e.preventDefault(); }, true);
+
+  api.openTime=s=>eligible(s)&&open(s);
+  api.closeTime=()=>close(null);
+  api.isTimeOpen=()=>!!cur;
+})(typeof window!=='undefined'?window:this);

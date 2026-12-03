@@ -562,3 +562,22 @@ a.xa-mapbtn{display:grid; place-items:center; text-decoration:none}
 .lp-link{display:inline-flex; align-items:center; gap:6px; color:var(--ink-soft, #5A6B82); font-size:.74rem; font-weight:700; white-space:nowrap}
 .lp-link::before, .lp-link::after{content:""; width:14px; border-top:2px dotted currentColor; opacity:.7}
 .lp-link span{padding:1px 7px; border-radius:999px; background:var(--soft, #EEF3F9); border:1px solid var(--line, #E2E9F2)}
+
+/* „Ustawienia dnia”: czytelne pola (biały arkusz, wyraźna ramka, ciemne opisy), X u góry zamiast „Anuluj”,
+   a na telefonie arkusz zaczyna się tuż pod górnym paskiem (bez przerwy) i sięga do dolnego. */
+.xp-set-modal .xp-modal-box{background:var(--bg-alt,#fff); color:var(--ink); padding-top:12px}
+.xp-set-head{display:flex; align-items:center; justify-content:space-between; gap:10px; margin:0 0 10px}
+.xp-set-head h4{margin:0; font-size:1.1rem}
+.xp-set-x{flex:none; width:44px; height:44px; display:grid; place-items:center; padding:0; border:1.5px solid color-mix(in srgb,var(--ink) 22%,transparent);
+  border-radius:50%; background:var(--bg-alt,#fff); color:var(--ink); font-size:1.1rem; cursor:pointer}
+.xp-set-x:focus-visible{outline:2px solid var(--on,#2878D0); outline-offset:2px}
+.xp-set-modal .xa-field{color:var(--ink); font-size:.8rem}
+.xp-set-modal .xp-settings input:not([type=checkbox]),.xp-set-modal .xp-settings select{box-sizing:border-box; min-height:46px; background:var(--bg-alt,#fff); color:var(--ink);
+  border:1.5px solid color-mix(in srgb,var(--ink) 30%,transparent); font-size:.95rem; font-weight:600}
+.xp-set-modal .xp-settings input::placeholder{color:var(--ink-soft); opacity:1; font-weight:500}
+.xp-set-modal .xp-settings input:focus,.xp-set-modal .xp-settings select:focus{outline:none; border-color:var(--on,#2878D0); box-shadow:0 0 0 3px color-mix(in srgb,var(--on,#2878D0) 22%,transparent)}
+.xp-set-modal .xp-check{color:var(--ink)}
+@media (max-width:767px){
+  .xp-set-modal{place-items:stretch center}
+  .xp-set-modal .xp-modal-box{height:100%; max-height:none; border-radius:0 0 18px 18px; box-shadow:none}
+}

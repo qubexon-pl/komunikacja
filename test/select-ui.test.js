@@ -48,3 +48,16 @@ test("a list whose options are longer than the field grows to fit them, up to a 
   assert.equal(place(box(20, 100, 200, 44), 1440, 900, 300, 900).width, 360);
   assert.equal(place(box(20, 100, 200, 44), 320, 900, 300, 900).width, 304);
 });
+
+test("in-app time picker: minutes follow the field's step", () => {
+  const S = load();
+  assert.deepEqual([...S.timeSteps(900)], [0, 15, 30, 45]);
+  assert.deepEqual([...S.timeSteps(300)], [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55]);
+  assert.deepEqual([...S.timeSteps(60)], [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55]);
+  assert.deepEqual([...S.timeSteps(1800)], [0, 30]);
+});
+
+test("Ustawienia dnia: closed with an X at the top, no Anuluj button", () => {
+  assert.match(read("assets/app.js"), /class="xp-set-x" data-xp-settings-close/);
+  assert.doesNotMatch(read("assets/app.places.js"), /data-xp-settings-close>\$\{esc\(t\('Anuluj'/);
+});
