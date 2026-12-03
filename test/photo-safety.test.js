@@ -1,0 +1,32 @@
+"use strict";
+// Every trip photo must have a durable copy (phone gallery/files or the cloud), never only the browser's storage.
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+
+const photos = fs.readFileSync(path.join(__dirname, "..", "assets", "app.photos.js"), "utf8");
+
+test("a browser camera shot is the only photo that counts as at risk until it is saved or in the cloud", () => {
+  assert.match(photos, /const atRisk = \(p, saved\) => p\.source === 'camera-web' && p\.cloud !== 'done' && !saved\.has\(p\.id\);/);
+  // The app's camera saves to the gallery, gallery picks are originals: both are 'device'.
+  assert.match(photos, /take\.dataset\.photoTake === 'camera' && !isNative\(\) \? 'camera-web' : 'device'/);
+  assert.match(photos, /phone\(\) && !isNative\(\) \? 'camera-web' : 'device'/);
+});
+
+test("a browser camera shot is saved to the phone at once unless it is on its way to the cloud", () => {
+  assert.match(photos, /p\.source === 'camera-web' && !iOS\(\) && !\(cloud && navigator\.onLine !== false\)\) await saveToPhone/);
+  // A cloud copy that waits or fails falls back to the phone.
+  assert.match(photos, /if\(p && atRisk\(p, savedIds\(\)\) && !iOS\(\)\) await saveToPhone/);
+});
+
+test("photos at risk are announced, can be saved in one go, and leaving the page asks first", () => {
+  assert.match(photos, /data-photo-secure/);
+  assert.match(photos, /role="alert"/);
+  assert.match(photos, /addEventListener\('beforeunload', \(e\) => \{ if\(riskIds\.size\)/);
+});
+
+test("a photo the browser refuses to store is kept in memory instead of disappearing", () => {
+  assert.match(photos, /try\{ await putLocal\(p\); \}catch\(e\)\{ stored = false;/);
+  assert.match(photos, /volatile\.set\(item\.id, item\)/);
+});

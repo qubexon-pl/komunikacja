@@ -168,3 +168,40 @@ def test_a_saved_trip_keeps_its_name_places_in_between_and_deep_steps_like_node(
     assert trip["title"] == "Majówka nad morzem"
     assert trip["stops"] == ["Szczecin", "Gdańsk"]
     assert trip["trip"]["legs"][0]["snap"]["access"]["steps"][0]["link"]["href"] == "https://maps.example/x"
+
+
+def test_on_azure_photos_never_go_to_the_app_disk():
+    from app.config import load_settings
+
+    assert load_settings({"WEBSITE_SITE_NAME": "app-x"}).photo_storage == "off"
+    assert load_settings({"WEBSITE_SITE_NAME": "app-x", "PHOTO_STORAGE": "local"}).photo_storage == "off"
+    assert load_settings({"WEBSITE_SITE_NAME": "app-x", "ADLS_ACCOUNT_URL": "https://a.dfs.core.windows.net"}).photo_storage == "adls"
+    assert load_settings({}).photo_storage == "local"  # development
+
+
+def test_photo_storage_off_answers_503_so_the_app_keeps_the_photo_and_retries(client):
+    token = native_login(client).json()["token"]
+    _trip(client, token)
+    client.app.state.storage = None
+    r = client.post("/api/photos", json={"tripId": "trip0001", "contentType": "image/jpeg", "size": 10}, headers=bearer(token))
+    assert r.status_code == 503
+
+
+def test_cloud_space_is_5_gb_per_user_for_all_trips_and_the_library_lists_every_trip(client):
+    token = native_login(client).json()["token"]
+    _trip(client, token)
+    limit = client.app.state.settings.photo_quota_bytes
+    assert limit == 5 * 1024 ** 3
+    start = lambda size: client.post("/api/photos", json={"tripId": "trip0001", "contentType": "image/jpeg", "size": size}, headers=bearer(token))
+    pid = start(len(JPEG)).json()["photo"]["id"]
+    client.put(f"/api/photos/{pid}/content", content=JPEG, headers={**bearer(token), "Upload-Offset": "0"})
+    lib = client.get("/api/photos/library", headers=bearer(token)).json()
+    assert [p["id"] for p in lib["photos"]] == [pid] and lib["photos"][0]["tripId"] == "trip0001"
+    assert lib["usage"] == {"used": len(JPEG), "limit": limit, "count": 1}
+    # A started upload reserves its full size, so the limit cannot be passed by uploading in parallel.
+    for p in list(client.repo.photos_.values()):
+        p["size"] = limit - 100
+    r = start(200)
+    assert r.status_code == 413 and r.json()["code"] == "photo-quota" and r.json()["limit"] == limit
+    assert start(100).status_code == 201
+    assert client.get("/api/photos/usage", headers=bearer(token)).json()["usage"]["used"] == limit

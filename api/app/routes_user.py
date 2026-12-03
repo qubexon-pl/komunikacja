@@ -79,6 +79,14 @@ def _signature_ok(content_type: str, head: bytes) -> bool:
     return head[4:8] == b"ftyp"  # HEIC/HEIF (ISO base media)
 
 
+def _storage(request: Request):
+    """The photo store; 503 when it is off, so the app keeps the photo on the device and retries later."""
+    storage = request.app.state.storage
+    if storage is None:
+        raise HTTPException(503, {"error": "Kopia w chmurze jest chwilowo niedostępna.", "code": "photo-storage-off"})
+    return storage
+
+
 def _owned(request: Request, user: dict, photo_id: str) -> dict:
     try:
         photo_id = str(uuid.UUID(photo_id))
@@ -93,6 +101,7 @@ def _owned(request: Request, user: dict, photo_id: str) -> dict:
 @router.post("/photos", status_code=201)
 async def start_photo(request: Request, user: dict = Depends(require_user)):
     settings, repo = request.app.state.settings, request.app.state.repo
+    storage = _storage(request)
     body = await _json(request, 8 * 1024)
     trip_id, content_type, size = body.get("tripId"), body.get("contentType"), body.get("size")
     if not isinstance(trip_id, str) or trip_id not in trip_ids(repo.favorites(user["id"])):
@@ -101,6 +110,11 @@ async def start_photo(request: Request, user: dict = Depends(require_user)):
         raise HTTPException(415, "Dozwolone są zdjęcia JPEG, PNG, WebP i HEIC.")
     if not isinstance(size, int) or isinstance(size, bool) or not 0 < size <= settings.photo_max_bytes:
         raise HTTPException(413, f"Zdjęcie może mieć najwyżej {settings.photo_max_bytes // (1024 * 1024)} MB.")
+    used, _ = repo.photo_usage(user["id"])
+    if used + size > settings.photo_quota_bytes:
+        raise HTTPException(413, {"error": f"Brak miejsca w chmurze: wykorzystano {_gb(used)} z {_gb(settings.photo_quota_bytes)}. "
+                                           "Usuń niepotrzebne zdjęcia w Konto → Twoje zdjęcia. Zdjęcie zostaje w telefonie.",
+                                  "code": "photo-quota", "used": used, "limit": settings.photo_quota_bytes})
     taken = body.get("takenAt")
     try:
         taken_at = datetime.fromisoformat(str(taken).replace("Z", "+00:00")).replace(tzinfo=None) if taken else None
@@ -114,10 +128,31 @@ async def start_photo(request: Request, user: dict = Depends(require_user)):
              "path": photo_path(user["id"], trip_id, place_id, photo_id, TYPES[content_type]),
              "contentType": content_type, "size": size, "caption": str(body.get("caption") or "").strip()[:200], "takenAt": taken_at,
              "placeId": place_id, "placeName": place_name}
-    request.app.state.storage.create(photo["path"], content_type, photo_metadata(photo))
+    storage.create(photo["path"], content_type, photo_metadata(photo))
     repo.create_photo(photo)
     return {"photo": _public_photo({**photo, "received": 0, "status": "uploading", "takenAt": taken, "createdAt": None}),
             "chunkSize": settings.photo_chunk_bytes}
+
+
+def _gb(n: int) -> str:
+    return f"{n / 1024 ** 3:.1f} GB".replace(".", ",")
+
+
+def _usage(request: Request, user: dict) -> dict:
+    used, count = request.app.state.repo.photo_usage(user["id"])
+    return {"used": used, "limit": request.app.state.settings.photo_quota_bytes, "count": count}
+
+
+# Declared before /photos/{photo_id}, which would otherwise take "library" and "usage" as photo ids.
+@router.get("/photos/library")
+def photo_library(request: Request, user: dict = Depends(require_user)):
+    """Konto → Twoje zdjęcia: the cloud photos of every trip and how much of the space they take."""
+    return {"photos": [_public_photo(p) for p in request.app.state.repo.all_photos(user["id"])], "usage": _usage(request, user)}
+
+
+@router.get("/photos/usage")
+def photo_usage(request: Request, user: dict = Depends(require_user)):
+    return {"usage": _usage(request, user)}
 
 
 @router.get("/photos")
@@ -133,7 +168,7 @@ def photo_status(request: Request, photo_id: str, user: dict = Depends(require_u
 @router.put("/photos/{photo_id}/content")
 async def upload_chunk(request: Request, photo_id: str, user: dict = Depends(require_user)):
     """One chunk at the offset in Upload-Offset. A chunk at the wrong offset gets 409 with the offset to resume from."""
-    settings, repo, storage = request.app.state.settings, request.app.state.repo, request.app.state.storage
+    settings, repo, storage = request.app.state.settings, request.app.state.repo, _storage(request)
     if not request.app.state.upload_chunks.take(user["id"]):
         raise HTTPException(429, "Zbyt wiele przesyłanych części. Spróbuj ponownie później.")
     photo = _owned(request, user, photo_id)
@@ -171,13 +206,14 @@ def photo_file(request: Request, photo_id: str, user: dict = Depends(require_use
     photo = _owned(request, user, photo_id)
     if photo["status"] != "ready":
         raise HTTPException(409, "Zdjęcie nie zostało jeszcze przesłane.")
-    return StreamingResponse(request.app.state.storage.read(photo["path"]), media_type=photo["contentType"], headers={
+    return StreamingResponse(_storage(request).read(photo["path"]), media_type=photo["contentType"], headers={
         "Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff", "Content-Disposition": "inline"})
 
 
 @router.delete("/photos/{photo_id}")
 def delete_photo(request: Request, photo_id: str, user: dict = Depends(require_user)):
     photo = _owned(request, user, photo_id)
+    storage = _storage(request)  # before the row goes, so the file is never left behind
     request.app.state.repo.delete_photo(user["id"], photo["id"])
-    request.app.state.storage.delete(photo["path"])
+    storage.delete(photo["path"])
     return {"deleted": True}

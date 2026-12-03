@@ -180,7 +180,10 @@ class AdlsStorage:
             pass
 
 
-def create_storage(settings: Settings) -> PhotoStorage:
+def create_storage(settings: Settings) -> PhotoStorage | None:
+    """None: photo storage is off (Azure without ADLS); the photo endpoints answer 503."""
+    if settings.photo_storage == "off":
+        return None
     if settings.photo_storage == "adls":
         if not settings.adls_account_url:
             raise RuntimeError("PHOTO_STORAGE=adls needs ADLS_ACCOUNT_URL (https://<account>.dfs.core.windows.net).")
