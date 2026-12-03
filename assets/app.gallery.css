@@ -1,0 +1,84 @@
+/* Podróże → Zdjęcia (assets/app.gallery.js): all trip photos, by month or by trip, a full-screen viewer and selection. */
+.pg{padding-bottom:12px}
+.pg.is-selecting{padding-bottom:84px}
+.pg-bar{display:flex; margin:0 0 10px}
+.pg-sub{display:flex; align-items:center; justify-content:space-between; gap:10px; min-height:40px; margin:0 0 14px}
+.pg-tabs{display:inline-flex; gap:4px; padding:4px; border-radius:14px; background:var(--soft,#EEF2F7); border:1px solid var(--line); max-width:100%}
+.pg-tab{display:inline-flex; align-items:center; gap:6px; min-height:40px; padding:6px 14px; border:0; border-radius:10px; background:none; color:var(--ink); font-weight:700; font-size:.88rem; white-space:nowrap}
+.pg-tab small{font-weight:700; color:var(--ink-soft)}
+.pg-tab .pg-num{font-size:.72rem; font-weight:800; letter-spacing:.04em; color:var(--pv-gold-ink,#b7791f)}
+.pg-tab.on{background:var(--bg-alt,#fff); box-shadow:0 1px 4px rgba(15,30,60,.14)}
+.pg-tab:focus-visible,.pg-hit:focus-visible{outline:3px solid var(--focus,#2563eb); outline-offset:2px}
+.pg-select-btn{display:inline-flex; align-items:center; gap:6px; min-height:40px; padding:6px 14px; font-size:.86rem}
+.pg-select-btn[aria-pressed="true"]{border-color:var(--btn,#0F2A55); background:var(--btn,#0F2A55); color:#fff}
+.pg-foot{flex:1 1 auto; min-width:0; margin:0; color:var(--ink-soft); font-size:.8rem}
+.pg-note{color:var(--ink-soft)}
+.pg-empty{display:flex; flex-direction:column; align-items:center; gap:10px; text-align:center}
+.pg-empty > i{font-size:2rem; color:var(--ink-soft)}
+.pg-empty p{margin:0; max-width:420px}
+.pg-group{margin:0 0 20px}
+.pg-h{display:flex; align-items:baseline; gap:8px; margin:0 0 10px; font-size:1rem; font-weight:800; text-transform:capitalize}
+.pg-h small{font-weight:600; color:var(--ink-soft); text-transform:none}
+.pg-h .pg-link{margin-left:auto; text-transform:none}
+.pg-trip{padding:14px; border-radius:18px; background:var(--bg-alt); box-shadow:var(--shadow-soft)}
+.pg-trip-head{display:flex; align-items:center; justify-content:space-between; gap:10px; margin:0 0 10px}
+.pg-trip-name{display:flex; flex-direction:column; min-width:0}
+.pg-trip-name strong{overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.pg-trip-name small{color:var(--ink-soft); font-size:.78rem}
+.pg-link{flex:none; display:inline-flex; align-items:center; gap:6px; min-height:36px; padding:4px 2px; border:0; background:none; color:var(--link,#1d4ed8); font-weight:700; font-size:.84rem}
+.pg-more{margin-top:8px}
+.pg-grid{display:grid; grid-template-columns:repeat(auto-fill,minmax(130px,1fr)); gap:8px}
+.pg-tile{cursor:pointer; -webkit-touch-callout:none; user-select:none}
+.pg-tile img{pointer-events:none}
+.pg-hit{position:absolute; inset:0; width:100%; height:100%; padding:0; border:0; background:none; border-radius:inherit}
+.pg-tile .tp-photo-cloud,.pg-tile .tp-photo-risk{pointer-events:none}
+.pg-check{position:absolute; top:6px; right:6px; display:grid; place-items:center; width:26px; height:26px; border-radius:50%; border:2px solid #fff; background:rgba(10,26,52,.35); color:transparent; font-size:.75rem; pointer-events:none; box-shadow:0 1px 4px rgba(0,0,0,.3)}
+.pg-tile.is-sel{outline:3px solid var(--btn,#0F2A55); outline-offset:-3px}
+.pg-tile.is-sel img{transform:scale(.92); border-radius:10px; transition:transform .12s}
+.pg-tile.is-sel .pg-check{background:var(--btn,#0F2A55); color:#fff}
+.pg-tile.no-thumb img{visibility:hidden}
+.pg-tile.no-thumb::before{content:"\f03e"; font:var(--fa-font-regular,normal 400 1em "Font Awesome 6 Free"); position:absolute; inset:0; display:grid; place-items:center; font-size:1.6rem; color:var(--ink-soft,#5A6B82)}
+
+/* The bar for the selected photos: above the phone's bottom navigation. */
+.pg-selbar{position:fixed; left:50%; transform:translateX(-50%); bottom:calc(var(--app-bottom,0px) + 12px + env(safe-area-inset-bottom,0px)); z-index:1045; display:flex; align-items:center; gap:4px; width:min(560px,calc(100% - 24px)); padding:6px; border-radius:18px; background:var(--navy,#0F2A55); color:#fff; box-shadow:0 12px 30px -8px rgba(10,26,52,.55)}
+.pg-selbar-x{flex:none; width:44px; height:44px; border:0; border-radius:12px; background:none; color:#fff; font-size:1.1rem}
+.pg-selbar-n{flex:1 1 auto; min-width:0; font-weight:700; font-size:.9rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.pg-selbar-btn{flex:none; display:inline-flex; align-items:center; gap:6px; min-height:44px; padding:6px 12px; border:0; border-radius:12px; background:rgba(255,255,255,.12); color:#fff; font-weight:700; font-size:.84rem}
+.pg-selbar-btn.danger{background:#C2383B}
+.pg-selbar-btn:disabled{opacity:.45}
+.pg-selbar button:focus-visible{outline:3px solid #fff; outline-offset:1px}
+
+/* The full-screen viewer. Under the confirm window and the toast (z-index 2000). */
+html.pg-viewing{overflow:hidden}
+.pg-viewer{position:fixed; inset:0; z-index:1900; display:flex; flex-direction:column; background:#05080F; color:#fff; opacity:0; transition:opacity .15s; touch-action:pan-y}
+.pg-viewer.show{opacity:1}
+.pv-top{display:flex; align-items:center; gap:10px; padding:calc(8px + env(safe-area-inset-top,0px)) 10px 8px}
+.pv-title{flex:1 1 auto; min-width:0; display:flex; flex-direction:column}
+.pv-title strong,.pv-title small{overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.pv-title small{color:rgba(255,255,255,.72); font-size:.8rem}
+.pv-count{flex:none; color:rgba(255,255,255,.72); font-size:.84rem; font-variant-numeric:tabular-nums}
+.pv-btn{flex:none; width:44px; height:44px; border:0; border-radius:50%; background:rgba(255,255,255,.12); color:#fff; font-size:1.15rem}
+.pv-stage{position:relative; flex:1 1 auto; min-height:0; display:grid; place-items:center; overflow:hidden}
+.pv-img{position:absolute; inset:0; width:100%; height:100%; object-fit:contain; user-select:none; -webkit-user-drag:none}
+.pv-stage.no-thumb::before{content:"\f03e"; font:var(--fa-font-regular,normal 400 1em "Font Awesome 6 Free"); font-size:3rem; color:rgba(255,255,255,.5)}
+.pv-load{position:absolute; right:16px; top:10px; color:rgba(255,255,255,.75)}
+.pv-nav{position:absolute; top:50%; transform:translateY(-50%); width:48px; height:48px; border:0; border-radius:50%; background:rgba(0,0,0,.45); color:#fff; font-size:1.1rem}
+.pv-nav.prev{left:10px} .pv-nav.next{right:10px}
+.pv-bottom{display:flex; justify-content:center; gap:10px; padding:10px 12px calc(12px + env(safe-area-inset-bottom,0px))}
+.pv-act{display:inline-flex; flex-direction:column; align-items:center; gap:4px; min-width:76px; min-height:56px; padding:8px 12px; border:0; border-radius:14px; background:rgba(255,255,255,.1); color:#fff; font-size:.78rem; font-weight:700}
+.pv-act i{font-size:1.1rem}
+.pv-act.danger{color:#FFB4B4}
+.pg-viewer button:focus-visible{outline:3px solid #fff; outline-offset:2px}
+
+@media (max-width: 640px){
+  .pg-tabs{flex:1 1 auto; min-width:0}
+  .pg-tab{flex:1 1 0; justify-content:center; padding:6px 8px; font-size:.82rem; min-width:0}
+  .pg-select-btn{padding:6px 10px}
+  .pg-grid{grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px}
+  .pg-grid .tp-photo{border-radius:8px}
+  .pg-trip{padding:12px 10px; border-radius:16px}
+  .pg-selbar-btn span{display:none}
+  .pg-selbar-btn{padding:6px 14px; font-size:1rem}
+  .pv-nav{display:none}
+}
+@media (max-width: 380px){ .pg-tab .pg-num{display:none} }
