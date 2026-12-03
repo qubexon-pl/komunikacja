@@ -102,7 +102,7 @@
   function hydratePhotos(){
     if(phObs) phObs.disconnect();
     const imgs=[...panel.querySelectorAll('img[data-cloud]')]; if(!imgs.length||!window.TripPhotos?.preview) return;
-    const load=img=>{ if(img.dataset.loaded) return; img.dataset.loaded='1'; TripPhotos.preview(img.dataset.cloud).then(u=>{ if(u) img.src=u; }).catch(()=>{}); };
+    const load=img=>{ if(img.dataset.loaded) return; img.dataset.loaded='1'; TripPhotos.preview(img.dataset.cloud).then(u=>{ if(u) img.src=u; else img.closest('figure')?.classList.add('no-thumb'); }).catch(()=>{}); };
     if(!('IntersectionObserver' in window)){ imgs.forEach(load); return; }
     phObs=new IntersectionObserver(es=>es.forEach(e=>{ if(e.isIntersecting){ load(e.target); phObs.unobserve(e.target); } }),{root:panel.querySelector('.acct-scroll'),rootMargin:'300px'});
     imgs.forEach(i=>phObs.observe(i));

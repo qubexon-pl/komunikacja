@@ -205,3 +205,68 @@ def test_cloud_space_is_5_gb_per_user_for_all_trips_and_the_library_lists_every_
     assert r.status_code == 413 and r.json()["code"] == "photo-quota" and r.json()["limit"] == limit
     assert start(100).status_code == 201
     assert client.get("/api/photos/usage", headers=bearer(token)).json()["usage"]["used"] == limit
+
+
+def _real_jpeg(w=3000, h=2000):
+    """A real camera-sized JPEG, rotated by EXIF (orientation 6) and carrying a GPS tag."""
+    from io import BytesIO
+
+    from PIL import Image
+
+    img = Image.new("RGB", (w, h), (40, 120, 200))
+    exif = Image.Exif()
+    exif[0x0112] = 6  # orientation: rotate 90° on display
+    exif[0x8825] = {1: "N", 2: (50.0, 3.0, 0.0)}  # GPS
+    out = BytesIO()
+    img.save(out, "JPEG", quality=95, exif=exif)
+    return out.getvalue()
+
+
+def _upload(client, token, data):
+    pid = client.post("/api/photos", json={"tripId": "trip0001", "contentType": "image/jpeg", "size": len(data)}, headers=bearer(token)).json()["photo"]["id"]
+    for off in range(0, len(data), 4 * 1024 * 1024):
+        client.put(f"/api/photos/{pid}/content", content=data[off:off + 4 * 1024 * 1024], headers={**bearer(token), "Upload-Offset": str(off)})
+    return pid
+
+
+def test_a_finished_upload_gets_a_small_upright_preview_without_metadata(client):
+    from io import BytesIO
+
+    from PIL import Image
+
+    from app.thumbs import thumb_path
+
+    token = native_login(client).json()["token"]
+    _trip(client, token)
+    photo = _real_jpeg()
+    pid = _upload(client, token, photo)
+    path = client.repo.photos_[pid]["path"]
+    assert client.app.state.storage.get(thumb_path(path)) is not None  # made at upload, stored next to the photo
+    assert thumb_path(path).endswith(f"/{pid}.thumb.jpg")
+    r = client.get(f"/api/photos/{pid}/thumb", headers=bearer(token))
+    assert r.status_code == 200 and r.headers["content-type"] == "image/jpeg" and "immutable" in r.headers["cache-control"]
+    assert len(r.content) < 60 * 1024 < len(photo)
+    with Image.open(BytesIO(r.content)) as t:
+        assert t.size == (400, 600)  # shorter side 400, turned upright (the photo is 3000×2000 with orientation 6)
+        assert not t.getexif()  # no GPS or camera data
+    other = native_login(client, "inny@example.com").json()["token"]
+    assert client.get(f"/api/photos/{pid}/thumb", headers=bearer(other)).status_code == 404
+    client.delete(f"/api/photos/{pid}", headers=bearer(token))
+    assert client.app.state.storage.get(thumb_path(path)) is None
+
+
+def test_older_photos_get_their_preview_on_first_request_and_never_the_full_photo(client):
+    from app.thumbs import thumb_path
+
+    token = native_login(client).json()["token"]
+    _trip(client, token)
+    pid = _upload(client, token, _real_jpeg(1200, 900))
+    path = client.repo.photos_[pid]["path"]
+    client.app.state.storage.delete(thumb_path(path))  # as if uploaded before previews existed
+    assert client.get(f"/api/photos/{pid}/thumb", headers=bearer(token)).status_code == 200
+    assert client.app.state.storage.get(thumb_path(path)) is not None
+    # A photo no preview can be made of: 404, never the photo itself.
+    bad = _upload(client, token, JPEG)
+    assert client.repo.photos_[bad]["status"] == "ready"
+    r = client.get(f"/api/photos/{bad}/thumb", headers=bearer(token))
+    assert r.status_code == 404 and r.json()["code"] == "thumb-unavailable"
