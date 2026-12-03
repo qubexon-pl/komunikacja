@@ -154,3 +154,10 @@
   .cp-map-wrap{position:relative; top:auto}
   .cp-map{height:440px; min-height:0}
 }
+
+/* „Zaplanuj przejazd po mieście”: pola Skąd/Dokąd/Kiedy wyraźnie widoczne na białej karcie (ramka, tło, ciemny tekst). */
+.cp-field input,.cp-when input[type=datetime-local]{background:color-mix(in srgb,var(--on,#2878D0) 4%,var(--bg-alt,#fff)); color:var(--ink);
+  border:1.5px solid color-mix(in srgb,var(--ink) 32%,transparent); font-size:1rem}
+.cp-field input::placeholder{color:var(--ink-soft); opacity:1; font-weight:500}
+.cp-pin,.cp-ends .cp-swap{border:1.5px solid color-mix(in srgb,var(--ink) 32%,transparent); color:var(--ink)}
+.cp-lbl{color:var(--ink); font-weight:700}
