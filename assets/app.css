@@ -3299,3 +3299,6 @@ button.ctx-dep-open:focus-visible{outline:2px solid var(--btn, #2472C8); outline
 .alerts-unhide{margin:4px 0 6px; min-height:36px; font-size:.82rem}
 .alerts-swipe-hint{margin:6px 0 0; color:var(--ink-soft,#64748b); font-size:.74rem; text-align:center}
 #alertsBody{overflow-x:hidden}
+/* A cloud photo without a preview (app.photos.js thumb): an image icon, never the full photo. */
+.tp-photo.no-thumb img,.acct-ph.no-thumb img{visibility:hidden}
+.tp-photo.no-thumb::before,.acct-ph.no-thumb::before{content:"03e"; font:var(--fa-font-regular,normal 400 1em "Font Awesome 6 Free"); position:absolute; inset:0; display:grid; place-items:center; font-size:1.6rem; color:var(--ink-soft,#5A6B82)}

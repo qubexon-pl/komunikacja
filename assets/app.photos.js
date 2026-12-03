@@ -306,15 +306,19 @@
   // The camera button only where there is a phone camera: the apps, and phones/tablets in the browser — not on a PC.
   const isNative = () => !!(window.ONWARD && window.ONWARD.native);
   const phone = () => isNative() || (matchMedia('(pointer: coarse)').matches && /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent));
-  const thumbs = new Map(); // server id -> object URL
+  // Cloud photos are shown from their small preview (about 400 px, a few dozen KB, made by the server), never the
+  // photo itself: a grid of full photos would download megabytes each. No preview (a format the server cannot read):
+  // '' and the tile shows an icon.
+  const thumbs = new Map(); // server id -> object URL ('' when there is no preview)
   async function thumb(id){
     if(thumbs.has(id)) return thumbs.get(id);
-    const r = await window.fetch(`/api/photos/${id}/file`);
-    if(!r.ok) return '';
-    const url = URL.createObjectURL(await r.blob());
-    thumbs.set(id, url);
+    let r;
+    try{ r = await window.fetch(`/api/photos/${id}/thumb`); }catch(e){ return ''; } // offline: try again next time
+    const url = r.ok ? URL.createObjectURL(await r.blob()) : '';
+    if(r.ok || r.status === 404) thumbs.set(id, url);
     return url;
   }
+  const showThumb = (img, src) => { if(src) img.src = src; else img.closest('figure')?.classList.add('no-thumb'); };
   const localUrls = new Map(); // local id -> object URL
   const localUrl = (p) => { if(!localUrls.has(p.id)) localUrls.set(p.id, URL.createObjectURL(p.thumb || p.blob)); return localUrls.get(p.id); };
   const dropUrl = (id) => { if(localUrls.has(id)){ URL.revokeObjectURL(localUrls.get(id)); localUrls.delete(id); } };
@@ -421,7 +425,7 @@
       box.innerHTML = `<div class="tp-photos-head"><h4><i class="fa-solid fa-camera" aria-hidden="true"></i> ${t('Zdjęcia z miejsc', 'Photos by place')}</h4></div>
         ${groups.map(g => groupHtml(g.name || t('Miejsce', 'Place'), g.html)).join('')}${addingHtml ? `<div class="tp-photo-grid">${addingHtml}</div>` : ''}${riskHtml}${noteHtml}`;
       for(const img of box.querySelectorAll('img[data-local]')){ const p = mine.find(x => x.id === img.dataset.local); if(p) img.src = localUrl(p); }
-      for(const img of box.querySelectorAll('img[data-photo]')) thumb(img.dataset.photo).then(src => { if(src) img.src = src; });
+      for(const img of box.querySelectorAll('img[data-photo]')) thumb(img.dataset.photo).then(src => showThumb(img, src));
       return;
     }
     const gridHtml = byPlace && groups.length
@@ -434,7 +438,7 @@
       ${localHtml || cloudHtml || addingHtml ? gridHtml : `<p class="text-soft">${t('Nie ma jeszcze zdjęć.', 'No photos yet.')}</p>`}
       <div class="tp-photos-foot"><small class="text-soft"><i class="fa-solid fa-mobile-screen" aria-hidden="true"></i> ${where}</small>${cloudRow}</div>`;
     for(const img of box.querySelectorAll('img[data-local]')){ const p = mine.find(x => x.id === img.dataset.local); if(p) img.src = localUrl(p); }
-    for(const img of box.querySelectorAll('img[data-photo]')) thumb(img.dataset.photo).then(src => { if(src) img.src = src; });
+    for(const img of box.querySelectorAll('img[data-photo]')) thumb(img.dataset.photo).then(src => showThumb(img, src));
   }
 
   // The bar reaches the end, the tile fades out, then the grid is painted without it.

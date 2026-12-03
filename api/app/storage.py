@@ -69,6 +69,8 @@ class PhotoStorage(Protocol):
     def append(self, path: str, offset: int, data: bytes) -> None: ...
     def flush(self, path: str, total: int, content_type: str = "") -> None: ...
     def read(self, path: str) -> Iterator[bytes]: ...
+    def get(self, path: str) -> bytes | None: ...
+    def write(self, path: str, data: bytes, content_type: str = "") -> None: ...
     def delete(self, path: str) -> None: ...
 
 
@@ -110,6 +112,17 @@ class LocalStorage:
         with open(self._file(path), "rb") as fh:
             while chunk := fh.read(256 * 1024):
                 yield chunk
+
+    def get(self, path: str) -> bytes | None:
+        try:
+            return self._file(path).read_bytes()
+        except FileNotFoundError:
+            return None
+
+    def write(self, path: str, data: bytes, content_type: str = "") -> None:
+        f = self._file(path)
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_bytes(data)
 
     def delete(self, path: str) -> None:
         f = self._file(path)
@@ -170,6 +183,23 @@ class AdlsStorage:
 
     def read(self, path: str) -> Iterator[bytes]:
         yield from self._client(path).download_file().chunks()
+
+    def get(self, path: str) -> bytes | None:
+        from azure.core.exceptions import ResourceNotFoundError
+
+        try:
+            return self._client(path).download_file().readall()
+        except ResourceNotFoundError:
+            return None
+
+    def write(self, path: str, data: bytes, content_type: str = "") -> None:
+        """A small file in one go (photo previews)."""
+        from azure.storage.filedatalake import ContentSettings
+
+        fs, _ = self._split(path)
+        self._ensure_container(fs)
+        self._client(path).upload_data(data, overwrite=True,
+                                       content_settings=ContentSettings(content_type=content_type) if content_type else None)
 
     def delete(self, path: str) -> None:
         from azure.core.exceptions import ResourceNotFoundError

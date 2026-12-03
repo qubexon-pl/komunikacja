@@ -11,11 +11,13 @@ import uuid
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import StreamingResponse
+from fastapi.responses import Response, StreamingResponse
+from starlette.concurrency import run_in_threadpool
 
 from .deps import require_user
 from .favorites import normalize_favorites, trip_ids
 from .storage import photo_metadata, photo_path
+from .thumbs import make_thumb, thumb_path
 
 router = APIRouter(prefix="/api")
 MAX_FAVORITES_BYTES = 512 * 1024
@@ -193,11 +195,17 @@ async def upload_chunk(request: Request, photo_id: str, user: dict = Depends(req
     repo.photo_progress(photo["id"], received)
     if received == photo["size"]:
         storage.flush(photo["path"], received, photo["contentType"])
-        digest = hashlib.sha256()
-        for chunk in storage.read(photo["path"]):
-            digest.update(chunk)
-        repo.photo_ready(photo["id"], digest.hexdigest())
+        whole = b"".join(storage.read(photo["path"]))
+        repo.photo_ready(photo["id"], hashlib.sha256(whole).hexdigest())
         photo = {**photo, "status": "ready"}
+        # The preview photo grids show (a few dozen KB instead of the photo). Off the event loop: decoding takes a moment.
+        # If it fails the photo is still saved; the preview is made again on its first request.
+        try:
+            thumb = await run_in_threadpool(make_thumb, whole)
+            if thumb:
+                await run_in_threadpool(storage.write, thumb_path(photo["path"]), thumb, "image/jpeg")
+        except Exception:
+            pass
     return {"photo": _public_photo({**photo, "received": received})}
 
 
@@ -210,10 +218,34 @@ def photo_file(request: Request, photo_id: str, user: dict = Depends(require_use
         "Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff", "Content-Disposition": "inline"})
 
 
+@router.get("/photos/{photo_id}/thumb")
+def photo_thumb(request: Request, photo_id: str, user: dict = Depends(require_user)):
+    """The small preview (see thumbs.py). Photos from before previews get theirs made now, once. Never the photo itself:
+    when no preview can be made the answer is 404 thumb-unavailable and the app shows an icon."""
+    photo = _owned(request, user, photo_id)
+    if photo["status"] != "ready":
+        raise HTTPException(409, "Zdjęcie nie zostało jeszcze przesłane.")
+    storage, path = _storage(request), thumb_path(photo["path"])
+    data = storage.get(path)
+    if data is None:
+        original = storage.get(photo["path"])
+        data = make_thumb(original) if original else None
+        if data is None:
+            raise HTTPException(404, {"error": "Brak podglądu tego zdjęcia.", "code": "thumb-unavailable"})
+        try:
+            storage.write(path, data, "image/jpeg")
+        except Exception:
+            pass
+    # A photo id never gets other content, so the preview can be kept for long.
+    return Response(data, media_type="image/jpeg", headers={
+        "Cache-Control": "private, max-age=2592000, immutable", "X-Content-Type-Options": "nosniff"})
+
+
 @router.delete("/photos/{photo_id}")
 def delete_photo(request: Request, photo_id: str, user: dict = Depends(require_user)):
     photo = _owned(request, user, photo_id)
     storage = _storage(request)  # before the row goes, so the file is never left behind
     request.app.state.repo.delete_photo(user["id"], photo["id"])
     storage.delete(photo["path"])
+    storage.delete(thumb_path(photo["path"]))
     return {"deleted": True}
