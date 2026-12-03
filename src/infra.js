@@ -8,13 +8,13 @@
 // is kept for 5 minutes.
 //
 // Access: the web app's managed identity needs "Monitoring Reader" and "Reader" on the resource group, once:
-//   az role assignment create --assignee <principalId of podavo-voyage> --role "Monitoring Reader" --scope /subscriptions/<sub>/resourceGroups/rg-komunikacja-plc
-//   az role assignment create --assignee <principalId of podavo-voyage> --role "Reader" --scope /subscriptions/<sub>/resourceGroups/rg-komunikacja-plc
+//   az role assignment create --assignee <principalId of podavo-voyage> --role "Monitoring Reader" --scope /subscriptions/<sub>/resourceGroups/rg-podavo-voyage-sdc
+//   az role assignment create --assignee <principalId of podavo-voyage> --role "Reader" --scope /subscriptions/<sub>/resourceGroups/rg-podavo-voyage-sdc
 // Locally it uses your `az login` session.
 //
 // Settings (each optional; App Service fills most of them itself):
 //   VOYAGE_AZURE_SUBSCRIPTION (else from WEBSITE_OWNER_NAME), VOYAGE_AZURE_RESOURCE_GROUP (else WEBSITE_RESOURCE_GROUP,
-//   else rg-komunikacja-plc), VOYAGE_AZURE_APP (else WEBSITE_SITE_NAME, else podavo-voyage), VOYAGE_AZURE_PLAN (else
+//   else rg-podavo-voyage-sdc), VOYAGE_AZURE_APP (else WEBSITE_SITE_NAME, else app-podavo-voyage-sdc), VOYAGE_AZURE_PLAN (else
 //   the web app's own plan), VOYAGE_SQL_SERVER_NAME (else the first part of AZURE_SQL_SERVER), AZURE_SQL_DATABASE.
 //   The database may live in another resource group: VOYAGE_SQL_RESOURCE_GROUP.
 const crypto = require("node:crypto");
@@ -25,8 +25,8 @@ const CACHE_MS = 5 * 60 * 1000;
 function targets(env = process.env) {
   const e = (k) => String(env[k] || "").trim();
   const subscription = e("VOYAGE_AZURE_SUBSCRIPTION") || e("WEBSITE_OWNER_NAME").split("+")[0];
-  const rg = e("VOYAGE_AZURE_RESOURCE_GROUP") || e("WEBSITE_RESOURCE_GROUP") || "rg-komunikacja-plc";
-  const app = e("VOYAGE_AZURE_APP") || e("WEBSITE_SITE_NAME") || "podavo-voyage";
+  const rg = e("VOYAGE_AZURE_RESOURCE_GROUP") || e("WEBSITE_RESOURCE_GROUP") || "rg-podavo-voyage-sdc";
+  const app = e("VOYAGE_AZURE_APP") || e("WEBSITE_SITE_NAME") || "app-podavo-voyage-sdc";
   const sqlServer = e("VOYAGE_SQL_SERVER_NAME") || e("AZURE_SQL_SERVER").split(".")[0];
   const sqlRg = e("VOYAGE_SQL_RESOURCE_GROUP") || rg;
   const base = (group) => `/subscriptions/${subscription}/resourceGroups/${group}/providers`;

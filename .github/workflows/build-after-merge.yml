@@ -1,5 +1,5 @@
 # Pull request into main  -> tests + web bundle (no deploy)
-# Merge / push to main     -> tests + web bundle + Android APK + deploy to Azure App Service podavo-voyage
+# Merge / push to main     -> tests + web bundle + Android APK + deploy to Azure App Service app-podavo-voyage-sdc
 #                             (database migrations are run by hand: Actions → "Database migration", db-migrate.yml)
 #                             (the APK is served at https://<app>/download/voyage.apk for the "Install app" button on Android)
 # Same setup as the Podavo cleaning app (qubexon-pl/tidy, .github/workflows/deploy.yml).
@@ -18,11 +18,11 @@ permissions:
 env:
   NODE_VERSION: "22"
   # Azure sign-in through GitHub OIDC (no passwords stored). These IDs are not secrets.
-  AZURE_CLIENT_ID: "e225e254-7176-4481-82cb-ad0a064dc082"   # appId of the "github-tidy-deploy" app registration, also trusted for this repo's main
-  AZURE_TENANT_ID: "77f4d6ee-95d6-499c-bdfc-786d81583d02"
-  AZURE_SUBSCRIPTION_ID: "c4152d35-836b-4d38-ba59-b2587100043c"
-  AZURE_RESOURCE_GROUP: "rg-komunikacja-plc"
-  AZURE_WEBAPP_NAME: "podavo-voyage"
+  AZURE_CLIENT_ID: "547f8000-24b0-4555-b253-d94f01ca01bc"   # appId of "sp-github-podavo-voyage-deploy" (OIDC, main only; tenant PodavoGroup)
+  AZURE_TENANT_ID: "fcbe199e-f5ed-4865-a320-b5eaff56823a"
+  AZURE_SUBSCRIPTION_ID: "fa100082-ea1b-442c-b53e-08f009e3cc77"
+  AZURE_RESOURCE_GROUP: "rg-podavo-voyage-sdc"
+  AZURE_WEBAPP_NAME: "app-podavo-voyage-sdc"
 
 jobs:
   web:
