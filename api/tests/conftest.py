@@ -64,6 +64,12 @@ class MemoryRepo:
     def photo_ready(self, pid, sha): self.photos_[pid].update(status="ready", sha256=sha)
     def photos(self, uid, tid): return [dict(p) for p in self.photos_.values() if p["userId"] == uid and p["tripId"] == tid]
 
+    def all_photos(self, uid): return [dict(p) for p in self.photos_.values() if p["userId"] == uid and p["status"] == "ready"]
+
+    def photo_usage(self, uid):
+        mine = [p for p in self.photos_.values() if p["userId"] == uid]
+        return sum(p["size"] for p in mine), len(mine)
+
     # shared trips and locations
     def user_by_id(self, uid): return self.users.get(uid)
     def people_search(self, uid, q, limit=6):

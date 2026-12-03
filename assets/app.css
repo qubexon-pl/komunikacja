@@ -3120,6 +3120,9 @@ button.ctx-dep-open:focus-visible{outline:2px solid var(--btn, #2472C8); outline
 .tp-cloud-switch small{color:var(--ink-soft); font-size:.76rem}
 .tp-photos.compact .tp-photo-save,.tp-photos.compact .tp-photo-cloud{width:22px; height:22px; top:3px; left:3px; font-size:.65rem}
 .tp-photos.compact .tp-photo-cloud{top:auto; bottom:3px}
+/* A browser camera shot that is neither on the phone nor in the cloud yet (app.photos.js atRisk). */
+.tp-photo-risk{position:absolute; left:6px; bottom:6px; display:inline-flex; align-items:center; justify-content:center; width:24px; height:24px; border-radius:50%; background:var(--error,#DC5555); color:#fff; font-size:.7rem; pointer-events:none; box-shadow:0 1px 3px rgba(0,0,0,.25)}
+.tp-photos.compact .tp-photo-risk{width:20px; height:20px; left:3px; bottom:3px; font-size:.6rem}
 .tp-photos.compact .tp-photos-foot{margin-top:8px; gap:6px}
 .tp-photos.compact .tp-cloud-switch{padding:8px 10px}
 .wx .cd-label .wx-why{font-size:.8em; font-weight:400; opacity:.8; text-transform:none; letter-spacing:0}

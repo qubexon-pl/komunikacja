@@ -48,13 +48,16 @@ class Settings:
     # Origins of the native apps' web views; they call the API with a bearer token, never cookies.
     native_origins: tuple[str, ...] = ("capacitor://localhost", "https://localhost", "http://localhost")
 
-    # Photos: private ADLS Gen2 file system, or a local folder for development.
-    photo_storage: str = "local"  # "adls" or "local"
+    # Photos: private ADLS Gen2, or a local folder for development only. On Azure (WEBSITE_SITE_NAME is set) without
+    # ADLS it is "off": photos are refused (503) rather than kept on the app's own disk, where they could be lost.
+    photo_storage: str = "local"  # "adls", "local" or "off"
     adls_account_url: str = ""
     adls_file_system: str = "trip-photos"
     local_photo_dir: str = str(ROOT / ".cache" / "photos")
     photo_max_bytes: int = 20 * 1024 * 1024
     photo_chunk_bytes: int = 4 * 1024 * 1024
+    # Cloud space per user for all photos (every trip together). A started upload counts with its full size.
+    photo_quota_bytes: int = 5 * 1024 ** 3
 
     session_ttl_seconds: int = 7 * 24 * 60 * 60
     secure_cookies: bool = False
@@ -76,6 +79,13 @@ class Settings:
         return tuple(x for x in (self.google_client_id, *self.google_native_client_ids) if x)
 
 
+def _photo_storage(env: dict[str, str]) -> str:
+    wanted = env.get("PHOTO_STORAGE", "adls" if env.get("ADLS_ACCOUNT_URL") else "local")
+    if env.get("WEBSITE_SITE_NAME") and wanted != "adls":
+        return "off"  # never the App Service disk
+    return wanted
+
+
 def load_settings(env: dict[str, str] | None = None) -> Settings:
     env = dict(os.environ if env is None else env)
     base = env.get("APP_BASE_URL", "http://localhost:8000").rstrip("/")
@@ -93,9 +103,10 @@ def load_settings(env: dict[str, str] | None = None) -> Settings:
         google_native_client_ids=tuple(_list(env.get("GOOGLE_NATIVE_CLIENT_IDS"))),
         admin_emails=frozenset(e.lower() for e in _list(env.get("ADMIN_EMAILS"))),
         native_origins=tuple(_list(env.get("NATIVE_ORIGINS")) or ("capacitor://localhost", "https://localhost", "http://localhost")),
-        photo_storage=env.get("PHOTO_STORAGE", "adls" if env.get("ADLS_ACCOUNT_URL") else "local"),
+        photo_storage=_photo_storage(env),
         adls_account_url=env.get("ADLS_ACCOUNT_URL", ""),
         adls_file_system=env.get("ADLS_FILE_SYSTEM", "trip-photos"),
         local_photo_dir=env.get("LOCAL_PHOTO_DIR", str(ROOT / ".cache" / "photos")),
+        photo_quota_bytes=int(env.get("PHOTO_QUOTA_BYTES") or 5 * 1024 ** 3),
         secure_cookies=base.startswith("https://"),
     )

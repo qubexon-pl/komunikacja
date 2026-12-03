@@ -1,7 +1,11 @@
 "use strict";
 /* Trip photos, local first.
-   Every photo is kept on this device (IndexedDB) and shown from there; in the app a camera shot is also saved to the
-   phone's own gallery. Copying photos to the cloud (the account) is an option the traveller turns on; it uploads in
+   Every photo is kept on this device (IndexedDB) and shown from there. The browser's storage alone is not a safe
+   place (it can be cleared or fail to store a photo), so every photo must also have a durable copy: the phone's
+   gallery or files, or the cloud. Photos picked from the gallery or files are already there, and in the app a camera
+   shot is saved to the gallery. A camera shot in the browser has no other copy: it is saved to the phone at once
+   (a download; on iPhone Safari allows that only after a tap, so a notice with a button stays until it is saved),
+   unless it is going to the cloud, and the page warns before it is left while any photo is still at risk. Copying photos to the cloud (the account) is an option the traveller turns on; it uploads in
    chunks that resume after a dropped connection (the server says how many bytes it already has).
    cloudAllowed() is the one place that decides whether the cloud option is offered, so it can later be limited to a
    paid plan without touching the rest. */
@@ -53,12 +57,33 @@
   const queued = () => tx(QUEUE, 'readonly', s => s.getAll());
   const putQueued = (item) => tx(QUEUE, 'readwrite', s => s.put(item));
   const unqueue = (id) => tx(QUEUE, 'readwrite', s => s.delete(id));
-  const locals = () => tx(LOCAL, 'readonly', s => s.getAll());
-  const getLocal = (id) => tx(LOCAL, 'readonly', s => s.get(id));
-  const putLocal = (item) => tx(LOCAL, 'readwrite', s => s.put(item));
-  const removeLocal = (id) => tx(LOCAL, 'readwrite', s => s.delete(id));
-  const changed = (tripId) => listeners.forEach(fn => fn(tripId));
+  // Photos the browser refused to store (a known iOS failure with large files, or no space): kept in memory for this
+  // visit and shown as at risk, so the traveller can still save them, instead of disappearing without a word.
+  const volatile = new Map();
+  async function locals(){
+    const stored = await tx(LOCAL, 'readonly', s => s.getAll()).catch(() => []);
+    const ids = new Set(stored.map(x => x.id));
+    return [...stored, ...[...volatile.values()].filter(x => !ids.has(x.id))];
+  }
+  const getLocal = async (id) => volatile.get(id) || tx(LOCAL, 'readonly', s => s.get(id));
+  async function putLocal(item){
+    try{ await tx(LOCAL, 'readwrite', s => s.put(item)); volatile.delete(item.id); }
+    catch(e){ if(volatile.has(item.id) || item.source === 'camera-web') volatile.set(item.id, item); throw e; }
+  }
+  const removeLocal = (id) => { volatile.delete(id); return tx(LOCAL, 'readwrite', s => s.delete(id)).catch(() => {}); };
+  const changed = (tripId) => { listeners.forEach(fn => fn(tripId)); refreshRisk(); };
   const newId = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2));
+
+  /* ---------- is every photo safe? ---------- */
+  // At risk: a browser camera shot that is neither saved to the phone nor copied to the cloud. Photos from before
+  // this check have no source and came from the gallery or the app's camera in most cases: not flagged.
+  const atRisk = (p, saved) => p.source === 'camera-web' && p.cloud !== 'done' && !saved.has(p.id);
+  let riskIds = new Set();
+  async function refreshRisk(){
+    const saved = savedIds();
+    riskIds = new Set((await locals()).filter(p => atRisk(p, saved)).map(p => p.id));
+  }
+  window.addEventListener('beforeunload', (e) => { if(riskIds.size){ e.preventDefault(); e.returnValue = ''; } });
 
   /* ---------- the cloud option ---------- */
   const signedIn = () => !document.body.classList.contains('guest');
@@ -150,6 +175,9 @@
           if(retryable(status)){ item.state = 'waiting'; item.reason = waitReason(status, e.code); item.error = ''; again = true; }
           else { item.state = 'failed'; item.reason = ''; item.error = e.message; }
           await putQueued(item);
+          // The cloud copy did not make it: a camera shot that is only in the browser goes to the phone now.
+          const p = await getLocal(item.id).catch(() => null);
+          if(p && atRisk(p, savedIds()) && !iOS()) await saveToPhone(p, { quiet: true }).catch(() => {});
         }
         changed(item.tripId);
       }
@@ -191,15 +219,25 @@
   // A new photo is kept on this device; with the cloud option on it is also queued for upload.
   // place: the Plan zwiedzania place it was taken at ({ id, name }), so the trip's photos can be grouped by place.
   const adding = new Map(); // trip id -> photos being added right now (shown as tiles with a progress bar)
-  async function add(tripId, file, caption, place){
+  // source: 'camera-web' for a camera shot in the browser (its only copy is here), 'device' when the original is
+  // already on the phone or computer (gallery, files, or the app's camera, which saves to the gallery).
+  async function add(tripId, file, caption, place, source){
     if(!file) return;
     adding.set(tripId, (adding.get(tripId) || 0) + 1); changed(tripId);
+    try{ if(navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); }catch(e){}
     try{
       const p = { id: newId(), tripId, blob: file, type: file.type || 'image/jpeg', size: file.size, caption: caption || '', takenAt: new Date().toISOString(), cloud: '', serverId: null,
-        placeId: place && place.id ? String(place.id).slice(0, 40) : '', placeName: place && place.name ? String(place.name).slice(0, 160) : '' };
+        placeId: place && place.id ? String(place.id).slice(0, 40) : '', placeName: place && place.name ? String(place.name).slice(0, 160) : '',
+        source: source === 'camera-web' ? 'camera-web' : 'device' };
       p.thumb = await makeThumb(file);
-      await putLocal(p);
-      if(cloudOn()){ await enqueue(p); run(); }
+      let stored = true;
+      try{ await putLocal(p); }catch(e){ stored = false; console.warn('photo store', e); }
+      const cloud = cloudOn() && stored;
+      if(cloud){ try{ await enqueue(p); run(); }catch(e){ console.warn('photo queue', e); } }
+      // Only in the browser so far: save it to the phone now, unless it is on its way to the cloud. On iPhone saving
+      // needs a tap, so the notice under the photos asks for it.
+      if(p.source === 'camera-web' && !iOS() && !(cloud && navigator.onLine !== false)) await saveToPhone(p, { quiet: stored }).catch(() => {});
+      if(!stored && p.source !== 'camera-web') note(t('Przeglądarka nie zapisała kopii zdjęcia. Oryginał zostaje w Twojej galerii.', 'The browser could not keep a copy. The original stays in your gallery.'));
     } finally {
       const n = (adding.get(tripId) || 1) - 1; if(n > 0) adding.set(tripId, n); else adding.delete(tripId);
       changed(tripId);
@@ -218,7 +256,8 @@
     const ON = window.ONWARD || {};
     const files = phone() ? await ON.pickPhoto('camera').then(f => f ? [f] : [])
       : ON.pickPhotos && !isNative() ? await ON.pickPhotos() : await ON.pickPhoto('gallery').then(f => f ? [f] : []);
-    for(const file of files) await add(tripId, file, '', place);
+    const source = phone() && !isNative() ? 'camera-web' : 'device';
+    for(const file of files) await add(tripId, file, '', place, source);
     return files.length;
   }
 
@@ -236,20 +275,31 @@
   const SAVED_KEY = 'pv.photos.saved';
   const savedIds = () => { try{ return new Set(JSON.parse(localStorage.getItem(SAVED_KEY) || '[]')); }catch(e){ return new Set(); } };
   function markSaved(id){ try{ const s = savedIds(); s.add(id); localStorage.setItem(SAVED_KEY, JSON.stringify([...s].slice(-2000))); }catch(e){} }
-  async function saveToPhone(p){
+  async function saveToPhone(p, opts){
     const ext = (p.type.split('/')[1] || 'jpg').replace('jpeg', 'jpg');
     const file = new File([p.blob], `podroz-${(p.takenAt || '').slice(0, 10) || 'zdjecie'}-${p.id.slice(0, 6)}.${ext}`, { type: p.type });
     if(iOS() && navigator.canShare && navigator.canShare({ files: [file] })){
       note(t('Wybierz „Zachowaj obraz”, aby zapisać zdjęcie w Zdjęciach.', 'Choose “Save Image” to save the photo to Photos.'));
-      try{ await navigator.share({ files: [file] }); markSaved(p.id); return true; }catch(e){ if(e && e.name === 'AbortError') return false; }
+      try{ await navigator.share({ files: [file] }); markSaved(p.id); changed(p.tripId); return true; }catch(e){ if(e && e.name === 'AbortError') return false; }
     }
     const a = document.createElement('a');
     a.href = URL.createObjectURL(file); a.download = file.name;
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 10000);
-    note(t('Zapisano zdjęcie w telefonie (Pobrane).', 'Photo saved to your phone (Downloads).'));
-    markSaved(p.id);
+    if(!(opts && opts.quiet)) note(t('Zapisano zdjęcie w telefonie (Pobrane).', 'Photo saved to your phone (Downloads).'));
+    markSaved(p.id); changed(p.tripId);
     return true;
+  }
+  // The notice's button: every photo of the trip that is only in the browser, in one go (one share sheet on iPhone).
+  async function saveAll(list){
+    if(!list.length) return;
+    const files = list.map(p => new File([p.blob], `podroz-${(p.takenAt || '').slice(0, 10) || 'zdjecie'}-${p.id.slice(0, 6)}.${(p.type.split('/')[1] || 'jpg').replace('jpeg', 'jpg')}`, { type: p.type }));
+    if(iOS() && navigator.canShare && navigator.canShare({ files })){
+      note(t('Wybierz „Zachowaj obrazy”, aby zapisać zdjęcia w Zdjęciach.', 'Choose “Save Images” to save the photos to Photos.'));
+      try{ await navigator.share({ files }); list.forEach(p => markSaved(p.id)); changed(list[0].tripId); return; }catch(e){ if(e && e.name === 'AbortError') return; }
+    }
+    for(const p of list) await saveToPhone(p, { quiet: true });
+    note(t('Zapisano zdjęcia w telefonie (Pobrane).', 'Photos saved to your phone (Downloads).'));
   }
 
   /* ---------- trip page section ---------- */
@@ -305,6 +355,7 @@
     const placesOnly = box.dataset.places === 'only', byPlace = placesOnly || box.dataset.places === 'group';
     const saved = savedIds();
     const mine = (await locals()).filter(x => x.tripId === tripId).sort((a, b) => String(a.takenAt).localeCompare(String(b.takenAt)));
+    const risky = mine.filter(p => atRisk(p, saved));
     const queue = new Map((await queued()).filter(x => x.tripId === tripId).map(x => [x.id, x]));
     // Photos already in the cloud but not on this device (taken on another phone, or before this version).
     // The page is painted at once from the last list; a fresh list from the server repaints it when it comes.
@@ -332,7 +383,9 @@
         if(label.long && !note) note = { text: label.long, failed: !!label.failed, retry: navigator.onLine !== false };
         cls = q.state === 'failed' ? 'failed' : stuck ? 'waiting' : 'pending';
         badge = `<figcaption><span class="tp-photo-bar"><i style="width:${pct}%"></i></span>${esc(label.short)}</figcaption>`;
-      } else if(p.cloud === 'done') badge = `<span class="tp-photo-cloud" title="${t('Kopia jest w chmurze', 'Copied to the cloud')}"><i class="fa-solid fa-cloud" aria-hidden="true"></i></span>`;
+      }
+      if(atRisk(p, saved) && !q) badge = `<span class="tp-photo-risk" title="${t('Tylko w tej przeglądarce: zapisz je', 'Only in this browser: save it')}"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i></span>`;
+      else if(p.cloud === 'done') badge = `<span class="tp-photo-cloud" title="${t('Kopia jest w chmurze', 'Copied to the cloud')}"><i class="fa-solid fa-cloud" aria-hidden="true"></i></span>`;
       const tile = (html) => { tiles.push({ html, placeId: p.placeId || '', placeName: p.placeName || '', at: p.takenAt || '' }); return html; };
       if(removing.has(p.id)) return tile(`<figure class="tp-photo removing" data-id="${esc(p.id)}"><img data-local="${esc(p.id)}" alt="" decoding="async">${busyHtml(removing.get(p.id), t('Usuwanie…', 'Removing…'))}</figure>`);
       return tile(`<figure class="tp-photo ${cls}" data-id="${esc(p.id)}"><img data-local="${esc(p.id)}" decoding="async" alt="${esc(p.caption || p.placeName || t('Zdjęcie z podróży', 'Trip photo'))}">${badge}
@@ -341,6 +394,10 @@
     }).join('');
     const cloudHtml = cloudOnly.map(p => (h => (tiles.push({ html: h, placeId: p.placeId || '', placeName: p.placeName || '', at: p.takenAt || p.createdAt || '' }), h))(removing.has(p.id) ? `<figure class="tp-photo removing" data-id="${esc(p.id)}"><img data-photo="${esc(p.id)}" alt="">${busyHtml(removing.get(p.id), t('Usuwanie…', 'Removing…'))}</figure>` : `<figure class="tp-photo" data-id="${esc(p.id)}"><img data-photo="${esc(p.id)}" alt="${esc(p.caption || t('Zdjęcie z podróży', 'Trip photo'))}"><span class="tp-photo-cloud" title="${t('Tylko w chmurze', 'Only in the cloud')}"><i class="fa-solid fa-cloud" aria-hidden="true"></i></span><button type="button" class="tp-photo-x" data-photo-delete="${esc(p.id)}" aria-label="${t('Usuń zdjęcie', 'Delete photo')}">×</button></figure>`)).join('');
     const noteHtml = note ? `<p class="tp-photo-note ${note.failed ? 'err' : ''}" role="status"><i class="fa-solid fa-${note.failed ? 'circle-exclamation' : 'circle-info'}" aria-hidden="true"></i> <span>${note.text}</span>${note.retry ? ` <button type="button" class="btn-ghost tp-photo-retry" data-photo-retry="all"><i class="fa-solid fa-rotate" aria-hidden="true"></i> ${t('Wyślij teraz', 'Send now')}</button>` : ''}</p>` : '';
+    // Photos that would be lost with the browser's data: said first, above any upload note.
+    const riskHtml = risky.length ? `<p class="tp-photo-note err" role="alert"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> <span>${en()
+      ? `${risky.length === 1 ? 'This photo is' : `${risky.length} photos are`} only in this browser. Save ${risky.length === 1 ? 'it' : 'them'} to your phone${cloudOn() ? ' or wait for the cloud copy' : ''}, or ${risky.length === 1 ? 'it' : 'they'} can be lost.`
+      : `${risky.length === 1 ? 'To zdjęcie jest' : `${risky.length} ${risky.length % 10 >= 2 && risky.length % 10 <= 4 && (risky.length % 100 < 12 || risky.length % 100 > 14) ? 'zdjęcia są' : 'zdjęć jest'}`} tylko w tej przeglądarce. Zapisz je w telefonie${cloudOn() ? ' albo poczekaj na kopię w chmurze' : ''}, inaczej ${risky.length === 1 ? 'może zniknąć' : 'mogą zniknąć'}.`}</span> <button type="button" class="btn-grad tp-photo-retry" data-photo-secure><i class="fa-solid fa-download" aria-hidden="true"></i> ${t('Zapisz w telefonie', 'Save to phone')}</button></p>` : '';
     const n = adding.get(tripId) || 0;
     const addingHtml = Array.from({ length: n }, () => `<figure class="tp-photo adding" aria-label="${t('Dodawanie zdjęcia', 'Adding a photo')}"><span class="tp-photo-spin" aria-hidden="true"></span><figcaption class="tp-photo-busy"><span class="tp-photo-bar indeterminate"><i></i></span>${t('Dodawanie…', 'Adding…')}</figcaption></figure>`).join('');
     const where = isNative()
@@ -362,14 +419,14 @@
       if(!groups.length && !addingHtml){ box.innerHTML = ''; box.hidden = true; return; }
       box.hidden = false;
       box.innerHTML = `<div class="tp-photos-head"><h4><i class="fa-solid fa-camera" aria-hidden="true"></i> ${t('Zdjęcia z miejsc', 'Photos by place')}</h4></div>
-        ${groups.map(g => groupHtml(g.name || t('Miejsce', 'Place'), g.html)).join('')}${addingHtml ? `<div class="tp-photo-grid">${addingHtml}</div>` : ''}${noteHtml}`;
+        ${groups.map(g => groupHtml(g.name || t('Miejsce', 'Place'), g.html)).join('')}${addingHtml ? `<div class="tp-photo-grid">${addingHtml}</div>` : ''}${riskHtml}${noteHtml}`;
       for(const img of box.querySelectorAll('img[data-local]')){ const p = mine.find(x => x.id === img.dataset.local); if(p) img.src = localUrl(p); }
       for(const img of box.querySelectorAll('img[data-photo]')) thumb(img.dataset.photo).then(src => { if(src) img.src = src; });
       return;
     }
     const gridHtml = byPlace && groups.length
-      ? `${groups.map(g => groupHtml(g.name || t('Miejsce', 'Place'), g.html)).join('')}${rest.length || addingHtml ? `<div class="tp-photo-place"><h5><i class="fa-regular fa-images" aria-hidden="true"></i> <span>${t('Pozostałe zdjęcia', 'Other photos')}</span>${rest.length ? ` <small>${esc(n_(rest.length))}</small>` : ''}</h5><div class="tp-photo-grid">${rest.join('')}${addingHtml}</div></div>` : ''}${noteHtml}`
-      : `<div class="tp-photo-grid">${localHtml}${cloudHtml}${addingHtml}</div>${noteHtml}`;
+      ? `${groups.map(g => groupHtml(g.name || t('Miejsce', 'Place'), g.html)).join('')}${rest.length || addingHtml ? `<div class="tp-photo-place"><h5><i class="fa-regular fa-images" aria-hidden="true"></i> <span>${t('Pozostałe zdjęcia', 'Other photos')}</span>${rest.length ? ` <small>${esc(n_(rest.length))}</small>` : ''}</h5><div class="tp-photo-grid">${rest.join('')}${addingHtml}</div></div>` : ''}${riskHtml}${noteHtml}`
+      : `<div class="tp-photo-grid">${localHtml}${cloudHtml}${addingHtml}</div>${riskHtml}${noteHtml}`;
     box.innerHTML = `<div class="tp-photos-head"><h4>${t('Zdjęcia z podróży', 'Trip photos')}</h4>
       <div class="tp-photos-btns">${phone() ? `<button type="button" class="btn-grad" data-photo-take="camera"><i class="oi oi-camera" aria-hidden="true"></i> ${t('Zrób zdjęcie', 'Take a photo')}</button>
       <button type="button" class="btn-ghost" data-photo-take="gallery"><i class="fa-regular fa-images" aria-hidden="true"></i> ${t('Z galerii', 'From gallery')}</button>`
@@ -405,8 +462,14 @@
       if(take){
         try{
           const pick = window.ONWARD.pickPhotos && take.dataset.photoTake === 'gallery' && !isNative() ? window.ONWARD.pickPhotos() : window.ONWARD.pickPhoto(take.dataset.photoTake).then(f => f ? [f] : []);
-          for(const file of await pick) await add(tripId, file);
+          const source = take.dataset.photoTake === 'camera' && !isNative() ? 'camera-web' : 'device';
+          for(const file of await pick) await add(tripId, file, '', null, source);
         }catch(err){ if(!/cancel/i.test(String(err && err.message))) console.warn('photo', err); }
+        return;
+      }
+      if(e.target.closest('[data-photo-secure]')){
+        const saved = savedIds();
+        await saveAll((await locals()).filter(p => p.tripId === tripId && atRisk(p, saved)));
         return;
       }
       const save = e.target.closest('[data-photo-save]');
@@ -443,6 +506,19 @@
     run();
   }
 
-  window.TripPhotos = { mount, add, run, cloudAllowed, setCloud, count, placeCounts, takeFor, onChange: (fn) => listeners.add(fn), offChange: (fn) => listeners.delete(fn) };
+  // Konto → Twoje zdjęcia: a cloud photo is shown from this device's small copy when there is one, else downloaded.
+  async function preview(serverId){
+    const p = (await locals()).find(x => x.serverId === serverId);
+    return p ? localUrl(p) : thumb(serverId);
+  }
+  // Deleting the cloud copy from Konto: a copy on this device stays, no longer marked as being in the cloud.
+  async function deleteCloud(serverId, tripId){
+    const r = await api(`/api/photos/${serverId}`, { method: 'DELETE' });
+    if(!r.ok && r.status !== 404) throw Object.assign(new Error(r.body.error || 'delete failed'), { status: r.status });
+    for(const p of (await locals()).filter(x => x.serverId === serverId)){ p.cloud = ''; p.serverId = null; await putLocal(p).catch(() => {}); }
+    dropCloud(tripId, serverId); changed(tripId);
+  }
+  refreshRisk().catch(() => {});
+  window.TripPhotos = { mount, add, run, cloudAllowed, setCloud, count, placeCounts, takeFor, preview, deleteCloud, onChange: (fn) => listeners.add(fn), offChange: (fn) => listeners.delete(fn) };
   if(document.readyState !== 'loading') setTimeout(run, 2000); else document.addEventListener('DOMContentLoaded', () => setTimeout(run, 2000));
 })();

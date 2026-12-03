@@ -32,6 +32,8 @@ class Repository(Protocol):  # what the routes need; tests provide an in-memory 
     def photo_progress(self, photo_id: str, received: int) -> None: ...
     def photo_ready(self, photo_id: str, sha256: str) -> None: ...
     def photos(self, user_id: str, trip_id: str) -> list[dict]: ...
+    def all_photos(self, user_id: str) -> list[dict]: ...
+    def photo_usage(self, user_id: str) -> tuple[int, int]: ...
     def delete_photo(self, user_id: str, photo_id: str) -> dict | None: ...
 
 
@@ -134,6 +136,22 @@ class SqlRepository:
             rows = c.cursor().execute(
                 f"SELECT {cols} FROM dbo.TripPhoto WHERE user_id = ? AND trip_id = ? ORDER BY COALESCE(taken_at, created_at);", user_id, trip_id).fetchall()
             return [_photo(r) for r in rows]
+
+    def all_photos(self, user_id: str) -> list[dict]:
+        """Every trip's photos in the cloud, newest first (Konto → Twoje zdjęcia)."""
+        cols = self._photo_columns()
+        with self.db.connect() as c:
+            rows = c.cursor().execute(
+                f"SELECT {cols} FROM dbo.TripPhoto WHERE user_id = ? AND status = 'ready' ORDER BY COALESCE(taken_at, created_at) DESC;",
+                user_id).fetchall()
+            return [_photo(r) for r in rows]
+
+    def photo_usage(self, user_id: str) -> tuple[int, int]:
+        """(bytes, photos) the user takes in the cloud; unfinished uploads count with their full size."""
+        with self.db.connect() as c:
+            row = c.cursor().execute(
+                "SELECT COALESCE(SUM(size_bytes), 0), COUNT(*) FROM dbo.TripPhoto WHERE user_id = ?;", user_id).fetchone()
+            return int(row[0]), int(row[1])
 
     def delete_photo(self, user_id: str, photo_id: str) -> dict | None:
         cols = self._photo_columns()
