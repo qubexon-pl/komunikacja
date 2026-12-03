@@ -1,0 +1,33 @@
+"use strict";
+// Konto: the account page laid out like Konto in Podavo Clean (assets/app.account.js).
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const read = (f) => fs.readFileSync(path.resolve(__dirname, "..", f), "utf8");
+
+test("the account page loads after app.js and is cached for offline use", () => {
+  const html = read("index.html");
+  assert.ok(html.includes('<link rel="stylesheet" href="/assets/app.account.css">'));
+  assert.ok(html.indexOf("/assets/app.account.js") > html.indexOf('<script src="/assets/app.js"></script>'));
+  const sw = read("assets/app.sw.js");
+  assert.match(sw, /'\/assets\/app\.account\.js', '\/assets\/app\.account\.css'/);
+});
+
+test("the account button opens the page instead of the old dropdown", () => {
+  const js = read("assets/app.account.js");
+  assert.match(js, /btn\.removeAttribute\('data-bs-toggle'\)/);
+  assert.match(js, /btn\.addEventListener\('click',e=>\{ e\.preventDefault\(\); e\.stopPropagation\(\);/);
+  assert.match(read("assets/app.account.css"), /\.acct-source\{display:none !important\}/);
+});
+
+test("every account action of the old menu is still reachable from the page", () => {
+  const html = read("index.html");
+  const js = read("assets/app.account.js");
+  for (const id of ["cleanBtn", "groupBtn", "themeBtn", "passwordBtn", "deleteAccountBtn", "logoutBtn", "tourBtn", "aboutBtn", "installBtn"]) {
+    assert.match(html, new RegExp(`id="${id}"`), `${id} is in the page`);
+    assert.match(js, new RegExp(`act:'${id}'`), `${id} has a row`);
+  }
+  assert.match(js, /act==='login'\?\$\('loginLink'\)/);
+  assert.match(js, /src\.querySelector\('\.admin-link a'\)/);
+});
