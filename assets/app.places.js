@@ -138,8 +138,9 @@
   }
 
   // ---------- HTML ----------
-  function tabsHtml(tab, {saved=0, planned=0, ask=false}={}, t=PL){
-    const tabs=[['attr',t('Odkrywaj','Discover'),0,'compass'],['mine',t('Miejsca','Places'),saved,'bookmark'],['plan',t('Plan dni','Days'),planned,'calendar-days'],...(ask?[['ask',t('Zapytaj','Ask'),0,'comments']]:[])];
+  // dayTrip: wycieczka jednodniowa ma jeden dzień i bez „Moich miejsc” — Odkrywaj · Plan · Zapytaj.
+  function tabsHtml(tab, {saved=0, planned=0, ask=false, dayTrip=false}={}, t=PL){
+    const tabs=[['attr',t('Odkrywaj','Discover'),0,'compass'],...(dayTrip?[]:[['mine',t('Miejsca','Places'),saved,'bookmark']]),['plan',dayTrip?t('Plan','Plan'):t('Plan dni','Days'),planned,'calendar-days'],...(ask?[['ask',t('Zapytaj','Ask'),0,'comments']]:[])];
     return `<div class="xa-tabs xp-tabs mp-tabs" role="tablist" style="--n:${tabs.length}">${tabs.map(([k,l,n,i])=>`<button type="button" role="tab" class="xa-tab${k===tab?' on':''}" aria-selected="${k===tab}" data-xa-tab="${k}"><span class="mp-ti"><i class="fa-solid fa-${i}" aria-hidden="true"></i>${n?`<span class="xa-count">${n}</span>`:''}</span><span class="mp-tl">${esc(l)}</span></button>`).join('')}</div>`;
   }
   const KIND_ICON={museum:'building-columns', church:'church', castle:'chess-rook', park:'tree', nature:'mountain-sun', view:'binoculars', beach:'umbrella-beach', square:'landmark', monument:'monument', food:'utensils'};
