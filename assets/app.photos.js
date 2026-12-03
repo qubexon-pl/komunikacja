@@ -522,7 +522,61 @@
     for(const p of (await locals()).filter(x => x.serverId === serverId)){ p.cloud = ''; p.serverId = null; await putLocal(p).catch(() => {}); }
     dropCloud(tripId, serverId); changed(tripId);
   }
+  /* ---------- Podróże → Zdjęcia (app.gallery.js): every photo of every trip in one place ---------- */
+  // One list for the whole account: the photos on this device (all trips) and the cloud photos this device does not
+  // have. Each item: { key, id (local id or ''), serverId, tripId, takenAt, placeName, caption, size, local, cloud, risk }.
+  let libCache = null; // { at, photos, usage }
+  async function library(opts){
+    const fresh = opts && opts.fresh;
+    if(signedIn() && navigator.onLine !== false && (fresh || !libCache || Date.now() - libCache.at > CLOUD_LIST_MS)){
+      const r = await api('/api/photos/library').catch(() => ({ ok: false }));
+      if(r.ok) libCache = { at: Date.now(), photos: r.body.photos || [], usage: r.body.usage || null };
+    }
+    const saved = savedIds(), mine = await locals(), here = new Set(mine.map(p => p.serverId).filter(Boolean));
+    const out = mine.map(p => ({ key: 'l:' + p.id, id: p.id, serverId: p.cloud === 'done' ? p.serverId : null, tripId: p.tripId, takenAt: p.takenAt || '',
+      placeName: p.placeName || '', caption: p.caption || '', size: p.size || 0, type: p.type, local: true, cloud: p.cloud === 'done', risk: atRisk(p, saved), saved: saved.has(p.id) }));
+    if(signedIn()) for(const c of (libCache && libCache.photos) || []){
+      if(c.status !== 'ready' || here.has(c.id)) continue;
+      out.push({ key: 'c:' + c.id, id: '', serverId: c.id, tripId: c.tripId, takenAt: c.takenAt || c.createdAt || '', placeName: c.placeName || '', caption: c.caption || '',
+        size: c.size || 0, type: c.contentType, local: false, cloud: true, risk: false, saved: false });
+    }
+    backfillThumbs(mine, '');
+    return { photos: out, usage: libCache ? libCache.usage : null, signedIn: signedIn() };
+  }
+  // The tile's small picture: this device's own small copy, else the server's preview ('' when there is none).
+  const tileUrl = async (item) => { if(item.local){ const p = await getLocal(item.id); return p ? localUrl(p) : ''; } return thumb(item.serverId); };
+  // The whole photo, for the viewer and for saving: from this device when it is here, else downloaded from the cloud.
+  async function original(item, fetchCloud){
+    if(item.local){ const p = await getLocal(item.id); if(p) return p.blob; }
+    return item.serverId && fetchCloud ? fetchCloud(item.serverId) : null;
+  }
+  // Removes a photo everywhere it is: this device, the upload queue and the cloud copy. step(pct) moves the bar.
+  async function removeItem(item, step){
+    step = step || (() => {});
+    if(item.local){
+      step(15);
+      await unqueue(item.id).catch(() => {});
+      await removeLocal(item.id); dropUrl(item.id);
+    }
+    step(item.serverId ? 45 : 100);
+    if(item.serverId){
+      const r = await api(`/api/photos/${item.serverId}`, { method: 'DELETE' });
+      if(!r.ok && r.status !== 404) throw Object.assign(new Error(r.body.error || 'delete failed'), { status: r.status });
+      dropCloud(item.tripId, item.serverId);
+      if(libCache) libCache.photos = libCache.photos.filter(x => x.id !== item.serverId);
+      step(100);
+    }
+    changed(item.tripId);
+  }
+  // Saving to the phone or computer: list of { item, blob }. iPhone: one share sheet ("Save Images"); elsewhere downloads.
+  async function saveItems(list){
+    const ps = list.filter(x => x.blob).map(({ item, blob }) => ({ id: item.id || item.serverId, tripId: item.tripId, blob, type: blob.type || item.type || 'image/jpeg', takenAt: item.takenAt }));
+    if(!ps.length) return false;
+    if(ps.length === 1) return saveToPhone(ps[0]);
+    await saveAll(ps); return true;
+  }
   refreshRisk().catch(() => {});
-  window.TripPhotos = { mount, add, run, cloudAllowed, setCloud, count, placeCounts, takeFor, preview, deleteCloud, onChange: (fn) => listeners.add(fn), offChange: (fn) => listeners.delete(fn) };
+  window.TripPhotos = { mount, add, run, cloudAllowed, setCloud, count, placeCounts, takeFor, preview, deleteCloud, library, tileUrl, original, removeItem, saveItems,
+    canSave: () => !isNative() || !!(navigator.canShare && window.File && navigator.canShare({ files: [new File([''], 'x.jpg', { type: 'image/jpeg' })] })), phone, onChange: (fn) => listeners.add(fn), offChange: (fn) => listeners.delete(fn) };
   if(document.readyState !== 'loading') setTimeout(run, 2000); else document.addEventListener('DOMContentLoaded', () => setTimeout(run, 2000));
 })();
