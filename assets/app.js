@@ -1091,8 +1091,18 @@ function tripLead(t){
 function reachedAlerts(){ try{ return ALERTS.list.filter(a=>a.reached).length; }catch(e){ return 0; } }
 // INBOX powstaje dalej w pliku: zaproszenia do podróży i nieprzeczytane odpowiedzi na moje zaproszenia.
 function inboxCount(){ try{ return INBOX.invites.length+INBOX.responses.filter(r=>!inboxSeen().includes(responseKey(r))).length; }catch(e){ return 0; } }
+// Komunikaty ZTM ukryte przesunięciem palcem (pamiętane na tym urządzeniu; wracają, gdy przewoźnik zmieni treść).
+const HIDDEN_ALERTS_KEY='pv.hiddenAlerts';
+const alertKey=a=>String(a.id||'')+'|'+String(a.header||'').slice(0,80);
+function hiddenAlerts(){ const h=store(HIDDEN_ALERTS_KEY); return h&&typeof h==='object'&&!Array.isArray(h)?h:{}; }
+function setHiddenAlerts(h){ const cut=Date.now()-60*864e5; for(const k of Object.keys(h)) if(!(h[k]>cut)) delete h[k]; store(HIDDEN_ALERTS_KEY, h); }
+function visibleAlerts(){ const h=hiddenAlerts(); return S.alerts.filter(a=>!h[alertKey(a)]); }
+function hideAlert(key){
+  const h=hiddenAlerts(); h[key]=Date.now(); setHiddenAlerts(h); renderAlertsBtn(); fillAlerts();
+  toast(L2('Komunikat ukryty.','Notice hidden.'), ()=>{ const g=hiddenAlerts(); delete g[key]; setHiddenAlerts(g); renderAlertsBtn(); fillAlerts(); });
+}
 function renderAlertsBtn(){
-  const b=document.getElementById('alertsBtn'), issues=dataIssues(), reached=reachedAlerts(), invites=inboxCount(), n=S.alerts.length+issues.length+reached+invites;
+  const b=document.getElementById('alertsBtn'), issues=dataIssues(), reached=reachedAlerts(), invites=inboxCount(), n=visibleAlerts().length+issues.length+reached+invites;
   // Dzwonek jest zawsze widoczny; liczba pojawia się tylko, gdy jest coś do przeczytania.
   b.style.display = '';
   document.getElementById('alertsCount').hidden = !n;
@@ -1220,9 +1230,12 @@ function fillAlerts(){
   const health = issues.length
     ? `<h5 class="section-title mb-2">${L2('Stan danych','Data status')}</h5>${issues.map(dataIssueCard).join('')}`
     : `<div class="data-ok"><i class="fa-solid fa-circle-check" aria-hidden="true"></i> ${L2('Wszystkie źródła danych działają.','All data sources are working.')}</div>`;
-  const ztm = S.alerts.length ? S.alerts.map(a=>`<div class="alert-card"><b>${esc(a.header||'Komunikat')}</b>
+  const shown=visibleAlerts(), hiddenN=S.alerts.length-shown.length;
+  const ztm = (shown.length ? shown.map(a=>`<div class="alert-card alert-swipe" data-alert-key="${esc(alertKey(a))}"><button type="button" class="alert-hide" data-alert-hide aria-label="${esc(L2('Ukryj komunikat','Hide notice'))}" title="${esc(L2('Ukryj (albo przesuń w bok)','Hide (or swipe sideways)'))}"><i class="fa-solid fa-eye-slash" aria-hidden="true"></i></button><b>${esc(a.header||'Komunikat')}</b>
     ${a.routes.length?`<div class="small mt-1">Linie: ${a.routes.map(r=>`<span class="chip unknown me-1" style="padding:3px 8px">${esc((GT.routes.get(r)||{}).short||r)}</span>`).join('')}</div>`:''}
-    ${a.desc?`<div class="mt-1" style="white-space:pre-line">${esc(a.desc)}</div>`:''}${a.url?`<div class="mt-1"><a href="${esc(a.url)}" target="_blank" rel="noopener">Więcej</a></div>`:''}</div>`).join('') : '<div class="empty-note">Brak aktywnych komunikatów.</div>';
+    ${a.desc?`<div class="mt-1" style="white-space:pre-line">${esc(a.desc)}</div>`:''}${a.url?`<div class="mt-1"><a href="${esc(a.url)}" target="_blank" rel="noopener">Więcej</a></div>`:''}</div>`).join('') : `<div class="empty-note">${hiddenN?L2('Wszystkie komunikaty są ukryte.','All notices are hidden.'):L2('Brak aktywnych komunikatów.','No active notices.')}</div>`)
+    + (hiddenN?`<button type="button" class="btn-ghost alerts-unhide" data-alerts-unhide><i class="fa-solid fa-eye" aria-hidden="true"></i> ${L2(`Pokaż ukryte (${hiddenN})`,`Show hidden (${hiddenN})`)}</button>`:'')
+    + (shown.length?`<p class="alerts-swipe-hint">${L2('Przesuń komunikat w bok, aby go ukryć.','Swipe a notice sideways to hide it.')}</p>`:'');
   document.getElementById('alertsBody').innerHTML = pushBoxHtml() + inboxHtml() + myAlertsHtml() + health + (issues.length||S.alerts.length?`<h5 class="section-title mt-3 mb-2">${L2('Komunikaty ZTM Rzeszów','ZTM Rzeszów notices')}</h5>`:'') + ztm;
 }
 // Powiadomienia push na tym urządzeniu (assets/app.push.js): przypomnienia o podróżach i osiągnięte alerty cenowe.
@@ -1283,7 +1296,23 @@ document.getElementById('alertsBody').addEventListener('click', e=>{
   const ed=e.target.closest('[data-alert-edit]'); if(ed){ const id=ed.dataset.alertEdit; alertsModalEl.addEventListener('hidden.bs.modal', ()=>editAlert(id), {once:true}); alertsModal.hide(); return; }
   const rm=e.target.closest('[data-alert-remove]'); if(rm){ rm.disabled=true; removeAlert(rm.dataset.alertRemove); return; }
   if(e.target.closest('[data-alerts-fav]')){ alertsModal.hide(); goPage(S.agency, 'ulubione', 'alerts'); }
+  const hd=e.target.closest('[data-alert-hide]'); if(hd){ const c=hd.closest('[data-alert-key]'); if(c) hideAlert(c.dataset.alertKey); return; }
+  if(e.target.closest('[data-alerts-unhide]')){ const h=hiddenAlerts(); for(const a of S.alerts) delete h[alertKey(a)]; setHiddenAlerts(h); renderAlertsBtn(); fillAlerts(); }
 });
+// Przesunięcie komunikatu ZTM w bok ukrywa go (pionowe przewijanie okna działa jak dotąd: touch-action:pan-y).
+(function alertSwipe(){ const box=document.getElementById('alertsBody'); let el=null, id=null, sx=0, sy=0, dx=0, horiz=false;
+  const reset=c=>{ c.classList.remove('dragging'); c.style.translate=''; c.style.opacity=''; };
+  box.addEventListener('pointerdown', e=>{ const c=e.target.closest('.alert-swipe'); if(!c||e.target.closest('a,button')||(e.pointerType==='mouse'&&e.button!==0)) return; el=c; id=e.pointerId; sx=e.clientX; sy=e.clientY; dx=0; horiz=false; });
+  box.addEventListener('pointermove', e=>{ if(!el||e.pointerId!==id) return; const mx=e.clientX-sx, my=e.clientY-sy;
+    if(!horiz){ if(Math.abs(my)>10&&Math.abs(my)>Math.abs(mx)){ el=null; return; } if(Math.abs(mx)<10) return; horiz=true; el.classList.add('dragging'); try{ el.setPointerCapture(id); }catch(x){} }
+    dx=mx; el.style.translate=`${dx}px 0`; el.style.opacity=String(Math.max(.25,1-Math.abs(dx)/260)); e.preventDefault(); });
+  const end=e=>{ if(!el||e.pointerId!==id) return; const c=el; el=null; if(!horiz) return;
+    if(Math.abs(dx)>Math.min(110, c.offsetWidth*.35)){ c.classList.remove('dragging'); c.style.translate=`${dx<0?-110:110}% 0`; c.style.opacity='0'; setTimeout(()=>hideAlert(c.dataset.alertKey),180); }
+    else reset(c); };
+  box.addEventListener('pointerup', end); box.addEventListener('pointercancel', e=>{ if(el&&e.pointerId===id){ reset(el); el=null; } });
+  // Po przesunięciu nie otwieraj linku pod palcem.
+  box.addEventListener('click', e=>{ if(horiz&&e.target.closest('.alert-swipe')){ horiz=false; e.preventDefault(); e.stopPropagation(); } }, true);
+})();
 document.getElementById('alertsBtn').addEventListener('click', ()=>{
   fillAlerts(); refreshPushState();
   if(!document.body.classList.contains('guest')) loadInbox().then(()=>{ markResponsesSeen(); fillAlerts(); renderAlertsBtn(); });
