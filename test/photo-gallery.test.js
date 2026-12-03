@@ -7,17 +7,25 @@ const path = require("node:path");
 const read = (f) => fs.readFileSync(path.join(__dirname, "..", f), "utf8");
 const gallery = read("assets/app.gallery.js"), photos = read("assets/app.photos.js"), app = read("assets/app.js");
 
-test("Zdjęcia is a view of Moje podróże with its own address", () => {
-  assert.match(app, /btn\('photos','images','Zdjęcia','Photos'\)/);
+test("Podróże starts with 01 Moje zdjęcia above 02 Moje podróże; the gallery opens at /my-trips#photos", () => {
+  const html = read("index.html");
+  assert.match(html, /<span class="sec-num">01<\/span><h2>Moje zdjęcia<\/h2>[\s\S]*id="myPhotosPage"[\s\S]*<span class="sec-num">02<\/span><h2>Moje podróże<\/h2>/);
+  assert.doesNotMatch(app, /btn\('photos'/, "Zdjęcia is no longer one of the trip views");
   assert.match(app, /pageHash\(\)==='#photos'\?'photos'/);
-  assert.match(app, /window\.PVGallery\?\.render\(/);
-  assert.match(read("index.html"), /<script src="\/assets\/app\.gallery\.js"><\/script>/);
-  assert.match(read("assets/app.sw.js"), /'\/assets\/app\.gallery\.js', '\/assets\/app\.gallery\.css'/);
+  assert.match(app, /window\.PVGallery\?\.section\(document\.getElementById\('myPhotosPage'\), ctx\)/);
+  assert.match(app, /history\.pushState\(\{pg:1\}/, "the phone's back button closes the gallery");
+  assert.match(html, /<script src="\/assets\/app\.gallery\.js"><\/script>/);
 });
 
-test("two views: 01 all photos and 02 photos by trip", () => {
-  assert.match(gallery, /tab\('all', '01', 'Wszystkie zdjęcia'/);
-  assert.match(gallery, /tab\('trips', '02', 'Podróże'/);
+test("01 shows a tile with all photos and the free cloud space", () => {
+  assert.match(gallery, /data-mp-open/);
+  assert.match(gallery, /Masz jeszcze \$\{size\(left, 2\)\} wolnego miejsca/);
+  assert.match(gallery, /class="pg-quota-bar" role="progressbar"/);
+});
+
+test("the gallery groups photos by trip and then by day", () => {
+  assert.match(gallery, /function galleryHtml\(\)/);
+  assert.match(gallery, /class="pg-day-h"/);
 });
 
 test("the list joins this device's photos with the cloud photos it does not have", () => {
@@ -44,14 +52,7 @@ test("several photos can be selected and saved, as one ZIP on a computer", () =>
   assert.match(gallery, /new window\.JSZip\(\)/);
 });
 
-test("01 opens with the number of photos and trips and the cloud space used and left", () => {
-  assert.match(gallery, /function summaryHtml\(list, trips\)/);
-  assert.match(gallery, /class="pg-quota-bar" role="progressbar"/);
-  assert.match(gallery, /Zostało \$\{size\(left\)\}/);
-});
-
-test("switching views keeps the tabs in place instead of jumping to the top, and the photos are loaded beforehand", () => {
+test("switching trip views keeps the tabs in place instead of jumping to the top", () => {
   assert.match(app, /page\.style\.minHeight=Math\.max\(page\.offsetHeight, innerHeight\)\+'px'/);
-  assert.match(app, /window\.PVGallery\?\.prefetch\(\)/);
   assert.match(read("assets/app.gallery.css"), /\.mytrips-tabs \.fav-filter > i\{flex:none\}/);
 });

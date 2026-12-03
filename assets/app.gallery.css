@@ -1,4 +1,5 @@
-/* Podróże → Zdjęcia (assets/app.gallery.js): all trip photos, by month or by trip, a full-screen viewer and selection. */
+/* Podróże → 01 Moje zdjęcia (assets/app.gallery.js): the tile and free space on the page, the gallery over the page
+   (trips by day, a dense grid), the full-screen viewer and selection. */
 .pg{padding-bottom:12px}
 .pg.is-selecting{padding-bottom:84px}
 .pg-bar{display:flex; margin:0 0 10px}
@@ -99,3 +100,62 @@ html.pg-viewing{overflow:hidden}
 .pg-quota.is-full small{color:#A3292B; font-weight:700}
 /* Icons of the Moje podróże view tabs keep their size when the tabs are squeezed on a phone (Kalendarz lost its icon). */
 .mytrips-tabs .fav-filter > i{flex:none}
+
+/* 01 Moje zdjęcia on the Podróże page. */
+#myphotos-sec{margin-top:36px}
+.mp-card{margin:0 0 8px; padding:14px; border-radius:20px; background:var(--bg-alt); box-shadow:var(--shadow-soft)}
+.mp-all{display:flex; align-items:center; gap:14px; width:100%; min-height:72px; padding:8px; border:0; border-radius:16px; background:none; color:var(--ink); text-align:left}
+.mp-all:hover{background:var(--soft,#EEF2F7)}
+.mp-all:focus-visible{outline:3px solid var(--focus,#2563eb); outline-offset:2px}
+.mp-icon{flex:none; display:grid; place-items:center; width:56px; height:56px; border-radius:16px; background:linear-gradient(135deg,#2F6FE4,#7B5CF5); color:#fff; font-size:1.5rem; box-shadow:0 6px 14px -6px rgba(47,111,228,.6)}
+.mp-text{flex:1 1 auto; min-width:0; display:flex; flex-direction:column; gap:2px}
+.mp-text strong{font-size:1.05rem; font-weight:800}
+.mp-text small{color:var(--ink-soft); font-size:.84rem}
+.mp-recent{flex:none; display:flex}
+.mp-recent img{width:44px; height:44px; object-fit:cover; border-radius:10px; border:2px solid var(--bg-alt,#fff); background:var(--soft,#EEF2F7); margin-left:-12px}
+.mp-recent img:first-child{margin-left:0}
+.mp-recent img.no-thumb{visibility:hidden}
+.mp-chev{flex:none; color:var(--ink-soft)}
+.mp-card .pg-quota{margin:10px 8px 2px}
+.mp-card .pg-quota-top strong{font-size:.95rem}
+.mp-card .pg-foot{margin:8px 8px 0}
+
+/* The gallery over the page. */
+html.pg-open{overflow:hidden}
+.pg-layer{position:fixed; inset:0; z-index:1500; display:flex; flex-direction:column; background:var(--bg,#F4F7FB); color:var(--ink)}
+.pg-layer > .pg{display:flex; flex-direction:column; height:100%; padding:0}
+.pg-head{flex:none; display:flex; align-items:center; gap:10px; padding:calc(8px + env(safe-area-inset-top,0px)) 12px 8px; background:var(--bg-alt,#fff); border-bottom:1px solid var(--line)}
+.pg-back{flex:none; width:44px; height:44px; border:0; border-radius:50%; background:var(--soft,#EEF2F7); color:var(--ink); font-size:1.05rem}
+.pg-back:focus-visible{outline:3px solid var(--focus,#2563eb); outline-offset:2px}
+.pg-title{flex:1 1 auto; min-width:0; margin:0; font-size:1.15rem; font-weight:800; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.pg-title small{font-size:.82rem; font-weight:600; color:var(--ink-soft)}
+.pg-scroll{flex:1 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain; padding:12px 16px calc(24px + env(safe-area-inset-bottom,0px))}
+.pg.is-selecting .pg-scroll{padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))}
+.pg-body{max-width:1280px; margin:0 auto}
+.pg-layer .pg-trip{margin:0 0 26px; padding:0; background:none; box-shadow:none; border-radius:0}
+.pg-layer .pg-trip-head{position:sticky; top:-12px; z-index:2; margin:0 -16px 4px; padding:10px 16px 8px; background:var(--bg,#F4F7FB)}
+.pg-layer .pg-trip-name strong{font-size:1.15rem; font-weight:800}
+.pg-day{margin:0 0 12px}
+.pg-day-h{display:flex; align-items:center; justify-content:space-between; gap:8px; min-height:32px; margin:0 0 6px; font-size:.9rem; font-weight:700; color:var(--ink)}
+.pg-day-h span::first-letter{text-transform:uppercase}
+.pg-layer .pg-grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:3px}
+.pg-layer .pg-grid .tp-photo{border-radius:4px}
+.pg-layer .pg-selbar{bottom:calc(12px + env(safe-area-inset-bottom,0px))}
+/* On a wider screen days flow side by side, as in Google Photos; on a phone each day is its own block. */
+@media (min-width: 641px){
+  .pg-days{display:flex; flex-wrap:wrap; gap:4px 22px; align-items:flex-start}
+  .pg-days .pg-day{flex:0 1 auto; max-width:100%}
+  .pg-days .pg-grid{display:flex; flex-wrap:wrap; gap:3px}
+  .pg-days .pg-grid .tp-photo{width:160px; height:160px; flex:none}
+  .pg-days .pg-day-h{padding:0}
+}
+@media (max-width: 640px){
+  .pg-layer .pg-grid{grid-template-columns:repeat(3,minmax(0,1fr)); gap:2px}
+  .pg-layer .pg-grid .tp-photo{border-radius:2px}
+  .pg-scroll{padding-left:4px; padding-right:4px}
+  .pg-layer .pg-trip-head{margin:0 -4px 4px; padding:10px 12px 8px}
+  .pg-day-h{padding:0 8px}
+  .mp-recent img:nth-child(n+3){display:none}
+  .mp-icon{width:52px; height:52px}
+}
+@media (max-width: 360px){ .mp-recent{display:none} }
