@@ -43,3 +43,15 @@ test("several photos can be selected and saved, as one ZIP on a computer", () =>
   assert.match(gallery, /data-pg-del/);
   assert.match(gallery, /new window\.JSZip\(\)/);
 });
+
+test("01 opens with the number of photos and trips and the cloud space used and left", () => {
+  assert.match(gallery, /function summaryHtml\(list, trips\)/);
+  assert.match(gallery, /class="pg-quota-bar" role="progressbar"/);
+  assert.match(gallery, /Zostało \$\{size\(left\)\}/);
+});
+
+test("switching views keeps the tabs in place instead of jumping to the top, and the photos are loaded beforehand", () => {
+  assert.match(app, /page\.style\.minHeight=Math\.max\(page\.offsetHeight, innerHeight\)\+'px'/);
+  assert.match(app, /window\.PVGallery\?\.prefetch\(\)/);
+  assert.match(read("assets/app.gallery.css"), /\.mytrips-tabs \.fav-filter > i\{flex:none\}/);
+});
