@@ -74,7 +74,7 @@ async function verifyGoogleIdToken(idToken, audiences, fetchSource = fetch) {
 
 function mdmConfig(env = process.env) {
   return {
-    server: env.MDM_SQL_SERVER || "sql-podavo-mdm.database.windows.net",
+    server: env.MDM_SQL_SERVER || "sql-podavo-core-sdc.database.windows.net",
     database: env.MDM_SQL_DATABASE || "podavo-mdm",
     port: 1433, connectionTimeout: 30000, requestTimeout: 30000,
     options: { encrypt: true, trustServerCertificate: false },

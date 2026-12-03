@@ -37,8 +37,8 @@ concurrency:
 
 env:
   NODE_VERSION: "22"
-  AZURE_RESOURCE_GROUP: "rg-komunikacja-plc"
-  AZURE_WEBAPP_NAME: "podavo-voyage"
+  AZURE_RESOURCE_GROUP: "rg-podavo-voyage-sdc"
+  AZURE_WEBAPP_NAME: "app-podavo-voyage-sdc"
 
 jobs:
   migrate:
@@ -56,9 +56,9 @@ jobs:
 
       - uses: azure/login@v2
         with:
-          client-id: "e225e254-7176-4481-82cb-ad0a064dc082"
-          tenant-id: "77f4d6ee-95d6-499c-bdfc-786d81583d02"
-          subscription-id: "c4152d35-836b-4d38-ba59-b2587100043c"
+          client-id: "547f8000-24b0-4555-b253-d94f01ca01bc"
+          tenant-id: "fcbe199e-f5ed-4865-a320-b5eaff56823a"
+          subscription-id: "fa100082-ea1b-442c-b53e-08f009e3cc77"
 
       - name: Database addresses from the web app
         run: |
@@ -67,7 +67,7 @@ jobs:
           {
             echo "VOYAGE_SQL_SERVER=$(get AZURE_SQL_SERVER)"
             echo "VOYAGE_SQL_DATABASE=$(get AZURE_SQL_DATABASE)"
-            mdm=$(get MDM_SQL_SERVER); echo "MDM_SQL_SERVER=${mdm:-sql-podavo-mdm.database.windows.net}"
+            mdm=$(get MDM_SQL_SERVER); echo "MDM_SQL_SERVER=${mdm:-sql-podavo-core-sdc.database.windows.net}"
             mdmdb=$(get MDM_SQL_DATABASE); echo "MDM_SQL_DATABASE=${mdmdb:-podavo-mdm}"
             echo "RUNNER_IP=$(curl -fsS https://api.ipify.org)"
             echo "BASH_ENV=$RUNNER_TEMP/retry.sh"
