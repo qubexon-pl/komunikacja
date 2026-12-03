@@ -3287,3 +3287,12 @@ button.ctx-dep-open:focus-visible{outline:2px solid var(--btn, #2472C8); outline
 .pw-opt:disabled{opacity:.55}
 .pw-note{font-size:.84rem; color:var(--ink-soft); margin:14px 0 0}
 @media (max-width:420px){ .pw-options{grid-template-columns:1fr} }
+
+/* Komunikaty ZTM w panelu dzwonka: przesuń w bok, aby ukryć (albo przycisk z okiem). */
+.alert-swipe{position:relative; padding-right:44px; touch-action:pan-y; transition:translate .18s ease, opacity .18s ease}
+.alert-swipe.dragging{transition:none; user-select:none; cursor:grabbing}
+.alert-hide{position:absolute; top:6px; right:6px; width:34px; height:34px; display:grid; place-items:center; border:0; border-radius:10px; background:transparent; color:var(--ink-soft,#64748b); cursor:pointer}
+.alert-hide:hover,.alert-hide:focus-visible{background:rgba(100,116,139,.14); color:var(--ink,#0f172a)}
+.alerts-unhide{margin:4px 0 6px; min-height:36px; font-size:.82rem}
+.alerts-swipe-hint{margin:6px 0 0; color:var(--ink-soft,#64748b); font-size:.74rem; text-align:center}
+#alertsBody{overflow-x:hidden}
