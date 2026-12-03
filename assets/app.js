@@ -1373,7 +1373,7 @@ const pageHash=()=>OLD_HASH[location.hash]||location.hash;
 const FAVF={kind:'all'};
 // Moje podróże (/my-trips) i strona jednej zapisanej podróży (/trip?id=…).
 const TRIPV={id:'', city:false, map:false, sheet:'', back:''};
-// Moje podróże: nadchodzące (domyślnie), archiwum minionych (/my-trips#archive), kalendarz (/my-trips#calendar) i zdjęcia wszystkich podróży (/my-trips#photos).
+// Moje podróże: nadchodzące (domyślnie), archiwum minionych (/my-trips#archive), kalendarz (/my-trips#calendar); galeria wszystkich zdjęć nad stroną (/my-trips#photos).
 const MYT={tab:'upcoming'};
 function pageFromLocation(){
   if(location.pathname==='/destinations') return {view:'podroz', sub:'kierunki', kind:'all'};
@@ -1627,6 +1627,7 @@ function setSubpage(sub){
   if((sub==='moje'||sub==='trip') && S.agency!=='podroz') sub='';
   if(S.sub==='trip' && sub!=='trip'){ document.getElementById('tripPage').innerHTML=''; window.PVUI?.layer.leave('trip'); TRIPV.city=false; TRIPV.sheet=''; TRIPV.map=false; stopVehicles(); }
   S.sub=sub;
+  if(sub!=='moje') globalThis.PVGallery?.close();
   const V=VIEWS[S.agency];
   document.body.classList.toggle('tt-mode', sub==='rozklad' && !(S.agency==='ztm' && txCity())); // odjazdy innych miast mają własną stronę
   document.body.classList.toggle('lines-mode', sub==='linie' && !(S.agency==='ztm' && txCity()));
@@ -5698,7 +5699,7 @@ document.getElementById('myTripsPage')?.addEventListener('click', e=>{
    najbliższa albo trwająca podróż wyróżniona, gotowość podróży, zbiorczy plan zwiedzania i menu „⋯”. Dane zbiorcze
    (plany zwiedzania wszystkich podróży, obrazy celów, których urządzenie jeszcze nie ma) — jedno zapytanie
    /api/trips-summary. Bez map, tras i pogody na tej liście. */
-const MTV={view:['cards','list','calendar','photos'].includes(store('podavo.mytrips.view'))?store('podavo.mytrips.view'):'cards', menu:'', sum:null, busy:false, at:0, archiveOpen:false};
+const MTV={view:['cards','list','calendar'].includes(store('podavo.mytrips.view'))?store('podavo.mytrips.view'):'cards', menu:'', sum:null, busy:false, at:0, archiveOpen:false};
 function mtTrips(){
   const list=FAV.items.filter(f=>f.type==='trip' && f.status==='booked');
   const shared=SHARED.items.map(x=>({...x.trip, shared:{ownerId:x.ownerId, ownerName:x.ownerName}}));
@@ -5759,14 +5760,14 @@ async function mtMenu(f, act){
 document.getElementById('myTripsPage')?.addEventListener('click', e=>{
   const g=s=>e.target.closest(s), find=k=>mtTrips().find(f=>favKey(f)===k);
   let b;
-  if((b=g('[data-mt-view]'))){ MTV.view=b.dataset.mtView; store('podavo.mytrips.view', MTV.view); MYT.tab=MTV.view==='calendar'||MTV.view==='photos'?MTV.view:'upcoming'; history.replaceState(null, '', pageUrl(S.agency, 'moje'));
+  if((b=g('[data-mt-view]'))){ MTV.view=b.dataset.mtView; store('podavo.mytrips.view', MTV.view); MYT.tab=MTV.view==='calendar'?'calendar':'upcoming'; history.replaceState(null, '', pageUrl(S.agency, 'moje'));
     // The tabs stay where they were on the screen: a shorter view (or one still loading) must not throw the page back to the top.
     const page=document.getElementById('myTripsPage'), top=b.closest('.mt-views')?.getBoundingClientRect().top;
     if(page) page.style.minHeight=Math.max(page.offsetHeight, innerHeight)+'px';
     renderMyTrips();
     const now=page?.querySelector('.mt-views')?.getBoundingClientRect().top; if(top!=null&&now!=null) window.scrollBy(0, now-top);
     page?.querySelector(`[data-mt-view="${MTV.view}"]`)?.focus({preventScroll:true});
-    if(page) setTimeout(()=>{ page.style.minHeight=MTV.view==='photos'?innerHeight+'px':''; }, 1500);
+    if(page) setTimeout(()=>{ page.style.minHeight=''; }, 1500);
     return; }
   if((b=g('[data-mt-menu]'))){ e.stopPropagation(); MTV.menu=MTV.menu===b.dataset.mtMenu?'':b.dataset.mtMenu; renderMyTrips(); setTimeout(()=>document.querySelector('.mt-menu [role=menuitem]')?.focus(),20); return; }
   if((b=g('[data-mt-menu-act]'))){ const f=find(b.dataset.mtKey); if(f) mtMenu(f, b.dataset.mtMenuAct); return; }
@@ -5788,21 +5789,30 @@ function mtLoad(vms){
   fetch('/api/trips-summary?'+new URLSearchParams({lang:xpLang(), ...(need?{need}:{})}), {credentials:'same-origin'}).then(r=>r.ok?r.json():null).catch(()=>null)
     .then(d=>{ MTV.busy=false; if(d){ MTV.sum=d; if(S.sub==='moje') renderMyTrips(); } });
 }
+/* 01 Moje zdjęcia (assets/app.gallery.js): a tile with all photos and the free cloud space above 02 Moje podróże.
+   The tile opens the gallery over the page at /my-trips#photos; the back button (or ←) closes it. */
+function mtPhotosCtx(){
+  return {t:L2, trips:mtTrips().map(f=>{ const v=mtVM(f); return {tid:tidOf(f), name:tripName(f), dates:v.dates, day:v.day}; }),
+    open:tid=>{ if(!findTrip(tid)) return; MYT.tab='upcoming'; window.PVGallery?.close(); history.replaceState(null,'',pageUrl(S.agency,'moje')); openTrip(tid); },
+    openGallery:()=>{ MYT.tab='photos'; history.pushState({pg:1},'',pageUrl(S.agency,'moje')); renderMyTrips(); },
+    close:()=>{ if(history.state?.pg) history.back(); else { MYT.tab='upcoming'; history.replaceState(null,'',pageUrl(S.agency,'moje')); renderMyTrips(); } }};
+}
 function renderMyTrips(){
+  const photos=MYT.tab==='photos'; if(photos) MYT.tab='upcoming';
+  renderMyTripsList();
+  if(photos) MYT.tab='photos';
+  const ctx=mtPhotosCtx();
+  window.PVGallery?.section(document.getElementById('myPhotosPage'), ctx);
+  if(photos) window.PVGallery?.open(ctx); else window.PVGallery?.close();
+}
+function renderMyTripsList(){
   const page=document.getElementById('myTripsPage'); if(!page) return;
-  const wantArchive=MYT.tab==='archive'; if(MYT.tab==='calendar'||MYT.tab==='photos') MTV.view=MYT.tab; else if(wantArchive){ MTV.archiveOpen=true; if(MTV.view==='photos'||MTV.view==='calendar') MTV.view='cards'; }
+  const wantArchive=MYT.tab==='archive'; if(MYT.tab==='calendar') MTV.view='calendar'; else if(wantArchive){ MTV.archiveOpen=true; if(MTV.view==='calendar') MTV.view='cards'; }
   const all=mtTrips(), vms=all.map(mtVM), G=PVT.group(vms), view=MTV.view;
-  if(view!=='calendar'&&view!=='photos') mtLoad(vms);
-  if(view!=='photos'&&FAV.user) window.PVGallery?.prefetch();
-  const btn=(v,i,pl,en)=>`<button type="button" role="tab" class="fav-filter ${view===v?'on':''}" data-mt-view="${v}" aria-selected="${view===v}"><i class="fa-${v==='calendar'||v==='photos'?'regular':'solid'} fa-${i}" aria-hidden="true"></i> ${L2(pl,en)}</button>`;
-  const tabs=`<div class="fav-filters mytrips-tabs mt-views" role="tablist" aria-label="${L2('Widok podróży','Trips view')}">${btn('cards','table-cells-large','Karty','Cards')}${btn('list','list','Lista','List')}${btn('calendar','calendar','Kalendarz','Calendar')}${btn('photos','images','Zdjęcia','Photos')}</div>`;
+  if(view!=='calendar') mtLoad(vms);
+  const btn=(v,i,pl,en)=>`<button type="button" role="tab" class="fav-filter ${view===v?'on':''}" data-mt-view="${v}" aria-selected="${view===v}"><i class="fa-${v==='calendar'?'regular':'solid'} fa-${i}" aria-hidden="true"></i> ${L2(pl,en)}</button>`;
+  const tabs=`<div class="fav-filters mytrips-tabs mt-views" role="tablist" aria-label="${L2('Widok podróży','Trips view')}">${btn('cards','table-cells-large','Karty','Cards')}${btn('list','list','Lista','List')}${btn('calendar','calendar','Kalendarz','Calendar')}</div>`;
   if(view==='calendar'){ MYT.tab='calendar'; page.innerHTML=tabs+tripCalendarHtml(); return; }
-  // Zdjęcia (assets/app.gallery.js): every photo of every trip, „01 Wszystkie zdjęcia” and „02 Podróże”.
-  if(view==='photos'){ MYT.tab='photos';
-    if(!page.querySelector(':scope > #mtGallery')) page.innerHTML=tabs+'<div id="mtGallery"></div>';
-    else page.querySelector(':scope > .mt-views').outerHTML=tabs;
-    window.PVGallery?.render(document.getElementById('mtGallery'), {t:L2, trips:mtTrips().map(f=>{ const v=mtVM(f); return {tid:tidOf(f), name:tripName(f), dates:v.dates, day:v.day}; }), open:tid=>{ const f=findTrip(tid); if(f) openTrip(tid); }});
-    return; }
   MYT.tab='upcoming';
   if(!all.length){ page.innerHTML=tabs+`<div class="empty-note">${stateIll(assetPaths.noTrips)}${L2('Nie masz jeszcze zapisanych podróży. Zaplanuj lot, a na ostatnim kroku kliknij „Zapisz moją podróż”.','You have no saved trips yet. Plan a flight and press “Save as my trip” at the last step.')}</div>`; return; }
   for(const v of vms) v.nearest=G.nearest===v;
