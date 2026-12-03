@@ -1359,7 +1359,7 @@ document.addEventListener('visibilitychange', ()=>{ if(document.visibilityState=
 /* ---------- Podstrony: autobusy, PKS, pociągi ---------- */
 const APP_NAME='podavo.voyage';
 const VIEWS={
-  podroz:{path:'/plan', tab:'Zaplanuj podróż', title:'Zaplanuj podróż', lead:'Wpisz, skąd i dokąd jedziesz. Porównamy autobusy miejskie i podmiejskie, pociągi, samoloty i samochód.', plan:'Dokąd jedziesz?', map:'Trasa na mapie', search:''},
+  podroz:{path:'/plan', tab:'Zaplanuj podróż', title:'Zaplanuj podróż', lead:'Wpisz, skąd i dokąd jedziesz.', plan:'Dokąd jedziesz?', map:'Trasa na mapie', search:''},
   ztm:{path:'/buses', tab:'Autobusy', title:'Autobusy miejskie', lead:'Znajdź połączenie autobusem miejskim. Mapę autobusów na żywo otworzysz przyciskiem poniżej, a rozkład z menu.', plan:'Skąd i dokąd autobusem?', search:'Szukaj linii, kierunku lub nr pojazdu…'},
   pks:{path:'/suburban', tab:'Podmiejskie', title:'Komunikacja podmiejska', lead:'Miejscowości, do których jeżdżą autobusy podmiejskie. Kliknij miejscowość, aby zaplanować podróż.', search:'Szukaj linii, kierunku lub nr pojazdu…'},
   kolej:{path:'/trains', tab:'Pociągi', title:'Pociągi w Polsce', lead:'Szukaj połączeń kolejowych w całej Polsce. Rozkład stacji otworzysz z menu „Rozkład jazdy”.', search:'Szukaj pociągu lub kierunku…'}

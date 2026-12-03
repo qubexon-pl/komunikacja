@@ -132,7 +132,7 @@
     'Autobus miejski + podmiejski':'City + suburban bus','Autobus miejski + podmiejski + samolot':'City + suburban bus + plane','Autobus podmiejski + samolot':'Suburban bus + plane',
     'Podmiejskie':'Suburban','Komunikacja podmiejska':'Suburban buses','Autobus podmiejski':'Suburban bus','Podmiejska':'Suburban','Ulubione podmiejskie':'Favourite suburban buses','Linia podmiejska':'Suburban line',
     'Dokąd dojedziesz komunikacją podmiejską':'Where suburban buses go','Miejscowości, do których jeżdżą autobusy podmiejskie. Kliknij miejscowość, aby zaplanować podróż.':'Towns served by suburban buses. Click a town to plan a trip.',
-    'Wpisz, skąd i dokąd jedziesz. Porównamy autobusy miejskie i podmiejskie, pociągi, samoloty i samochód.':'Enter where you start and where you are going. We compare city and suburban buses, trains, flights and the car.',
+    'Wpisz, skąd i dokąd jedziesz.':'Enter where you start and where you are going.',
     'Wczytuję rozkład komunikacji podmiejskiej…':'Loading the suburban bus timetable…','Żadna linia podmiejska nie dojeżdża do takiej miejscowości.':'No suburban line goes to that town.','Nie wczytano rozkładu komunikacji podmiejskiej':'Suburban bus timetable not loaded',
     'Kliknij ☆ przy linii lub przystanku komunikacji podmiejskiej, aby je tu zapisać.':'Click ☆ next to a suburban line or stop to save it here.',
     'O aplikacji':'About','Źródła danych':'Data sources','Planer podróży: autobusy miejskie i podmiejskie, pociągi, samoloty i samochód w jednym miejscu.':'Trip planner: city and suburban buses, trains, flights and the car in one place.',
