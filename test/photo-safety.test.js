@@ -9,15 +9,26 @@ const photos = fs.readFileSync(path.join(__dirname, "..", "assets", "app.photos.
 
 test("a browser camera shot is the only photo that counts as at risk until it is saved or in the cloud", () => {
   assert.match(photos, /const atRisk = \(p, saved\) => p\.source === 'camera-web' && p\.cloud !== 'done' && !saved\.has\(p\.id\);/);
-  // The app's camera saves to the gallery, gallery picks are originals: both are 'device'.
-  assert.match(photos, /take\.dataset\.photoTake === 'camera' && !isNative\(\) \? 'camera-web' : 'device'/);
-  assert.match(photos, /phone\(\) && !isNative\(\) \? 'camera-web' : 'device'/);
+  // The app's camera saves to the gallery, gallery picks are originals: both are stored as 'device'.
+  assert.match(photos, /source: source === 'camera-web' \? 'camera-web' : 'device'/);
+  assert.match(photos, /take\.dataset\.photoTake === 'camera' && !isNative\(\) \? 'camera-web' : take\.dataset\.photoTake === 'camera' \? 'camera-app' : 'device'/);
+  assert.match(photos, /phone\(\) && !isNative\(\) \? 'camera-web' : phone\(\) \? 'camera-app' : 'device'/);
 });
 
-test("a browser camera shot is saved to the phone at once unless it is on its way to the cloud", () => {
-  assert.match(photos, /p\.source === 'camera-web' && !iOS\(\) && !\(cloud && navigator\.onLine !== false\)\) await saveToPhone/);
-  // A cloud copy that waits or fails falls back to the phone.
-  assert.match(photos, /if\(p && atRisk\(p, savedIds\(\)\) && !iOS\(\)\) await saveToPhone/);
+test("a browser camera shot is saved to the device gallery at once unless the traveller turned that off", () => {
+  assert.match(photos, /p\.source === 'camera-web' && deviceSaveOn\(\) && !iOS\(\)\) await saveToPhone/);
+  // A cloud copy that waits or fails falls back to the phone, if saving to the device is on.
+  assert.match(photos, /if\(p && atRisk\(p, savedIds\(\)\) && deviceSaveOn\(\) && !iOS\(\)\) await saveToPhone/);
+});
+
+test("photo tiles say a photo is saved in the gallery instead of offering a download button, and saving can be turned off", () => {
+  assert.doesNotMatch(photos, /data-photo-save=/);
+  assert.doesNotMatch(photos, /fa-download/);
+  assert.match(photos, /Zapisano w galerii urządzenia/);
+  assert.match(photos, /data-photo-device/);
+  assert.match(photos, /const DEVICE_KEY = 'pv\.photos\.toDevice'/);
+  const native = fs.readFileSync(path.join(__dirname, "..", "assets", "app.native.js"), "utf8");
+  assert.match(native, /saveToGallery: source === 'camera' && .*'pv\.photos\.toDevice'\) !== '0'/);
 });
 
 test("photos at risk are announced, can be saved in one go, and leaving the page asks first", () => {
