@@ -114,7 +114,7 @@
   /* ---------- photos: camera or gallery ---------- */
   ON.pickPhoto = async function(source){
     if(native && P.Camera){
-      const photo = await P.Camera.getPhoto({ quality: 85, resultType: 'uri', source: source === 'camera' ? 'CAMERA' : 'PHOTOS', saveToGallery: source === 'camera', // a shot from the camera also goes to the phone's gallery
+      const photo = await P.Camera.getPhoto({ quality: 85, resultType: 'uri', source: source === 'camera' ? 'CAMERA' : 'PHOTOS', saveToGallery: source === 'camera' && (() => { try{ return localStorage.getItem('pv.photos.toDevice') !== '0'; }catch(e){ return true; } })(), // a camera shot also goes to the phone's gallery unless turned off in Zdjęcia z podróży
         correctOrientation: true, width: 2560 });
       const blob = await (await origFetch(photo.webPath)).blob();
       const type = blob.type || ('image/' + (photo.format === 'jpg' ? 'jpeg' : photo.format || 'jpeg'));
