@@ -106,8 +106,9 @@ test("the day plan offers the editor and 'Transport i okolica' with a compact ba
 test("a saved photo has no save button again; the loading curtain is shown only on the first start", () => {
   const photos = read("assets/app.photos.js"), app = read("assets/app.js");
   assert.match(photos, /function markSaved\(id\)/);
-  assert.match(photos, /saved\.has\(p\.id\) \? `<span class="tp-photo-saved"/);
-  assert.match(photos, /if\(p && await saveToPhone\(p\)\) render\(box, tripId\)/);
+  // A saved photo only says so (no per-photo save button at all).
+  assert.match(photos, /!isNative\(\) && saved\.has\(p\.id\) \? `<span class="tp-photo-saved"/);
+  assert.doesNotMatch(photos, /data-photo-save=/);
   assert.match(app, /function showOverlay\(t\)\{ if\(store\(BOOTED_KEY\)\) return;/);
   assert.match(app, /if\(norm\(settingsFrom\(shared\)\)===norm\(CFG\)\) return;/);
 });
