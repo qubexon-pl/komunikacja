@@ -6449,7 +6449,7 @@ function renderTripPage(){
    drugiego planu i wiersze pomocnicze. Kolejność zależy od etapu podróży; wszystkie przyciski otwierają te same okna
    co dotąd (etapy, nocleg, mapa, koszty, zdjęcia, alert, o miejscu). Dane celu i podsumowanie planów: jedno zapytanie
    /api/trip-dashboard (serwer trzyma artykuł o mieście 30 dni), bez konta — /api/places/about. */
-const DASH={data:new Map(), busy:new Set(), menu:false, renaming:false, flowOpen:false};
+const DASH={data:new Map(), busy:new Set(), menu:false, renaming:false, flow:new Map()};  // flow: wybór użytkownika (rozwiń/zwiń „Cały przebieg”) per podróż
 // Lista pakowania i dokumenty podróży (trip.prep). Pierwsze otwarcie: propozycja z faktów o podróży.
 function prepFacts(f, T){
   const c=dashCity(f,T), d=c?DASH.data.get(`${tidOf(f)}|${c.label}|${xpLang()}`):null, V=T.ground||T.multi?groundDates(f):null;
@@ -6506,7 +6506,9 @@ function tripDashboard(f, T, flow, costs, cityBox, day, back){
     out={step:'go', from:T.home?.label||f.from, to:V.arr?.to||f.to, dep:V.go?.leave||'', arr:V.arr?.arrive||'', date:V.go?.day?longDay(V.go.day,{weekday:'short', day:'numeric', month:'short'}):'', status:V.go?.leave?'scheduled':'missing'};
     if(V.back) ret={step:'ret', from:V.back.from||f.to, to:T.home?.label||f.from, dep:V.back.leave||'', arr:V.back.arrive||'', date:V.back.day?longDay(V.back.day,{weekday:'short', day:'numeric', month:'short'}):'', status:V.back.leave?'scheduled':'missing'}; }
   // Rozwinięty przebieg ma nad osią mapę podróży (ta sama mapa co w oknie „Mapa podróży”; gdy okno mapy jest otwarte, mapa jest tam).
-  const flowOpen=DASH.flowOpen||st==='DEPARTURE_DAY'||st==='RETURN_DAY';
+  // W dniu wyjazdu/powrotu przebieg jest domyślnie rozwinięty, ale wybór użytkownika (klik w pasek) zawsze wygrywa —
+  // wcześniej `||` z etapem blokował zwijanie w te dni (np. krótki przejazd tego samego dnia).
+  const flowPick=DASH.flow.get(tidOf(f)), flowOpen=typeof flowPick==='boolean'?flowPick:(st==='DEPARTURE_DAY'||st==='RETURN_DAY');
   const flowMap=flowOpen&&!TRIPV.map?`<div class="dash-flow-mapbox"><div class="tp-map-slot dash-flow-map"></div><button type="button" class="dash-flow-big" data-tp-sheet="map" aria-label="${esc(L2('Powiększ mapę podróży','Open the trip map'))}"><i class="fa-solid fa-expand" aria-hidden="true"></i></button></div>`:'';
   const journey=PVD.journeyHtml({out, ret, leave, leaveStatus:leave?'estimated':'missing', mode, flow:flowMap+flow, open:flowOpen, t:L2});
   const explore=cityBox?PVD.exploreHtml({...ex, state:st, base:ONWARD, t:L2}):'';
@@ -8712,7 +8714,7 @@ document.getElementById('tripPage').addEventListener('click', e=>{
     if(v==='today' && c) XP.days.set(`${TRIPV.id}|${localKey(c)}`, ymdOf(0));
     if(v==='mine') EXP.filter='none';
     openTripSheet('city'); return; }
-  if(e.target.closest('[data-dash-journey]')){ DASH.flowOpen=true; renderTripPage(); setTimeout(()=>document.querySelector('#tripPage [data-dash-flow]')?.scrollIntoView({behavior:'smooth', block:'start'}),60); return; }
+  if(e.target.closest('[data-dash-journey]')){ if(f) DASH.flow.set(tidOf(f), true); renderTripPage(); setTimeout(()=>document.querySelector('#tripPage [data-dash-flow]')?.scrollIntoView({behavior:'smooth', block:'start'}),60); return; }
   if(e.target.closest('[data-dash-state]')){ DASH.menu=!DASH.menu; renderTripPage(); return; }
   const ss=e.target.closest('[data-dash-set-state]');
   if(ss && f.trip){ const st=ss.dataset.dashSetState, c=dashCity(f,f.trip), dd=c?DASH.data.get(`${tidOf(f)}|${c.label}|${xpLang()}`):null, V=f.trip.ground||f.trip.multi?groundDates(f):null;
@@ -8723,7 +8725,7 @@ document.getElementById('tripPage').addEventListener('click', e=>{
     f.trip={...f.trip, dash}; if(!dash) delete f.trip.dash; saveFavorites().catch(()=>{}); renderTripPage(); return; }
   if(e.target.closest('[data-dash-rename]')){ DASH.renaming=true; renderTripPage(); setTimeout(()=>document.querySelector('[data-dash-rename-form] input')?.focus(),30); return; }
   if(e.target.closest('[data-dash-rename-cancel]')){ DASH.renaming=false; renderTripPage(); return; }
-  const flowBox=e.target.closest('[data-dash-flow] > summary'); if(flowBox){ e.preventDefault(); DASH.flowOpen=!flowBox.parentElement.open; renderTripPage(); return; }
+  const flowBox=e.target.closest('[data-dash-flow] > summary'); if(flowBox){ e.preventDefault(); if(f) DASH.flow.set(tidOf(f), !flowBox.parentElement.open); renderTripPage(); return; }
   if(e.target.closest('[data-tp-share]')){ openPeople(f); return; }
   if(e.target.closest('[data-tp-remove]')){ askConfirm(L2('Usunąć tę podróż?','Delete this trip?'), {detail:f.title||`${f.from} → ${f.to}`, ok:L2('Usuń podróż','Delete trip'), danger:true}).then(ok=>{ if(!ok) return; const booked=f.status==='booked'; FAV.items=FAV.items.filter(x=>x!==f); saveFavorites().catch(err=>console.warn('Nie zapisano', err)); renderFavorites(); syncStars(); goPage('podroz', booked?'moje':'ulubione', 'podroz'); }); return; }
   if(e.target.closest('[data-ai-go]')){ const c=aiCity(f); if(c) aiGenerate(f,c); return; }
