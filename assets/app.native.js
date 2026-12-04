@@ -382,18 +382,31 @@
   /* ---------- GPS through the native permission prompt ---------- */
   if(P.Geolocation && navigator.geolocation){
     const Geo = P.Geolocation;
-    // Ask for the permission explicitly first: some plugin versions fail getCurrentPosition instead of prompting.
+    const text = (err) => String((err && (err.code ? err.code + ' ' : '') + (err.message || err)) || '');
+    const denied = (err) => /denied|permission|GLOC-0003/i.test(text(err)) && !/enable|GLOC-0009/i.test(text(err));
+    // Ask for the permission first: some plugin versions fail getCurrentPosition instead of prompting. When the phone's
+    // location is switched off, checkPermissions itself fails ("Location services are not enabled"); that must not stop
+    // us, because getCurrentPosition then shows Android's own "Turn on location?" dialog.
     const granted = (st) => st && (st.location === 'granted' || st.coarseLocation === 'granted');
     const allowed = async () => {
       if(!Geo.checkPermissions) return;
-      const st = await Geo.checkPermissions();
+      let st;
+      try{ st = await Geo.checkPermissions(); }catch(e){ console.warn('GPS checkPermissions', text(e)); return; }
       if(granted(st)) return;
-      if(!granted(await Geo.requestPermissions())) throw new Error('Location permission denied');
+      let after;
+      try{ after = await Geo.requestPermissions(); }catch(e){ console.warn('GPS requestPermissions', text(e)); return; }
+      if(!granted(after)) throw new Error('Location permission denied');
     };
+    const ask = (opts, high, maxAge, timeout) => Geo.getCurrentPosition({ enableHighAccuracy: high, timeout, maximumAge: maxAge });
     navigator.geolocation.getCurrentPosition = function(ok, fail, opts){
-      allowed().then(() => Geo.getCurrentPosition({ enableHighAccuracy: !!(opts && opts.enableHighAccuracy), timeout: (opts && opts.timeout) || 15000, maximumAge: (opts && opts.maximumAge) || 0 }))
+      const high = !!(opts && opts.enableHighAccuracy), timeout = (opts && opts.timeout) || 15000, maxAge = (opts && opts.maximumAge) || 0;
+      allowed()
+        .then(() => ask(opts, high, maxAge, timeout))
+        // GPS indoors or network location without Wi-Fi can time out: one more try the other way, accepting a fix
+        // from the last 10 minutes, before giving up.
+        .catch(err => { if(denied(err) || /enable|GLOC-00(07|09|17)/i.test(text(err))) throw err; console.warn('GPS', text(err)); return ask(opts, !high, Math.max(maxAge, 10 * 60 * 1000), Math.max(timeout, 20000)); })
         .then(pos => ok({ coords: pos.coords, timestamp: pos.timestamp }))
-        .catch(err => fail && fail({ code: /denied|permission/i.test(String(err && err.message)) ? 1 : 2, message: String(err && err.message || err) }));
+        .catch(err => { console.warn('GPS failed', text(err)); if(fail) fail({ code: denied(err) ? 1 : 2, message: text(err) }); });
     };
   }
 
