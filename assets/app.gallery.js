@@ -225,7 +225,7 @@
     note(failed ? t(`Usunięto ${nPhotos(done)}, nie udało się: ${failed}. Spróbuj ponownie.`, `Deleted ${nPhotos(done)}, ${failed} failed. Please try again.`)
       : t(`Usunięto ${nPhotos(done)}.`, `Deleted ${nPhotos(done)}.`));
     await load(false);
-    return true;
+    return done > 0; // the viewer keeps a photo that could not be deleted
   }
 
   /* ---------- the viewer ---------- */
@@ -262,18 +262,26 @@
       + (x ? `<button type="button" class="pv-act" data-pv-trip><i class="fa-solid fa-suitcase" aria-hidden="true"></i><span>${t('Podróż', 'Trip')}</span></button>` : '')
       + `<button type="button" class="pv-act danger" data-pv-del><i class="fa-regular fa-trash-can" aria-hidden="true"></i><span>${t('Usuń', 'Delete')}</span></button></div>`;
     const img = V.el.querySelector('.pv-img'), spin = V.el.querySelector('.pv-load');
+    // Nothing to show (not readable on this device, cloud copy unreachable): a clear note instead of a broken picture.
+    const missing = () => {
+      if(V.list[V.i] !== p) return;
+      const stage = img.closest('.pv-stage'); stage.classList.add('no-thumb'); img.onerror = null; img.removeAttribute('src');
+      if(!stage.querySelector('.pv-missing')) stage.insertAdjacentHTML('beforeend', `<p class="pv-missing">${p.local
+        ? t('Nie da się odczytać tego zdjęcia na tym urządzeniu. Możesz je usunąć.', 'This photo cannot be read on this device. You can delete it.')
+        : t('Nie udało się pobrać zdjęcia z chmury. Spróbuj później albo je usuń.', 'Could not get this photo from the cloud. Try later or delete it.')}</p>`);
+    };
     // The small picture at once, the whole photo when it has come (a format the browser cannot show keeps the small one).
-    const small = await TP().tileUrl(p).catch(() => ''); if(V.list[V.i] !== p) return;
-    if(small) img.src = small;
+    let small = await TP().tileUrl(p).catch(() => ''); if(V.list[V.i] !== p) return;
+    if(small){ img.onerror = () => { small = ''; missing(); }; img.src = small; }
     spin.hidden = false;
     try{
       const blob = await original(p); if(V.list[V.i] !== p) return;
       if(blob){
         const u = URL.createObjectURL(blob), prev = V.url; V.url = u;
-        img.onerror = () => { if(small) img.src = small; img.onerror = null; };
+        img.onerror = () => { if(small){ img.onerror = missing; img.src = small; } else missing(); };
         img.src = u; if(prev) setTimeout(() => URL.revokeObjectURL(prev), 1000);
-      }
-    }catch(e){ if(!small) img.closest('.pv-stage').classList.add('no-thumb'); }
+      } else if(!small) missing();
+    }catch(e){ if(!small) missing(); }
     finally{ if(V.list[V.i] === p) spin.hidden = true; }
   }
   function go(d){ const i = V.i + d; if(i < 0 || i >= V.list.length) return; V.i = i; showPhoto(); }
