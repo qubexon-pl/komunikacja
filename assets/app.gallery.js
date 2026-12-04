@@ -89,29 +89,31 @@
       + (can ? `<button type="button" class="pg-selbar-btn" data-pg-save aria-label="${t('Pobierz zaznaczone', 'Save selected')}" ${n && !G.busy ? '' : 'disabled'}><i class="fa-solid fa-download" aria-hidden="true"></i><span>${t('Pobierz', 'Save')}</span></button>` : '')
       + `<button type="button" class="pg-selbar-btn danger" data-pg-del aria-label="${t('Usuń zaznaczone', 'Delete selected')}" ${n && !G.busy ? '' : 'disabled'}><i class="fa-regular fa-trash-can" aria-hidden="true"></i><span>${t('Usuń', 'Delete')}</span></button></div>`;
   }
-  // Section 01 on the Podróże page: the tile that opens all photos, and the free cloud space.
+  // Section 01 on the Podróże page: one tile, „Wszystkie zdjęcia” on one line, under it a bar of the free cloud space
+  // (the filled part is what is still free), under that how many photos and trips. The tile opens the gallery.
+  const QUOTA = 5 * 1024 ** 3; // the server's default (PHOTO_QUOTA_BYTES), used only when it did not say
   function sectionHtml(){
-    const list = all(), trips = new Set(list.map(p => p.tripId)).size, u = G.data && G.data.usage;
+    const list = all(), trips = new Set(list.map(p => p.tripId)).size;
     const counts = !G.data ? t('Wczytywanie…', 'Loading…') : `${nPhotos(list.length)} · ${trips} ${en() ? (trips === 1 ? 'trip' : 'trips') : pl3(trips, 'podróż', 'podróże', 'podróży')}`;
-    const recent = list.slice().sort((a, b) => String(b.takenAt).localeCompare(String(a.takenAt))).slice(0, 3);
-    let quota = '';
-    if(u && u.limit){
-      const pct = Math.min(100, Math.round(100 * u.used / u.limit)), left = Math.max(0, u.limit - u.used), tone = pct >= 100 ? 'full' : pct >= 90 ? 'warn' : '';
-      const head = pct >= 100 ? t('Brak wolnego miejsca w chmurze', 'No free cloud space left') : t(`Masz jeszcze ${size(left, 2)} wolnego miejsca`, `You still have ${size(left, 2)} of free space`);
-      const hint = pct >= 100 ? t('Nowe zdjęcia zostają tylko w telefonie. Usuń niepotrzebne, aby zrobić miejsce.', 'New photos stay on your phone only. Delete some to make room.')
-        : t(`Zajęte ${size(u.used)} z ${size(u.limit)} na zdjęcia ze wszystkich podróży.`, `${size(u.used)} of ${size(u.limit)} used by photos from all your trips.`);
-      quota = `<div class="pg-quota${tone ? ' is-' + tone : ''}"><div class="pg-quota-top"><strong>${esc(head)}</strong><span>${pct}%</span></div>`
-        + `<div class="pg-quota-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}" aria-label="${t('Wykorzystane miejsce w chmurze', 'Cloud space used')}"><i style="width:${Math.max(pct, u.used ? 1 : 0)}%"></i></div>`
-        + `<small>${esc(hint)}</small></div>`;
-    } else if(G.data && !G.data.signedIn) quota = `<p class="pg-foot">${t('Zdjęcia z tego urządzenia. Zaloguj się, aby mieć kopię w chmurze i widzieć ją tutaj.', 'Photos on this device. Sign in to keep a cloud copy and see it here.')}</p>`;
-    return `<div class="mp-card"><button type="button" class="mp-all" data-mp-open aria-label="${esc(t('Wszystkie zdjęcia', 'All photos') + ', ' + counts)}">`
+    let space = '', bar = '', tone = '', aria = '';
+    if(G.data && G.data.signedIn){
+      const u = G.data.usage && G.data.usage.limit ? G.data.usage : { used: list.filter(p => p.cloud).reduce((s, p) => s + (p.size || 0), 0), limit: QUOTA };
+      const left = Math.max(0, u.limit - u.used), free = Math.max(0, Math.min(100, Math.round(100 * left / u.limit)));
+      tone = free <= 0 ? 'full' : free <= 10 ? 'warn' : '';
+      space = free <= 0 ? t('Brak wolnego miejsca w chmurze. Usuń niepotrzebne zdjęcia.', 'No free cloud space left. Delete some photos.')
+        : t(`Masz jeszcze ${size(left, 2)} wolnego miejsca z ${size(u.limit)}`, `You still have ${size(left, 2)} of ${size(u.limit)} free`);
+      bar = `<span class="mp-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${free}" aria-label="${t('Wolne miejsce w chmurze', 'Free cloud space')}"><i style="width:${free}%"></i></span>`;
+      aria = ', ' + space;
+    } else if(G.data) space = t('Zaloguj się, aby mieć kopię zdjęć w chmurze.', 'Sign in to keep a cloud copy of your photos.');
+    else bar = `<span class="mp-bar is-loading"><i style="width:0%"></i></span>`;
+    return `<button type="button" class="mp-card mp-all${tone ? ' is-' + tone : ''}" data-mp-open aria-label="${esc(t('Wszystkie zdjęcia', 'All photos') + aria + ', ' + counts)}">`
       + `<span class="mp-icon" aria-hidden="true"><i class="fa-regular fa-images"></i></span>`
-      + `<span class="mp-text"><strong>${t('Wszystkie zdjęcia', 'All photos')}</strong><small>${esc(counts)}</small></span>`
-      + `<span class="mp-recent" aria-hidden="true">${recent.map(p => `<img data-pg-img="${esc(p.key)}" alt="">`).join('')}</span>`
-      + `<i class="fa-solid fa-chevron-right mp-chev" aria-hidden="true"></i></button>${quota}</div>`;
+      + `<span class="mp-text"><strong class="mp-title">${t('Wszystkie zdjęcia', 'All photos')}</strong>${bar}`
+      + (space ? `<span class="mp-space">${esc(space)}</span>` : '') + `<small class="mp-counts">${esc(counts)}</small></span>`
+      + `<i class="fa-solid fa-chevron-right mp-chev" aria-hidden="true"></i></button>`;
   }
   function paint(){
-    if(G.section && G.section.isConnected){ G.section.innerHTML = sectionHtml(); hydrate(G.section, 'sec'); }
+    if(G.section && G.section.isConnected) G.section.innerHTML = sectionHtml();
     const host = G.host; if(!host || !host.isConnected) return;
     const list = all();
     let body;

@@ -101,24 +101,26 @@ html.pg-viewing{overflow:hidden}
 /* Icons of the Moje podróże view tabs keep their size when the tabs are squeezed on a phone (Kalendarz lost its icon). */
 .mytrips-tabs .fav-filter > i{flex:none}
 
-/* 01 Moje zdjęcia on the Podróże page. */
+/* 01 Moje zdjęcia on the Podróże page: one tile — title, free-space bar, counts. */
 #myphotos-sec{margin-top:36px}
-.mp-card{margin:0 0 8px; padding:14px; border-radius:20px; background:var(--bg-alt); box-shadow:var(--shadow-soft)}
-.mp-all{display:flex; align-items:center; gap:14px; width:100%; min-height:72px; padding:8px; border:0; border-radius:16px; background:none; color:var(--ink); text-align:left}
-.mp-all:hover{background:var(--soft,#EEF2F7)}
-.mp-all:focus-visible{outline:3px solid var(--focus,#2563eb); outline-offset:2px}
+.mp-card{display:flex; align-items:center; gap:16px; width:100%; margin:0 0 8px; padding:16px 18px; border:1px solid var(--line); border-radius:20px; background:var(--bg-alt,#fff); color:var(--ink); box-shadow:var(--shadow-soft); text-align:left}
+.mp-card:hover{border-color:var(--grey,#9AA8BC)}
+.mp-card:focus-visible{outline:3px solid var(--focus,#2563eb); outline-offset:2px}
 .mp-icon{flex:none; display:grid; place-items:center; width:56px; height:56px; border-radius:16px; background:linear-gradient(135deg,#2F6FE4,#7B5CF5); color:#fff; font-size:1.5rem; box-shadow:0 6px 14px -6px rgba(47,111,228,.6)}
-.mp-text{flex:1 1 auto; min-width:0; display:flex; flex-direction:column; gap:2px}
-.mp-text strong{font-size:1.05rem; font-weight:800}
-.mp-text small{color:var(--ink-soft); font-size:.84rem}
-.mp-recent{flex:none; display:flex}
-.mp-recent img{width:44px; height:44px; object-fit:cover; border-radius:10px; border:2px solid var(--bg-alt,#fff); background:var(--soft,#EEF2F7); margin-left:-12px}
-.mp-recent img:first-child{margin-left:0}
-.mp-recent img.no-thumb{visibility:hidden}
+.mp-text{flex:1 1 auto; min-width:0; display:flex; flex-direction:column; gap:6px}
+.mp-title{font-size:1.1rem; font-weight:800; line-height:1.2; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.mp-bar{display:block; height:12px; border-radius:7px; background:#DDE3EC; overflow:hidden; box-shadow:inset 0 0 0 1px rgba(15,30,60,.06)}
+.mp-bar i{display:block; height:100%; border-radius:7px; background:linear-gradient(90deg,#22A06B,#4CC38A); transition:width .3s}
+.mp-card.is-warn .mp-bar i{background:#D97706}
+.mp-card.is-full .mp-bar i{background:#C2383B}
+.mp-bar.is-loading{opacity:.5}
+.mp-space{font-size:.88rem; font-weight:700; color:var(--ink)}
+.mp-card.is-full .mp-space{color:#A3292B}
+.mp-counts{font-size:.84rem; color:var(--ink-soft)}
 .mp-chev{flex:none; color:var(--ink-soft)}
-.mp-card .pg-quota{margin:10px 8px 2px}
-.mp-card .pg-quota-top strong{font-size:.95rem}
-.mp-card .pg-foot{margin:8px 8px 0}
+:root[data-theme="dark"] .mp-bar{background:rgba(255,255,255,.14)}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) .mp-bar{background:rgba(255,255,255,.14)} }
+@media (max-width: 640px){ .mp-card{gap:12px; padding:14px} .mp-icon{width:48px; height:48px; font-size:1.3rem} }
 
 /* The gallery over the page. */
 html.pg-open{overflow:hidden}
@@ -155,7 +157,4 @@ html.pg-open{overflow:hidden}
   .pg-scroll{padding-left:4px; padding-right:4px}
   .pg-layer .pg-trip-head{margin:0 -4px 4px; padding:10px 12px 8px}
   .pg-day-h{padding:0 8px}
-  .mp-recent img:nth-child(n+3){display:none}
-  .mp-icon{width:52px; height:52px}
 }
-@media (max-width: 360px){ .mp-recent{display:none} }

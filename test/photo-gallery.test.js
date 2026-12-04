@@ -20,7 +20,9 @@ test("Podróże starts with 01 Moje zdjęcia above 02 Moje podróże; the galler
 test("01 shows a tile with all photos and the free cloud space", () => {
   assert.match(gallery, /data-mp-open/);
   assert.match(gallery, /Masz jeszcze \$\{size\(left, 2\)\} wolnego miejsca/);
-  assert.match(gallery, /class="pg-quota-bar" role="progressbar"/);
+  assert.match(gallery, /class="mp-bar" role="progressbar"/);
+  assert.doesNotMatch(gallery, /mp-recent/, "no photo previews on the tile");
+  assert.match(photos, /api\('\/api\/photos\/usage'\)/, "the free space is shown even when the list could not be read");
 });
 
 test("the gallery groups photos by trip and then by day", () => {
