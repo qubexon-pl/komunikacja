@@ -146,6 +146,8 @@
   .cp-ends .cp-swap{position:absolute; right:0; top:calc(var(--pv-control-h,46px) + 31px); grid-row:auto; grid-column:auto; background:var(--bg-alt)}
   .cp-when input[type=datetime-local]{width:100%; max-width:100%; box-sizing:border-box}
   .cp-when > label:first-child{min-width:0; max-width:100%}
+  /* Phone: no „Zaplanuj przejazd po mieście” heading, the From/To form starts right away. */
+  .cp-plan > h5{display:none}
 }
 
 /* Narrow tablets: not enough width for two useful columns, so the map follows the results. */
