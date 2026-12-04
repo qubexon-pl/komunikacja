@@ -86,3 +86,40 @@ test("the town name is the village or small town the person is in, not the neare
   assert.equal(here.place, "Mogielnica");
   assert.match(asked, /zoom=14/);
 });
+
+test("a town name found once is kept, and the second source names the town when Nominatim refuses", async () => {
+  let nominatim = 0;
+  const fetchSource = async (u) => {
+    if (String(u).includes("nominatim")) { nominatim++; return new Response("blocked", { status: 403 }); }
+    return new Response(JSON.stringify({ current: { temperature_2m: 1, weather_code: 3 } }));
+  };
+  let clock = 0;
+  const weather = createTripWeather({ fetchSource, now: () => clock, reverseName: async () => "Tyczyn" });
+  assert.equal((await weather.current({ lat: 49.96, lon: 22.03 })).place, "Tyczyn");
+  clock = 25 * 60 * 1000; // the weather is asked again, the name is not
+  assert.equal((await weather.current({ lat: 49.96, lon: 22.03 })).place, "Tyczyn");
+  assert.equal(nominatim, 1);
+});
+
+test("two people asking in the same second both get the town name", async () => {
+  const fetchSource = async (u) => String(u).includes("nominatim")
+    ? new Response(JSON.stringify({ address: { town: "Łańcut" } }))
+    : new Response(JSON.stringify({ current: { temperature_2m: 1, weather_code: 3 } }));
+  let clock = 0;
+  const weather = createTripWeather({ fetchSource, now: () => clock });
+  const a = weather.current({ lat: 50.07, lon: 22.23 });
+  const b = weather.current({ lat: 50.08, lon: 22.24 });
+  clock = 1200; // the second Nominatim call waits its turn instead of being dropped
+  assert.equal((await a).place, "Łańcut");
+  assert.equal((await b).place, "Łańcut");
+});
+
+test("the Nominatim request says who is asking", async () => {
+  let agent = "";
+  const fetchSource = async (u, o) => {
+    if (String(u).includes("nominatim")) { agent = o.headers["User-Agent"]; return new Response(JSON.stringify({ address: { city: "Rzeszów" } })); }
+    return new Response(JSON.stringify({ current: { temperature_2m: 1, weather_code: 3 } }));
+  };
+  await createTripWeather({ fetchSource }).current({ lat: 50.04, lon: 22.0 });
+  assert.match(agent, /github\.com/);
+});
