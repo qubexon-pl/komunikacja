@@ -67,7 +67,7 @@ Android back button (closes a dialog or menu, then goes back, then exits), statu
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | FastAPI (web sign-in) | Web client from Google Cloud |
 | `GOOGLE_NATIVE_CLIENT_IDS` | FastAPI | comma-separated Android and iOS client ids (accepted ID-token audiences) |
 | `ADMIN_EMAILS` | FastAPI, Node | |
-| `PHOTO_STORAGE=adls`, `ADLS_ACCOUNT_URL`, `ADLS_FILE_SYSTEM` | FastAPI | e.g. `https://<account>.dfs.core.windows.net`, `trip-photos`; without them photos go to `.cache/photos` (development only) |
+| `PHOTO_STORAGE=adls`, `ADLS_ACCOUNT_URL`, `ADLS_FILE_SYSTEM` | Node (`src/photos.js`, the deployed photo API), FastAPI | e.g. `https://<account>.dfs.core.windows.net`, `trip-photos`; without them photos go to `.cache/photos` (development only) |
 | `NATIVE_ORIGINS` | FastAPI | default `capacitor://localhost,https://localhost,http://localhost` |
 | `ONWARD_API_BASE`, `GOOGLE_IOS_CLIENT_ID` | app build | public values written into the app by `npm run web:build` |
 | `ONWARD_API_BASE`, `GOOGLE_CLIENT_ID` | GitHub repository variables | used by the CI APK build (without `ONWARD_API_BASE` CI asks Azure for the app's address) (Settings → Secrets and variables → Actions → Variables) |
@@ -77,7 +77,9 @@ Android back button (closes a dialog or menu, then goes back, then exits), statu
 1. **Database** – create the photo table (adds `dbo.TripPhoto`, changes nothing else): `npm run db:migrate`.
    Then, as an Entra admin of the database, run `database/fastapi-permissions.sql` for the identity that runs FastAPI
    (only the table rights FastAPI uses — no roles, no DDL).
-2. **Photo storage** – a StorageV2 account with *hierarchical namespace* enabled, a private file system
+2. **Photo storage** – the deployed Node server answers `/api/photos` itself (`src/photos.js`); without
+   `ADLS_ACCOUNT_URL` in Azure the cloud copy is off (503, photos stay on the phone). `/api/health` shows `"photos": "adls"`
+   once it is on. a StorageV2 account with *hierarchical namespace* enabled, a private file system
    `trip-photos` (no public access, shared-key access disabled), and the role **Storage Blob Data Contributor** on the
    **storage account** for FastAPI's Managed Identity, so the API can create one container (`u-<user guid>`) per user.
    With the role only on `trip-photos` uploads still work, but photos go to `trip-photos/users/u-<user guid>/…` and the

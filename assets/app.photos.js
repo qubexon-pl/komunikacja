@@ -158,6 +158,8 @@
     await unqueue(item.id);
     const p = await getLocal(item.id);
     if(p){ p.cloud = 'done'; p.serverId = item.serverId; await putLocal(p); }
+    // The small preview this phone already made goes up too, so other devices show it instead of an icon.
+    if(p && p.thumb) api(`/api/photos/${item.serverId}/thumb`, { method: 'PUT', headers: { 'Content-Type': 'image/jpeg' }, body: p.thumb }).catch(() => {});
   }
 
   async function run(){
