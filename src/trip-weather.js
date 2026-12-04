@@ -9,7 +9,14 @@ const KEEP_MS = 60 * 60 * 1000;
 const NOW_KEEP_MS = 20 * 60 * 1000;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
-function createTripWeather({ fetchSource = fetch, now = Date.now } = {}) {
+const USER_AGENT = "komunikacja-rzeszow/1.0 (https://github.com/qubexon-pl/komunikacja)";
+
+function clean(name) {
+  return typeof name === "string" && name.trim() ? name.trim().slice(0, 80) : null;
+}
+
+// reverseName(lat, lon) is an optional second source of the town name, used when Nominatim gives none here.
+function createTripWeather({ fetchSource = fetch, now = Date.now, reverseName = null } = {}) {
   const cache = new Map();
 
   async function daily(lat, lon) {
@@ -25,7 +32,7 @@ function createTripWeather({ fetchSource = fetch, now = Date.now } = {}) {
       forecast_days: String(FORECAST_DAYS),
       timezone: "auto",
     });
-    const response = await fetchSource(url, { headers: { "User-Agent": "komunikacja-rzeszow/1.0" }, signal: AbortSignal.timeout(10000) });
+    const response = await fetchSource(url, { headers: { "User-Agent": USER_AGENT }, signal: AbortSignal.timeout(10000) });
     if (!response.ok) throw Object.assign(new Error(`Open-Meteo zwrócił HTTP ${response.status}.`), { status: 502 });
     const body = await response.json();
     const d = body.daily || {};
@@ -71,24 +78,46 @@ function createTripWeather({ fetchSource = fetch, now = Date.now } = {}) {
   // shape as the Rzeszów snapshot (/api/live/weather), plus the name of the town when the map knows it. Coordinates are
   // rounded to about 1 km before they leave the server, and one answer per square is kept for 20 minutes.
   const nowCache = new Map();
+  // Town names per ~1 km square: a town does not move, so a name found once serves everyone there for a week.
+  const names = new Map();
+  const NAME_KEEP_MS = 7 * 24 * 3600000;
   let lastNameAt = -Infinity;
+  let nameQueue = Promise.resolve();
 
-  async function placeName(lat, lon) {
-    // Nominatim allows one request a second; a busy second goes without a name rather than waiting.
-    if (now() - lastNameAt < 1100) return null;
+  async function askNominatim(lat, lon) {
+    // Nominatim allows one request a second: requests wait their turn (briefly) instead of going without a name.
+    const wait = lastNameAt + 1100 - now();
+    if (wait > 3000) return null;
+    if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
     lastNameAt = now();
     try {
       // Zoom 14 reaches villages and small towns; at city level (10) a point in Tyczyn or Mogielnica came back as Rzeszów.
       const url = "https://nominatim.openstreetmap.org/reverse?" + new URLSearchParams({ lat: lat.toFixed(2), lon: lon.toFixed(2), format: "jsonv2", zoom: "14", addressdetails: "1", "accept-language": "pl" });
-      const response = await fetchSource(url, { headers: { "User-Agent": "komunikacja-rzeszow/1.0" }, signal: AbortSignal.timeout(4000) });
+      // Nominatim refuses a User-Agent that does not say who is asking, so it names the project like the geocoder does.
+      const response = await fetchSource(url, { headers: { "User-Agent": USER_AGENT, "Accept-Language": "pl" }, signal: AbortSignal.timeout(4000) });
       if (!response.ok) return null;
       const a = (await response.json())?.address || {};
       // The smallest named settlement first; never the county, which reads like the nearest big city.
-      const name = a.village || a.town || a.city || a.hamlet || a.suburb || null;
-      return typeof name === "string" && name.trim() ? name.trim().slice(0, 80) : null;
+      return clean(a.village || a.town || a.city || a.hamlet || a.suburb || a.municipality);
     } catch {
       return null;
     }
+  }
+
+  async function placeName(lat, lon) {
+    const key = `${lat.toFixed(2)},${lon.toFixed(2)}`;
+    const hit = names.get(key);
+    if (hit && now() - hit.at < NAME_KEEP_MS) return hit.name;
+    const run = nameQueue.then(() => askNominatim(lat, lon));
+    nameQueue = run.catch(() => {});
+    let name = await run;
+    // Second way: the server's address lookup (its own queue), which still answers when this one is refused.
+    if (!name && reverseName) name = clean(await Promise.resolve().then(() => reverseName(lat, lon)).catch(() => null));
+    if (name) {
+      if (names.size > 2000) names.clear();
+      names.set(key, { at: now(), name });
+    }
+    return name;
   }
 
   async function current({ lat, lon }) {
@@ -107,7 +136,7 @@ function createTripWeather({ fetchSource = fetch, now = Date.now } = {}) {
       timezone: "auto",
     });
     const [response, place] = await Promise.all([
-      fetchSource(url, { headers: { "User-Agent": "komunikacja-rzeszow/1.0" }, signal: AbortSignal.timeout(10000) }),
+      fetchSource(url, { headers: { "User-Agent": USER_AGENT }, signal: AbortSignal.timeout(10000) }),
       placeName(lat, lon),
     ]);
     if (!response.ok) throw Object.assign(new Error(`Open-Meteo zwrócił HTTP ${response.status}.`), { status: 502 });
