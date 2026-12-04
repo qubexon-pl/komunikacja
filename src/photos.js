@@ -362,10 +362,14 @@ function createPhotoApi({ repo, storage, getFavorites, readBody, quota = QUOTA_B
       else if (segments.length === 3 && method === "GET") out = [200, { photo: publicPhoto(await owned(user, a)) }];
       else if (segments.length === 3 && method === "DELETE") {
         const photo = await owned(user, a);
-        const st = store(); // before the row goes, so the file is never left behind
+        if (storage) {
+          await storage.delete(photo.path); // the file first, so it is never left behind without its row
+          await storage.delete(thumbPath(photo.path)).catch(() => {});
+        } else {
+          // Storage off: the photo cannot be shown, but the person must still be able to remove it from the list.
+          log.warn(`Photos: storage off, removed the row of ${photo.id}; its file ${photo.path} (if any) is left in storage.`);
+        }
         await repo.remove(user.id, photo.id);
-        await st.delete(photo.path);
-        await st.delete(thumbPath(photo.path)).catch(() => {});
         out = [200, { deleted: true }];
       } else if (segments.length === 4 && b === "content" && method === "PUT") out = await routes.chunk(req, user, a);
       else if (segments.length === 4 && b === "thumb" && method === "PUT") out = await routes.putThumb(req, user, a);

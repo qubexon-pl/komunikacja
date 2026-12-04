@@ -149,3 +149,15 @@ test("ADLS: without rights to make containers the photo goes to the shared file 
   await storage.append(stored, 0, JPEG);
   assert.deepEqual(calls.slice(1), [`PUT /trip-photos/users/${p}?resource=file`, `PATCH /trip-photos/users/${p}?action=append&position=0`]);
 });
+
+test("with storage off a cloud photo listed from the database can still be deleted (it would stay broken otherwise)", async (t) => {
+  const repo = memoryRepo();
+  const id = "11111111-2222-4333-8444-555555555555";
+  repo.rows.set(id, { id, userId: USER.id, tripId: "trip0001", path: `u-${USER.id}/trip0001/no-place/${id}.jpg`, contentType: "image/jpeg", size: 10,
+    received: 10, status: "ready", caption: "", takenAt: "2026-12-01T10:00:00Z", createdAt: null, placeId: "", placeName: "" });
+  const { call } = await start(t, { storage: null, repo });
+  assert.equal((await (await call("/api/photos/library")).json()).photos.length, 1);
+  assert.equal((await call(`/api/photos/${id}/file`)).status, 503);
+  assert.equal((await call(`/api/photos/${id}`, { method: "DELETE" })).status, 200);
+  assert.equal((await (await call("/api/photos/library")).json()).photos.length, 0);
+});
