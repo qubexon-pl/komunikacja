@@ -51,6 +51,7 @@ const { createExplorePlans, summarizePlans, aggregatePlans } = require("./explor
 const { createDayPlanner } = require("./day-planner");
 const { createPlanAgent } = require("./plan-agent");
 const { createPlaceCatalog, fromAttraction } = require("./place-catalog");
+const { createPhotoApi, createPhotoRepo, photoStorageFromEnv } = require("./photos");
 const { createDiscoverPlaces } = require("./discover-places");
 const { createPksFares } = require("./pks-fares");
 const { createRates } = require("./rates");
@@ -1542,7 +1543,7 @@ async function serveTour(res, url, tour) {
   }
 }
 
-function createServer({ database, auth, fetchSource = fetch, geocode = createGeocoder({ fetchSource }), suggestStreets = createStreetSuggester({ fetchSource }), timetables = null, snapshots = null, plk = null, flights = null, collector = null, drive = createDrivingRouter({ fetchSource }), findPath = createPathRouter({ fetchSource }), tour = createTourRouter({ fetchSource }), walkDistances = createWalkTable({ fetchSource }), alerts = null, fareRates = createRates({ fetchSource }), wizz = null, pksFares = createPksFares({ fetchSource }), tripWeather = createTripWeather({ fetchSource }), transfers = null, cityTransit = null, ryanair = null, duffel = null, hotels = createHotels({ fetchSource }), aiPlanner = null, explorePlans = null, dayPlanner = null, placeCatalog = null, push = null, knowledge = createKnowledge({ fetchSource }), nearbyPlaces = createNearby({ fetchSource }), cityAttractions = createAttractions({ fetchSource }), cityAsk = null, planAgent = null, sharedSettings = null, adminUsers = null, plans = null, payments = null, llmSettings = null, llm = null, infra = null, aiAgents = null, staticRoot = ROOT }) {
+function createServer({ database, auth, fetchSource = fetch, geocode = createGeocoder({ fetchSource }), suggestStreets = createStreetSuggester({ fetchSource }), timetables = null, snapshots = null, plk = null, flights = null, collector = null, drive = createDrivingRouter({ fetchSource }), findPath = createPathRouter({ fetchSource }), tour = createTourRouter({ fetchSource }), walkDistances = createWalkTable({ fetchSource }), alerts = null, fareRates = createRates({ fetchSource }), wizz = null, pksFares = createPksFares({ fetchSource }), tripWeather = createTripWeather({ fetchSource }), transfers = null, cityTransit = null, ryanair = null, duffel = null, hotels = createHotels({ fetchSource }), aiPlanner = null, explorePlans = null, dayPlanner = null, placeCatalog = null, push = null, knowledge = createKnowledge({ fetchSource }), nearbyPlaces = createNearby({ fetchSource }), cityAttractions = createAttractions({ fetchSource }), cityAsk = null, planAgent = null, sharedSettings = null, adminUsers = null, plans = null, payments = null, llmSettings = null, llm = null, infra = null, aiAgents = null, photos = null, staticRoot = ROOT }) {
   // Database first: geocoding, driving routes, paths, walking times, weather, hotel and PKS prices are read from the
   // stored answers and only asked from the outside service when nothing fresh is stored.
   const keep = createStoredAnswers(snapshots);
@@ -1592,10 +1593,15 @@ function createServer({ database, auth, fetchSource = fetch, geocode = createGeo
         await forwardToApi(req, res, url, fetchSource);
         return;
       }
-      // Zdjęcia z podróży też obsługuje FastAPI. Bez tego Node odpowiadał 404 „API endpoint not found.”, a aplikacja
-      // brała to za podróż niezapisaną na koncie i zdjęcie czekało bez końca.
+      // Zdjęcia z podróży: Node answers them itself (src/photos.js); only Node is deployed to Azure. Without a photo API
+      // (tests, local setups that run FastAPI) they still go on to FastAPI.
       if (segments[0] === "api" && segments[1] === "photos") {
-        await forwardToApi(req, res, url, fetchSource, PHOTO_CHUNK_BYTES + 64 * 1024);
+        if (!photos) { await forwardToApi(req, res, url, fetchSource, PHOTO_CHUNK_BYTES + 64 * 1024); return; }
+        req.user = await auth.resolveSession(readCookie(req, SESSION_COOKIE));
+        if (!req.user) { json(res, 401, { error: "Zaloguj się, aby kontynuować." }); return; }
+        if (req.method !== "GET") requireSameOrigin(req);
+        if (await photos(req, res, segments, url, req.user, json)) return;
+        json(res, 404, { error: "API endpoint not found." });
         return;
       }
 
@@ -1611,7 +1617,8 @@ function createServer({ database, auth, fetchSource = fetch, geocode = createGeo
         }
         if (segments[1] === "health" && req.method === "GET") {
           await database.health();
-          json(res, 200, { status: "ok", database: "connected" });
+          // photos: where cloud photo copies go (adls, local or off), so the deploy's health check shows it.
+          json(res, 200, { status: "ok", database: "connected", ...(photos ? { photos: photos.storage } : {}) });
           return;
         }
         const publicRoute = req.method === "GET" && (
@@ -2422,6 +2429,12 @@ async function main() {
     explorePlans: createExplorePlans(pool),
     dayPlanner: createDayPlanner({ llm: aiAgents.wrap(llm, "day") }),
     placeCatalog: createPlaceCatalog(pool),
+    photos: (() => {
+      let storage = null;
+      try { storage = photoStorageFromEnv(); } catch (error) { console.error("Photo storage:", error.message); }
+      console.log(`Photo storage: ${storage ? storage.kind : "off"}`);
+      return createPhotoApi({ repo: createPhotoRepo(pool), storage, getFavorites: (userId) => auth.getFavorites(userId), readBody });
+    })(),
     database: {
       health: async () => pool.request().query("SELECT 1 AS ok"),
       getSchedule: (agency, sourceKey) => getSchedule(pool, agency, sourceKey),
