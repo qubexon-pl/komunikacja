@@ -368,6 +368,22 @@
     document.addEventListener('touchcancel', end, { passive: true });
   })();
 
+  if(!native && navigator.geolocation && navigator.geolocation.getCurrentPosition){
+    // Browser and home-screen app: a GPS fix indoors, or network location without Wi-Fi, often times out. Every
+    // location request gets one more try the other way (other accuracy, a fix up to 10 minutes old) before it fails.
+    // A refusal (code 1) is passed on at once.
+    const geo = navigator.geolocation, first = geo.getCurrentPosition.bind(geo);
+    geo.getCurrentPosition = function(ok, fail, opts){
+      const o = opts || {};
+      first(ok, (err) => {
+        if(!err || err.code === 1){ if(fail) fail(err); return; }
+        console.warn('GPS', err.code, err.message);
+        first(ok, (again) => { if(fail) fail(again || err); },
+          { enableHighAccuracy: !o.enableHighAccuracy, timeout: Math.max(o.timeout || 0, 20000), maximumAge: Math.max(o.maximumAge || 0, 10 * 60 * 1000) });
+      }, opts);
+    };
+  }
+
   if(!native){
     // The install offer can come before the page script is ready: keep it until the "Install app" button asks for it.
     window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); window.__installPrompt = e; });

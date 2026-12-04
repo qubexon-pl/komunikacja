@@ -8,15 +8,15 @@ const vm = require("node:vm");
 const source = fs.readFileSync(path.join(__dirname, "..", "assets", "app.native.js"), "utf8");
 
 // Runs app.native.js as the Android app would, with a fake Geolocation plugin; returns the page's geolocation.
-function app(Geolocation) {
+function app(Geolocation, web) {
   const noop = () => {};
   const el = { classList: { add: noop, remove: noop }, style: {}, appendChild: noop, addEventListener: noop };
   const window = {
-    Capacitor: { isNativePlatform: () => true, getPlatform: () => "android", Plugins: { Geolocation } },
+    Capacitor: web ? undefined : { isNativePlatform: () => true, getPlatform: () => "android", Plugins: { Geolocation } },
     ONWARD_CONFIG: {}, fetch: async () => ({}), addEventListener: noop, location: {}, history: {},
     matchMedia: () => ({ matches: false, addEventListener: noop }), visualViewport: null,
   };
-  const navigator = { geolocation: { getCurrentPosition: () => assert.fail("the web GPS must not be used") }, userAgent: "Android" };
+  const navigator = { geolocation: { getCurrentPosition: web || (() => assert.fail("the web GPS must not be used")) }, userAgent: "Android" };
   const document = { documentElement: el, body: el, addEventListener: noop, querySelector: () => null, querySelectorAll: () => [], createElement: () => el, getElementById: () => null };
   window.window = window; window.navigator = navigator; window.document = document;
   const context = vm.createContext({ ...window, window, console: { warn: noop, log: noop, error: noop }, setTimeout, clearTimeout, Promise, URL, Error, String, Math, JSON, Object, Array, RegExp, Number, Boolean });
@@ -71,4 +71,19 @@ test("refusing to turn location on does not show the dialog twice", async () => 
   const r = await where(geo, {});
   assert.equal(r.fail.code, 2);
   assert.equal(asked, 1);
+});
+
+test("browser / home-screen app: a timeout is tried once more the other way; a refusal is not", async () => {
+  const calls = [];
+  let answer = (ok, fail, o) => { calls.push(o); if (calls.length === 1) fail({ code: 3, message: "Timeout expired" }); else ok(fix); };
+  const geo = app(null, (ok, fail, o) => answer(ok, fail, o));
+  const r = await where(geo, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
+  assert.ok(r.ok);
+  assert.equal(calls[1].enableHighAccuracy, false);
+  assert.ok(calls[1].maximumAge >= 600000);
+  calls.length = 0;
+  answer = (ok, fail, o) => { calls.push(o); fail({ code: 1, message: "User denied Geolocation" }); };
+  const no = await where(geo, {});
+  assert.equal(no.fail.code, 1);
+  assert.equal(calls.length, 1);
 });

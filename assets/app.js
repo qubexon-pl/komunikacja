@@ -10510,12 +10510,16 @@ async function weatherSpot(ask){
   const pick=store(WX_PICK);
   if(!ask && pick && Number.isFinite(pick.lat)) return {...pick, picked:true};
   if(!navigator.geolocation){ WX.why='unsupported'; return null; }
-  if(!ask && !ONW.native && store(WX_NOLOC)){ WX.why='denied'; return null; } // w aplikacji system sam pamięta odmowę
-  // W aplikacji WebView zgłasza tu „denied”, nawet gdy GPS jest dozwolony, więc pytamy wtedy od razu urządzenie.
-  if(!ask && !ONW.native){ try{ const st=await navigator.permissions?.query({name:'geolocation'}); if(st?.state==='denied'){ store(WX_NOLOC,true); WX.why='denied'; return null; } }catch(e){} }
-  let r=await askPosition({enableHighAccuracy:false, timeout:12000, maximumAge:15*60*1000});
-  // Samo przybliżone położenie (sieć) bywa niedostępne, np. w telefonie bez Wi-Fi: druga próba przez GPS.
-  if(r.why==='unavailable') r=await askPosition({enableHighAccuracy:true, timeout:20000, maximumAge:15*60*1000});
+  // Przeglądarka: najpierw stan zgody. Zgoda włączona później w ustawieniach strony kasuje zapamiętaną odmowę,
+  // więc lokalizacja wraca sama, bez szukania przycisku. (W aplikacji WebView zgłasza tu „denied”, nawet gdy GPS
+  // jest dozwolony, a system sam pamięta odmowę, więc pytamy od razu urządzenie.)
+  if(!ask && !ONW.native){
+    let state=null; try{ state=(await navigator.permissions?.query({name:'geolocation'}))?.state||null; }catch(e){}
+    if(state==='granted') store(WX_NOLOC,false);
+    if(state==='denied' || (state!=='granted' && store(WX_NOLOC))){ store(WX_NOLOC,true); WX.why='denied'; return null; }
+  }
+  // Przybliżone położenie (sieć); gdy nie przyjdzie, getCurrentPosition sam próbuje jeszcze raz przez GPS (app.native.js).
+  const r=await askPosition({enableHighAccuracy:false, timeout:12000, maximumAge:15*60*1000});
   if(r.spot){ store(WX_SPOT, r.spot); store(WX_NOLOC, false); if(ask) store(WX_PICK, null); return r.spot; }
   console.warn('Lokalizacja dla pogody:', r.why, r.msg);
   WX.why=r.why;
