@@ -15,10 +15,13 @@ test("a browser camera shot is the only photo that counts as at risk until it is
   assert.match(photos, /phone\(\) && !isNative\(\) \? 'camera-web' : phone\(\) \? 'camera-app' : 'device'/);
 });
 
-test("a browser camera shot is saved to the device gallery at once unless the traveller turned that off", () => {
-  assert.match(photos, /p\.source === 'camera-web' && deviceSaveOn\(\) && !iOS\(\)\) await saveToPhone/);
-  // A cloud copy that waits or fails falls back to the phone, if saving to the device is on.
-  assert.match(photos, /if\(p && atRisk\(p, savedIds\(\)\) && deviceSaveOn\(\) && !iOS\(\)\) await saveToPhone/);
+test("a browser camera shot is never downloaded on its own (Chrome would show its download popup)", () => {
+  // The only call that saves a photo without its own tap is the notice's "save all", which the traveller taps.
+  assert.equal(photos.match(/await saveToPhone\(/g).length, 1);
+  assert.match(photos, /for\(const p of list\) await saveToPhone\(p, \{ quiet: true \}\);/);
+  assert.match(photos, /if\(source === 'camera-app' && deviceSaveOn\(\)\) note\(t\('Zapisano w galerii urządzenia\.'/);
+  // The gallery switch is offered only in the app, where saving is quiet.
+  assert.match(photos, /const deviceRow = isNative\(\)/);
 });
 
 test("photo tiles say a photo is saved in the gallery instead of offering a download button, and saving can be turned off", () => {

@@ -3,10 +3,10 @@
    Every photo is kept on this device (IndexedDB) and shown from there. The browser's storage alone is not a safe
    place (it can be cleared or fail to store a photo), so every photo must also have a durable copy: the phone's
    gallery or files, or the cloud. Photos picked from the gallery or files are already there, and in the app a camera
-   shot is saved to the gallery. A camera shot in the browser has no other copy: it is saved to the phone at once
-   (a download; on iPhone Safari allows that only after a tap, so a notice with a button stays until it is saved).
-   Saving camera shots to the device can be turned off (DEVICE_KEY); then the cloud copy or the notice's button is
-   the way to keep them, and the page warns before it is left while any photo is still at risk. Copying photos to the cloud (the account) is an option the traveller turns on; it uploads in
+   shot is saved to the gallery (unless turned off, DEVICE_KEY). A camera shot in the browser has no other copy. A page
+   cannot write to the gallery; its only way is a download, which Chrome announces with its own "file downloaded"
+   popup, so it is never started on its own: the cloud copy keeps the photo, or the notice's button saves it on a
+   tap. The page warns before it is left while any photo is still at risk. Copying photos to the cloud (the account) is an option the traveller turns on; it uploads in
    chunks that resume after a dropped connection (the server says how many bytes it already has).
    cloudAllowed() is the one place that decides whether the cloud option is offered, so it can later be limited to a
    paid plan without touching the rest. */
@@ -183,9 +183,8 @@
           if(retryable(status)){ item.state = 'waiting'; item.reason = waitReason(status, e.code); item.error = ''; again = true; }
           else { item.state = 'failed'; item.reason = ''; item.error = e.message; }
           await putQueued(item);
-          // The cloud copy did not make it: a camera shot that is only in the browser goes to the phone now.
-          const p = await getLocal(item.id).catch(() => null);
-          if(p && atRisk(p, savedIds()) && deviceSaveOn() && !iOS()) await saveToPhone(p, { quiet: true }).catch(() => {});
+          // The cloud copy did not make it: a camera shot only in the browser is then flagged by the notice under the
+          // photos (saving it is a download, so it waits for a tap).
         }
         changed(item.tripId);
       }
@@ -244,8 +243,10 @@
       if(cloud){ try{ await enqueue(p); run(); }catch(e){ console.warn('photo queue', e); } }
       // A camera shot goes to the device gallery at once, unless the traveller turned that off. The app's camera
       // saves it itself; in the browser it is saved here (on iPhone saving needs a tap, so the notice asks for it).
-      if(p.source === 'camera-web' && deviceSaveOn() && !iOS()) await saveToPhone(p, { quiet: true }).then(ok => { if(ok) note(t('Zapisano w galerii urządzenia.', 'Saved to the device gallery.')); }).catch(() => {});
-      else if(p.source === 'device' && source === 'camera-app' && deviceSaveOn()) note(t('Zapisano w galerii urządzenia.', 'Saved to the device gallery.'));
+      // The app's camera has saved the shot to the gallery itself. In the browser nothing is downloaded on its own
+      // (Chrome would show its download popup): with the cloud option on the copy goes there.
+      if(source === 'camera-app' && deviceSaveOn()) note(t('Zapisano w galerii urządzenia.', 'Saved to the device gallery.'));
+      else if(p.source === 'camera-web' && cloud) note(t('Zdjęcie dodane. Kopia trafi do chmury.', 'Photo added. A copy goes to the cloud.'));
       if(!stored && p.source !== 'camera-web') note(t('Przeglądarka nie zapisała kopii zdjęcia. Oryginał zostaje w Twojej galerii.', 'The browser could not keep a copy. The original stays in your gallery.'));
     } finally {
       const n = (adding.get(tripId) || 1) - 1; if(n > 0) adding.set(tripId, n); else adding.delete(tripId);
@@ -413,10 +414,13 @@
       : `${risky.length === 1 ? 'To zdjęcie jest' : `${risky.length} ${risky.length % 10 >= 2 && risky.length % 10 <= 4 && (risky.length % 100 < 12 || risky.length % 100 > 14) ? 'zdjęcia są' : 'zdjęć jest'}`} tylko w tej przeglądarce. Zapisz je w telefonie${cloudOn() ? ' albo poczekaj na kopię w chmurze' : ''}, inaczej ${risky.length === 1 ? 'może zniknąć' : 'mogą zniknąć'}.`}</span> <button type="button" class="btn-grad tp-photo-retry" data-photo-secure><i class="fa-regular fa-images" aria-hidden="true"></i> ${t('Zapisz w galerii', 'Save to gallery')}</button></p>` : '';
     const n = adding.get(tripId) || 0;
     const addingHtml = Array.from({ length: n }, () => `<figure class="tp-photo adding" aria-label="${t('Dodawanie zdjęcia', 'Adding a photo')}"><span class="tp-photo-spin" aria-hidden="true"></span><figcaption class="tp-photo-busy"><span class="tp-photo-bar indeterminate"><i></i></span>${t('Dodawanie…', 'Adding…')}</figcaption></figure>`).join('');
-    const where = phone() && deviceSaveOn()
+    const where = isNative() && deviceSaveOn()
       ? t('Zdjęcia z aparatu zapisują się też w galerii urządzenia.', 'Camera shots are also saved to the device gallery.')
-      : t('Zdjęcia zostają na tym urządzeniu.', 'Photos stay on this device.');
-    const deviceRow = phone()
+      : phone() && !isNative() && !cloudOn()
+        ? t('Zdjęcia z aparatu zostają w aplikacji. Włącz kopię w chmurze, aby ich nie stracić.', 'Camera shots stay in the app. Turn on the cloud backup so they are not lost.')
+        : t('Zdjęcia zostają na tym urządzeniu.', 'Photos stay on this device.');
+    // Only the app can save to the gallery quietly; in the browser that would be a download with Chrome's popup.
+    const deviceRow = isNative()
       ? `<label class="tp-cloud-switch"><input type="checkbox" data-photo-device ${deviceSaveOn() ? 'checked' : ''}><span><b>${t('Zapisuj w galerii urządzenia', 'Save to the device gallery')}</b><small>${t('Zdjęcie z aparatu trafi też do galerii telefonu. Wyłącz, jeśli chcesz je mieć tylko w aplikacji.', 'A camera shot also goes to your phone gallery. Turn off to keep photos only in the app.')}</small></span></label>`
       : '';
     const cloudRow = cloudAllowed()
