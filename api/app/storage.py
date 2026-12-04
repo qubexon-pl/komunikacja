@@ -15,12 +15,15 @@ Uploads are resumable: the client sends chunks at explicit offsets, the server a
 bytes arrived (dbo.TripPhoto.received_bytes); after a dropped connection the client asks for that number and continues.
 ADLS keeps appended-but-unflushed data, and the file becomes readable only after the final flush.
 Access to ADLS uses the API app's Managed Identity (Storage Blob Data Contributor on the account, so it can create the
-users' containers) — no keys. In Azure the account accepts traffic only through its private endpoint: the API app
+users' containers) — no keys. When the identity has the role only on ADLS_FILE_SYSTEM (the original setup), creating a
+user's container is refused (403); the photo then goes to that shared file system as users/u-<user guid>/<trip id>/…,
+the same layout one level down, so uploads keep working until the role is widened to the account. In Azure the account accepts traffic only through its private endpoint: the API app
 reaches it over VNet integration, and public network access is disabled.
 """
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 from pathlib import Path
@@ -30,6 +33,9 @@ from urllib.parse import quote
 from .config import Settings
 
 USER_CONTAINER_PREFIX = "u-"
+# Directory in ADLS_FILE_SYSTEM for user photos when the API may not create per-user containers.
+SHARED_USERS_DIR = "users"
+log = logging.getLogger("podavo.photos")
 # Container names: 3-63 characters, lowercase letters, digits and single hyphens.
 _CONTAINER = re.compile(r"^[a-z0-9](?:[a-z0-9]|-(?=[a-z0-9])){2,62}$")
 _UNSAFE = re.compile(r"[^A-Za-z0-9_-]")
@@ -65,7 +71,7 @@ def photo_metadata(photo: dict) -> dict[str, str]:
 
 
 class PhotoStorage(Protocol):
-    def create(self, path: str, content_type: str = "", metadata: dict[str, str] | None = None) -> None: ...
+    def create(self, path: str, content_type: str = "", metadata: dict[str, str] | None = None) -> str: ...
     def append(self, path: str, offset: int, data: bytes) -> None: ...
     def flush(self, path: str, total: int, content_type: str = "") -> None: ...
     def read(self, path: str) -> Iterator[bytes]: ...
@@ -87,12 +93,13 @@ class LocalStorage:
             raise ValueError("bad photo path")
         return target
 
-    def create(self, path: str, content_type: str = "", metadata: dict[str, str] | None = None) -> None:
+    def create(self, path: str, content_type: str = "", metadata: dict[str, str] | None = None) -> str:
         f = self._file(path)
         f.parent.mkdir(parents=True, exist_ok=True)
         f.write_bytes(b"")
         if metadata:
             f.with_name(f.name + ".meta.json").write_text(json.dumps(metadata), encoding="utf-8")
+        return path
 
     def metadata(self, path: str) -> dict[str, str]:
         meta = self._file(path).with_name(Path(path).name + ".meta.json")
@@ -142,6 +149,7 @@ class AdlsStorage:
         self.service = DataLakeServiceClient(account_url=settings.adls_account_url, credential=DefaultAzureCredential(**kwargs))
         self.legacy_fs = settings.adls_file_system
         self._known: set[str] = set()
+        self._denied = False  # the identity may not create containers: user photos go to the shared file system
 
     def _split(self, path: str) -> tuple[str, str]:
         first, _, rest = path.partition("/")
@@ -153,24 +161,45 @@ class AdlsStorage:
         fs, rel = self._split(path)
         return self.service.get_file_system_client(fs).get_file_client(rel)
 
-    def _ensure_container(self, fs: str) -> None:
+    def _ensure_container(self, fs: str) -> bool:
+        """True when the container is there (made now if needed); False when the identity may not create containers."""
         if fs in self._known:
-            return
-        from azure.core.exceptions import ResourceExistsError
+            return True
+        if self._denied:
+            return False
+        from azure.core.exceptions import HttpResponseError, ResourceExistsError
 
         try:
             self.service.create_file_system(fs)
         except ResourceExistsError:
             pass
+        except HttpResponseError as e:
+            if e.status_code != 403:
+                raise
+            # Storage Blob Data Contributor only on ADLS_FILE_SYSTEM, not on the account (docs/MOBILE.md).
+            log.warning("Cannot create photo container %s (%s); using %s/%s instead. Give the API's identity "
+                        "Storage Blob Data Contributor on the storage account to get one container per user.",
+                        fs, getattr(e, "error_code", None) or e.status_code, self.legacy_fs, SHARED_USERS_DIR)
+            self._denied = True
+            return False
         self._known.add(fs)
+        return True
 
-    def create(self, path: str, content_type: str = "", metadata: dict[str, str] | None = None) -> None:
+    def _placed(self, path: str) -> str:
+        """Where a new file really goes: its user container, or users/<same path> in the shared file system."""
+        fs, _ = self._split(path)
+        if fs == self.legacy_fs or self._ensure_container(fs):
+            return path
+        return f"{SHARED_USERS_DIR}/{path}"
+
+    def create(self, path: str, content_type: str = "", metadata: dict[str, str] | None = None) -> str:
+        """Creates the empty file and returns the path it was stored under (keep that one: it may differ from path)."""
         from azure.storage.filedatalake import ContentSettings
 
-        fs, _ = self._split(path)
-        self._ensure_container(fs)
+        path = self._placed(path)
         self._client(path).create_file(
             content_settings=ContentSettings(content_type=content_type) if content_type else None, metadata=metadata or None)
+        return path
 
     def append(self, path: str, offset: int, data: bytes) -> None:
         self._client(path).append_data(data, offset=offset, length=len(data))
@@ -197,7 +226,8 @@ class AdlsStorage:
         from azure.storage.filedatalake import ContentSettings
 
         fs, _ = self._split(path)
-        self._ensure_container(fs)
+        if fs != self.legacy_fs and not self._ensure_container(fs):
+            raise PermissionError(f"cannot create container {fs}")
         self._client(path).upload_data(data, overwrite=True,
                                        content_settings=ContentSettings(content_type=content_type) if content_type else None)
 

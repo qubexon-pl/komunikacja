@@ -111,6 +111,68 @@ def test_adls_reads_old_paths_from_the_shared_file_system():
     assert user_container(guid.upper()) == f"u-{guid}"
 
 
+class _FakeFile:
+    def __init__(self, files, key):
+        self.files, self.key = files, key
+
+    def create_file(self, **kw):
+        self.files[self.key] = b""
+
+
+class _FakeFs:
+    def __init__(self, files, fs):
+        self.files, self.fs = files, fs
+
+    def get_file_client(self, rel):
+        return _FakeFile(self.files, (self.fs, rel))
+
+
+class _FakeService:
+    """ADLS as the API sees it with Storage Blob Data Contributor only on trip-photos: new containers are refused."""
+
+    def __init__(self, may_create):
+        self.may_create, self.files, self.created = may_create, {}, []
+
+    def create_file_system(self, fs):
+        from azure.core.exceptions import HttpResponseError
+
+        if not self.may_create:
+            err = HttpResponseError(message="This request is not authorized to perform this operation using this permission.")
+            err.status_code = 403
+            raise err
+        self.created.append(fs)
+
+    def get_file_system_client(self, fs):
+        return _FakeFs(self.files, fs)
+
+
+def _adls(may_create):
+    from app.storage import AdlsStorage
+
+    adls = AdlsStorage.__new__(AdlsStorage)
+    adls.legacy_fs, adls._known, adls._denied = "trip-photos", set(), False
+    adls.service = _FakeService(may_create)
+    return adls
+
+
+def test_adls_without_rights_to_make_containers_keeps_photos_in_the_shared_file_system():
+    guid = "0b0e7f3a-9a1c-4d7e-9f00-1234567890ab"
+    adls = _adls(may_create=False)
+    stored = adls.create(f"u-{guid}/trip0001/no-place/x.jpg", "image/jpeg")
+    assert stored == f"users/u-{guid}/trip0001/no-place/x.jpg"
+    assert ("trip-photos", f"users/u-{guid}/trip0001/no-place/x.jpg") in adls.service.files
+    assert adls._split(stored) == ("trip-photos", stored)  # read, appended and deleted there later
+
+
+def test_adls_with_rights_makes_one_container_per_user():
+    guid = "0b0e7f3a-9a1c-4d7e-9f00-1234567890ab"
+    adls = _adls(may_create=True)
+    path = f"u-{guid}/trip0001/no-place/x.jpg"
+    assert adls.create(path, "image/jpeg") == path
+    assert adls.service.created == [f"u-{guid}"]
+    assert (f"u-{guid}", "trip0001/no-place/x.jpg") in adls.service.files
+
+
 def test_a_photo_keeps_the_sightseeing_place_it_was_taken_at(client):
     token = native_login(client).json()["token"]
     _trip(client, token)
@@ -185,6 +247,19 @@ def test_photo_storage_off_answers_503_so_the_app_keeps_the_photo_and_retries(cl
     client.app.state.storage = None
     r = client.post("/api/photos", json={"tripId": "trip0001", "contentType": "image/jpeg", "size": 10}, headers=bearer(token))
     assert r.status_code == 503
+
+
+def test_a_storage_error_on_a_new_photo_is_a_retryable_503_not_a_500(client):
+    token = native_login(client).json()["token"]
+    _trip(client, token)
+
+    class Broken:
+        def create(self, *a, **kw):
+            raise RuntimeError("AuthorizationPermissionMismatch")
+
+    client.app.state.storage = Broken()
+    r = client.post("/api/photos", json={"tripId": "trip0001", "contentType": "image/jpeg", "size": 10}, headers=bearer(token))
+    assert r.status_code == 503 and r.json()["code"] == "photo-storage-error"
 
 
 def test_cloud_space_is_5_gb_per_user_for_all_trips_and_the_library_lists_every_trip(client):

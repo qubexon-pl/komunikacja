@@ -78,8 +78,10 @@ Android back button (closes a dialog or menu, then goes back, then exits), statu
    Then, as an Entra admin of the database, run `database/fastapi-permissions.sql` for the identity that runs FastAPI
    (only the table rights FastAPI uses — no roles, no DDL).
 2. **Photo storage** – a StorageV2 account with *hierarchical namespace* enabled, a private file system
-   `trip-photos` (no public access, shared-key access disabled), and the role **Storage Blob Data Contributor** on that
-   file system for FastAPI's Managed Identity. Locally your own Azure sign-in needs the same role.
+   `trip-photos` (no public access, shared-key access disabled), and the role **Storage Blob Data Contributor** on the
+   **storage account** for FastAPI's Managed Identity, so the API can create one container (`u-<user guid>`) per user.
+   With the role only on `trip-photos` uploads still work, but photos go to `trip-photos/users/u-<user guid>/…` and the
+   API logs a warning. Locally your own Azure sign-in needs the same role.
 3. **Google Cloud** (OAuth consent screen + three OAuth clients in the same project):
    - *Web*: authorized redirect URI `https://<APP_BASE_URL>/api/auth/google/callback` → `GOOGLE_CLIENT_ID`/`SECRET`.
    - *Android*: package `app.podavo.voyage` and the SHA-1 of your upload key **and** of the Play App Signing key.

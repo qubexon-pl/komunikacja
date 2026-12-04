@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import uuid
 from datetime import datetime
 
@@ -18,6 +19,8 @@ from .deps import require_user
 from .favorites import normalize_favorites, trip_ids
 from .storage import photo_metadata, photo_path
 from .thumbs import make_thumb, thumb_path
+
+log = logging.getLogger("podavo.photos")
 
 router = APIRouter(prefix="/api")
 MAX_FAVORITES_BYTES = 512 * 1024
@@ -130,7 +133,12 @@ async def start_photo(request: Request, user: dict = Depends(require_user)):
              "path": photo_path(user["id"], trip_id, place_id, photo_id, TYPES[content_type]),
              "contentType": content_type, "size": size, "caption": str(body.get("caption") or "").strip()[:200], "takenAt": taken_at,
              "placeId": place_id, "placeName": place_name}
-    storage.create(photo["path"], content_type, photo_metadata(photo))
+    try:
+        # The store may put the file elsewhere (see AdlsStorage._placed); keep the path it really used.
+        photo["path"] = storage.create(photo["path"], content_type, photo_metadata(photo)) or photo["path"]
+    except Exception:
+        log.exception("Photo storage refused a new photo for user %s", user["id"])
+        raise HTTPException(503, {"error": "Kopia w chmurze jest chwilowo niedostępna.", "code": "photo-storage-error"})
     repo.create_photo(photo)
     return {"photo": _public_photo({**photo, "received": 0, "status": "uploading", "takenAt": taken, "createdAt": None}),
             "chunkSize": settings.photo_chunk_bytes}
