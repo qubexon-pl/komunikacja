@@ -6605,7 +6605,7 @@ function paintTripPage(page, f, T, head, flow, stepPanel, costs, cityBox, day, b
   if(TRIPV.map || page.querySelector('.dash-flow-map')){ mountTripMap(f,T); setTimeout(()=>TRIPMAP.map?.invalidateSize(), 220); }
   if(f.tid && FAV.user && SHARED.ok){ if(PEOPLE.key!==`${tripOwner(f)}|${f.tid}`) PEOPLE.data=null; watchPeople(f,T); } else clearInterval(PEOPLE.timer);
   if(f.tid && window.TripPhotos){
-    const box=document.getElementById('tripPhotos'); if(box) window.TripPhotos.mount(box, f.tid);
+    const box=document.getElementById('tripPhotos'); if(box) window.TripPhotos.mount(box, f.tid, {title:tripName(f)});
     const cnt=page.querySelector('[data-tp-photo-count]');
     if(cnt && window.TripPhotos.count) window.TripPhotos.count(f.tid).then(n=>{ if(n && cnt.isConnected) cnt.textContent=`${n} ${n===1?'zdjęcie':n%10>=2&&n%10<=4&&(n%100<12||n%100>14)?'zdjęcia':'zdjęć'}`; }).catch(()=>{});
   }
@@ -7342,7 +7342,7 @@ function xpPhotoCounts(tid){
 }
 function xpPhotosMount(f){
   if(!xpPhotosOn(f)) return;
-  const box=document.getElementById('xpPhotos'); if(box && box.dataset.trip!==String(f.tid)) TripPhotos.mount(box, f.tid, {places:'only'});
+  const box=document.getElementById('xpPhotos'); if(box && box.dataset.trip!==String(f.tid)) TripPhotos.mount(box, f.tid, {places:'only', title:tripName(f)});
   xpPhotoCounts(f.tid);
 }
 if(window.TripPhotos?.onChange) TripPhotos.onChange(tid=>{ if(S.sub==='trip' && TRIPV.sheet==='city' && String(findTrip(TRIPV.id)?.tid)===String(tid)) xpPhotoCounts(tid); });

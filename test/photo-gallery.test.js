@@ -58,3 +58,14 @@ test("switching trip views keeps the tabs in place instead of jumping to the top
   assert.match(app, /page\.style\.minHeight=Math\.max\(page\.offsetHeight, innerHeight\)\+'px'/);
   assert.match(read("assets/app.gallery.css"), /\.mytrips-tabs \.fav-filter > i\{flex:none\}/);
 });
+
+test("a photo on the trip page opens the same full-screen viewer, walking through that trip's photos", () => {
+  assert.match(photos, /class="pg-hit" data-photo-open=/, "every tile is a button that opens the photo");
+  assert.match(photos, /openHtml\('l:' \+ p\.id/);
+  assert.match(photos, /openHtml\('c:' \+ p\.id/);
+  assert.match(photos, /window\.PVGallery\.view\(keys, open\.dataset\.photoOpen/);
+  assert.match(gallery, /async function view\(keys, key, opts\)/);
+  assert.match(gallery, /window\.PVGallery = \{[^}]*\bview\b/);
+  assert.match(gallery, /PVUI\.layer\.enter\('photo-viewer'/, "Back and Escape close the photo, not the sheet under it");
+  assert.match(app, /TripPhotos\.mount\(box, f\.tid, \{title:tripName\(f\)\}\)/);
+});
