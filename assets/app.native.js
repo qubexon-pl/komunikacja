@@ -112,7 +112,35 @@
   };
 
   /* ---------- photos: camera or gallery ---------- */
+  // Android app: a trip photo is a link to the phone's gallery, not a copy (GalleryRefPlugin.java). The File handed to
+  // app.photos.js carries the link as galleryRef; the app keeps only a small preview and reads the photo from the
+  // gallery when it is opened. Older Android (no capture) and iOS use the Camera plugin, as before.
+  const GR = native && ON.platform === 'android' ? P.GalleryRef : null;
+  const deviceSave = () => { try{ return localStorage.getItem('pv.photos.toDevice') !== '0'; }catch(e){ return true; } };
+  const refUrl = (uri) => cap.convertFileSrc ? cap.convertFileSrc(uri) : uri;
+  async function refFile(r){
+    const blob = await (await origFetch(refUrl(r.uri))).blob();
+    const type = blob.type || r.type || 'image/jpeg';
+    const file = new File([blob], 'photo.' + ((type.split('/')[1] || 'jpg').replace('jpeg', 'jpg')), { type });
+    file.galleryRef = r.persisted ? r.uri : ''; // without a lasting grant the app keeps its own copy
+    return file;
+  }
+  ON.galleryLinks = !!GR;
+  // The whole photo from the gallery; null when it was deleted there (or can no longer be read).
+  ON.galleryRead = async (uri) => {
+    if(!GR || !uri) return null;
+    try{ const r = await origFetch(refUrl(uri)); if(!r.ok) return null; const b = await r.blob(); return b.size ? b : null; }catch(e){ return null; }
+  };
+  // uri -> still in the gallery? Photos it cannot answer for are left out.
+  ON.galleryCheck = async (uris) => { if(!GR || !uris.length) return {}; try{ return (await GR.check({ uris })).exists || {}; }catch(e){ return {}; } };
+  ON.galleryRelease = (uri) => { if(GR && uri) GR.release({ uri }).catch(() => {}); };
   ON.pickPhoto = async function(source){
+    if(GR && source !== 'camera'){ const r = await GR.pick({ multiple: false }); return r.photos && r.photos[0] ? refFile(r.photos[0]) : null; }
+    // A camera shot goes straight into the gallery; with saving turned off it stays only in the app (Camera plugin).
+    if(GR && source === 'camera' && deviceSave()){
+      try{ return await refFile(await GR.capture()); }
+      catch(e){ if(/cancel/i.test(String(e && e.message))) throw e; /* Android 9 and older: Camera plugin below */ }
+    }
     if(native && P.Camera){
       const photo = await P.Camera.getPhoto({ quality: 85, resultType: 'uri', source: source === 'camera' ? 'CAMERA' : 'PHOTOS', saveToGallery: source === 'camera' && (() => { try{ return localStorage.getItem('pv.photos.toDevice') !== '0'; }catch(e){ return true; } })(), // a camera shot also goes to the phone's gallery unless turned off in Zdjęcia z podróży
         correctOrientation: true, width: 2560 });
@@ -128,8 +156,9 @@
       input.click();
     });
   };
-  // In the browser the gallery button takes several photos at once.
-  ON.pickPhotos = function(){
+  // The gallery button takes several photos at once (in the browser, and as gallery links in the Android app).
+  ON.pickPhotos = async function(){
+    if(GR){ const r = await GR.pick({ multiple: true }); const out = []; for(const x of r.photos || []){ try{ out.push(await refFile(x)); }catch(e){} } return out; }
     return new Promise((resolve) => {
       const input = document.createElement('input');
       input.type = 'file'; input.multiple = true; input.accept = 'image/jpeg,image/png,image/webp,image/heic,image/heif';

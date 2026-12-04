@@ -60,8 +60,9 @@
       + `<figcaption class="tp-photo-busy"><span class="tp-photo-bar"><i style="width:${G.removing.get(p.key)}%"></i></span>${t('Usuwanie…', 'Removing…')}</figcaption></figure>`;
     const on = G.sel.has(p.key);
     const badge = p.risk ? `<span class="tp-photo-risk" title="${t('Tylko w tej przeglądarce', 'Only in this browser')}"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i></span>`
-      : p.cloud ? `<span class="tp-photo-cloud" title="${p.local ? t('Kopia jest w chmurze', 'Copied to the cloud') : t('Tylko w chmurze', 'Only in the cloud')}"><i class="fa-solid fa-cloud" aria-hidden="true"></i></span>` : '';
-    return `<figure class="pg-tile tp-photo${on ? ' is-sel' : ''}" data-pg-key="${esc(p.key)}"><img data-pg-img="${esc(p.key)}" alt="" decoding="async">${badge}`
+      : p.cloud ? `<span class="tp-photo-cloud" title="${p.local ? t('Kopia jest w chmurze', 'Copied to the cloud') : t('Tylko w chmurze', 'Only in the cloud')}"><i class="fa-solid fa-cloud" aria-hidden="true"></i></span>`
+      : p.gone && !p.full ? `<figcaption class="tp-photo-gone"><i class="fa-solid fa-link-slash" aria-hidden="true"></i> ${t('Usunięte z galerii', 'Deleted from gallery')}</figcaption>` : '';
+    return `<figure class="pg-tile tp-photo${on ? ' is-sel' : ''}${p.gone && !p.full && !p.cloud ? ' src-gone' : ''}" data-pg-key="${esc(p.key)}"><img data-pg-img="${esc(p.key)}" alt="" decoding="async">${badge}`
       + `<button type="button" class="pg-hit" data-pg-tile="${esc(p.key)}" ${G.select ? `aria-pressed="${on}"` : ''} aria-label="${esc(G.select ? `${t('Zaznacz', 'Select')}: ${label}` : `${t('Otwórz zdjęcie', 'Open photo')}: ${label}`)}"></button>`
       + (G.select ? `<span class="pg-check" aria-hidden="true"><i class="fa-solid fa-check"></i></span>` : '') + `</figure>`;
   }
@@ -255,7 +256,10 @@
   }
   async function showPhoto(){
     const p = V.list[V.i]; if(!p){ closeViewer(); return; }
-    const x = V.fromTrip ? null : trip(p.tripId), can = TP().canSave && TP().canSave();
+    // Only a small preview is left on this device: no cloud copy, and the whole photo is neither kept here nor in the
+    // phone's gallery (deleted there, or a browser photo whose whole file stays in the gallery or files it came from).
+    const previewOnly = p.local && !p.cloud && !p.full && (!p.ref || p.gone);
+    const x = V.fromTrip ? null : trip(p.tripId), can = TP().canSave && TP().canSave() && !previewOnly;
     const head = V.title || (V.fromTrip ? t('Zdjęcia z podróży', 'Trip photos') : tripLabel(p.tripId));
     const info = [p.placeName || p.caption, when(p.takenAt, { day: 'numeric', month: 'long', year: 'numeric' })].filter(Boolean).join(' · ');
     V.el.setAttribute('aria-label', t('Zdjęcie z podróży', 'Trip photo'));
@@ -268,6 +272,10 @@
       + (x ? `<button type="button" class="pv-act" data-pv-trip><i class="fa-solid fa-suitcase" aria-hidden="true"></i><span>${t('Podróż', 'Trip')}</span></button>` : '')
       + `<button type="button" class="pv-act danger" data-pv-del><i class="fa-regular fa-trash-can" aria-hidden="true"></i><span>${t('Usuń', 'Delete')}</span></button></div>`;
     const img = V.el.querySelector('.pv-img'), spin = V.el.querySelector('.pv-load');
+    const why = (gone) => { if(V.list[V.i] !== p || V.el.querySelector('.pv-why')) return;
+      img.closest('.pv-stage').insertAdjacentHTML('beforeend', `<p class="pv-why"><i class="fa-solid fa-${gone ? 'link-slash' : 'circle-info'}" aria-hidden="true"></i> ${gone
+        ? t('To zdjęcie usunięto z galerii telefonu. W aplikacji został tylko mały podgląd.', 'This photo was deleted from the phone gallery. Only a small preview is left in the app.')
+        : t('Aplikacja trzyma tylko mały podgląd. Całe zdjęcie jest w galerii lub plikach, z których je dodano.', 'The app keeps only a small preview. The whole photo is in the gallery or files you added it from.')}</p>`); };
     // Nothing to show (not readable on this device, cloud copy unreachable): a clear note instead of a broken picture.
     const missing = () => {
       if(V.list[V.i] !== p) return;
@@ -287,6 +295,7 @@
         img.onerror = () => { if(small){ img.onerror = missing; img.src = small; } else missing(); };
         img.src = u; if(prev) setTimeout(() => URL.revokeObjectURL(prev), 1000);
       } else if(!small) missing();
+      else if(p.local && !p.cloud) why(!!p.ref);
     }catch(e){ if(!small) missing(); }
     finally{ if(V.list[V.i] === p) spin.hidden = true; }
   }
