@@ -161,3 +161,9 @@ html.pg-open{overflow:hidden}
   .pg-layer .pg-trip-head{margin:0 -4px 4px; padding:10px 12px 8px}
   .pg-day-h{padding:0 8px}
 }
+
+/* A gallery link whose photo was deleted from the phone's gallery: the preview stays, dimmed, with a label. */
+.tp-photo.src-gone img{opacity:.55; filter:grayscale(.6)}
+.tp-photo .tp-photo-gone{position:absolute; left:0; right:0; bottom:0; padding:5px 6px; background:rgba(10,26,52,.82); color:#fff; font-size:.68rem; line-height:1.2; pointer-events:none}
+.tp-photos.compact .tp-photo .tp-photo-gone{font-size:.58rem; padding:3px 4px}
+.pv-why{position:absolute; left:16px; right:16px; bottom:20px; margin:0 auto; max-width:520px; padding:10px 14px; border-radius:12px; background:rgba(0,0,0,.6); color:rgba(255,255,255,.9); font-size:.88rem; line-height:1.35; text-align:center}

@@ -6,11 +6,12 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const photos = fs.readFileSync(path.join(__dirname, "..", "assets", "app.photos.js"), "utf8");
+const read = (f) => fs.readFileSync(path.join(__dirname, "..", f), "utf8");
 
 test("a browser camera shot is the only photo that counts as at risk until it is saved or in the cloud", () => {
   assert.match(photos, /const atRisk = \(p, saved\) => p\.source === 'camera-web' && p\.cloud !== 'done' && !saved\.has\(p\.id\);/);
   // The app's camera saves to the gallery, gallery picks are originals: both are stored as 'device'.
-  assert.match(photos, /source: source === 'camera-web' \? 'camera-web' : 'device'/);
+  assert.match(photos, /source: source === 'camera-web' \? 'camera-web' : source === 'camera-app' && !deviceSaveOn\(\) && !file\.galleryRef \? 'app-only' : 'device'/);
   assert.match(photos, /take\.dataset\.photoTake === 'camera' && !isNative\(\) \? 'camera-web' : take\.dataset\.photoTake === 'camera' \? 'camera-app' : 'device'/);
   assert.match(photos, /phone\(\) && !isNative\(\) \? 'camera-web' : phone\(\) \? 'camera-app' : 'device'/);
 });
@@ -48,4 +49,21 @@ test("photo grids show cloud photos from their small preview, never the full pho
   const account = fs.readFileSync(path.join(__dirname, "..", "assets", "app.account.js"), "utf8");
   assert.doesNotMatch(account, /\/file/);
   assert.match(account, /TripPhotos\.preview\(img\.dataset\.cloud\)/);
+});
+
+test("the app keeps only a small preview once a photo has another home (gallery link, cloud, or the file it came from)", () => {
+  assert.match(photos, /const needsBlob = \(p, saved\) => !p\.thumb \|\| \(p\.cloud !== 'done' && \(atRisk\(p, saved\) \|\| p\.source === 'app-only'/);
+  assert.match(photos, /cur\.blob = null; await putLocal\(cur\)/, "the whole photo is dropped, the preview stays");
+  assert.match(photos, /for\(const p of all\) if\(p\.blob && !needsBlob\(p, saved\)\) await slim\(p\.id\)/, "photos saved before this change are slimmed too");
+  assert.match(photos, /window\.ONWARD\.galleryRead\(p\.ref\)/, "the viewer reads the whole photo from the gallery link");
+  assert.match(photos, /Usunięte z galerii/, "a photo deleted from the gallery says so on its tile");
+});
+
+test("Android app: gallery photos and camera shots are links to the gallery, through GalleryRefPlugin", () => {
+  const native = read("assets/app.native.js"), plugin = read("android/app/src/main/java/app/podavo/voyage/GalleryRefPlugin.java");
+  assert.match(read("android/app/src/main/java/app/podavo/voyage/MainActivity.java"), /registerPlugin\(GalleryRefPlugin\.class\)/);
+  assert.match(plugin, /takePersistableUriPermission/);
+  assert.match(plugin, /MediaStore\.ACTION_IMAGE_CAPTURE/);
+  assert.match(native, /file\.galleryRef = r\.persisted \? r\.uri : ''/);
+  assert.match(native, /ON\.galleryCheck = /);
 });
