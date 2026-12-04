@@ -387,6 +387,8 @@
     if(!box.isConnected) return;
     let note = null;
     const tiles = [];
+    // The whole tile opens the photo full screen (app.gallery.js), the same viewer as in „Wszystkie zdjęcia”; × stays on top.
+    const openHtml = (key, label) => `<button type="button" class="pg-hit" data-photo-open="${esc(key)}" aria-label="${esc(t('Otwórz zdjęcie', 'Open photo') + (label ? ': ' + label : ''))}"></button>`;
     const localHtml = mine.map(p => {
       const q = queue.get(p.id);
       let badge = '', cls = '';
@@ -402,10 +404,10 @@
       const tile = (html) => { tiles.push({ html, placeId: p.placeId || '', placeName: p.placeName || '', at: p.takenAt || '' }); return html; };
       if(removing.has(p.id)) return tile(`<figure class="tp-photo removing" data-id="${esc(p.id)}"><img data-local="${esc(p.id)}" alt="" decoding="async">${busyHtml(removing.get(p.id), t('Usuwanie…', 'Removing…'))}</figure>`);
       return tile(`<figure class="tp-photo ${cls}" data-id="${esc(p.id)}"><img data-local="${esc(p.id)}" decoding="async" alt="${esc(p.caption || p.placeName || t('Zdjęcie z podróży', 'Trip photo'))}">${badge}
-        <button type="button" class="tp-photo-x" data-photo-remove="${esc(p.id)}" aria-label="${t('Usuń zdjęcie z podróży', 'Remove photo from the trip')}">×</button>
-        ${!isNative() && saved.has(p.id) ? `<span class="tp-photo-saved" role="img" title="${t('Zapisano w galerii urządzenia', 'Saved to the device gallery')}" aria-label="${t('Zapisano w galerii urządzenia', 'Saved to the device gallery')}"><i class="fa-solid fa-check" aria-hidden="true"></i></span>` : ''}</figure>`);
+        ${!isNative() && saved.has(p.id) ? `<span class="tp-photo-saved" role="img" title="${t('Zapisano w galerii urządzenia', 'Saved to the device gallery')}" aria-label="${t('Zapisano w galerii urządzenia', 'Saved to the device gallery')}"><i class="fa-solid fa-check" aria-hidden="true"></i></span>` : ''}
+        ${openHtml('l:' + p.id, p.caption || p.placeName)}<button type="button" class="tp-photo-x" data-photo-remove="${esc(p.id)}" aria-label="${t('Usuń zdjęcie z podróży', 'Remove photo from the trip')}">×</button></figure>`);
     }).join('');
-    const cloudHtml = cloudOnly.map(p => (h => (tiles.push({ html: h, placeId: p.placeId || '', placeName: p.placeName || '', at: p.takenAt || p.createdAt || '' }), h))(removing.has(p.id) ? `<figure class="tp-photo removing" data-id="${esc(p.id)}"><img data-photo="${esc(p.id)}" alt="">${busyHtml(removing.get(p.id), t('Usuwanie…', 'Removing…'))}</figure>` : `<figure class="tp-photo" data-id="${esc(p.id)}"><img data-photo="${esc(p.id)}" alt="${esc(p.caption || t('Zdjęcie z podróży', 'Trip photo'))}"><span class="tp-photo-cloud" title="${t('Tylko w chmurze', 'Only in the cloud')}"><i class="fa-solid fa-cloud" aria-hidden="true"></i></span><button type="button" class="tp-photo-x" data-photo-delete="${esc(p.id)}" aria-label="${t('Usuń zdjęcie', 'Delete photo')}">×</button></figure>`)).join('');
+    const cloudHtml = cloudOnly.map(p => (h => (tiles.push({ html: h, placeId: p.placeId || '', placeName: p.placeName || '', at: p.takenAt || p.createdAt || '' }), h))(removing.has(p.id) ? `<figure class="tp-photo removing" data-id="${esc(p.id)}"><img data-photo="${esc(p.id)}" alt="">${busyHtml(removing.get(p.id), t('Usuwanie…', 'Removing…'))}</figure>` : `<figure class="tp-photo" data-id="${esc(p.id)}"><img data-photo="${esc(p.id)}" alt="${esc(p.caption || t('Zdjęcie z podróży', 'Trip photo'))}"><span class="tp-photo-cloud" title="${t('Tylko w chmurze', 'Only in the cloud')}"><i class="fa-solid fa-cloud" aria-hidden="true"></i></span>${openHtml('c:' + p.id, p.caption)}<button type="button" class="tp-photo-x" data-photo-delete="${esc(p.id)}" aria-label="${t('Usuń zdjęcie', 'Delete photo')}">×</button></figure>`)).join('');
     const noteHtml = note ? `<p class="tp-photo-note ${note.failed ? 'err' : ''}" role="status"><i class="fa-solid fa-${note.failed ? 'circle-exclamation' : 'circle-info'}" aria-hidden="true"></i> <span>${note.text}</span>${note.retry ? ` <button type="button" class="btn-ghost tp-photo-retry" data-photo-retry="all"><i class="fa-solid fa-rotate" aria-hidden="true"></i> ${t('Wyślij teraz', 'Send now')}</button>` : ''}</p>` : '';
     // Photos that would be lost with the browser's data: said first, above any upload note.
     const riskHtml = risky.length ? `<p class="tp-photo-note err" role="alert"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> <span>${en()
@@ -467,6 +469,7 @@
     if(!box) return;
     box.dataset.trip = tripId;
     if(opts && opts.places) box.dataset.places = opts.places; else if(!box.dataset.places) box.dataset.places = 'group';
+    if(opts && opts.title) box.dataset.tripName = opts.title;
     const refresh = (id) => { if(!box.isConnected){ listeners.delete(refresh); return; } if(id === tripId) render(box, tripId); };
     listeners.add(refresh);
     box.addEventListener('change', async (e) => {
@@ -476,6 +479,13 @@
       sw.disabled = true; await setCloud(sw.checked); render(box, tripId);
     });
     box.addEventListener('click', async (e) => {
+      const open = e.target.closest('[data-photo-open]');
+      if(open){
+        // Walks through the photos in the order this sheet shows them.
+        const keys = [...box.querySelectorAll('[data-photo-open]')].map(b => b.dataset.photoOpen);
+        if(window.PVGallery && window.PVGallery.view) window.PVGallery.view(keys, open.dataset.photoOpen, { title: box.dataset.tripName || '' });
+        return;
+      }
       const take = e.target.closest('[data-photo-take]');
       if(take){
         try{

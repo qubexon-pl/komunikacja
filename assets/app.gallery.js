@@ -229,15 +229,19 @@
   }
 
   /* ---------- the viewer ---------- */
-  const V = { el: null, list: [], i: 0, url: '', before: null };
-  function openViewer(key){
-    V.list = ordered(); V.i = Math.max(0, V.list.findIndex(p => p.key === key)); V.before = document.activeElement;
+  const V = { el: null, list: [], i: 0, url: '', before: null, title: '', fromTrip: false, layer: false, opening: false };
+  // From the gallery the viewer walks through what the gallery shows; from a trip (view below), through that trip's list.
+  function openViewer(key, list, opts){
+    V.list = list || ordered(); V.i = Math.max(0, V.list.findIndex(p => p.key === key)); V.before = document.activeElement;
+    V.fromTrip = !!list; V.title = (opts && opts.title) || '';
     if(!V.el){
-      V.el = document.createElement('div'); V.el.className = 'pg-viewer'; V.el.setAttribute('role', 'dialog'); V.el.setAttribute('aria-modal', 'true');
+      V.el = document.createElement('div'); V.el.className = 'pg-viewer'; V.el.setAttribute('role', 'dialog'); V.el.setAttribute('aria-modal', 'true'); V.el.setAttribute('data-pv-trap', '');
       V.el.addEventListener('click', viewerClick); V.el.addEventListener('keydown', viewerKey);
       swipe(V.el);
     }
     document.body.appendChild(V.el); document.documentElement.classList.add('pg-viewing');
+    // Over the trip's sheet: the phone's Back button and Escape close the photo first, not the sheet under it.
+    if(V.fromTrip && window.PVUI && window.PVUI.layer){ V.layer = true; window.PVUI.layer.enter('photo-viewer', () => closeViewer()); }
     showPhoto();
     requestAnimationFrame(() => { V.el.classList.add('show'); V.el.querySelector('[data-pv-close]')?.focus({ preventScroll: true }); });
   }
@@ -246,15 +250,17 @@
     V.el.classList.remove('show'); document.documentElement.classList.remove('pg-viewing');
     const el = V.el; setTimeout(() => el.remove(), 160);
     if(V.url){ URL.revokeObjectURL(V.url); V.url = ''; }
+    if(V.layer){ V.layer = false; window.PVUI.layer.leave('photo-viewer'); }
     V.before && V.before.isConnected && V.before.focus && V.before.focus({ preventScroll: true });
   }
   async function showPhoto(){
     const p = V.list[V.i]; if(!p){ closeViewer(); return; }
-    const x = trip(p.tripId), can = TP().canSave && TP().canSave();
+    const x = V.fromTrip ? null : trip(p.tripId), can = TP().canSave && TP().canSave();
+    const head = V.title || (V.fromTrip ? t('Zdjęcia z podróży', 'Trip photos') : tripLabel(p.tripId));
     const info = [p.placeName || p.caption, when(p.takenAt, { day: 'numeric', month: 'long', year: 'numeric' })].filter(Boolean).join(' · ');
     V.el.setAttribute('aria-label', t('Zdjęcie z podróży', 'Trip photo'));
     V.el.innerHTML = `<div class="pv-top"><button type="button" class="pv-btn" data-pv-close aria-label="${t('Zamknij', 'Close')}"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>`
-      + `<div class="pv-title"><strong>${esc(tripLabel(p.tripId))}</strong>${info ? `<small>${esc(info)}</small>` : ''}</div><span class="pv-count">${V.i + 1} / ${V.list.length}</span></div>`
+      + `<div class="pv-title"><strong>${esc(head)}</strong>${info ? `<small>${esc(info)}</small>` : ''}</div><span class="pv-count">${V.i + 1} / ${V.list.length}</span></div>`
       + `<div class="pv-stage"><img class="pv-img" alt="${esc(p.caption || p.placeName || t('Zdjęcie z podróży', 'Trip photo'))}"><span class="pv-load" hidden><i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i></span>`
       + (V.i > 0 ? `<button type="button" class="pv-nav prev" data-pv-go="-1" aria-label="${t('Poprzednie zdjęcie', 'Previous photo')}"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i></button>` : '')
       + (V.i < V.list.length - 1 ? `<button type="button" class="pv-nav next" data-pv-go="1" aria-label="${t('Następne zdjęcie', 'Next photo')}"><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>` : '') + `</div>`
@@ -283,6 +289,18 @@
       } else if(!small) missing();
     }catch(e){ if(!small) missing(); }
     finally{ if(V.list[V.i] === p) spin.hidden = true; }
+  }
+  // A tile in a trip's „Zdjęcia z podróży” (app.photos.js): keys are the tiles in the order the sheet shows them
+  // ('l:' + local id, 'c:' + cloud id, as in library()); a photo the list does not have yet is looked up once more.
+  async function view(keys, key, opts){
+    if(!TP() || !TP().library || V.opening || (V.el && V.el.isConnected)) return;
+    V.opening = true;
+    try{
+      const pick = (d) => d ? keys.map(k => d.photos.find(p => p.key === k)).filter(Boolean) : [];
+      let list = pick(await TP().library().catch(() => null));
+      if(!list.some(p => p.key === key)) list = pick(await TP().library({ fresh: true }).catch(() => null));
+      if(list.some(p => p.key === key)) openViewer(key, list, opts);
+    } finally { V.opening = false; }
   }
   function go(d){ const i = V.i + d; if(i < 0 || i >= V.list.length) return; V.i = i; showPhoto(); }
   async function viewerClick(e){
@@ -388,5 +406,5 @@
     G.before && G.before.isConnected && G.before.focus && G.before.focus({ preventScroll: true });
   }
   function prefetch(){ if(!G.data && !G.loading && TP() && TP().library) load(false); }
-  window.PVGallery = { section, open, close, prefetch, isOpen: () => !!(G.host && G.host.isConnected) };
+  window.PVGallery = { section, open, close, prefetch, view, isOpen: () => !!(G.host && G.host.isConnected) };
 })();
