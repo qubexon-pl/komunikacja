@@ -245,5 +245,5 @@
   function artRead(){ try{ return JSON.parse(root.localStorage?.getItem(ART_KEY)||'{}')||{}; }catch(e){ return {}; } }
   function artGet(key){ const v=artRead()[key]; return v&&Date.now()-v.at<ART_TTL?v:null; }
   function artPut(key, v){ try{ const all=artRead(); all[key]={...v, at:Date.now()}; const keys=Object.keys(all); if(keys.length>120) keys.sort((a,b)=>all[a].at-all[b].at).slice(0,keys.length-120).forEach(k=>delete all[k]); root.localStorage?.setItem(ART_KEY, JSON.stringify(all)); }catch(e){} }
-  root.PVD={km, legEstimate, stayLeg, flowTag, PAINT_FILTER, artKey, artGet, artPut, prepDefaults, prepMerge, prepCount, prepHtml, STATES, STATE_LABEL, tzOffset, todayAt, daysBetween, lifecycle, nextActions, artUrl, fallbackArt, sceneSvg, heroHtml, stateMenuHtml, nextHtml, journeyHtml, exploreHtml, secondaryHtml, supportHtml, order, esc};
+  root.PVD=Object.assign(root.PVD||{}, {km, legEstimate, stayLeg, flowTag, PAINT_FILTER, artKey, artGet, artPut, prepDefaults, prepMerge, prepCount, prepHtml, STATES, STATE_LABEL, tzOffset, todayAt, daysBetween, lifecycle, nextActions, artUrl, fallbackArt, sceneSvg, heroHtml, stateMenuHtml, nextHtml, journeyHtml, exploreHtml, secondaryHtml, supportHtml, order, esc});
 })(typeof window!=='undefined'?window:globalThis);

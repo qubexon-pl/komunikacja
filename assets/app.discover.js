@@ -177,5 +177,5 @@
     return `${chips}<ol class="near-list">${rows}</ol>${more}<small class="cs-src near-src">${esc(answer.attribution||'© OpenStreetMap contributors')} (${esc(answer.license||'ODbL')})${asOf(answer.fetchedAt,t)}</small>`;
   }
 
-  root.PVD={esc, sky, card, list, parseQuery, queryChips, aboutHtml, nearList, NEAR_CATS};
+  root.PVD=Object.assign(root.PVD||{}, {esc, sky, card, list, parseQuery, queryChips, aboutHtml, nearList, NEAR_CATS});
 })(typeof window!=='undefined'?window:globalThis);

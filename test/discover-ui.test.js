@@ -122,3 +122,13 @@ test("7b: places nearby list kinds, distance and OSM hours as given, with the OD
   assert.match(app, /fetch\('\/api\/places\/nearby\?'/);
   assert.match(app, /trNearHtml\(f,c\)/); // "W okolicy" in Transport i okolica
 });
+
+test("discovery and trip dashboard share window.PVD: loading both in page order keeps every helper", () => {
+  const context = {};
+  vm.runInNewContext(read("assets/app.discover.js"), context);
+  vm.runInNewContext(read("assets/app.dashboard.js"), context);
+  for (const fn of ["aboutHtml", "list", "parseQuery", "queryChips", "nearList", "lifecycle", "heroHtml", "flowTag"]) {
+    assert.equal(typeof context.PVD[fn], "function", fn);
+  }
+  assert.match(context.PVD.aboutHtml({ found: false }, { t: PL }), /Nie znaleźliśmy opisu/);
+});
