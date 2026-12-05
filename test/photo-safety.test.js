@@ -46,9 +46,10 @@ test("a photo the browser refuses to store is kept in memory instead of disappea
 test("photo grids show cloud photos from their small preview, never the full photo", () => {
   assert.match(photos, /window\.fetch\(`\/api\/photos\/\$\{id\}\/thumb`\)/);
   assert.doesNotMatch(photos, /\/api\/photos\/\$\{[a-zA-Z.]+\}\/file/);
+  // Konto has no photos section any more: the photos live in Moje podróże (gallery) only.
   const account = fs.readFileSync(path.join(__dirname, "..", "assets", "app.account.js"), "utf8");
   assert.doesNotMatch(account, /\/file/);
-  assert.match(account, /TripPhotos\.preview\(img\.dataset\.cloud\)/);
+  assert.doesNotMatch(account, /\/api\/photos/);
 });
 
 test("the app keeps only a small preview once a photo has another home (gallery link, cloud, or the file it came from)", () => {

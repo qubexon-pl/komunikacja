@@ -90,7 +90,7 @@
   }
   const PAINT_FILTER=`<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><filter id="pvPaint" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="0.012" numOctaves="2" seed="7" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="9" xChannelSelector="R" yChannelSelector="G" result="d"/><feGaussianBlur in="d" stdDeviation="0.7" result="b"/><feComponentTransfer in="b"><feFuncR type="discrete" tableValues="0 .18 .36 .55 .74 .9 1"/><feFuncG type="discrete" tableValues="0 .18 .36 .55 .74 .9 1"/><feFuncB type="discrete" tableValues="0 .2 .4 .6 .8 .95 1"/></feComponentTransfer></filter></svg>`;
 
-  function heroHtml({title, dest, country='', dates='', people=1, nights=0, countdown='', art='', fallback='city', base='', state, manual=false, edit=true, renaming=false, actions='', source=null, t=PL}){
+  function heroHtml({title, dest, country='', dates='', people=1, nights=0, countdown='', art='', fallback='city', base='', state, manual=false, edit=true, locked=false, renaming=false, actions='', source=null, t=PL}){
     const st=STATE_LABEL[state]||STATE_LABEL.PLANNING;
     const chips=[dates?`<span><i class="fa-regular fa-calendar" aria-hidden="true"></i> ${esc(dates)}</span>`:'', nights?`<span><i class="fa-solid fa-moon" aria-hidden="true"></i> ${esc(t(`${nights} ${nights===1?'noc':nights<5?'noce':'nocy'}`,`${nights} night${nights===1?'':'s'}`))}</span>`:'', `<span><i class="fa-solid fa-user-group" aria-hidden="true"></i> ${esc(t(`${people} ${people===1?'osoba':people<5?'osoby':'osób'}`,`${people} ${people===1?'person':'people'}`))}</span>`].filter(Boolean).join('');
     const name=renaming?`<form class="dash-rename" data-dash-rename-form><input name="title" maxlength="80" value="${esc(title)}" aria-label="${esc(t('Nazwa podróży','Trip name'))}" required><button type="submit" class="btn-grad">${esc(t('Zapisz','Save'))}</button><button type="button" class="btn-ghost" data-dash-rename-cancel>${esc(t('Anuluj','Cancel'))}</button></form>`
@@ -98,7 +98,7 @@
     const pic=art?`<img class="dash-art" src="${esc(art)}" alt="" aria-hidden="true" loading="eager" decoding="async" referrerpolicy="no-referrer">`:`<img class="dash-art" src="${esc(sceneSvg(fallback, dest))}" alt="" aria-hidden="true">`;
     return `<section class="dash-hero" aria-label="${esc(t('Podróż','Trip'))}">${PAINT_FILTER}<div class="dash-art-wrap">${pic}</div>
       <div class="dash-hero-tx">
-        <div class="dash-state"><button type="button" class="dash-chip" data-dash-state aria-haspopup="true" title="${esc(t('Etap podróży — zmień, jeśli się nie zgadza','Trip stage — change it if it is wrong'))}"><i class="fa-solid fa-circle${manual?'-dot':''}" aria-hidden="true"></i> ${esc(t(st[0],st[1]))}${manual?` · ${esc(t('ręcznie','manual'))}`:''} <i class="fa-solid fa-chevron-down" aria-hidden="true"></i></button>${countdown?`<span class="dash-count">${esc(countdown)}</span>`:''}</div>
+        <div class="dash-state">${locked?`<span class="dash-chip is-static"><i class="fa-solid fa-box-archive" aria-hidden="true"></i> ${esc(t('Archiwum','Archive'))}</span>`:`<button type="button" class="dash-chip" data-dash-state aria-haspopup="true" title="${esc(t('Etap podróży — zmień, jeśli się nie zgadza','Trip stage — change it if it is wrong'))}"><i class="fa-solid fa-circle${manual?'-dot':''}" aria-hidden="true"></i> ${esc(t(st[0],st[1]))}${manual?` · ${esc(t('ręcznie','manual'))}`:''} <i class="fa-solid fa-chevron-down" aria-hidden="true"></i></button>`}${countdown?`<span class="dash-count">${esc(countdown)}</span>`:''}</div>
         ${name}
         <p class="dash-dest"><i class="fa-solid fa-location-dot" aria-hidden="true"></i> ${esc([dest, country].filter(Boolean).join(', '))}</p>
         <div class="dash-chips">${chips}</div>
@@ -124,7 +124,7 @@
   const badge=(s,t)=>{ const m=STATUS[s]||STATUS.missing; return `<span class="dash-st st-${esc(s)}"><i class="fa-solid fa-${m[0]}" aria-hidden="true"></i> ${esc(t(m[1][0],m[1][1]))}</span>`; };
   /* Każdy odcinek to osobna karta jak w zakładkach: kafelek z ikoną, tytuł i data, strzałka — klik otwiera okno etapu
      (x.step: klucz etapu w „Całym przebiegu”). Pod kartami wyróżniony pasek „Cały przebieg podróży”. */
-  function journeyHtml({out=null, ret=null, leave='', leaveStatus='missing', mode='plane', flow='', open=false, t=PL}){
+  function journeyHtml({out=null, ret=null, leave='', leaveStatus='missing', mode='plane', flow='', open=false, locked=false, t=PL}){
     const modeIc=mode==='plane'?'plane':mode==='train'?'train':mode==='bus'?'bus':'car-side';
     const title=back=>mode==='plane'?(back?t('Lot powrotny','Return flight'):t('Lot tam','Outbound flight')):(back?t('Powrót','Return'):t('Podróż tam','Outbound'));
     const ic=back=>mode==='plane'?(back?'plane-arrival':'plane-departure'):back?'arrow-rotate-left':'arrow-right';
@@ -135,7 +135,7 @@
         <span class="dash-legmeta">${x.carrier?`<span>${esc(x.carrier)}</span>`:'<span></span>'}${badge(x.status||'missing',t)}</span></${tag}>`; };
     return `<section class="dash-journey" aria-label="${esc(t('Podróż','Journey'))}"><h4 class="dash-h">${esc(t('Twoja podróż','Your journey'))}</h4>
       <div class="dash-passcard">${leave?`<p class="dash-leave"><span class="dash-tile tone-explore"><i class="fa-solid fa-person-walking-luggage" aria-hidden="true"></i></span><span>${esc(t(`Wyjście z domu: ${leave}`,`Leave home: ${leave}`))}</span> ${badge(leaveStatus,t)}</p>`:''}${leg(out,false)}${leg(ret,true)}</div>
-      <details class="dash-flow" data-dash-flow ${open?'open':''}><summary><span class="dash-tile"><i class="fa-solid fa-route" aria-hidden="true"></i></span><span class="dash-flowtt"><b>${esc(t('Cały przebieg podróży','The whole journey'))}</b><small>${esc(t('Od wyjścia z domu do powrotu','From leaving home to coming back'))}</small></span><i class="fa-solid fa-chevron-right dash-chev" aria-hidden="true"></i></summary>${flow}</details></section>`;
+      ${locked?'':`<details class="dash-flow" data-dash-flow ${open?'open':''}><summary><span class="dash-tile"><i class="fa-solid fa-route" aria-hidden="true"></i></span><span class="dash-flowtt"><b>${esc(t('Cały przebieg podróży','The whole journey'))}</b><small>${esc(t('Od wyjścia z domu do powrotu','From leaving home to coming back'))}</small></span><i class="fa-solid fa-chevron-right dash-chev" aria-hidden="true"></i></summary>${flow}</details>`}</section>`;
   }
 
   // Plan zwiedzania — wyróżniona karta z ilustracją i liczbami z modułu Lokalne zwiedzanie.
