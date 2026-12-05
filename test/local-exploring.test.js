@@ -113,12 +113,12 @@ test("screens: three tabs, compact place cards with details, day head with setti
   plan.places.push({ id: "bbbbbb1", name: "Muzeum", day: "", priority: "must", min: 90 });
   const days = [{ value: D1, label: "czw., 3 grudnia" }, { value: D2, label: "pt., 4 grudnia" }];
   const tabs = PVP.tabsHtml("mine", { saved: 4, planned: 3 }, t);
-  for (const l of ["Odkrywaj", "Miejsca", "Plan dni"]) assert.match(tabs, new RegExp(l));
+  for (const l of ["Odkrywaj", "Miejsca do zwiedzania", "Moje miejsca", "Plan dni"]) assert.match(tabs, new RegExp(l));
   assert.doesNotMatch(tabs, /Dojazdy/);
   const html = PVP.collectionHtml(plan, { days, filter: "none", t });
   assert.match(html, /Muzeum/);
   assert.doesNotMatch(html, /Stradun/, "the filter shows only unassigned places");
-  assert.match(html, /data-xp-distribute/);
+  assert.doesNotMatch(html, /data-xp-distribute/, "no spreading over days in step 1");
   // details (priority, booking time, note) moved into the place menu → "Informacje o miejscu"
   const info = PVP.placeInfoHtml(plan.places.find((p) => p.id === "bbbbbb1"), { days, t });
   assert.match(info, /data-xp-prio="bbbbbb1" data-v="must" aria-pressed="true"/);
