@@ -3310,3 +3310,13 @@ button.ctx-dep-open:focus-visible{outline:2px solid var(--btn, #2472C8); outline
 .fav-alert-buy{display:inline-flex; align-items:center; gap:6px; padding:7px 12px !important; font-size:.8rem !important; text-decoration:none; font-weight:700}
 .fav-alert-buy i{color:var(--red)}
 .fav-alert-buy small{color:var(--ink-soft); font-weight:500; font-size:.72rem}
+
+/* Pasek dni: zapisane ceny „Zapisane · z dnia …” i przycisk „Aktualizuj” (przewijanie i kliknięcie dnia nie pytają przewoźników) */
+.ds-saved{display:flex; align-items:center; flex-wrap:wrap; gap:6px 8px; margin:6px 2px; color:var(--ink-soft); font-size:.78rem}
+.ds-saved > i{opacity:.7}
+.ds-saved-when{flex:1 1 auto; min-width:0}
+.ds-refresh{display:inline-flex; align-items:center; gap:6px; min-height:32px; padding:4px 12px; border:1px solid var(--line); border-radius:999px;
+  background:var(--bg-alt); color:var(--btn,#2472C8); font:inherit; font-weight:700; cursor:pointer}
+.ds-refresh:hover{border-color:var(--btn,#2472C8)}
+.ds-refresh:disabled{opacity:.5; cursor:progress}
+.ds-label + .ds-saved{margin-top:0}
