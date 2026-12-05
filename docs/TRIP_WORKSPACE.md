@@ -15,7 +15,7 @@ Texts use the app's `t(pl, en)` / `L2` mechanism.
 | 2 — trip dashboard | ✅ | Compact header, compact readiness, task list, one flights card, tool cards, Więcej groups, journey timeline tab, sightseeing as a tab. |
 | 3 — sightseeing planner | ✅ | Planning progress, compact day selector, day summary, compact timeline, place details sheet, add-place sheet, free time. |
 | 4 — active sightseeing | ✅ | Dedicated sightseeing mode, progress, contextual navigation, photos, replanning. |
-| 5 — validation | next | Layout, PL/EN, saved trips, persistence, AI proposals, incomplete data. |
+| 5 — validation | ✅ | Layout, PL/EN, saved trips, persistence, AI proposals, incomplete data. |
 
 ## Header and tabs
 
@@ -129,7 +129,22 @@ These were two separate journey segments, and readiness only counted one of them
 from the same fact (`tripStayMissing(T)`): the readiness item becomes "Dojazd do noclegu · Wymaga uzupełnienia ·
 brakuje odcinka do noclegu" and opens the missing leg, on the dashboard and on the My trips cards alike.
 
-## Tests
+## Validation (phase 5)
+
+- No sideways scrolling on any tab at 320, 360, 390, 430, 768, 1024 and 1440 px, and in sightseeing mode at 320/768.
+- Light, dark (also from the system setting — the workspace dark rules now follow `prefers-color-scheme` like
+  `app.css`), PL and EN.
+- Incomplete trip (no stay, no transfer, no return, no costs): readiness, tasks and tools show what is missing.
+- The Zwiedzanie tab opens on *Plan dni* when days are already planned, also when the plan loads after the first paint.
+
+## Known limitations
+
+- The country under the title comes from Polish Wikipedia facts, so in English it can stay in Polish ("Chorwacja").
+- Status chips in sightseeing mode keep their light colours in dark mode (they sit on the white/dark card and stay
+  readable).
+- The photobook action opens the trip photos; printing is not available yet.
+- "W pobliżu" in the add-place sheet starts the existing nearby search; opening hours are shown only when known.
+
 
 `test/trip-workspace.test.js` covers the readiness merge, statuses, dates, header, tabs, primary action per stage,
 readiness/tasks/flights/sightseeing/tools/More builders, the timeline, and the app wiring (tab memory, sightseeing as

@@ -7455,7 +7455,9 @@ function exploreBox(f, c, more){
   if(!XP.info.has(key) && !XP.busy.has(key) && !XP.err.has(key)) setTimeout(()=>xpLoad(c),0);
   if(FAV.user && AIP.enabled===null) aiInit();
   const ask=FAV.user && !f.shared && AIP.ask, plan=doc?expPlan(f, localKey(c)):null;
-  if(!XP.tab || (XP.tab==='ask'&&!ask) || (XP.tab==='mine'&&!doc)) XP.tab=items.length?'plan':plan?.places.length?'mine':'attr';
+  if(!XP.tab || (XP.tab==='ask'&&!ask) || (XP.tab==='mine'&&!doc)) { XP.tab=items.length||plan?.places.some(p=>p.day)?'plan':plan?.places.length?'mine':'attr'; XP.tabAuto=true; }
+  // Plan wczytuje się po pierwszym rysowaniu: dopóki użytkownik nie wybrał zakładki, zaplanowane dni otwierają „Plan dni”.
+  if(XP.tabAuto && !TRIPV.city && XP.tab!=='plan' && XP.tab!=='more' && plan?.places.some(p=>p.day)) XP.tab='plan';
   if(TRIPV.city) XP.tab='more';
   const inPlan=new Set([...(plan?plan.places:items)].map(x=>x.wiki).filter(Boolean)), byId=new Map((data?.attractions||[]).map(a=>[a.id,a]));
   const days=xpTripDays(f), save=doc?(XP.tab==='mine'?mpSaveHtml():PVP.saveHtml(EXP.state, L2)):'';
@@ -8143,7 +8145,7 @@ function xpClick(e, f){
   if(g('[data-xp-daytrip-cancel]')){ XP.tripForm=false; XP.focus=''; renderTripPage(); return true; }
   if(g('[data-xp-daytrip-remove]')){ const key=localKey(c); f.trip={...f.trip, explore:xpGroups(f.trip).filter(x=>x.city!==key)}; TRIPV.cityAt=null; saveFavorites().catch(e=>console.warn('Nie zapisano', e)); toast(L2('Usunięto wycieczkę jednodniową.','Day trip removed.')); renderTripPage(); return true; }
   if(g('[data-xp-from-cancel]')){ XP.fromEdit=''; renderTripPage(); return true; }
-  if((b=g('[data-xa-tab]'))){ XP.tab=b.dataset.xaTab; if(XP.tab!=='more' && TRIPV.city){ TRIPV.city=false; } renderTripPage(); return true; }
+  if((b=g('[data-xa-tab]'))){ XP.tab=b.dataset.xaTab; XP.tabAuto=false; if(XP.tab!=='more' && TRIPV.city){ TRIPV.city=false; } renderTripPage(); return true; }
   if((b=g('[data-xa-open]'))){ xaOpen(f,{id:b.dataset.xaOpen}); return true; }
   if((b=g('[data-xa-plan]'))){ xaOpen(f,{planId:b.dataset.xaPlan}); return true; }
   if(g('[data-xa-about]')){ openAbout({name:String(c.label).split(',')[0], lat:c.centre.lat, lon:c.centre.lon}); return true; }
