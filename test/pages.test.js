@@ -610,7 +610,7 @@ test("PKS destinations come from the towns in line names, without Rzeszów", () 
 });
 
 test("the day strip covers eight weeks either side, marks the cheapest day and days without a price", () => {
-  const context = { ymdOf: () => "2026-11-09", lastPlanDay: () => "2027-02-07", esc: (s) => s, document: { documentElement: { lang: "pl" } } };
+  const context = { ymdOf: () => "2026-11-09", lastPlanDay: () => "2027-02-07", esc: (s) => s, L2: (pl) => pl, localStorage: { getItem: () => null, setItem() {} }, document: { documentElement: { lang: "pl" }, body: { classList: { contains: () => false } } } };
   const part = (from, to) => source.slice(source.indexOf(from), source.indexOf(to));
   vm.runInNewContext(`${part("function addDays(", "// Grupy filtrów")}${part("const STRIP_DAYS=", "function centerStrip(")}function fmtDay(day){ return day.slice(8,10)+'.'+day.slice(5,7); }; this.dateStrip = dateStrip;`, context);
   const strip = context.dateStrip("plan", "2026-11-20", new Map([["2026-11-15", 452], ["2026-11-20", 722]]));
@@ -621,6 +621,22 @@ test("the day strip covers eight weeks either side, marks the cheapest day and d
   assert.match(strip, /class="ds-day  cheap" data-day="2026-11-15" data-priced="1"><em>Najtaniej<\/em>/);
   assert.match(strip, /class="ds-day on " data-day="2026-11-20" data-priced="1">/);
   assert.match(strip, /data-day="2026-11-16" data-priced="0"/); // asked for when scrolled to
+});
+
+test("saved day prices stay put: scrolling and clicking a day use them, „Aktualizuj” asks the airlines again", () => {
+  const context = { ymdOf: () => "2026-11-09", lastPlanDay: () => "2027-02-07", esc: (s) => s, L2: (pl) => pl, localStorage: { getItem: () => null, setItem() {} }, document: { documentElement: { lang: "pl" }, body: { classList: { contains: () => false } } } };
+  const part = (from, to) => source.slice(source.indexOf(from), source.indexOf(to));
+  vm.runInNewContext(`${part("function addDays(", "// Grupy filtrów")}${part("const STRIP_DAYS=", "function centerStrip(")}function fmtDay(day){ return day.slice(8,10)+'.'+day.slice(5,7); }; this.dateStrip = dateStrip;`, context);
+  const strip = context.dateStrip("plan", "2026-11-20", new Map([["2026-11-15", 452]]), "", "", null, false, new Map([["2026-11-15", "2026-11-05T07:40:00.000Z"]]));
+  assert.match(strip, /data-day="2026-11-15" data-priced="1" data-at="2026-11-05T07:40:00.000Z"/);
+  assert.match(strip, /class="ds-saved" data-saved-for="plan"/);
+  assert.match(strip, /data-strip-refresh="plan"[^>]*>.*Aktualizuj/);
+  // Scrolling asks only for days with no saved price; the button forces every visible day.
+  assert.match(source, /force\?shown:shown\.filter\(b=>b\.dataset\.priced==='0'/);
+  assert.match(source, /fillStrip\(document\.querySelector\(`#planResults \.date-strip\[data-strip="\$\{refresh\.dataset\.stripRefresh\}"\]`\), null, true\)/);
+  // A search (also a click on a day) with saved flights on the chosen days does not ask the airlines.
+  assert.match(source, /if\(P\.flights\.options\.length\)\{ P\.asked=true; P\.fetch='saved'; \}/);
+  assert.doesNotMatch(source, /Każdy widoczny dzień idzie do API/);
 });
 
 test("each category has its own page and weather refreshes every 45 minutes", () => {

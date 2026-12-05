@@ -273,14 +273,25 @@ function pairReturns(outbound, returns, back) {
   return trips.sort((a, b) => a.totalPln - b.totalPln || compareFares(a, b));
 }
 
+// When the prices of each day were saved: the oldest fetch among the day's fares (ISO), so the date strip can say
+// „Zapisane · z dnia …” and ask the airlines again only when the traveller presses „Aktualizuj”.
+function checkedAt(fares) {
+  const at = new Map();
+  for (const fare of fares) {
+    const t = new Date(fare.collectedAt).getTime();
+    if (Number.isFinite(t) && t < (at.get(fare.day) ?? Infinity)) at.set(fare.day, t);
+  }
+  return new Map([...at].map(([day, t]) => [day, new Date(t).toISOString()]));
+}
+
 // Return days from the departure day itself up to two weeks after the chosen return: the cheapest way home that day.
 function backDayPrices(outbound, returns, date, back) {
   if (!back) return [];
-  const byDay = new Map();
+  const byDay = new Map(), at = checkedAt(returns);
   for (const fare of returns) byDay.set(fare.day, Math.min(byDay.get(fare.day) ?? Infinity, fare.pricePln));
   const days = [];
   for (let day = date, last = addDays(back, STRIP_DAYS); day <= last; day = addDays(day, 1)) {
-    if (byDay.has(day)) days.push({ day, cheapest: Math.round(byDay.get(day)) });
+    if (byDay.has(day)) days.push({ day, cheapest: Math.round(byDay.get(day)), checkedAt: at.get(day) });
   }
   return days;
 }
@@ -300,12 +311,12 @@ function perAirline(outbound, returns, prices) {
 
 // Cheapest way out for each departure day two weeks either side (the return has its own strip and prices).
 function dayPrices(outbound, returns, date) {
-  const out = new Map();
+  const out = new Map(), at = checkedAt(outbound);
   for (const fare of outbound) out.set(fare.day, Math.min(out.get(fare.day) ?? Infinity, fare.pricePln));
   const days = [];
   for (let offset = -STRIP_DAYS; offset <= STRIP_DAYS; offset += 1) {
     const day = addDays(date, offset);
-    if (out.has(day)) days.push({ day, cheapest: Math.round(out.get(day)) });
+    if (out.has(day)) days.push({ day, cheapest: Math.round(out.get(day)), checkedAt: at.get(day) });
   }
   return days;
 }

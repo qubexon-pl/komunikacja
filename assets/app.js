@@ -4487,15 +4487,22 @@ function resultsFrame(id, strip, body, sorts, sort){
 function countText(n){ return n===1?'1 wynik':n%10>=2&&n%10<=4&&(n%100<10||n%100>=20)?`${n} wyniki`:`${n} wyników`; }
 // Pasek kolejnych dni: dwa tygodnie przed i po wybranym dniu; przy lotach z ceną i najtańszym dniem.
 const STRIP_DAYS=56;
-// Przewijanie paska dni (tydzień po tygodniu): dni bez ceny w bazie są sprawdzane u przewoźników; dni z ceną pokazują
-// zapisaną cenę bez pytania. Aktualne ceny sprawdzamy tylko dla wybranego na początku okresu.
+// Przewijanie paska dni (tydzień po tygodniu): ceny pobrane z API przewoźników są zapisane w bazie, więc dni z ceną
+// pokazują zapisaną cenę („Zapisane · z dnia …”) bez pytania przewoźników. Przewoźników pytamy tylko o dni bez żadnej
+// ceny, a o wszystkie widoczne dni — dopiero po kliknięciu „Aktualizuj”.
 const STRIPFILL={plan:false, back:false}, FILLED=new Map(), FILL_AGAIN_MS=30*60*1000;
-// Dni, o których ceny API przewoźników zapytaliśmy w ostatnich 30 minutach (przy przewijaniu paska albo przy
-// wyszukiwaniu): kliknięcie takiego dnia pokazuje już zapisane ceny, bez ponownego sprawdzania.
-const CHECKED=new Map();
+// Dni bez lotów, o które przewoźnicy już odpowiedzieli, nie są sprawdzane znowu przy przewijaniu przez 12 godzin
+// (także po odświeżeniu strony); „Aktualizuj” pyta o nie od razu.
+const EMPTY_AGAIN_MS=12*60*60*1000, CHECKED_STORE='rzbus.flights.checked';
+// Dni, o których ceny API przewoźników zapytaliśmy (przy przewijaniu paska albo przy wyszukiwaniu), z chwilą pytania.
+const CHECKED=(()=>{ try{ const now=Date.now(); return new Map(Object.entries(JSON.parse(localStorage.getItem(CHECKED_STORE)||'{}')).filter(([,t])=>now-t<EMPTY_AGAIN_MS)); }catch{ return new Map(); } })();
 const checkKey=(dir,P,day)=>[dir,pointParam(P.origin.points[0]),pointParam(P.dest.points[0]),flightRadius(),preferredAirport(),day].join('|');
-function markChecked(dir,P,start,end){ const now=Date.now(); for(let d=start<ymdOf(0)?ymdOf(0):start; d<=end; d=addDays(d,1)) CHECKED.set(checkKey(dir,P,d), now); if(CHECKED.size>5000) CHECKED.clear(); }
-const dayChecked=(dir,P,day)=>Date.now()-(CHECKED.get(checkKey(dir,P,day))||0)<FILL_AGAIN_MS;
+function markChecked(dir,P,start,end){
+  const now=Date.now(); for(let d=start<ymdOf(0)?ymdOf(0):start; d<=end; d=addDays(d,1)) CHECKED.set(checkKey(dir,P,d), now);
+  if(CHECKED.size>5000) CHECKED.clear();
+  try{ localStorage.setItem(CHECKED_STORE, JSON.stringify(Object.fromEntries(CHECKED))); }catch{}
+}
+const dayChecked=(dir,P,day,within=FILL_AGAIN_MS)=>Date.now()-(CHECKED.get(checkKey(dir,P,day))||0)<within;
 const TRIP_RANGE_DAYS=14; // serwer przy wyszukiwaniu sprawdza dwa tygodnie wokół wybranych dni
 function markTripChecked(P){
   const date=P.date||ymdOf(0); markChecked('out',P,addDays(date,-TRIP_RANGE_DAYS),addDays(date,TRIP_RANGE_DAYS));
@@ -4505,39 +4512,54 @@ function markTripChecked(P){
 const stripsFrozen=()=>STRIPFILL.plan||STRIPFILL.back;
 function freezeStrips(on){
   document.querySelectorAll('#planResults .date-strip').forEach(s=>{ s.classList.toggle('ds-frozen',on); s.querySelectorAll('button').forEach(b=>{ b.disabled=on; }); });
+  document.querySelectorAll('#planResults [data-strip-refresh]').forEach(b=>{ b.disabled=on; });
   document.querySelectorAll('#planForm .pl-go').forEach(b=>{ b.disabled=on; });
 }
 let stripQuiet=0;
 function wireStrips(){
   stripQuiet=Date.now()+900; // przewinięcie przy odświeżeniu strony to nie ruch użytkownika
   document.querySelectorAll('#planResults .date-strip .ds-days').forEach(box=>{
-    let t; box.addEventListener('scroll', ()=>{ if(Date.now()<stripQuiet) return; clearTimeout(t); t=setTimeout(()=>fillStrip(box.closest('.date-strip')), 400); }, {passive:true});
+    const strip=box.closest('.date-strip'); stripSavedNote(strip);
+    let t, n; box.addEventListener('scroll', ()=>{ clearTimeout(n); n=setTimeout(()=>stripSavedNote(strip), 120); if(Date.now()<stripQuiet) return; clearTimeout(t); t=setTimeout(()=>fillStrip(strip), 400); }, {passive:true});
   });
+}
+// Widoczne dni paska (od dziś): przyciski dni w oknie przewijania, także dla pozycji, do której przewija strzałka.
+function visibleDays(box, at=null){
+  const left=at??box.scrollLeft, right=left+box.clientWidth, today=ymdOf(0);
+  return [...box.querySelectorAll('.ds-day')].filter(b=>b.offsetLeft-box.offsetLeft+b.offsetWidth>left && b.offsetLeft-box.offsetLeft<right && b.dataset.day>=today);
+}
+const fmtSaved=iso=>new Date(iso).toLocaleString(isEn()?'en-GB':'pl-PL',{day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'});
+// „Zapisane · z dnia 5 gru, 14:20 · Aktualizuj”: kiedy pobrano najstarszą z cen widocznych dni.
+function stripSavedNote(strip){
+  const note=strip && document.querySelector(`#planResults .ds-saved[data-saved-for="${strip.dataset.strip}"]`); if(!note) return;
+  const stamps=visibleDays(strip.querySelector('.ds-days')).map(b=>b.dataset.at).filter(Boolean).sort();
+  const when=note.querySelector('.ds-saved-when');
+  if(when) when.textContent=stamps.length?L2(`Zapisane · z dnia ${fmtSaved(stamps[0])}`,`Saved · from ${fmtSaved(stamps[0])}`):L2('Brak zapisanych cen dla tych dni','No saved prices for these days');
 }
 // at: pozycja paska, do której właśnie przewijamy strzałką — sprawdzamy od razu ten tydzień, nie ten, który jeszcze
 // widać w trakcie przewijania; do końca sprawdzania strzałki i przewijanie są zablokowane.
-async function fillStrip(strip, at=null){
+// force („Aktualizuj”): pytamy przewoźników o każdy widoczny dzień, także z zapisaną ceną.
+async function fillStrip(strip, at=null, force=false){
   if(!strip || document.body.classList.contains('guest')) return;
   const kind=strip.dataset.strip==='back'?'back':'plan', box=strip.querySelector('.ds-days'), P=S.plan?.stages.find(x=>wantsFlights(x) && x.flights);
   if(!P || STRIPFILL[kind] || ASK_NOTES[P.fetch]) return;
-  const left=at??box.scrollLeft, right=left+box.clientWidth, today=ymdOf(0);
-  // Każdy widoczny dzień idzie do API przewoźników (także dzień z ceną tylko jednej linii albo ze starą ceną);
-  // serwer pomija tylko to, o co pytał w ostatnich 30 minutach.
-  const missing=[...box.querySelectorAll('.ds-day')].filter(b=>b.offsetLeft-box.offsetLeft+b.offsetWidth>left && b.offsetLeft-box.offsetLeft<right && b.dataset.day>=today).map(b=>b.dataset.day);
+  const dir=kind==='back'?'back':'out', shown=visibleDays(box, at);
+  // Przy przewijaniu tylko dni bez zapisanej ceny, o które przewoźnicy nie odpowiedzieli w ostatnich 12 godzinach.
+  const missing=(force?shown:shown.filter(b=>b.dataset.priced==='0' && !dayChecked(dir,P,b.dataset.day,EMPTY_AGAIN_MS))).map(b=>b.dataset.day);
   if(!missing.length) return;
   const start=missing[0], end=missing.at(-1), key=[kind,pointParam(P.origin.points[0]),pointParam(P.dest.points[0]),start,end].join('|');
-  if(Date.now()-(FILLED.get(key)||0)<FILL_AGAIN_MS) return; FILLED.set(key, Date.now());
+  if(!force && Date.now()-(FILLED.get(key)||0)<FILL_AGAIN_MS) return; FILLED.set(key, Date.now());
   STRIPFILL[kind]=true; STRIPFILL[kind+'Range']={start, end}; strip.classList.add('filling'); strip.insertAdjacentHTML('afterbegin', stripNote(kind));
   freezeStrips(true);
   box.querySelectorAll('.ds-day').forEach(b=>{ if(b.dataset.day>=start && b.dataset.day<=end) b.classList.add('ds-updating'); });
   let started=false, answered=false;
   try{
-    const r=await fetch('/api/flights/fill',{method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({origin:pointParam(P.origin.points[0]), dest:pointParam(P.dest.points[0]), start, end, dir:kind==='back'?'back':'out', prefer:preferredAirport(), radius:flightRadius()})});
+    const r=await fetch('/api/flights/fill',{method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({origin:pointParam(P.origin.points[0]), dest:pointParam(P.dest.points[0]), start, end, dir, prefer:preferredAirport(), radius:flightRadius()})});
     started=r.status===202; answered=r.ok;
   }catch(e){ console.warn('Ceny dni', e); }
   let failed=!answered;
   if(started){ for(let i=0;i<90;i++){ await new Promise(res=>setTimeout(res,2000)); const st=await fetch('/api/flights/status').then(x=>x.json()).catch(()=>null); if(!st?.running){ failed=!!st?.error; break; } } }
-  if(!failed) markChecked(kind==='back'?'back':'out', P, start, end);
+  if(!failed) markChecked(dir, P, start, end);
   STRIPFILL[kind]=false; STRIPFILL[kind+'Range']=null; STRIPFILL[kind+'Done']=Date.now();
   freezeStrips(stripsFrozen());
   if(inPlan(P)) loadTripFlights(P); else document.querySelectorAll('.ds-filling').forEach(x=>x.remove());
@@ -4548,15 +4570,16 @@ function stripNote(kind){
   if(Date.now()-(STRIPFILL[kind+'Done']||0)<3000) return `<span class="ds-filling done" role="status"><i class="fa-solid fa-check" aria-hidden="true"></i> ${L2('Ceny zaktualizowane','Prices updated')}</span>`;
   return '';
 }
-function dateStrip(kind, selected, prices, label='', min='', byAirline=null, fromMin=false){
+function dateStrip(kind, selected, prices, label='', min='', byAirline=null, fromMin=false, stamps=null){
   const first=min&&min>ymdOf(0)?min:ymdOf(0), last=lastPlanDay(), days=[];
   if(fromMin){ for(let d=first; d<=addDays(selected,STRIP_DAYS) && d<=last; d=addDays(d,1)) days.push(d); } // powrót: od dnia wylotu
   else for(let i=-STRIP_DAYS;i<=STRIP_DAYS;i++){ const d=addDays(selected,i); if(d>=first && d<=last) days.push(d); }
   const known=prices?days.map(d=>prices.get(d)).filter(p=>p!=null):[], cheapest=known.length?Math.min(...known):null;
   const name=d=>new Date(d+'T12:00:00Z').toLocaleDateString(document.documentElement.lang==='en'?'en-GB':'pl-PL',{weekday:'short', timeZone:'UTC'});
-  return `${label?`<div class="ds-label">${esc(label)}</div>`:''}<div class="date-strip ${STRIPFILL[kind]?'filling':''}${stripsFrozen()?' ds-frozen':''}" data-strip="${kind}">${stripNote(kind)}<button type="button" class="ds-arrow" data-shift="-1" aria-label="Wcześniejsze dni"${stripsFrozen()?' disabled':''}>‹</button><div class="ds-days">${days.map(d=>{ const p=prices?.get(d), cheap=p!=null&&p===cheapest;
+  const saved=prices?`<div class="ds-saved" data-saved-for="${kind}"><i class="fa-solid fa-database" aria-hidden="true"></i> <span class="ds-saved-when"></span>${document.body.classList.contains('guest')?'':`<button type="button" class="ds-refresh" data-strip-refresh="${kind}"${stripsFrozen()?' disabled':''}><i class="fa-solid fa-rotate" aria-hidden="true"></i> ${L2('Aktualizuj','Update')}</button>`}</div>`:'';
+  return `${label?`<div class="ds-label">${esc(label)}</div>`:''}${saved}<div class="date-strip ${STRIPFILL[kind]?'filling':''}${stripsFrozen()?' ds-frozen':''}" data-strip="${kind}">${stripNote(kind)}<button type="button" class="ds-arrow" data-shift="-1" aria-label="Wcześniejsze dni"${stripsFrozen()?' disabled':''}>‹</button><div class="ds-days">${days.map(d=>{ const p=prices?.get(d), cheap=p!=null&&p===cheapest;
     const upd=STRIPFILL[kind+'Range'] && d>=STRIPFILL[kind+'Range'].start && d<=STRIPFILL[kind+'Range'].end;
-    return `<button type="button" class="ds-day ${d===selected?'on':''} ${cheap?'cheap':''}${upd?' ds-updating':''}" data-day="${d}" data-priced="${p!=null?1:0}"${stripsFrozen()?' disabled':''}>${cheap?'<em>Najtaniej</em>':''}<span>${esc(name(d))}</span><b>${fmtDay(d)}</b>${prices?(byAirline?airlineDayRows(byAirline.get(d)):`<small>${p!=null?Math.round(p)+' zł':'—'}</small>`):''}</button>`; }).join('')}</div><button type="button" class="ds-arrow" data-shift="1" aria-label="Późniejsze dni"${stripsFrozen()?' disabled':''}>›</button></div>`;
+    return `<button type="button" class="ds-day ${d===selected?'on':''} ${cheap?'cheap':''}${upd?' ds-updating':''}" data-day="${d}" data-priced="${p!=null?1:0}"${p!=null&&stamps?.get(d)?` data-at="${esc(stamps.get(d))}"`:''}${stripsFrozen()?' disabled':''}>${cheap?'<em>Najtaniej</em>':''}<span>${esc(name(d))}</span><b>${fmtDay(d)}</b>${prices?(byAirline?airlineDayRows(byAirline.get(d)):`<small>${p!=null?Math.round(p)+' zł':'—'}</small>`):''}</button>`; }).join('')}</div><button type="button" class="ds-arrow" data-shift="1" aria-label="Późniejsze dni"${stripsFrozen()?' disabled':''}>›</button></div>`;
 }
 const AIRLINE_PLANE={RYANAIR:'#F1C933', WIZZ:'#7B2D8E'};
 function airlineDayRows(prices){
@@ -4595,13 +4618,15 @@ function cardFacts(card, i){ const d=card.dataset; return {card, i, leave:+d.lea
 function planPrices(){ const P=S.plan?.stages.find(x=>wantsFlights(x) && x.flights?.days); return P?new Map(P.flights.days.map(d=>[d.day,d.cheapest])):null; }
 // Ceny dnia osobno dla Ryanaira i Wizz Air, do dwóch wierszy paska dni.
 function airlinePrices(list){ return list?new Map(list.map(d=>[d.day,d.airlines||{}])):null; }
+// Kiedy pobrano zapisane ceny dnia (najstarsza z cen tego dnia).
+function dayStamps(list){ return list?new Map(list.filter(d=>d.checkedAt).map(d=>[d.day,d.checkedAt])):null; }
 function planStrip(){
   const round=plRound.checked && plBack.value && S.agency==='podroz', P=S.plan?.stages.find(x=>wantsFlights(x) && x.flights?.backDays);
   const PF=S.plan?.stages.find(x=>wantsFlights(x) && x.flights?.days);
-  const out=dateStrip('plan', plDate.value||ymdOf(0), planPrices(), round?'Wylot':'', '', airlinePrices(PF?.flights?.days));
+  const out=dateStrip('plan', plDate.value||ymdOf(0), planPrices(), round?'Wylot':'', '', airlinePrices(PF?.flights?.days), false, dayStamps(PF?.flights?.days));
   if(!round) return out;
   const back=P?new Map(P.flights.backDays.map(d=>[d.day,d.cheapest])):null;
-  return out+dateStrip('back', plBack.value, back, 'Powrót', plDate.value||ymdOf(0), airlinePrices(P?.flights?.backDays), true);
+  return out+dateStrip('back', plBack.value, back, 'Powrót', plDate.value||ymdOf(0), airlinePrices(P?.flights?.backDays), true, dayStamps(P?.flights?.backDays));
 }
 function applyPlanView(){
   const root=document.getElementById('planResults'), box=document.getElementById('planFilters'); if(!box) return;
@@ -4663,11 +4688,13 @@ async function loadTripFlights(P){
     const prefer=preferredAirport(); P.prefer=prefer;
 
   }catch(e){ console.warn('Loty', e); P.flights=null; }
-  // Najpierw ceny zapisane w bazie, a potem przy każdym wyszukiwaniu pytamy API Ryanair i Wizz Air o te dni
-  // (także gdy coś już jest zapisane: zapisana cena może być stara albo tylko jednej linii, np. sam Wizz bez Ryanaira).
+  // Ceny pobrane wcześniej z API przewoźników są zapisane w bazie: gdy wybrany dzień (i dzień powrotu) ma zapisane loty,
+  // pokazujemy je („Zapisane · z dnia …”) bez pytania przewoźników — także po kliknięciu dnia na pasku. Przewoźników
+  // pytamy tylko o dni bez zapisanych lotów; aktualne ceny pobiera przycisk „Aktualizuj” albo „Sprawdź aktualne ceny”.
   if(P.flights && !P.asked && inPlan(P)){
-    // Kliknięty dzień (i dzień powrotu) sprawdzony przed chwilą przy przewijaniu paska: ceny są aktualne, nie pytamy znowu.
-    if(dayChecked('out',P,P.date||ymdOf(0)) && (!P.round?.back || dayChecked('back',P,P.round.back))){ P.asked=true; P.fetch='fresh'; }
+    if(P.flights.options.length){ P.asked=true; P.fetch='saved'; }
+    // Dzień, o który przewoźnicy już odpowiedzieli (np. „brak lotów”) w ostatnich 30 minutach: nie pytamy znowu.
+    else if(dayChecked('out',P,P.date||ymdOf(0)) && (!P.round?.back || dayChecked('back',P,P.round.back))){ P.asked=true; P.fetch='fresh'; }
     else if(!document.body.classList.contains('guest')){ askAirlines(P); return; }
     else if(!P.flights.options.length){ P.asked=true; P.fetch='login'; }
   }
@@ -9650,6 +9677,11 @@ document.getElementById('planResults').addEventListener('change', e=>{
 });
 document.getElementById('planResults').addEventListener('click', e=>{
   if(e.target.closest('[data-clear-filters]')){ S.planView.picked={}; applyPlanView(); return; }
+  const refresh=e.target.closest('#planResults [data-strip-refresh]'); if(refresh){
+    if(refresh.disabled || stripsFrozen()) return;
+    fillStrip(document.querySelector(`#planResults .date-strip[data-strip="${refresh.dataset.stripRefresh}"]`), null, true);
+    return;
+  }
   const shift=e.target.closest('#planResults [data-shift]'); if(shift){
     if(shift.disabled || stripsFrozen()) return;
     const strip=shift.closest('.date-strip'), box=strip.querySelector('.ds-days'); const dayW=box.querySelector('.ds-day')?.offsetWidth||box.clientWidth/7;
