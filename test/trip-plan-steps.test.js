@@ -137,3 +137,37 @@ test("place details from the timeline: facts we know, actions by mode", () => {
   assert.doesNotMatch(run, /Zmień kolejność/);
   assert.match(read("assets/app.js"), /g\('\[data-tl-open\]'\)/);
 });
+
+// Faza 4: tryb zwiedzania — statusy, jedna główna akcja, opóźnienie z propozycją do potwierdzenia, kontekstowa nawigacja.
+test("active sightseeing: statuses, one main action that follows the stop, delay and a confirmable proposal", () => {
+  const { PVP } = load();
+  const p = plan(PVP);
+  p.places.push({ id: "s", name: "Sukiennice", kind: "museum", min: 60, lat: 50.0616, lon: 19.9373, day: D1, order: 1 },
+    { id: "b", name: "Barbakan", kind: "castle", min: 45, lat: 50.0655, lon: 19.9418, day: D1, order: 2, fixed: { day: D1, time: "15:00" } });
+  p.days = { [D1]: { start: "09:00", budget: 120, run: { started: 1 } } };
+  const entries = PVP.buildTimeline(p, D1, { now: 13 * 60, legs: [{ km: 0.5, min: 6 }, { km: 1, min: 12 }, { km: 0.6, min: 8 }] });
+  assert.match(PVP.activeHtml(p, D1, PVP.buildTimeline(p, D1, {}), { t }), /ds-primary" data-run-here="w"/, "no route link: I am here");
+  const gdir = () => "https://www.google.com/maps/dir/?api=1";
+  const html = PVP.activeHtml(p, D1, entries, { t, title: "Dzień 1", gdir, live: true, assistant: 'data-agent-day="x"' });
+  assert.match(html, /Tryb zwiedzania[\s\S]*Dzień 1/);
+  assert.match(html, /data-run-pause/, "leaving keeps the progress");
+  assert.match(html, /0 z 3 miejsc odwiedzone/);
+  assert.match(html, /act-st act-way[\s\S]*W drodze[\s\S]*Wawel/);
+  assert.equal((html.match(/class="ds-primary"/g) || []).length, 1);
+  assert.match(html, /ds-primary" href="https:\/\/www.google.com[\s\S]*Prowadź do miejsca/);
+  assert.match(html, /względem planu[\s\S]*data-run-replan/, "behind plan offers changes");
+  for (const n of ['data-run-view="plan"', "data-xp-mapfull", "data-xp-transit", 'data-agent-day="x"']) assert.match(html, new RegExp(`act-nav[\\s\\S]*${n}`));
+  p.places[0].arrivedAt = 1;
+  const here = PVP.activeHtml(p, D1, entries, { t, gdir });
+  assert.match(here, /act-here[\s\S]*Na miejscu/); assert.match(here, /ds-primary" data-run-visited="w"/);
+  assert.doesNotMatch(here, /act-sched/, "no delay chip outside today");
+  assert.equal(PVP.runStatus({ visited: true }, null), "done"); assert.equal(PVP.runStatus({ skipped: true }, null), "skipped");
+  const ids = PVP.trimPlan(p, D1, 50);
+  assert.equal(JSON.stringify(ids), JSON.stringify(["s"]), "skips from the end, never the current or a booked place");
+  p.places.forEach((x) => { x.visited = true; });
+  assert.match(PVP.activeHtml(p, D1, entries, { t }), /Dzień zwiedzania zakończony[\s\S]*data-run-stop/);
+  const app = read("assets/app.js");
+  for (const a of ["data-run-pause", "data-run-here", "data-run-replan", "data-run-view"]) assert.match(app, new RegExp(`g\\('\\[${a}\\]'\\)`));
+  assert.match(app, /delete r\.paused/);
+  assert.match(read("assets/app.places.js"), /Zastosuj zmiany/);
+});

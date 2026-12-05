@@ -7051,6 +7051,16 @@ function expPropose(f, c, kind){
   }
   renderTripPage();
 }
+// Za planem w trybie zwiedzania: propozycja pominięcia miejsc od końca dnia (bez rezerwacji), do potwierdzenia.
+function runReplan(f, c){
+  const key=localKey(c), plan=expPlan(f,key), day=xpActiveDay(f.trip,key), P=xpPlanCtx(f,c), {T, back}=expDayCtx(f,c,day);
+  const tl=expTimeline(f,c,plan,day,P,T,back), late=PVP.runDelay(plan, day, tl.entries), ids=PVP.trimPlan(plan, day, late);
+  if(!ids.length){ toast(L2('Nie ma czego pominąć — zostały miejsca z rezerwacją albo bieżące.','Nothing to skip — only booked or current places are left.')); return; }
+  const name=id=>plan.places.find(p=>p.id===id)?.name||'';
+  EXP.proposal={title:L2('Propozycja: krótsza reszta dnia','Proposal: a shorter rest of the day'), intro:L2(`Jesteś ok. ${PVX.fmtMin(late,L2)} za planem. Pominięte miejsca wrócą do „Moich miejsc”.`,`You are about ${PVX.fmtMin(late,L2)} behind. Skipped places go back to “My places”.`), lines:ids.map(id=>L2(`Pomiń: ${name(id)}`,`Skip: ${name(id)}`)), note:'',
+    apply:pl=>{ ids.forEach(id=>{ const p=pl.places.find(x=>x.id===id); if(p) p.skipped=true; }); }};
+  renderTripPage();
+}
 // Oś dnia z planu: odcinki z trasy (OSRM, z łodzią/promem), czas od teraz w trybie zwiedzania, linki Google.
 function expTimeline(f, c, plan, day, P, T, back){
   const items=P.items, ctx=P.ctx, home=ctx.home||ctx.centre, route=ctx.route?.legs||[];
@@ -7455,11 +7465,13 @@ function exploreBox(f, c, more){
   let next='';
   if(XP.tab==='plan' && doc){
     const day=xpActiveDay(f.trip,localKey(c)), {T, back}=expDayCtx(f,c,day), stats=PVP.dayStats(plan, day, {mins:T.mins, back});
-    const st=PVP.settingsFor(plan, day), tl=expTimeline(f,c,plan,day,P,T,back), running=stats.runStarted && edit;
+    const st=PVP.settingsFor(plan, day), tl=expTimeline(f,c,plan,day,P,T,back), running=stats.runStarted && edit && !plan.days?.[day]?.run?.paused;
     timeline=EDIT.open&&EDIT.day===day&&edit?edEditorHtml(f,c,plan,day):PVP.timelineHtml(tl.entries, {sel:XP.sel??-1, t:L2, edit, gdir:tl.gdir, run:running, photos:xpPhotosOn(f)});
-    head=save+(running?PVP.runHtml(plan, day, tl.entries, {t:L2, gdir:tl.gdir, ai:!!AIP.ask, aiBusy:!!EXP.aiBusy, proposal:EXP.proposal, photos:xpPhotosOn(f)}):PVP.dayPanelHtml(plan, day, stats, {days, edit, t:L2, proposal:EXP.proposal, ai:!!(AIP.agent||AIP.ask), aiBusy:!!(EXP.aiBusy||AGENT.busy), next:days[days.findIndex(d=>d.value===day)+1]?.value||''}))
+    const di=days.findIndex(d=>d.value===day), runTitle=st.title||(di>=0?L2(`Dzień ${di+1} · ${days[di].label}`,`Day ${di+1} · ${days[di].label}`):'');
+    head=save+(running?PVP.activeHtml(plan, day, tl.entries, {t:L2, title:runTitle, gdir:tl.gdir, ai:!!AIP.ask, aiBusy:!!EXP.aiBusy, proposal:EXP.proposal, photos:xpPhotosOn(f), live:day===ymdOf(0), assistant:AIP.agent?`data-agent-day="${esc(day)}"`:AIP.ask?'data-xa-tab="ask"':''}):PVP.dayPanelHtml(plan, day, stats, {days, edit, t:L2, proposal:EXP.proposal, ai:!!(AIP.agent||AIP.ask), aiBusy:!!(EXP.aiBusy||AGENT.busy), next:days[days.findIndex(d=>d.value===day)+1]?.value||''}))
       +(EXP.settings?`<div class="xp-modal xp-set-modal" role="dialog" aria-modal="true" aria-label="${esc(L2('Ustawienia dnia','Day settings'))}"><div class="xp-modal-box"><div class="xp-set-head"><h4>${esc(L2('Ustawienia dnia','Day settings'))}</h4><button type="button" class="xp-set-x" data-xp-settings-close aria-label="${esc(L2('Zamknij bez zapisywania','Close without saving'))}"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>${PVP.settingsHtml(st, {scope:'day', t:L2, hotel:f.trip.hotel?.name||'', count:edit?stats.count:0})}</div></div>`:'');
     // „Dokąd dalej?”: z ostatniego miejsca dnia (albo ze startu), tylko miejsca jeszcze bez dnia.
+    if(running){ const rest=PVP.dayPlaces(plan, day).filter(p=>!p.visited&&!p.skipped), here=rest[0]||null, st0=P.ctx.first||P.ctx.home||P.ctx.centre; XP.addCtx={from:here?.lat!=null?here:st0, fromLabel:here?.name||st0?.label||'', mode:st.mode, day}; }
     if(!running && !(EDIT.open&&EDIT.day===day)){
       const list=PVP.dayPlaces(plan, day), last=[...list].reverse().find(p=>p.lat!=null), st0=P.ctx.first||P.ctx.home||P.ctx.centre;
       const startLabel=tl.entries[0]?.label||st0?.label||L2('Nocleg','Your stay');
@@ -8076,8 +8088,13 @@ function xpClick(e, f){
     if((b=g('[data-xp-unskip]'))){ expChange(f,c,pl=>{ const p=pl.places.find(x=>x.id===b.dataset.xpUnskip); if(p){ delete p.skipped; p.order=PVP.dayPlaces(pl,p.day).length; } }); return true; }
     // Tryb zwiedzania
     const day=()=>xpActiveDay(f.trip,localKey(c)), run=pl=>{ const d=day(); pl.days[d]={...(pl.days[d]||{})}; pl.days[d].run={...(pl.days[d].run||{})}; return pl.days[d].run; };
-    if(g('[data-run-start]')){ expChange(f,c,pl=>{ const r=run(pl); if(!r.started||r.done){ r.started=Date.now(); delete r.done; } }); setTimeout(()=>document.querySelector('#tripPage .run')?.scrollIntoView({behavior:'smooth', block:'start'}),60); return true; }
+    if(g('[data-run-start]')){ expChange(f,c,pl=>{ const r=run(pl); delete r.paused; if(!r.started||r.done){ r.started=Date.now(); delete r.done; } }); setTimeout(()=>document.querySelector('#tripPage .run')?.scrollIntoView({behavior:'smooth', block:'start'}),60); return true; }
     if(g('[data-run-stop]')){ expChange(f,c,pl=>{ run(pl).done=true; }); return true; }
+    // Tryb zwiedzania (faza 4): wyjście bez kończenia dnia (postęp zostaje), „jestem na miejscu”, plan, propozycja przy opóźnieniu.
+    if(g('[data-run-pause]')){ expChange(f,c,pl=>{ run(pl).paused=true; }); toast(L2('Postęp zapisany — wrócisz przyciskiem „Kontynuuj zwiedzanie”.','Progress saved — come back with “Continue sightseeing”.')); return true; }
+    if((b=g('[data-run-here]'))){ expChange(f,c,pl=>{ const p=pl.places.find(x=>x.id===b.dataset.runHere); if(p) p.arrivedAt=Date.now(); }); return true; }
+    if(g('[data-run-view]')){ document.querySelector('#tripPage .xp-tl')?.scrollIntoView({behavior:'smooth', block:'start'}); return true; }
+    if(g('[data-run-replan]')){ runReplan(f,c); return true; }
     // „Gotowe”: dzień zakończony (zwiedzony) — ptaszek przy dniu; drugie kliknięcie cofa.
     if(g('[data-day-done]')){ let on=false; expChange(f,c,pl=>{ const r=run(pl); on=!r.done; if(on) r.done=true; else delete r.done; }); toast(on?L2('Dzień oznaczony jako zakończony.','Day marked as done.'):L2('Dzień znów w planie.','The day is back in the plan.')); return true; }
     if((b=g('[data-run-visited]'))){ expChange(f,c,pl=>{ const p=pl.places.find(x=>x.id===b.dataset.runVisited); if(p){ p.visited=true; p.visitedAt=Date.now(); } }); toast(L2('Odwiedzone ✓','Visited ✓')); return true; }

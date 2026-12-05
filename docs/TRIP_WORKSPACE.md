@@ -14,7 +14,7 @@ Texts use the app's `t(pl, en)` / `L2` mechanism.
 | 1 — shared foundations | ✅ | `PVW` components (header, sticky header, tabs, readiness, tasks, primary action, journey summary, sightseeing summary, tool card, More groups, timeline), tokens reused from `--pv-*`, trip tabs. |
 | 2 — trip dashboard | ✅ | Compact header, compact readiness, task list, one flights card, tool cards, Więcej groups, journey timeline tab, sightseeing as a tab. |
 | 3 — sightseeing planner | ✅ | Planning progress, compact day selector, day summary, compact timeline, place details sheet, add-place sheet, free time. |
-| 4 — active sightseeing | next | Dedicated sightseeing mode, progress, contextual navigation, photos, replanning. |
+| 4 — active sightseeing | ✅ | Dedicated sightseeing mode, progress, contextual navigation, photos, replanning. |
 | 5 — validation | next | Layout, PL/EN, saved trips, persistence, AI proposals, incomplete data. |
 
 ## Header and tabs
@@ -88,6 +88,26 @@ visited places (marked in sightseeing mode) and the rest of the plan, read-only.
   nearest first, with an estimated time and a "Daleko" warning above ~45 min on foot.
 - **Free time** (`PVP.freeTimeHtml`) is a card in the day, with a proposal the user previews before saving.
 - Categories: `food` is now "Posiłek"; new `sight`, `cafe`, `walk`, `rest`, `transport`.
+
+### Tryb zwiedzania (phase 4)
+
+`PVP.activeHtml` replaces the day summary while a day is being explored (the state lives in the plan document:
+`days[day].run.started/paused/done/breaks`, `place.arrivedAt/visited/skipped`, so it survives reloads and devices).
+
+- **Header**: "Tryb zwiedzania · Dzień 1 · sob., 12 czerwca" and ✕, which only pauses (progress kept; the day summary
+  then offers *Kontynuuj zwiedzanie*). *Zakończ zwiedzanie na dziś* ends the day.
+- **Progress**: bar, "2 z 5 miejsc odwiedzone · 1 pominięte" and, for today only, *Zgodnie z planem* or
+  "+40 min względem planu" (the rest of the day recalculated from now vs. start + time for sightseeing).
+- **Next stop card** with a status (Zaplanowane · W drodze · Na miejscu · Odwiedzone · Pominięte), planned times,
+  category and the way there, and **one primary action**: *Prowadź do miejsca* while on the way (or *Jestem na
+  miejscu* without a route link), *Oznacz jako odwiedzone* once there. Secondary: I am here, photo, +15 min, break,
+  skip, add a place (the phase 3 sheet, from the current stop).
+- **Replanning**: 15 min or more behind shows *Zaproponuj zmiany* (skip places from the end of the day, never the
+  current one or a booked one, lower priority first) and, when available, *Przelicz z AI*. Both are proposals that
+  change nothing until **Zastosuj zmiany**.
+- **Contextual navigation** Plan · Mapa · Transport · Asystent (assistant only when available). On phones and
+  tablets it replaces the app's bottom menu while the view is open; on desktop it sits at the bottom of the card.
+- Planning-only elements (progress line, unassigned places, "add to the trip", own place) are hidden in this mode.
 
 ## Więcej
 

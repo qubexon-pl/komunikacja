@@ -296,3 +296,49 @@ button.ds-m{cursor:pointer}
 .mp-act.mp-go i{color:#fff!important}
 @media (max-width:400px){ .ds-days .xa-dayc{padding-top:12px} .ds-days .xa-daydone{top:2px; right:4px; font-size:.56rem} .ds-days .xa-daypart{top:4px; right:5px} }
 @media (max-width:360px){ .ds-m{grid-template-columns:1fr} .ds-m i{display:none} }
+
+/* ======================= Faza 4: tryb zwiedzania (ActiveSightseeingView) ======================= */
+.run.act{gap:12px; padding:14px; background:linear-gradient(160deg,var(--pv-navy,#173B65),#0F2A4A)}
+.act-head{display:flex; align-items:flex-start; justify-content:space-between; gap:10px}
+.act-head small{display:inline-flex; align-items:center; gap:6px; font-size:.76rem; font-weight:700; letter-spacing:.02em; color:var(--pv-gold,#F4C75E); text-transform:uppercase}
+.act-head h4{margin:2px 0 0; font-size:1.1rem; color:#fff}
+.act-x{flex:none; display:grid; place-items:center; width:44px; height:44px; border-radius:50%; border:0; background:rgba(255,255,255,.14); color:#fff; font-size:1.05rem; cursor:pointer}
+.act-prog{display:grid; gap:6px}
+.act-prog .run-prog{height:8px}
+.act-progtx{margin:0; display:flex; flex-wrap:wrap; align-items:center; gap:4px 8px; font-size:.86rem; color:rgba(255,255,255,.9)}
+.act-sched{display:inline-flex; padding:2px 8px; border-radius:99px; background:rgba(25,155,112,.25); color:#BDF0D6; font-size:.76rem; font-weight:700}
+.act-sched.late{background:rgba(233,162,59,.25); color:#FFD98A}
+.act-card{display:grid; gap:8px; padding:14px; border-radius:14px; background:#fff; color:var(--ink,#17233A)}
+[data-theme="dark"] .act-card{background:#1B2638; color:#E8EEF7}
+.act-ctop{display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap}
+.act-ctop small{font-size:.8rem; color:var(--ink-soft); font-weight:600}
+.act-st{display:inline-flex; align-items:center; gap:5px; padding:3px 9px; border-radius:99px; font-size:.76rem; font-weight:800}
+.act-planned{background:#EEF2F7; color:#3D4B63} .act-way{background:#E6F0FB; color:#1E5FA8} .act-here{background:#E4F6EE; color:#137A55}
+.act-done .act-st,.act-st.act-done{background:#E4F6EE; color:#137A55} .act-skipped{background:#F3EFE6; color:#7A6440}
+.act-card h5{margin:0; font-size:1.25rem; font-weight:800}
+.act-name{all:unset; cursor:pointer; color:inherit} .act-name:hover{text-decoration:underline} .act-name:focus-visible{outline:3px solid var(--pv-accent); outline-offset:2px; border-radius:4px}
+.act-meta{margin:0; font-size:.86rem; color:var(--ink-soft); display:flex; flex-wrap:wrap; align-items:center; gap:4px}
+.act-card .ds-primary{text-decoration:none}
+.act-sec{display:flex; gap:6px; overflow-x:auto; scrollbar-width:none; padding-bottom:2px}
+.act-sec::-webkit-scrollbar{display:none}
+.act-b{flex:none; display:inline-flex; align-items:center; gap:6px; min-height:40px; padding:0 12px; border-radius:99px; border:1px solid var(--line); background:var(--bg-alt); color:var(--ink); font-size:.82rem; font-weight:700; cursor:pointer}
+.act-b i{color:var(--pv-accent)}
+.act-b:focus-visible,.act-x:focus-visible,.act-nav button:focus-visible{outline:3px solid var(--pv-gold,#F4C75E); outline-offset:2px}
+.act-late{display:grid; gap:8px; padding:12px; border-radius:12px; background:rgba(233,162,59,.18); color:#FFE3A8}
+.act-late p{margin:0; font-size:.88rem; font-weight:600}
+.act-late-b{display:flex; flex-wrap:wrap; gap:6px}
+.act-late .btn-ghost{min-height:40px; background:rgba(255,255,255,.12); color:#fff; border:1px solid rgba(255,255,255,.3)}
+.run.act .xp-proposal{background:#fff; color:var(--ink); border-radius:12px}
+.act-done .act-card{justify-items:center; text-align:center} .act-big{font-size:2rem} .act-done .act-card p{margin:0}
+.act-nav{display:grid; grid-template-columns:repeat(auto-fit,minmax(0,1fr)); gap:4px; padding:4px; border-radius:14px; background:rgba(255,255,255,.1)}
+.act-nav button{display:grid; justify-items:center; gap:2px; min-height:52px; padding:6px 2px; border:0; border-radius:10px; background:none; color:#fff; font-size:.74rem; font-weight:700; cursor:pointer}
+.act-nav button i{font-size:1.05rem; color:var(--pv-gold,#F4C75E)}
+.act-nav button:hover{background:rgba(255,255,255,.12)}
+/* telefon/tablet: w trybie zwiedzania kontekstowa nawigacja zastępuje dolne menu aplikacji */
+@media (max-width:1023px){
+  body:has(#tripPage .act) .bottom-nav{display:none !important}
+  .act-nav{position:fixed; left:0; right:0; bottom:0; z-index:60; border-radius:0; padding:6px 8px calc(6px + env(safe-area-inset-bottom)); background:var(--pv-navy,#173B65); box-shadow:0 -6px 20px rgba(10,20,40,.25)}
+  body:has(#tripPage .act) #tripPage{padding-bottom:72px}
+}
+/* w trybie zwiedzania widok skupia się na dniu: bez postępu planowania i elementów edycji planu */
+#tripPage:has(.run.act) :is(.ps-prog,.ps-unas,.xa-trip,.xa-own,.xp-save,.xa-tabs.xp-tabs){display:none}
