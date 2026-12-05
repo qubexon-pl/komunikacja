@@ -581,3 +581,55 @@ a.xa-mapbtn{display:grid; place-items:center; text-decoration:none}
   .xp-set-modal{place-items:stretch center}
   .xp-set-modal .xp-modal-box{height:100%; max-height:none; border-radius:0 0 18px 18px; box-shadow:none}
 }
+
+/* ===== Plan podróży w dwóch krokach: 1. Miejsca do zwiedzania → 2. Plan dni (podróż dnia: skąd → dokąd) ===== */
+.ps-steps{display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); align-items:stretch; gap:6px; margin:0 0 10px}
+.ps-step{display:flex; align-items:center; gap:10px; min-width:0; padding:10px 12px; border:1px solid var(--card-border, #dbe3ee); border-radius:14px; background:var(--bg, #fff); color:var(--ink); text-align:left; cursor:pointer}
+.ps-step .ps-n{flex:none; width:28px; height:28px; display:grid; place-items:center; border-radius:50%; background:var(--bg-alt, #eef2f7); color:var(--ink-soft); font-weight:700; font-size:.85rem}
+.ps-step .ps-tx{display:grid; min-width:0; line-height:1.2}
+.ps-step .ps-tx b{font-size:.9rem; overflow-wrap:anywhere}
+.ps-step .ps-tx small{color:var(--ink-soft); font-size:.74rem; overflow-wrap:anywhere}
+.ps-step .ps-ic{margin-left:auto; color:var(--ink-soft); opacity:.6}
+.ps-step.on{border-color:var(--navy, #1e3a6e); box-shadow:0 0 0 1px var(--navy, #1e3a6e) inset; background:color-mix(in srgb, var(--navy, #1e3a6e) 5%, var(--bg, #fff))}
+.ps-step.on .ps-n{background:var(--navy, #1e3a6e); color:#fff}
+.ps-sep{align-self:center; color:var(--ink-soft); font-size:.8rem; opacity:.6}
+@media (max-width:480px){ .ps-step{padding:8px 9px; gap:7px} .ps-step .ps-ic{display:none} .ps-step .ps-tx b{font-size:.84rem} .ps-step .ps-n{width:24px; height:24px; font-size:.78rem} }
+.ps-subs{margin-bottom:10px}
+.xa-pickall{display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; margin:6px 0 8px; color:var(--ink-soft); font-size:.86rem}
+.mp-own{display:grid; gap:8px; margin:14px 0 6px; padding-top:12px; border-top:1px dashed var(--line, #dbe3ee)}
+.mp-ownh{margin:0; font-size:.9rem}
+.mp-ownbtns{display:flex; flex-wrap:wrap; gap:8px}
+.mp-ownbtns .xa-addform{flex:1 1 100%}
+.mp-dayref{color:var(--navy, #1e3a6e); font-weight:600}
+.mp-toplan{display:flex; align-items:center; justify-content:center; gap:8px}
+/* Plan dni: nagłówek dnia i działania dnia */
+.jr-head .jr-date{font-weight:500; color:var(--ink-soft); font-size:.86rem}
+.jr-head .jr-ok{font-size:.78rem; font-weight:600; color:#2E7D4F; white-space:nowrap}
+.jr-acts{display:flex; flex-wrap:wrap; gap:8px}
+.jr-acts>button{flex:1 1 150px; display:inline-flex; align-items:center; justify-content:center; gap:6px; min-height:40px}
+/* „Dokąd dalej?”: kolejny cel dnia z czasem dojścia */
+.jr-next{display:grid; gap:8px; margin:10px 0; padding:12px; border:1px solid var(--card-border, #dbe3ee); border-radius:14px; background:var(--bg, #fff)}
+.jr-from,.jr-to{display:flex; align-items:center; gap:10px}
+.jr-step{flex:none; width:28px; height:28px; display:grid; place-items:center; border-radius:50%; background:var(--navy, #1e3a6e); color:#fff; font-weight:700; font-size:.85rem}
+.jr-from .jr-step{background:#E8692E}
+.jr-ctx{display:grid; min-width:0; line-height:1.25}
+.jr-ctx small{color:var(--ink-soft); font-size:.78rem}
+.jr-ctx b{overflow-wrap:anywhere}
+.jr-from .xa-linkbtn{margin-left:auto}
+.jr-from{padding-bottom:8px; border-bottom:1px dashed var(--line, #dbe3ee)}
+.jr-cands{list-style:none; margin:0; padding:0; display:grid; gap:6px}
+.jr-cand{width:100%; display:flex; align-items:center; gap:10px; padding:8px 10px; border:1px solid var(--card-border, #dbe3ee); border-radius:12px; background:var(--bg, #fff); color:var(--ink); text-align:left; cursor:pointer}
+.jr-cand:hover,.jr-cand:focus-visible{border-color:var(--navy, #1e3a6e)}
+.jr-cand .jr-ctx small i{margin-right:2px}
+.jr-plus{margin-left:auto; flex:none; width:32px; height:32px; display:grid; place-items:center; border-radius:50%; background:var(--navy, #1e3a6e); color:#fff}
+.jr-more{justify-self:start}
+.jr-none{margin:0}
+.jr-done{margin:4px 0 12px}
+.jr-done .btn-grad{width:100%; display:flex; align-items:center; justify-content:center; gap:8px; min-height:46px}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) .ps-step, :root:not([data-theme="light"]) .jr-next, :root:not([data-theme="light"]) .jr-cand{background:transparent} }
+:root[data-theme="dark"] .ps-step, :root[data-theme="dark"] .jr-next, :root[data-theme="dark"] .jr-cand{background:transparent}
+/* Pasek filtrów „Moich miejsc” ma tę samą klasę co pasek miejsca na zdjęcia (app.gallery.css): tu nie jest paskiem. */
+.xa .mp-bar{display:flex; height:auto; border-radius:0; background:none; overflow:visible; box-shadow:none}
+.xa .mp-bar i{display:inline-block; height:auto; border-radius:0; background:none; transition:none}
+:root[data-theme="dark"] .xa .mp-bar{background:none}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) .xa .mp-bar{background:none} }

@@ -1,0 +1,40 @@
+# Plan podróży w dwóch krokach
+
+The city's sightseeing plan is two steps instead of four tabs.
+
+## 1. Miejsca do zwiedzania
+
+Sub-tabs **Odkrywaj · Zapytaj Podavo AI · Moje miejsca**.
+
+* **Odkrywaj**: Wikipedia attractions, nearby places and the whole country, as before. Each row has **Wybierz**
+  (chosen rows show **Wybrane**). **Wybierz wszystkie (n)** saves every place on the list as it is shown
+  (kind filter, "Pokaż więcej") to Moje miejsca, up to 120 places a plan.
+* **Zapytaj Podavo AI**: the city Q&A. A suggested place is saved to Moje miejsca, without a day.
+* **Moje miejsca**: one list of the chosen places, with filters, selection to remove, and the ⋯ menu (visit time,
+  details, map, remove). A place already in a day plan says which day. No day groups, no "Rozplanuj na dni",
+  no "Zaplanuj dni z AI" and no day actions here. **Coś spoza listy?** adds an own place (name, address or map
+  link, saved without a day) or a **day trip to another city** (its own plan, as before). **Dalej: Plan dni**.
+
+## 2. Plan dni
+
+Day chips as before; a day marked ready gets a tick. Each day is a journey:
+
+* Day head: date, hours, visit and travel time, free time, conflicts, the settings gear (start, end, pace, walking
+  or car), and the day's three actions: **Rozpocznij zwiedzanie**, **Komunikacja lokalna** (Transport i okolica)
+  and **Wygeneruj plan z AI**.
+* **Skąd** (an empty day): the start, the stay by default; "Zmień" opens the day settings.
+* **Dokąd / Dokąd dalej?**: the places from Moje miejsca that are not planned on any day, nearest first, each with
+  an estimated walking (or driving) time and distance from the last point. Picking one adds it to the day; the
+  timeline then shows the legs with times (route along streets when available, otherwise "≈ szacunek").
+  A place planned on one day is never offered for another day.
+* **Zmień kolejność lub usuń** opens the existing day editor (reorder, shortest order, take off the day).
+* **Dzień N gotowy — dalej: Dzień N+1** marks the day ready (`plan.days[day].ready`) and opens the next day;
+  on the last day it finishes the plan.
+
+## AI for one day
+
+"Wygeneruj plan z AI" opens the AI agent (`docs/AI_PLAN_AGENT.md`) with only that day ticked. Places planned on
+other days are not sent to the agent (neither as the traveller's places nor as attractions), and when the
+proposal is applied a place that is on another day stays there. Without the agent configured, the button uses
+the AI day planner (`/api/ai/day-plan`, scope `day`: this day's places plus the unplanned ones).
+The "Wygeneruj cały plan z AI" banner above the tabs is gone.

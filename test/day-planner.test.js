@@ -60,5 +60,6 @@ test("the app asks for all days, one day or the rest of today, and shows a propo
   assert.match(app, /fetch\('\/api\/ai\/day-plan'/);
   assert.match(app, /EXP\.proposal=expAiProposal\(/);
   assert.match(app, /PVP\.optimise\(list, start\)/, "the order inside a day is the app's, not the model's");
-  for (const scope of ["all", "day", "rest"]) assert.match(places, new RegExp(`aiButton\\('${scope}'`));
+  for (const scope of ["day", "rest"]) assert.match(places, new RegExp(`aiButton\\('${scope}'`));
+  assert.match(app, /if\(!AIP\.agent\)\{ expAiPlan\(f,c,'day'\)/, "without the agent, a day's AI button uses the day planner");
 });
