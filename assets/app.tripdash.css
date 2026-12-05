@@ -196,3 +196,103 @@ button.tw-tl-row:hover{background:var(--soft)}
   :root:not([data-theme="light"]) .tw-ti.tone-danger{background:#3d2020; color:#FFB4B4} :root:not([data-theme="light"]) .tw-row.danger b{color:#FFB4B4}
 }
 @media (prefers-reduced-motion: reduce){ .tw *{transition:none!important} }
+
+/* ======================= Faza 3: plan zwiedzania (Plan dni) ======================= */
+/* postęp planowania — jedna linia zamiast dwóch dużych kart kroków */
+.ps-prog{display:flex; align-items:center; justify-content:space-between; gap:6px 12px; flex-wrap:wrap; margin:0 0 6px; font-size:.9rem; color:var(--ink)}
+.ps-progtx{display:inline-flex; align-items:center; gap:6px; font-weight:700}
+.ps-progtx > .fa-circle-check{color:var(--success,#199B70)}
+.ps-progtx small{font-weight:600; color:var(--ink-soft)}
+.ps-one .ps-n{display:inline-grid; place-items:center; width:22px; height:22px; border-radius:50%; background:var(--pv-navy); color:#fff; font-size:.72rem; font-weight:800}
+.ps-edit{font-weight:700; white-space:nowrap}
+.ps-unas{display:flex; align-items:center; justify-content:space-between; gap:4px 10px; flex-wrap:wrap; margin:0 0 10px; padding:8px 10px; border-radius:10px; background:#FFF6E5; color:#7A4E00; font-size:.86rem; font-weight:600}
+.ps-unas-acts{display:inline-flex; gap:12px}
+.ps-unas .xa-linkbtn{font-weight:700; text-decoration:none; color:var(--red,#2878D0); min-height:36px}
+.ps-ai i{color:#B98A1E}
+[data-theme="dark"] .ps-unas{background:#3a3020; color:#FFD98A}
+.xa-linkbtn{text-decoration:none}
+
+/* wybór dnia: zwarte, wszystkie naraz (do 5), dłuższe podróże przewijane */
+.xa-days.ds-days{display:grid; grid-template-columns:repeat(var(--n,4),minmax(0,1fr)); gap:6px; overflow:visible; padding:2px 0 8px}
+.xa-days.ds-days.many{display:flex; overflow-x:auto}
+.ds-days .xa-dayc{min-width:0; padding:6px 4px; text-align:center; justify-items:center; border-radius:10px; min-height:48px}
+.ds-days.many .xa-dayc{min-width:72px}
+.ds-days .xa-dayc b{font-size:.82rem; white-space:nowrap}
+.ds-days .xa-dayc small{font-size:.74rem; white-space:nowrap}
+.ds-days .xa-daydone{position:absolute; top:4px; right:5px; font-size:.62rem; color:var(--success,#199B70)}
+.ds-days .xa-dayc.on .xa-daydone{color:#9FDCB3}
+.ds-days .xa-daypart{position:absolute; top:6px; right:6px; width:6px; height:6px; border-radius:50%; background:#E9A23B}
+.xa-dayplan:has(.ds-days){position:sticky; top:calc(var(--tw-top,56px) + var(--tw-bar,48px)); z-index:20; background:var(--bg-alt); margin:0 -12px; padding:4px 12px 0}
+
+/* podsumowanie dnia */
+.xp-dayhead.ds{background:none; border:0; padding:0; margin:0 0 10px; display:grid; gap:10px}
+.ds-top h4{margin:0; font-size:1.1rem; font-weight:800; color:var(--ink); display:flex; align-items:center; gap:8px; flex-wrap:wrap}
+.ds-top .jr-ok{font-size:.78rem}
+.ds-sub{margin:2px 0 0; color:var(--ink-soft); font-size:.9rem; font-weight:600}
+.ds-metrics{display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px}
+.ds-m{display:grid; grid-template-columns:auto 1fr; grid-template-rows:auto auto; column-gap:6px; align-items:center; padding:8px; border:1px solid var(--line); border-radius:10px; background:var(--bg-alt); text-align:left; color:var(--ink); min-width:0}
+.ds-m i{grid-row:1 / span 2; color:var(--ink-soft); font-size:.85rem}
+.ds-m small{font-size:.74rem; color:var(--ink-soft); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.ds-m b{font-size:.95rem; white-space:nowrap}
+button.ds-m{cursor:pointer}
+.ds-m.ds-free{border-color:#E8D29A; background:#FFF8E6}
+.ds-m.ds-free i{color:#B98A1E}
+.ds-m.ds-free:hover{border-color:#C9A13B}
+.ds-m.ds-over b{color:#A42A2A}
+[data-theme="dark"] .ds-m.ds-free{background:#3a3020; border-color:#5a4a2a}
+.ds-primary{display:flex; align-items:center; justify-content:center; gap:8px; width:100%; min-height:48px; border:0; border-radius:12px; background:var(--red,#2878D0); color:#fff; font-weight:800; font-size:.98rem; cursor:pointer}
+.ds-primary:focus-visible,.ds-tool:focus-visible,.ap-open:focus-visible,.ds-m:focus-visible{outline:3px solid var(--pv-accent); outline-offset:2px}
+.ds-tools{display:flex; gap:6px; overflow-x:auto; scrollbar-width:none}
+.ds-tools::-webkit-scrollbar{display:none}
+.ds-tool{display:grid; justify-items:center; gap:2px; flex:1 0 64px; min-height:52px; padding:6px 4px; border:1px solid var(--line); border-radius:10px; background:var(--bg-alt); color:var(--ink); font-size:.72rem; font-weight:700; cursor:pointer}
+.ds-tool i{font-size:.95rem; color:var(--pv-accent)}
+.ds-tool span{white-space:nowrap}
+.ds-tool.ds-ai{border-color:#E8D29A; background:#FFF8E6} .ds-tool.ds-ai i{color:#B98A1E}
+[data-theme="dark"] .ds-tool.ds-ai{background:#3a3020; border-color:#5a4a2a}
+
+/* oś dnia — zwarta */
+.tl-note{margin:0 0 6px; font-size:.8rem; color:var(--ink-soft)}
+.tl-note i{color:#B98A1E}
+.xp-tl.tl-compact li{grid-template-columns:44px 26px 1fr; gap:0 8px}
+.xp-tl.tl-compact li.tl-visit{grid-template-columns:44px 26px 1fr auto}
+.tl-compact .tl-dot{width:26px; height:26px; font-size:.7rem}
+.tl-compact .tl-time{font-size:.82rem; padding-top:5px}
+.tl-compact .tl-line{width:2px; background:var(--line)!important}
+.tl-compact .tl-pt .tl-body{padding:3px 0 6px}
+.tl-compact .tl-body b{font-size:.98rem; font-weight:800; color:var(--ink)}
+.tl-compact .tl-body small{font-size:.8rem; color:var(--ink-soft)}
+.tl-compact .tl-pick{border:0; background:none; text-align:left; padding:3px 4px 6px; margin:0 -4px; border-radius:8px; display:grid; min-height:44px; cursor:pointer; color:inherit}
+.tl-compact .tl-pick:hover{background:var(--soft)}
+.tl-compact .tl-cat{color:var(--c)}
+.tl-compact .tl-move .tl-body{padding:0; min-height:24px}
+.tl-mvrow{display:flex; align-items:center; gap:6px; flex-wrap:wrap; font-size:.8rem; color:var(--ink-soft)}
+.tl-mvrow .tl-mv{display:inline-flex; align-items:center; gap:5px}
+.tl-mvrow .dash-st{font-size:.7rem; padding:1px 6px}
+.tl-nav{display:inline-grid; place-items:center; width:32px; height:32px; border-radius:50%; background:var(--soft); color:var(--pv-accent); text-decoration:none}
+.tl-compact li.tl-visit.sel .tl-pick{background:var(--pv-stay-bg)}
+/* czas wolny jako element dnia */
+.ft-card{display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin:6px 0 10px; padding:10px 12px; border-radius:12px; border:1px dashed #E0C67F; background:#FFFBF0}
+.ft-ic{display:grid; place-items:center; width:34px; height:34px; border-radius:10px; background:var(--pv-explore-bg); color:var(--pv-explore-ink)}
+.ft-tx{flex:1 1 160px; display:grid} .ft-tx small{color:var(--ink-soft); font-size:.82rem}
+.ft-card .xa-linkbtn{font-weight:700; color:var(--red,#2878D0)}
+[data-theme="dark"] .ft-card{background:#2b2618; border-color:#5a4a2a}
+/* dodaj miejsce */
+.ap-open{display:flex; align-items:center; justify-content:center; gap:8px; width:100%; min-height:46px; margin:4px 0 8px; border:1.5px dashed var(--line); border-radius:12px; background:var(--bg-alt); color:var(--red,#2878D0); font-weight:800; cursor:pointer}
+.ap-open:hover{border-color:var(--red,#2878D0)}
+.ap-ref{margin:0 0 8px; font-size:.86rem; font-weight:600; color:var(--ink-soft)}
+.ap-tabs{margin:0 0 10px}
+.ap-tabs button{min-height:40px}
+.ap-list{max-height:min(52vh,460px); overflow:auto}
+.ap-far{color:#9A3412!important; font-weight:600}
+/* szczegóły miejsca */
+.pp-img{width:100%; max-height:180px; object-fit:cover; border-radius:12px; margin:0 0 8px}
+.pp-facts{display:grid; grid-template-columns:1fr 1fr; gap:6px 12px; margin:0 0 10px}
+.pp-facts div{display:grid} .pp-facts dt{font-size:.74rem; font-weight:700; color:var(--ink-soft)} .pp-facts dd{margin:0; font-size:.9rem; font-weight:600}
+.mp-act.mp-go{background:var(--red,#2878D0); color:#fff; border-color:transparent; text-decoration:none}
+@media (min-width:1024px){
+  .xa-dayplan:has(.ds-days){position:static; margin:0; padding:0; background:none}
+  .ds-tool{flex:0 0 auto; grid-auto-flow:column; gap:6px; min-height:40px; padding:0 12px; font-size:.82rem}
+}
+.mp-act.mp-go i{color:#fff!important}
+@media (max-width:400px){ .ds-days .xa-dayc{padding-top:12px} .ds-days .xa-daydone{top:2px; right:4px; font-size:.56rem} .ds-days .xa-daypart{top:4px; right:5px} }
+@media (max-width:360px){ .ds-m{grid-template-columns:1fr} .ds-m i{display:none} }

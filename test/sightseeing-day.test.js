@@ -65,7 +65,7 @@ test("the day planner asks for the day, start time, time for sightseeing and wal
   const days = [{ value: "2026-12-03", label: "czw., 3 grudnia" }, { value: "2026-12-04", label: "pt., 4 grudnia" }];
   const html = PVX.planHtml({ items: [], ctx: CTX, t, startTime: "10:00", day: { days, day: "2026-12-04", counts: { "2026-12-03": 5 }, budget: 300 } });
   assert.match(html, /data-xp-dayc="2026-12-04" aria-selected="true"/);
-  assert.match(html, /Dzień 1[\s\S]*5<\/span>/);
+  assert.match(html, /Dzień 1[\s\S]*xa-daypart/, "a day with places but not ready shows a dot, not a count");
   assert.match(html, /data-xp-time value="10:00"/);
   assert.match(html, /<option value="300" selected>5 godz.<\/option>/);
   assert.match(html, /data-xp-mode="walk" class="on"/);

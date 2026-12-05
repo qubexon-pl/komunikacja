@@ -13,7 +13,7 @@ Texts use the app's `t(pl, en)` / `L2` mechanism.
 |---|---|---|
 | 1 — shared foundations | ✅ | `PVW` components (header, sticky header, tabs, readiness, tasks, primary action, journey summary, sightseeing summary, tool card, More groups, timeline), tokens reused from `--pv-*`, trip tabs. |
 | 2 — trip dashboard | ✅ | Compact header, compact readiness, task list, one flights card, tool cards, Więcej groups, journey timeline tab, sightseeing as a tab. |
-| 3 — sightseeing planner | next | Planning progress, compact day selector, day summary, compact timeline, place details sheet, add-place sheet, free time. |
+| 3 — sightseeing planner | ✅ | Planning progress, compact day selector, day summary, compact timeline, place details sheet, add-place sheet, free time. |
 | 4 — active sightseeing | next | Dedicated sightseeing mode, progress, contextual navigation, photos, replanning. |
 | 5 — validation | next | Layout, PL/EN, saved trips, persistence, AI proposals, incomplete data. |
 
@@ -66,6 +66,29 @@ a window over the dashboard; every former "open the plan" button switches to the
 "sheet is open" checks, so loading, saving and live refresh behave as before. For an archived trip the tab lists the
 visited places (marked in sightseeing mode) and the rest of the plan, read-only.
 
+### Plan dni (phase 3)
+
+- **Planning progress** (`PVP.progressHtml`): one line "✓ N miejsc wybrano · R z D dni gotowe · Edytuj miejsca"
+  instead of two large step cards; places without a day get one amber line with *Przypisz* and *Rozłóż* (AI when
+  the assistant is available, otherwise the automatic split). Step 1 keeps its sub-tabs under a one-line header.
+- **Day selector**: compact chips "Dzień 1 / 12 sob.", all visible up to 5 days, horizontally scrolled above that,
+  sticky under the trip tabs on phones. A ready day has a check, a day with places but not ready has a dot.
+- **Day summary** (`PVP.dayPanelHtml`): title, "09:00–17:58 · 5 miejsc", three metrics (sightseeing, on the way,
+  free time — free time of 30 min or more is a button that plans it), conflicts, **one primary action** that follows
+  the day's state (Dokończ plan dnia → Rozpocznij zwiedzanie → Kontynuuj zwiedzanie) and an icon toolbar: route map,
+  transport, AI assistant (only when available), edit plan, day settings.
+- **Compact timeline**: smaller markers, one-line moves, category icon and "45 min · do 09:48" per visit. When all
+  walks are estimates there is one note "Czasy przejścia są orientacyjne." instead of a badge per segment; navigation
+  and camera icons appear only in sightseeing mode. Tapping a place opens its details.
+- **Place details** (`PVP.planPlaceSheetHtml`): category, day, photo and description when known, arrival / visit /
+  getting there / area, and actions by mode (navigate, visit time, order, another day, remove; in sightseeing mode
+  also photo and "visited"). Nothing is invented — no opening hours when we do not have them.
+- **Add a place** (`PVP.addPlaceSheetHtml`): "+ Dodaj miejsce" opens a sheet with the reference point (last place of
+  the day or the start) and tabs Moje miejsca / W pobliżu / Polecane AI. My places lists only places without a day,
+  nearest first, with an estimated time and a "Daleko" warning above ~45 min on foot.
+- **Free time** (`PVP.freeTimeHtml`) is a card in the day, with a proposal the user previews before saving.
+- Categories: `food` is now "Posiłek"; new `sight`, `cafe`, `walk`, `rest`, `transport`.
+
 ## Więcej
 
 Groups: Narzędzia podróży (map, local transport, budget, about the place, packing), Wspomnienia (photos, visited
@@ -90,4 +113,5 @@ brakuje odcinka do noclegu" and opens the missing leg, on the dashboard and on t
 
 `test/trip-workspace.test.js` covers the readiness merge, statuses, dates, header, tabs, primary action per stage,
 readiness/tasks/flights/sightseeing/tools/More builders, the timeline, and the app wiring (tab memory, sightseeing as
-a tab, confirmed delete, no demo data in the module).
+a tab, confirmed delete, no demo data in the module). `test/trip-plan-steps.test.js` covers the phase 3 progress
+line, day summary, add-place sheet and place details.
