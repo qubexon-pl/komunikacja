@@ -11,16 +11,21 @@
      facts: {plane, ground, transport:'confirmed'|'planned'|'missing', xferNeeded, xfer, access, nights, hotel, hotelKnown,
              roundTrip, ret, docs:{done,total}, tasks:{done,total}, abroad}
      Każdy punkt ma status: missing | estimated | planned | confirmed; nieistotne dla tej podróży nie są liczone. */
-  const ORDER={missing:0, estimated:1, planned:2, confirmed:3};
+  const ORDER={missing:0, optional:0, estimated:1, planned:2, confirmed:3, na:3};
   function readiness(x, t=PL){
     const items=[], add=(id, icon, label, status, attrs, required=true, note='')=>items.push({id, icon, label, status, attrs, required, note});
     add('transport', x.plane?'plane':'route', x.plane?t('Lot','Flight'):t('Dojazd','Getting there'), x.transport||'missing', 'data-tp-step="go"', true, x.transport==='planned'?t('wg rozkładu','scheduled'):'');
     if(x.plane) add('access', 'person-walking-luggage', t('Dojazd na lotnisko','To the airport'), x.access?'estimated':'missing', 'data-tp-step="go"', false);
-    if(x.xferNeeded) add('xfer', 'bus', t('Transfer z lotniska','Airport transfer'), x.xfer?'planned':'missing', 'data-tp-step="xfer"');
+    /* Dojazd z lotniska do noclegu to jeden punkt gotowości, choć w przebiegu bywa dwoma odcinkami: transfer
+       (lotnisko → centrum) i dalej centrum → nocleg (PVD.stayLeg). Dawniej liczył się tylko pierwszy, więc gotowość
+       mówiła „zaplanowane”, a „Co dalej?” — że dojazdu do noclegu brakuje. Teraz oba odcinki dają jeden status. */
+    if(x.xferNeeded) add('xfer', 'bus', x.stayLegMissing&&x.xfer?t('Dojazd do noclegu','Ride to your stay'):t('Transfer z lotniska','Airport transfer'), x.xfer&&!x.stayLegMissing?'planned':'missing', x.xfer&&x.stayLegMissing?'data-tp-step="stay"':'data-tp-step="xfer"', true, x.xfer&&x.stayLegMissing?t('brakuje odcinka do noclegu','the leg to your stay is missing'):'');
     if(x.nights>0) add('stay', 'bed', t('Nocleg','Stay'), x.hotel?(x.hotelKnown?'planned':'estimated'):'missing', 'data-tp-sheet="hotel"', true, x.hotel&&!x.hotelKnown?t('brak adresu na mapie','address not on the map'):'');
     if(x.roundTrip) add('return', x.plane?'plane-arrival':'rotate-left', t('Powrót','Return'), x.ret?'planned':'missing', 'data-tp-step="ret"');
     const d=x.docs||{}; add('docs', 'id-card', t('Dokumenty','Documents'), !d.total?'missing':d.done>=d.total?'confirmed':d.done?'estimated':'missing', 'data-tp-sheet="prep"', true, d.total?`${d.done}/${d.total}`:'');
     const k=x.tasks||{}; if(k.total) add('tasks', 'suitcase', t('Pakowanie','Packing'), k.done>=k.total?'confirmed':k.done?'estimated':'missing', 'data-tp-sheet="prep"', false, `${k.done}/${k.total}`);
+    // Punkt opcjonalny bez danych nie „wymaga uzupełnienia” — jest opcjonalny i nie blokuje gotowości.
+    for(const i of items) if(!i.required && i.status==='missing') i.status='optional';
     const req=items.filter(i=>i.required), ok=req.filter(i=>ORDER[i.status]>=2).length;
     const top=req.find(i=>i.status==='missing')||req.find(i=>i.status==='estimated')||null;
     return {items, ready:ok, of:req.length, done:ok===req.length, top};
@@ -60,7 +65,8 @@
   /* ---------- Karta, wiersz, menu ----------
      vm: {key, tid, title, dest, country, dates, nights, people, transport, art, scene, life, countdown, nearest, shared,
           readiness, explore, action:{label, attrs, icon}, archived} */
-  const STATUS_TX={missing:['Brak','Missing'], estimated:['Szacunek','Estimate'], planned:['Zaplanowane','Planned'], confirmed:['Gotowe','Done']};
+  // Jedno słownictwo stanów w całej aplikacji (pulpit, karta w „Moich podróżach”, przebieg).
+  const STATUS_TX={missing:['Wymaga uzupełnienia','Needs details'], estimated:['Szacunek','Estimate'], planned:['Zaplanowane','Planned'], confirmed:['Potwierdzone','Confirmed'], optional:['Opcjonalne','Optional'], na:['Nie dotyczy','Not needed']};
   function readyChip(r, t=PL){
     if(!r) return '';
     if(r.done) return `<span class="mt-ready ok"><i class="fa-solid fa-circle-check" aria-hidden="true"></i> ${esc(t('Gotowe do drogi','Ready to go'))}</span>`;
