@@ -225,3 +225,4 @@ body.pv-trip-dash > .hero{display:none}
 .dash-readiness button>i{color:var(--pv-accent); text-align:center} .dash-readiness small{color:var(--ink-soft)}
 @media (min-width:700px){ .mt-grid{grid-template-columns:repeat(auto-fill, minmax(300px, 380px))} }
 @media (max-width:420px){ .mt-row{grid-template-columns:44px 1fr auto auto} .mt-row img{width:44px; height:44px} .mt-rowcd{display:none} }
+.dash-chip.is-static{cursor:default}

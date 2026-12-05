@@ -66,23 +66,26 @@
     if(r.done) return `<span class="mt-ready ok"><i class="fa-solid fa-circle-check" aria-hidden="true"></i> ${esc(t('Gotowe do drogi','Ready to go'))}</span>`;
     const x=r.top; return x?`<button type="button" class="mt-ready st-${esc(x.status)}" data-mt-act="${esc(x.attrs)}"><i class="fa-solid fa-${esc(x.icon)}" aria-hidden="true"></i> ${esc(x.status==='missing'?t(`Brakuje: ${x.label.toLowerCase()}`,`Missing: ${x.label.toLowerCase()}`):t(`Do sprawdzenia: ${x.label.toLowerCase()}`,`To check: ${x.label.toLowerCase()}`))} <small>${r.ready}/${r.of}</small></button>`:'';
   }
+  const isArchived=v=>!!(v.archived||v.life?.state==='COMPLETED');
   function menuHtml(v, open, t=PL){
     const it=(act, icon, label, danger=false)=>`<button type="button" role="menuitem" class="${danger?'danger':''}" data-mt-menu-act="${act}" data-mt-key="${esc(v.key)}"><i class="fa-solid fa-${icon}" aria-hidden="true"></i> ${esc(label)}</button>`;
+    // Archiwum: bez edycji — tylko zdjęcia i usuwanie (oraz przywrócenie podróży zarchiwizowanej ręcznie).
     const items=v.shared?[it('open','arrow-up-right-from-square',t('Otwórz','Open')), it('duplicate','copy',t('Duplikuj jako moją','Duplicate as mine'))]
+      :isArchived(v)?[it('photos','images',t('Zdjęcia','Photos')), ...(v.archived?[it('unarchive','box-open',t('Przywróć z archiwum','Restore from archive'))]:[]), it('delete','trash-can',t('Usuń podróż','Delete trip'),true)]
       :[it('edit','pen',t('Edytuj podróż','Edit trip')), ...(v.tid?[it('share','user-group',t('Udostępnij','Share'))]:[]), it('duplicate','copy',t('Duplikuj podróż','Duplicate trip')), v.archived?it('unarchive','box-open',t('Przywróć z archiwum','Restore from archive')):it('archive','box-archive',t('Archiwizuj','Archive')), it('delete','trash-can',t('Usuń podróż','Delete trip'),true)];
     return `<div class="mt-menuwrap"><button type="button" class="mt-dots" data-mt-menu="${esc(v.key)}" aria-haspopup="menu" aria-expanded="${open}" aria-label="${esc(t(`Więcej dla: ${v.title}`,`More for: ${v.title}`))}"><i class="fa-solid fa-ellipsis-vertical" aria-hidden="true"></i></button>${open?`<div class="mt-menu" role="menu">${items.join('')}</div>`:''}</div>`;
   }
   function cardHtml(v, {menu=false, t=PL}={}){
     const facts=[v.dates?`<span><i class="fa-regular fa-calendar" aria-hidden="true"></i> ${esc(v.dates)}</span>`:'', v.nights?`<span>${esc(t(`${v.nights} ${v.nights===1?'noc':v.nights<5?'noce':'nocy'}`,`${v.nights} night${v.nights===1?'':'s'}`))}</span>`:'', v.people>1?`<span><i class="fa-solid fa-user-group" aria-hidden="true"></i> ${v.people}</span>`:''].filter(Boolean).join('');
     const ex=exploreText(v.explore,t);
-    return `<article class="mt-card${v.nearest?' nearest':''}${v.life?.state==='IN_PROGRESS'||v.life?.state==='DEPARTURE_DAY'||v.life?.state==='RETURN_DAY'?' active':''}${v.archived||v.life?.state==='COMPLETED'?' past':''}" data-mt-open="${esc(v.key)}" tabindex="0" aria-label="${esc(v.title)}">
+    return `<article class="mt-card${v.nearest?' nearest':''}${v.life?.state==='IN_PROGRESS'||v.life?.state==='DEPARTURE_DAY'||v.life?.state==='RETURN_DAY'?' active':''}${isArchived(v)?' past':''}" data-mt-open="${esc(v.key)}" tabindex="0" aria-label="${esc(v.title)}">
       <div class="mt-art"><img src="${esc(v.art||v.scene)}" alt="" loading="lazy" decoding="async" class="${v.art?'painted':''}" referrerpolicy="no-referrer">${v.countdown?`<span class="mt-count">${esc(v.countdown)}</span>`:''}${v.shared?`<span class="mt-shared"><i class="fa-solid fa-user-group" aria-hidden="true"></i> ${esc(v.shared)}</span>`:''}</div>
       <div class="mt-body">
         <div class="mt-head"><h3>${esc(v.title)}</h3>${menuHtml(v, menu, t)}</div>
         <p class="mt-dest"><i class="fa-solid fa-location-dot" aria-hidden="true"></i> ${esc([v.dest, v.country].filter(Boolean).join(', '))}</p>
         <div class="mt-facts">${facts}</div>
         ${v.transport?`<p class="mt-transport"><i class="fa-solid fa-${esc(v.transport.icon)}" aria-hidden="true"></i> ${esc(v.transport.text)}</p>`:''}
-        ${ex?`<button type="button" class="mt-explore" data-mt-explore="${esc(v.key)}"><i class="fa-solid fa-landmark" aria-hidden="true"></i> ${esc(ex)}</button>`:''}
+        ${ex&&!isArchived(v)?`<button type="button" class="mt-explore" data-mt-explore="${esc(v.key)}"><i class="fa-solid fa-landmark" aria-hidden="true"></i> ${esc(ex)}</button>`:''}
         ${v.today?`<p class="mt-today"><i class="fa-solid fa-flag" aria-hidden="true"></i> ${esc(v.today)}</p>`:''}
         <div class="mt-foot">${readyChip(v.readiness,t)}${v.action?`<button type="button" class="btn-grad mt-action" data-mt-act="${esc(v.action.attrs)}" data-mt-key="${esc(v.key)}"><i class="fa-solid fa-${esc(v.action.icon)}" aria-hidden="true"></i> ${esc(v.action.label)}</button>`:''}</div>
       </div></article>`;
@@ -93,5 +96,5 @@
       <span class="mt-rowtx"><b>${esc(v.title)}</b><small>${esc([v.dates, v.nights?t(`${v.nights} n.`,`${v.nights} n.`):'', v.dest].filter(Boolean).join(' · '))}</small></span>${v.countdown?`<span class="mt-rowcd">${esc(v.countdown)}</span>`:''}${st}${menuHtml(v, menu, t)}</li>`;
   }
   // app.transport.js also publishes PVT (route cards, timelines): add to it instead of replacing it.
-  root.PVT=Object.assign(root.PVT||{}, {readiness, group, exploreAgg, exploreText, cardHtml, rowHtml, menuHtml, readyChip, STATUS_TX});
+  root.PVT=Object.assign(root.PVT||{}, {readiness, group, exploreAgg, exploreText, cardHtml, rowHtml, menuHtml, isArchived, readyChip, STATUS_TX});
 })(typeof window!=='undefined'?window:globalThis);

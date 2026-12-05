@@ -3300,5 +3300,12 @@ button.ctx-dep-open:focus-visible{outline:2px solid var(--btn, #2472C8); outline
 .alerts-swipe-hint{margin:6px 0 0; color:var(--ink-soft,#64748b); font-size:.74rem; text-align:center}
 #alertsBody{overflow-x:hidden}
 /* A cloud photo without a preview (app.photos.js thumb): an image icon, never the full photo. */
-.tp-photo.no-thumb img,.acct-ph.no-thumb img{visibility:hidden}
-.tp-photo.no-thumb::before,.acct-ph.no-thumb::before{content:"03e"; font:var(--fa-font-regular,normal 400 1em "Font Awesome 6 Free"); position:absolute; inset:0; display:grid; place-items:center; font-size:1.6rem; color:var(--ink-soft,#5A6B82)}
+.tp-photo.no-thumb img{visibility:hidden}
+.tp-photo.no-thumb::before{content:"\f03e"; font:var(--fa-font-regular,normal 400 1em "Font Awesome 6 Free"); position:absolute; inset:0; display:grid; place-items:center; font-size:1.6rem; color:var(--ink-soft,#5A6B82)}
+
+/* Alerty cenowe: „Kup bilet” at the bottom of each alert opens the airline's site for the alert's route and days */
+.fav-alert{flex-wrap:wrap}
+.fav-alert-tools{flex-basis:100%; display:flex; flex-wrap:wrap; gap:8px; padding-top:10px; border-top:1px dashed var(--line)}
+.fav-alert-buy{display:inline-flex; align-items:center; gap:6px; padding:7px 12px !important; font-size:.8rem !important; text-decoration:none; font-weight:700}
+.fav-alert-buy i{color:var(--red)}
+.fav-alert-buy small{color:var(--ink-soft); font-weight:500; font-size:.72rem}

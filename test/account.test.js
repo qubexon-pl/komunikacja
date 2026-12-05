@@ -31,3 +31,9 @@ test("every account action of the old menu is still reachable from the page", ()
   assert.match(js, /act==='login'\?\$\('loginLink'\)/);
   assert.match(js, /src\.querySelector\('\.admin-link a'\)/);
 });
+
+test("Konto has no photos section: trip photos are managed in Moje podróże", () => {
+  const js = read("assets/app.account.js");
+  assert.doesNotMatch(js, /Twoje zdjęcia/);
+  assert.doesNotMatch(js, /key:'photos'/);
+});

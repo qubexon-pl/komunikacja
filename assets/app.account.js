@@ -53,69 +53,6 @@
   const section=(key,title,rows,extra='')=>rows.length||extra?
     `<section class="acct-card acct-section" data-cat="${key}" aria-labelledby="acct-h-${key}"><h2 id="acct-h-${key}">${esc(title)}</h2>${extra}<ul class="acct-rows">${rows.join('')}</ul></section>`:'';
 
-  /* ---------- Twoje zdjęcia: the cloud photos of every trip and the 5 GB of space they share ---------- */
-  const LIB={state:'idle', photos:[], usage:null, open:new Set()};
-  const PER_TRIP=12;
-  const size=n=>{ const gb=n/1024**3; const v=gb>=1?`${gb.toFixed(1)} GB`:`${Math.max(0,Math.round(n/1024**2))} MB`; return en()?v:v.replace('.',','); };
-  const plural=(k)=>en()?`${k} ${k===1?'photo':'photos'}`:`${k} ${k===1?'zdjęcie':k%10>=2&&k%10<=4&&(k%100<12||k%100>14)?'zdjęcia':'zdjęć'}`;
-  function loadLib(){
-    if(guest()||!window.TripPhotos||LIB.state==='loading') return;
-    LIB.state='loading';
-    fetch('/api/photos/library',{credentials:'same-origin'}).then(r=>r.ok?r.json():Promise.reject(r.status)).then(j=>{
-      LIB.photos=j.photos||[]; LIB.usage=j.usage||null; LIB.state='ok';
-    }).catch(()=>{ LIB.state='error'; }).finally(()=>{ if(!panel.hidden) rerender(); });
-  }
-  function quotaHtml(u){
-    const pct=u.limit?Math.min(100,Math.round(100*u.used/u.limit)):0, left=Math.max(0,u.limit-u.used);
-    const tone=pct>=100?'full':pct>=90?'warn':'';
-    const hint=pct>=100?L('Brak miejsca: nowe zdjęcia zostają tylko w telefonie. Usuń niepotrzebne, aby zrobić miejsce.','No space left: new photos stay on your phone only. Delete some to make room.')
-      :pct>=90?L(`Zostało tylko ${size(left)}.`,`Only ${size(left)} left.`):L(`Zostało ${size(left)} na zdjęcia ze wszystkich podróży.`,`${size(left)} left for photos from all your trips.`);
-    return `<div class="acct-quota${tone?' is-'+tone:''}"><div class="acct-quota__top"><strong>${L(`${size(u.used)} z ${size(u.limit)}`,`${size(u.used)} of ${size(u.limit)}`)}</strong><small>${pct}% · ${esc(plural(u.count||0))}</small></div>`+
-      `<div class="acct-quota__bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}" aria-label="${L('Wykorzystane miejsce w chmurze','Cloud space used')}"><i style="width:${pct}%"></i></div>`+
-      `<small class="acct-quota__hint">${esc(hint)}</small></div>`;
-  }
-  function photosHtml(){
-    let body;
-    if(LIB.state==='error') body=`<p class="acct-note">${L('Nie udało się wczytać zdjęć.','Could not load your photos.')} <button type="button" class="acct-link" data-photos-reload>${L('Spróbuj ponownie','Try again')}</button></p>`;
-    else if(LIB.state!=='ok') body=`<p class="acct-note"><i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> ${L('Wczytywanie zdjęć…','Loading photos…')}</p>`;
-    else {
-      const groups=new Map();
-      for(const p of LIB.photos){ if(!groups.has(p.tripId)) groups.set(p.tripId,[]); groups.get(p.tripId).push(p); }
-      const trips=[...groups].map(([tid,list])=>{
-        const f=typeof findTrip==='function'?findTrip(tid):null;
-        const name=f&&typeof tripName==='function'?tripName(f):L('Podróż','Trip');
-        const all=LIB.open.has(tid), shown=all?list:list.slice(0,PER_TRIP), bytes=list.reduce((s,p)=>s+(p.size||0),0);
-        const tiles=shown.map(p=>`<figure class="acct-ph"><img data-cloud="${esc(p.id)}" alt="${esc(p.caption||p.placeName||L('Zdjęcie z podróży','Trip photo'))}" decoding="async">`+
-          (p.placeName?`<figcaption>${esc(p.placeName)}</figcaption>`:'')+
-          `<button type="button" class="acct-ph__x" data-photos-del="${esc(p.id)}" data-trip="${esc(tid)}" aria-label="${L('Usuń zdjęcie z chmury','Delete photo from the cloud')}">×</button></figure>`).join('');
-        return `<div class="acct-phtrip"><div class="acct-phtrip__head"><span><strong>${esc(name)}</strong><small>${esc(plural(list.length))} · ${size(bytes)}</small></span>`+
-          (f&&typeof openTrip==='function'?`<button type="button" class="acct-link" data-photos-trip="${esc(tid)}">${L('Otwórz podróż','Open trip')}</button>`:'')+`</div>`+
-          `<div class="acct-phgrid">${tiles}</div>`+
-          (list.length>PER_TRIP?`<button type="button" class="acct-link acct-phmore" data-photos-more="${esc(tid)}">${all?L('Pokaż mniej','Show less'):L(`Pokaż wszystkie (${list.length})`,`Show all (${list.length})`)}</button>`:'')+`</div>`;
-      }).join('');
-      body=(LIB.usage?quotaHtml(LIB.usage):'')+(trips||`<p class="acct-note">${L('Nie masz jeszcze zdjęć w chmurze. Włącz „Kopia w chmurze” przy zdjęciach podróży.','No photos in the cloud yet. Turn on “Cloud backup” in a trip’s photos.')}</p>`);
-    }
-    return section('photos',L('Twoje zdjęcia','Your photos'),[],`<div class="acct-photos">${body}</div>`);
-  }
-  // Thumbnails load as they scroll into view (a phone photo is several MB).
-  let phObs=null;
-  function hydratePhotos(){
-    if(phObs) phObs.disconnect();
-    const imgs=[...panel.querySelectorAll('img[data-cloud]')]; if(!imgs.length||!window.TripPhotos?.preview) return;
-    const load=img=>{ if(img.dataset.loaded) return; img.dataset.loaded='1'; TripPhotos.preview(img.dataset.cloud).then(u=>{ if(u) img.src=u; else img.closest('figure')?.classList.add('no-thumb'); }).catch(()=>{}); };
-    if(!('IntersectionObserver' in window)){ imgs.forEach(load); return; }
-    phObs=new IntersectionObserver(es=>es.forEach(e=>{ if(e.isIntersecting){ load(e.target); phObs.unobserve(e.target); } }),{root:panel.querySelector('.acct-scroll'),rootMargin:'300px'});
-    imgs.forEach(i=>phObs.observe(i));
-  }
-  // Repaint keeping focus and scroll, for updates that come while Konto is open.
-  function rerender(){
-    const f=document.activeElement, key=f&&panel.contains(f)?(f.id?'#'+CSS.escape(f.id):[...f.attributes].filter(a=>a.name.startsWith('data-')).map(a=>`[${a.name}="${CSS.escape(a.value)}"]`).join('')):'';
-    const top=panel.querySelector('.acct-scroll')?.scrollTop||0;
-    render();
-    const sc=panel.querySelector('.acct-scroll'); if(sc) sc.scrollTop=top;
-    ((key&&panel.querySelector(key))||panel.querySelector('.acct-close'))?.focus({preventScroll:true});
-  }
-
   function cats(){
     const c=[];
     // Profil i aplikacje: the same account in the other Podavo apps, and the admin panel.
@@ -128,7 +65,6 @@
     const adminLink=src.querySelector('.admin-link a');
     if(admin()&&adminLink) apps.push(row({icon:'fa-solid fa-sliders',label:L('Panel administratora','Admin panel'),hint:L('Użytkownicy, plany, agenci AI','Users, plans, AI agents'),act:'admin'}));
     if(apps.length) c.push({key:'profile',label:L('Profil i aplikacje','Profile and apps'),icon:'fa-regular fa-user',html:section('profile',L('Aplikacje Podavo','Podavo apps'),apps,`<p class="acct-note">${L('Jedno konto — przechodzisz między aplikacjami bez ponownego logowania.','One account — move between apps without signing in again.')}</p>`)});
-    if(!guest()&&window.TripPhotos) c.push({key:'photos',label:L('Twoje zdjęcia','Your photos'),icon:'fa-regular fa-images',html:photosHtml()});
     // Wygląd i język
     const pl=!en();
     const lang=`<li class="acct-row acct-row--static"><span class="acct-row__icon"><i class="fa-solid fa-language" aria-hidden="true"></i></span><span class="acct-row__text"><strong>${L('Język','Language')}</strong><small>${L('Polski · PL','English · EN')}</small></span>`+
@@ -176,7 +112,6 @@
     panel.innerHTML=`<div class="acct-scrim" data-close></div><div class="acct-sheet">`+
       `<header class="acct-head"><h1 id="acctTitle">${esc(title)}</h1><button type="button" class="acct-close" data-close aria-label="${L('Zamknij','Close')}"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></header>`+
       `<div class="acct-scroll">${who()}<div class="acct-grid">${nav}<div class="acct-main">${body}</div></div></div></div>`;
-    hydratePhotos();
   }
 
   function open(){
@@ -186,7 +121,6 @@
     document.documentElement.classList.add('acct-open');
     requestAnimationFrame(()=>panel.classList.add('is-in'));
     panel.querySelector('.acct-close')?.focus({preventScroll:true});
-    if(!guest()) loadLib();
     if(!guest()&&!me) loadMe().then(()=>{ if(!panel.hidden){ const f=document.activeElement?.id; render(); (f&&document.getElementById(f)||panel.querySelector('.acct-close'))?.focus({preventScroll:true}); } });
   }
   function close(focusBack=true){
@@ -206,27 +140,6 @@
     if(e.target.closest('[data-close]')){ close(); return; }
     const c=e.target.closest('.acct-nav [data-cat]');
     if(c){ cat=c.dataset.cat; render(); panel.querySelector(`.acct-nav [data-cat="${cat}"]`)?.focus({preventScroll:true}); return; }
-    const more=e.target.closest('[data-photos-more]');
-    if(more){ const t=more.dataset.photosMore; LIB.open.has(t)?LIB.open.delete(t):LIB.open.add(t); rerender(); return; }
-    if(e.target.closest('[data-photos-reload]')){ LIB.state='idle'; loadLib(); rerender(); return; }
-    const trip=e.target.closest('[data-photos-trip]');
-    if(trip){ close(false); openTrip(trip.dataset.photosTrip); return; }
-    const del=e.target.closest('[data-photos-del]');
-    if(del){
-      const id=del.dataset.photosDel, tid=del.dataset.trip;
-      const ask=window.askConfirm?window.askConfirm(L('Usunąć to zdjęcie z chmury?','Delete this photo from the cloud?'),{ok:L('Usuń zdjęcie','Delete photo'),danger:true,detail:L('Zwolni miejsce na koncie. Kopia na tym urządzeniu, jeśli jest, zostaje.','This frees space on your account. A copy on this device, if any, stays.')}):Promise.resolve(confirm(L('Usunąć to zdjęcie z chmury?','Delete this photo from the cloud?')));
-      ask.then(async ok=>{
-        if(!ok) return;
-        del.disabled=true; del.closest('.acct-ph')?.classList.add('is-removing');
-        try{
-          await TripPhotos.deleteCloud(id,tid);
-          const p=LIB.photos.find(x=>x.id===id); LIB.photos=LIB.photos.filter(x=>x.id!==id);
-          if(p&&LIB.usage){ LIB.usage.used=Math.max(0,LIB.usage.used-(p.size||0)); LIB.usage.count=Math.max(0,(LIB.usage.count||1)-1); }
-        }catch(err){ if(typeof toast==='function') toast(L('Nie udało się usunąć zdjęcia.','Could not delete the photo.')); }
-        rerender();
-      });
-      return;
-    }
     // The language switch (assets/i18n.js) reloads the page: Konto opens again after it.
     if(e.target.closest('[data-lang]')){ try{ sessionStorage.setItem(REOPEN,'1'); }catch(err){} return; }
     const a=e.target.closest('[data-act]'); if(!a) return;

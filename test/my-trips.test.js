@@ -67,6 +67,29 @@ test("card, row and menu: whole card opens the dashboard, controls are separate,
   assert.match(PVT.rowHtml(vmx, { t }), /4\/5/);
 });
 
+test("archive: a finished or archived trip offers only photos and delete (and restore when archived by hand)", () => {
+  const { PVT } = load();
+  const base = { key: "k2", tid: "t2", title: "Rzym", dest: "Rzym", dates: "1 maj – 4 maj 2026", nights: 3, people: 1, scene: "data:x", readiness: null, explore: { plans: 1, places: 4, days: 1 }, action: { label: "Dodaj zdjęcia", attrs: 'data-tp-sheet="photos"', icon: "images" } };
+  const done = PVT.cardHtml({ ...base, life: { state: "COMPLETED" } }, { menu: true, t });
+  assert.match(done, /data-mt-menu-act="photos"/);
+  assert.match(done, /class="danger" data-mt-menu-act="delete"/);
+  assert.doesNotMatch(done, /data-mt-menu-act="(edit|share|duplicate|archive|unarchive)"/);
+  assert.doesNotMatch(done, /data-mt-explore/, "no sightseeing-plan shortcut in the archive");
+  const byHand = PVT.cardHtml({ ...base, life: { state: "PRE_DEPARTURE" }, archived: true }, { menu: true, t });
+  assert.match(byHand, /data-mt-menu-act="unarchive"/);
+  assert.doesNotMatch(byHand, /data-mt-menu-act="(edit|share|duplicate|archive)"/);
+  const app = read("assets/app.js");
+  assert.match(app, /function tripLocked\(f, st\)/);
+  assert.match(app, /const rows=locked\?/);
+  assert.match(app, /\['photos','map','cost'\]\.includes\(TRIPV\.sheet\)/, "an archived trip opens only the photos, map and cost windows");
+});
+
+test("price alerts: each alert has a Kup bilet link to the airline for its route and days", () => {
+  const app = read("assets/app.js");
+  assert.match(app, /\$\{alertBuyHtml\(a\)\}<\/div>`;/);
+  assert.match(app, /function alertBuyHtml\(a\)\{[\s\S]*?alertTicketUrl\(a,x\)/);
+});
+
 test("the app: three views remembered, one summary request, shared artwork cache, confirmation before delete", () => {
   const app = read("assets/app.js"), server = read("src/server.js");
   assert.match(app, /store\('podavo\.mytrips\.view', MTV\.view\)/);
