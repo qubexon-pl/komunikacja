@@ -26,12 +26,13 @@ function plan(PVP) {
 test("two steps: Miejsca do zwiedzania with Discover, Ask Podavo AI and My places; then Plan dni", () => {
   const { PVP } = load();
   const one = PVP.tabsHtml("attr", { saved: 4, planned: 2, ask: true, days: 2, ready: 1 }, t);
-  assert.match(one, /class="ps-step on" data-xa-tab="attr"[\s\S]*Miejsca do zwiedzania[\s\S]*4 miejsca wybrano/);
-  assert.match(one, /data-xa-tab="plan"[\s\S]*Plan dni[\s\S]*gotowe dni: 1 z 2/);
+  assert.match(one, /ps-prog ps-one[\s\S]*Miejsca do zwiedzania[\s\S]*4 miejsca wybrano/);
+  assert.match(one, /data-xa-tab="plan"[\s\S]*Plan dni \(1\/2\)/);
   for (const k of ["attr", "ask", "mine"]) assert.match(one, new RegExp(`role="tab" class="xa-tab[^"]*" aria-selected="[a-z]+" data-xa-tab="${k}"`));
   assert.match(one, /Zapytaj Podavo AI/);
-  const two = PVP.tabsHtml("plan", { saved: 4, ask: true, days: 2 }, t);
-  assert.match(two, /class="ps-step on" data-xa-tab="plan"/);
+  const two = PVP.tabsHtml("plan", { saved: 4, ask: true, days: 2, ready: 1, unassigned: 3, ai: true }, t);
+  assert.match(two, /ps-prog[\s\S]*4 miejsca wybrano[\s\S]*1 z 2 dni gotowe[\s\S]*Edytuj miejsca/, "one progress line with Edit places");
+  assert.match(two, /ps-unas[\s\S]*3 miejsca bez przypisanego dnia/);
   assert.doesNotMatch(two, /ps-subs/, "no sub-tabs in step 2");
   assert.match(PVP.tabsHtml("plan", { planned: 2, dayTrip: true }, t), /data-xa-tab="attr"[\s\S]*data-xa-tab="plan"/, "a day trip keeps its tabs");
 });
@@ -86,4 +87,87 @@ test("the AI agent plans only the chosen day and leaves places planned on other 
   assert.match(app, /keep:plan\.places\.filter\(p=>!busy\.includes\(p\)\)/);
   assert.match(app, /if\(p && p\.day && !mine\.has\(p\.day\)\) return null;/);
   assert.match(app, /pl\.days\[day\]=\{\.\.\.\(pl\.days\[day\]\|\|\{\}\), ready:true\}/);
+});
+
+// Faza 3 (docs/TRIP_WORKSPACE.md): podsumowanie dnia z jedną główną akcją, pasek ikon, okno „Dodaj miejsce”, szczegóły miejsca.
+test("day summary: three metrics, one primary action that follows the day's state, icon toolbar", () => {
+  const { PVP } = load();
+  const p = plan(PVP);
+  const st = PVP.dayStats(p, D1, {});
+  const html = PVP.dayPanelHtml(p, D1, st, { days, t, ai: true, next: D2 });
+  assert.match(html, /<h4>Dzień 1/);
+  assert.match(html, /ds-sub">09:00–\d\d:\d\d · 1 miejsce/);
+  assert.equal((html.match(/class="ds-m[ "]/g) || []).length, 3, "Zwiedzanie, W drodze, Czas wolny");
+  assert.match(html, /ds-m ds-free" type="button" data-xp-fill="\d+"/, "free time is a button that plans it");
+  assert.equal((html.match(/class="ds-primary"/g) || []).length, 1, "exactly one primary action");
+  assert.match(html, /ds-primary" data-jr-next="2026-12-11"[\s\S]*Dokończ plan dnia/);
+  for (const a of ["data-xp-mapfull", "data-xp-transit", "data-agent-day", "data-ed-open", "data-xp-settings"]) assert.match(html, new RegExp(`ds-tool[^"]*" ${a}`));
+  p.days = { [D1]: { ready: true } };
+  assert.match(PVP.dayPanelHtml(p, D1, PVP.dayStats(p, D1, {}), { days, t }), /ds-primary" data-run-start[\s\S]*Rozpocznij zwiedzanie/);
+  assert.doesNotMatch(PVP.dayPanelHtml(p, D1, st, { days, t }), /data-agent-day/, "no AI button without the assistant");
+  assert.match(PVP.dayPanelHtml(p, "2026-12-12", PVP.dayStats(p, "2026-12-12", {}), { days, t }), /ds-primary" data-jr-add/, "an empty day starts with adding a place");
+  assert.doesNotMatch(PVP.dayPanelHtml(p, D1, st, { days, t, edit: false }), /ds-primary|ds-tools/, "read-only trips get no actions");
+});
+
+test("add-place sheet: three tabs, places without a day sorted by distance from the reference point, far ones flagged", () => {
+  const { PVP } = load();
+  const p = plan(PVP);
+  const html = PVP.addPlaceSheetHtml(p, D1, { from: { lat: 50.054, lon: 19.9354 }, fromLabel: "Wawel", t });
+  assert.match(html, /W pobliżu: Wawel/);
+  for (const k of ["mine", "near", "ai"]) assert.match(html, new RegExp(`data-ap-tab="${k}"`));
+  assert.ok(html.indexOf("Kazimierz") < html.indexOf("Rynek Główny"), "nearest first");
+  assert.doesNotMatch(html, /Muzeum/, "a place planned for another day does not come back");
+  const far = PVP.addPlaceSheetHtml(p, D1, { from: { lat: 50.2, lon: 19.6 }, t });
+  assert.match(far, /ap-far[\s\S]*Daleko/);
+  p.places.forEach((x) => { x.day = D1; });
+  assert.match(PVP.addPlaceSheetHtml(p, D1, { t }), /data-ap-step1/, "nothing left: go back to step 1");
+  assert.match(PVP.addPlaceSheetHtml(p, D1, { t, tab: "ai" }), /data-xp-fill/, "without AI: a Wikipedia fallback");
+});
+
+test("place details from the timeline: facts we know, actions by mode", () => {
+  const { PVP } = load();
+  const w = plan(PVP).places[0];
+  const planning = PVP.planPlaceSheetHtml(w, { entry: { arrive: "09:05", leave: "10:20" }, move: { mode: "walk", min: 6, km: 0.4 }, days, t });
+  assert.match(planning, /Dzień 1 · czw., 10 grudnia/);
+  assert.match(planning, /Przyjście<\/dt><dd>09:05 · do 10:20/);
+  assert.match(planning, /Pieszo · 6 min · [\s\S]*szacunek/);
+  assert.match(planning, /Zmień kolejność/); assert.doesNotMatch(planning, /data-run-visited|data-xp-photo=/);
+  const run = PVP.planPlaceSheetHtml(w, { days, t, run: true, photos: true, nav: "https://www.google.com/maps/dir/?api=1" });
+  assert.match(run, /mp-go[\s\S]*Prowadź do miejsca/); assert.match(run, /data-run-visited="w"/); assert.match(run, /data-xp-photo="w"/);
+  assert.doesNotMatch(run, /Zmień kolejność/);
+  assert.match(read("assets/app.js"), /g\('\[data-tl-open\]'\)/);
+});
+
+// Faza 4: tryb zwiedzania — statusy, jedna główna akcja, opóźnienie z propozycją do potwierdzenia, kontekstowa nawigacja.
+test("active sightseeing: statuses, one main action that follows the stop, delay and a confirmable proposal", () => {
+  const { PVP } = load();
+  const p = plan(PVP);
+  p.places.push({ id: "s", name: "Sukiennice", kind: "museum", min: 60, lat: 50.0616, lon: 19.9373, day: D1, order: 1 },
+    { id: "b", name: "Barbakan", kind: "castle", min: 45, lat: 50.0655, lon: 19.9418, day: D1, order: 2, fixed: { day: D1, time: "15:00" } });
+  p.days = { [D1]: { start: "09:00", budget: 120, run: { started: 1 } } };
+  const entries = PVP.buildTimeline(p, D1, { now: 13 * 60, legs: [{ km: 0.5, min: 6 }, { km: 1, min: 12 }, { km: 0.6, min: 8 }] });
+  assert.match(PVP.activeHtml(p, D1, PVP.buildTimeline(p, D1, {}), { t }), /ds-primary" data-run-here="w"/, "no route link: I am here");
+  const gdir = () => "https://www.google.com/maps/dir/?api=1";
+  const html = PVP.activeHtml(p, D1, entries, { t, title: "Dzień 1", gdir, live: true, assistant: 'data-agent-day="x"' });
+  assert.match(html, /Tryb zwiedzania[\s\S]*Dzień 1/);
+  assert.match(html, /data-run-pause/, "leaving keeps the progress");
+  assert.match(html, /0 z 3 miejsc odwiedzone/);
+  assert.match(html, /act-st act-way[\s\S]*W drodze[\s\S]*Wawel/);
+  assert.equal((html.match(/class="ds-primary"/g) || []).length, 1);
+  assert.match(html, /ds-primary" href="https:\/\/www.google.com[\s\S]*Prowadź do miejsca/);
+  assert.match(html, /względem planu[\s\S]*data-run-replan/, "behind plan offers changes");
+  for (const n of ['data-run-view="plan"', "data-xp-mapfull", "data-xp-transit", 'data-agent-day="x"']) assert.match(html, new RegExp(`act-nav[\\s\\S]*${n}`));
+  p.places[0].arrivedAt = 1;
+  const here = PVP.activeHtml(p, D1, entries, { t, gdir });
+  assert.match(here, /act-here[\s\S]*Na miejscu/); assert.match(here, /ds-primary" data-run-visited="w"/);
+  assert.doesNotMatch(here, /act-sched/, "no delay chip outside today");
+  assert.equal(PVP.runStatus({ visited: true }, null), "done"); assert.equal(PVP.runStatus({ skipped: true }, null), "skipped");
+  const ids = PVP.trimPlan(p, D1, 50);
+  assert.equal(JSON.stringify(ids), JSON.stringify(["s"]), "skips from the end, never the current or a booked place");
+  p.places.forEach((x) => { x.visited = true; });
+  assert.match(PVP.activeHtml(p, D1, entries, { t }), /Dzień zwiedzania zakończony[\s\S]*data-run-stop/);
+  const app = read("assets/app.js");
+  for (const a of ["data-run-pause", "data-run-here", "data-run-replan", "data-run-view"]) assert.match(app, new RegExp(`g\\('\\[${a}\\]'\\)`));
+  assert.match(app, /delete r\.paused/);
+  assert.match(read("assets/app.places.js"), /Zastosuj zmiany/);
 });

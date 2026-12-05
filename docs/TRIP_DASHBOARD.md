@@ -1,5 +1,7 @@
 # Adaptive trip dashboard — design and combined roadmap
 
+> The saved trip page is now the trip workspace (tabs Przegląd, Podróż, Zwiedzanie, Więcej): see `docs/TRIP_WORKSPACE.md`. This document describes the data and lifecycle it still uses.
+
 The saved trip page becomes a dashboard that changes with the trip. It reuses every existing window of the trip page
 (stages, stay, map, costs, photos, price alert, about the place, people) and the Local Exploring module
 (`docs/LOCAL_EXPLORING.md`); nothing is removed, less relevant parts move down.

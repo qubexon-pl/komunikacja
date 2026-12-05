@@ -1,0 +1,152 @@
+# Trip workspace — saved trip dashboard and sightseeing redesign
+
+The saved trip page (`/trip?id=…`) is a workspace with a compact destination header and four trip tabs. It replaces
+the long stacked dashboard of `docs/TRIP_DASHBOARD.md`; every window, action and piece of data stays the same.
+
+Builders: `assets/app.tripdash.js` (`PVW`, no DOM, no server) and `assets/app.tripdash.css`. The trip page in
+`assets/app.js` (`twWorkspace`, `twJourneyItems`) feeds them with facts of the open trip — nothing is hardcoded.
+Texts use the app's `t(pl, en)` / `L2` mechanism.
+
+## Phases
+
+| Phase | Status | Content |
+|---|---|---|
+| 1 — shared foundations | ✅ | `PVW` components (header, sticky header, tabs, readiness, tasks, primary action, journey summary, sightseeing summary, tool card, More groups, timeline), tokens reused from `--pv-*`, trip tabs. |
+| 2 — trip dashboard | ✅ | Compact header, compact readiness, task list, one flights card, tool cards, Więcej groups, journey timeline tab, sightseeing as a tab. |
+| 3 — sightseeing planner | ✅ | Planning progress, compact day selector, day summary, compact timeline, place details sheet, add-place sheet, free time. |
+| 4 — active sightseeing | ✅ | Dedicated sightseeing mode, progress, contextual navigation, photos, replanning. |
+| 5 — validation | ✅ | Layout, PL/EN, saved trips, persistence, AI proposals, incomplete data. |
+
+## Header and tabs
+
+* **Header** (`PVW.headerHtml`): the painted destination picture (Wikipedia photo through the paint filter, or the
+  city/sea/mountain scene) as background, lower than before (168 px phone, 200 px desktop), text on a navy gradient.
+  Trip name, country · dates (`12–15 czerwca 2027`), nights · people, status · countdown. A back arrow replaces
+  "Moje podróże", a share icon replaces "Udostępnij", and a ⋯ menu holds rename, trip stage, edit in the planner and
+  trip settings.
+* **Sticky bar** (`PVW.stickyHtml`): the trip tabs stick under the top bar; once the picture scrolls away the bar also
+  shows the trip name, dates and stage, so the open trip is always clear. The full picture is never sticky.
+* **Tabs** (`PVW.tabsHtml`): Przegląd, Podróż, Zwiedzanie, Więcej — an underlined tablist (arrow keys, Home, End),
+  visually different from the app's bottom navigation. The chosen tab is kept per trip for the browser session
+  (`sessionStorage['pv-tw-tab']`).
+
+## Przegląd
+
+Order on a phone: readiness, tasks, one primary action, flights/journey, sightseeing, travel tools. During the trip
+the action and sightseeing come first; after the trip the photo book, sightseeing and tools. On a computer
+(≥1024 px): main column (action, journey, sightseeing) and a sticky 360 px side column (readiness, tasks, tools).
+
+* **Readiness** (`PVW.readinessHtml`): "Gotowość podróży · 4 z 5 elementów przygotowanych", bar and percentage;
+  "Sprawdź szczegóły" expands the items. One status vocabulary everywhere (`PVT.STATUS_TX`): Zaplanowane,
+  Potwierdzone, Szacunek, Wymaga uzupełnienia, Opcjonalne, Nie dotyczy. Optional items never block.
+* **Tasks** (`PVW.tasksHtml`): `PVD.nextActions` (facts, no AI) as compact rows — icon, title, one line, chevron,
+  amber dot for journey gaps. With nothing left: "Twoja podróż jest gotowa!".
+* **Primary action** (`PVW.primaryAction`): Dokończ przygotowania / Zobacz plan podróży (before), Rozpocznij /
+  Kontynuuj zwiedzanie / Kontynuuj podróż (during), Stwórz fotoksiążkę (after).
+* **Flights** (`PVW.journeySummaryHtml`): both directions in one card, times strongest; "Według rozkładu" only — the
+  app has no real-time flight data, so nothing is labelled live. Trips by train, bus or car show "Przejazd"; a trip
+  with no saved journey points to the planner. The boarding-pass details stay in the stage windows.
+* **Sightseeing** (`PVW.sightsSummaryHtml`): white card with a gold edge, three metrics, "Pierwsze miejsce" before the
+  trip and "Następne miejsce" during it, one link into the Zwiedzanie tab.
+* **Travel tools** (`PVW.toolCardHtml`): Nocleg, Komunikacja lokalna, Mapa podróży, Budżet, Zdjęcia, Fotoksiążka;
+  icon above the text, two columns on phones, three on tablets.
+
+## Podróż
+
+`twJourneyItems` builds one chronological timeline grouped by day: leaving home, flight or ride out, arrival,
+airport transfer, the leg to the stay, check-in, each day at the destination (places planned that day, or a day
+without a plan), check-out, flight or ride back, home. Each item opens the existing stage window (bottom sheet on a
+phone). Missing parts say "Wymaga uzupełnienia"; leaving home is "Szacunek"; flights are "Według rozkładu".
+A sightseeing day opens the Zwiedzanie tab on that day.
+
+## Zwiedzanie
+
+The sightseeing plan (Miejsca do zwiedzania → Plan dni, `docs/TRIP_PLAN_STEPS.md`) now lives in the tab instead of
+a window over the dashboard; every former "open the plan" button switches to the tab. `xpShown()` replaces the old
+"sheet is open" checks, so loading, saving and live refresh behave as before. For an archived trip the tab lists the
+visited places (marked in sightseeing mode) and the rest of the plan, read-only.
+
+### Plan dni (phase 3)
+
+- **Planning progress** (`PVP.progressHtml`): one line "✓ N miejsc wybrano · R z D dni gotowe · Edytuj miejsca"
+  instead of two large step cards; places without a day get one amber line with *Przypisz* and *Rozłóż* (AI when
+  the assistant is available, otherwise the automatic split). Step 1 keeps its sub-tabs under a one-line header.
+- **Day selector**: compact chips "Dzień 1 / 12 sob.", all visible up to 5 days, horizontally scrolled above that,
+  sticky under the trip tabs on phones. A ready day has a check, a day with places but not ready has a dot.
+- **Day summary** (`PVP.dayPanelHtml`): title, "09:00–17:58 · 5 miejsc", three metrics (sightseeing, on the way,
+  free time — free time of 30 min or more is a button that plans it), conflicts, **one primary action** that follows
+  the day's state (Dokończ plan dnia → Rozpocznij zwiedzanie → Kontynuuj zwiedzanie) and an icon toolbar: route map,
+  transport, AI assistant (only when available), edit plan, day settings.
+- **Compact timeline**: smaller markers, one-line moves, category icon and "45 min · do 09:48" per visit. When all
+  walks are estimates there is one note "Czasy przejścia są orientacyjne." instead of a badge per segment; navigation
+  and camera icons appear only in sightseeing mode. Tapping a place opens its details.
+- **Place details** (`PVP.planPlaceSheetHtml`): category, day, photo and description when known, arrival / visit /
+  getting there / area, and actions by mode (navigate, visit time, order, another day, remove; in sightseeing mode
+  also photo and "visited"). Nothing is invented — no opening hours when we do not have them.
+- **Add a place** (`PVP.addPlaceSheetHtml`): "+ Dodaj miejsce" opens a sheet with the reference point (last place of
+  the day or the start) and tabs Moje miejsca / W pobliżu / Polecane AI. My places lists only places without a day,
+  nearest first, with an estimated time and a "Daleko" warning above ~45 min on foot.
+- **Free time** (`PVP.freeTimeHtml`) is a card in the day, with a proposal the user previews before saving.
+- Categories: `food` is now "Posiłek"; new `sight`, `cafe`, `walk`, `rest`, `transport`.
+
+### Tryb zwiedzania (phase 4)
+
+`PVP.activeHtml` replaces the day summary while a day is being explored (the state lives in the plan document:
+`days[day].run.started/paused/done/breaks`, `place.arrivedAt/visited/skipped`, so it survives reloads and devices).
+
+- **Header**: "Tryb zwiedzania · Dzień 1 · sob., 12 czerwca" and ✕, which only pauses (progress kept; the day summary
+  then offers *Kontynuuj zwiedzanie*). *Zakończ zwiedzanie na dziś* ends the day.
+- **Progress**: bar, "2 z 5 miejsc odwiedzone · 1 pominięte" and, for today only, *Zgodnie z planem* or
+  "+40 min względem planu" (the rest of the day recalculated from now vs. start + time for sightseeing).
+- **Next stop card** with a status (Zaplanowane · W drodze · Na miejscu · Odwiedzone · Pominięte), planned times,
+  category and the way there, and **one primary action**: *Prowadź do miejsca* while on the way (or *Jestem na
+  miejscu* without a route link), *Oznacz jako odwiedzone* once there. Secondary: I am here, photo, +15 min, break,
+  skip, add a place (the phase 3 sheet, from the current stop).
+- **Replanning**: 15 min or more behind shows *Zaproponuj zmiany* (skip places from the end of the day, never the
+  current one or a booked one, lower priority first) and, when available, *Przelicz z AI*. Both are proposals that
+  change nothing until **Zastosuj zmiany**.
+- **Contextual navigation** Plan · Mapa · Transport · Asystent (assistant only when available). On phones and
+  tablets it replaces the app's bottom menu while the view is open; on desktop it sits at the bottom of the card.
+- Planning-only elements (progress line, unassigned places, "add to the trip", own place) are hidden in this mode.
+
+## Więcej
+
+Groups: Narzędzia podróży (map, local transport, budget, about the place, packing), Wspomnienia (photos, visited
+places, photo book), Ustawienia (participants and sharing, price alert, edit in the planner) and Ustawienia podróży
+(name, stage, delete). "Usuń podróż" lives only there and still asks for confirmation.
+
+The photo book opens the trip photos and says printing is coming; photos keep their trip and place links.
+
+## Readiness investigation: "transfer planned" but "ride to the stay missing"
+
+These were two separate journey segments, and readiness only counted one of them:
+
+1. the airport transfer saved in the planner (`T.xfer`, e.g. the Atlas bus from DBV to Dubrovnik Pile), and
+2. the leg from where that transfer ends to the stay (`PVD.stayLeg`), needed when the stay is more than ~800 m away
+   and the transfer is not a taxi or pickup (e.g. Pile → Srebreno, 9 km).
+
+`PVT.readiness` marked "Transfer z lotniska" as planned from (1), while "Co dalej?" asked to plan (2). Now both come
+from the same fact (`tripStayMissing(T)`): the readiness item becomes "Dojazd do noclegu · Wymaga uzupełnienia ·
+brakuje odcinka do noclegu" and opens the missing leg, on the dashboard and on the My trips cards alike.
+
+## Validation (phase 5)
+
+- No sideways scrolling on any tab at 320, 360, 390, 430, 768, 1024 and 1440 px, and in sightseeing mode at 320/768.
+- Light, dark (also from the system setting — the workspace dark rules now follow `prefers-color-scheme` like
+  `app.css`), PL and EN.
+- Incomplete trip (no stay, no transfer, no return, no costs): readiness, tasks and tools show what is missing.
+- The Zwiedzanie tab opens on *Plan dni* when days are already planned, also when the plan loads after the first paint.
+
+## Known limitations
+
+- The country under the title comes from Polish Wikipedia facts, so in English it can stay in Polish ("Chorwacja").
+- Status chips in sightseeing mode keep their light colours in dark mode (they sit on the white/dark card and stay
+  readable).
+- The photobook action opens the trip photos; printing is not available yet.
+- "W pobliżu" in the add-place sheet starts the existing nearby search; opening hours are shown only when known.
+
+
+`test/trip-workspace.test.js` covers the readiness merge, statuses, dates, header, tabs, primary action per stage,
+readiness/tasks/flights/sightseeing/tools/More builders, the timeline, and the app wiring (tab memory, sightseeing as
+a tab, confirmed delete, no demo data in the module). `test/trip-plan-steps.test.js` covers the phase 3 progress
+line, day summary, add-place sheet and place details.
