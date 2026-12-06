@@ -169,3 +169,13 @@ test("the app wires the workspace: tabs kept per trip, sightseeing as a tab, del
   assert.ok(html.indexOf("app.tripdash.js") > html.indexOf("app.dashboard.js") && html.indexOf("app.tripdash.js") < html.indexOf("/assets/app.js"));
   assert.match(read("assets/app.sw.js"), /\/assets\/app\.tripdash\.js/);
 });
+
+test("phones: the trip bar sticks to the very top of the page, above the app bar, and follows the visible viewport", () => {
+  const app = read("assets/app.js"), css = read("assets/app.tripdash.css");
+  const fn = app.slice(app.indexOf("function twSticky(){"), app.indexOf("window.addEventListener('scroll', ()=>{ if(S.sub==='trip') twSticky(); }"));
+  assert.match(fn, /matchMedia\('\(max-width:767px\)'\)/);
+  assert.match(fn, /r=!phone&&appBar/, "on a phone the app bar does not push the trip bar down");
+  assert.match(fn, /visualViewport\?Math\.max\(0, window\.visualViewport\.offsetTop\)/);
+  assert.match(app, /visualViewport\.addEventListener\('scroll', vvSticky/);
+  assert.match(css, /@media \(max-width:767px\)\{\s*\.tw-sticky\{z-index:1070/);
+});
