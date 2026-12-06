@@ -6591,7 +6591,13 @@ try{ for(const [k,v] of Object.entries(JSON.parse(sessionStorage.getItem('pv-tw-
 function twScrollTop(){ const el=document.querySelector('#tripPage [data-tw-sticky]'); if(!el) return; const top=el.getBoundingClientRect().top+window.scrollY-(parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--tw-top'))||0); if(window.scrollY>top) window.scrollTo({top, behavior:'instant'}); }
 // Przyklejony pasek: wysokość górnej belki (--tw-top) i zwarty nagłówek, gdy obraz celu zniknął pod belką.
 function twSticky(){
-  const top=document.querySelector('body > .topbar')?.getBoundingClientRect().height||0;
+  /* Telefon: pasek podróży (tytuł + zakładki) przykleja się do samej góry strony i po przewinięciu zakrywa pasek
+     aplikacji — nie wisi w połowie ekranu, gdy pasek aplikacji jest ukryty (ramka Podavo, klawiatura). Komputer: pod
+     paskiem aplikacji, o ile ten jest widoczny. Gdy klawiatura przesunęła widok, liczymy od widocznej góry. */
+  const phone=window.matchMedia('(max-width:767px)').matches;
+  const appBar=document.querySelector('body > .topbar'), r=!phone&&appBar&&getComputedStyle(appBar).display!=='none'?appBar.getBoundingClientRect():null;
+  const vvTop=window.visualViewport?Math.max(0, window.visualViewport.offsetTop):0;
+  const top=Math.max(vvTop, r&&r.height?Math.max(0, r.bottom):0);
   document.documentElement.style.setProperty('--tw-top', Math.round(top)+'px');
   const tw=document.querySelector('#tripPage [data-tw]'), head=tw?.querySelector('.tw-head'); if(!tw||!head) return;
   tw.classList.toggle('tw-scrolled', head.getBoundingClientRect().bottom<top+8);
@@ -6599,6 +6605,7 @@ function twSticky(){
 }
 window.addEventListener('scroll', ()=>{ if(S.sub==='trip') twSticky(); }, {passive:true});
 window.addEventListener('resize', ()=>{ if(S.sub==='trip') twSticky(); });
+if(window.visualViewport){ const vvSticky=()=>{ if(S.sub==='trip') twSticky(); }; window.visualViewport.addEventListener('scroll', vvSticky, {passive:true}); window.visualViewport.addEventListener('resize', vvSticky); }
 // Zakładki z klawiatury: strzałki, Home i End (wzorzec ARIA tablist).
 document.addEventListener('keydown', e=>{
   const b=e.target.closest?.('.tw-tabs [role="tab"]'); if(!b || !['ArrowLeft','ArrowRight','Home','End'].includes(e.key)) return;

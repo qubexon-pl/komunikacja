@@ -359,3 +359,9 @@ button.ds-m{cursor:pointer}
   :root:not([data-theme="light"]) .act-card{background:#1B2638; color:#E8EEF7}
   :root:not([data-theme="light"]) :is(.ps-edit,.ps-unas .xa-linkbtn,.ft-card .xa-linkbtn,.ap-open){color:#8EC2FF}
 }
+
+/* Telefon: przyklejony pasek podróży przy samej górze strony, nad paskiem aplikacji (z-index 1065 w app.mobile.css) */
+@media (max-width:767px){
+  .tw-sticky{z-index:1070; padding-top:env(safe-area-inset-top,0px)}
+  .tw.tw-scrolled .tw-sticky{box-shadow:-16px 0 0 var(--bg), 16px 0 0 var(--bg), 0 6px 14px -10px rgba(10,20,40,.35)}
+}
