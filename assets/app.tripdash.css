@@ -365,3 +365,23 @@ button.ds-m{cursor:pointer}
   .tw-sticky{z-index:1070; padding-top:env(safe-area-inset-top,0px)}
   .tw.tw-scrolled .tw-sticky{box-shadow:-16px 0 0 var(--bg), 16px 0 0 var(--bg), 0 6px 14px -10px rgba(10,20,40,.35)}
 }
+
+/* ======================= Okna pełnoekranowe na telefonie: „Dodaj do Dnia N” i Przewodnik Podavo AI ======================= */
+.ap-listhead{display:flex; align-items:center; justify-content:space-between; gap:8px; margin:10px 0 4px}
+.ap-listhead b{font-size:.86rem; color:var(--ink-soft)}
+.ap-pick .ap-list{list-style:none; margin:0; padding:0; max-height:none; overflow:visible; display:grid; gap:6px}
+.ap-row{display:grid; grid-template-columns:auto 1fr auto; align-items:center; gap:10px; min-height:56px; padding:8px 10px; border:1px solid var(--line); border-radius:12px; background:var(--bg-alt); cursor:pointer}
+.ap-row input{position:absolute; opacity:0; width:1px; height:1px}
+.ap-row .jr-ctx{display:grid; min-width:0} .ap-row .jr-ctx b{font-size:.95rem} .ap-row .jr-ctx small{color:var(--ink-soft); font-size:.8rem}
+.ap-box{display:grid; place-items:center; width:26px; height:26px; border-radius:8px; border:2px solid var(--line); color:transparent; font-size:.8rem}
+.ap-row:has(input:checked){border-color:var(--red,#2878D0); background:var(--pv-stay-bg,#EAF3FD)}
+.ap-row:has(input:checked) .ap-box{background:var(--red,#2878D0); border-color:var(--red,#2878D0); color:#fff}
+.ap-row:has(input:focus-visible){outline:3px solid var(--pv-accent); outline-offset:2px}
+.ap-foot{position:sticky; bottom:calc(-16px - env(safe-area-inset-bottom,0px)); display:grid; grid-template-columns:auto 1fr; gap:8px; margin:12px -16px calc(-16px - env(safe-area-inset-bottom,0px)); padding:10px 16px calc(10px + env(safe-area-inset-bottom,0px)); background:var(--bg); border-top:1px solid var(--line)}
+.ap-foot .btn-ghost{min-height:48px; padding:0 16px}
+.ap-foot .ds-primary:disabled{opacity:.5; cursor:not-allowed}
+@media (max-width:767px){
+  .mp-sheet.mp-full,.ag-modal{padding:0 !important; place-items:stretch}
+  .mp-sheet.mp-full .xp-modal-box,.ag-modal .xp-modal-box{width:100%; height:100dvh; max-height:none; border-radius:0; padding-top:calc(12px + env(safe-area-inset-top,0px))}
+  .mp-sheet.mp-full .mp-shead,.ag-modal .ag-head{position:sticky; top:calc(-12px - env(safe-area-inset-top,0px)); z-index:2; margin:-12px -16px 8px; padding:calc(12px + env(safe-area-inset-top,0px)) 16px 10px; background:var(--bg); border-bottom:1px solid var(--line)}
+}

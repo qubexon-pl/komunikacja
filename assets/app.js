@@ -7286,6 +7286,9 @@ function agentReadForm(){
   return AGENT.form;
 }
 document.addEventListener('change', e=>{ if(e.target.closest?.('#tripPage [data-agent-form]')) agentReadForm(); });
+// Okno „Dodaj do Dnia N”: przycisk pokazuje liczbę zaznaczonych i jest nieaktywny bez wyboru.
+function apPickSync(){ const form=document.querySelector('#tripPage [data-ap-form]'); if(!form) return; const n=form.querySelectorAll('input[name=pid]:checked').length, btn=form.querySelector('[data-ap-addsel]'); if(btn){ btn.disabled=!n; btn.textContent=n?`${form.dataset.apLabel} (${n})`:form.dataset.apLabel; } }
+document.addEventListener('change', e=>{ if(e.target.closest?.('#tripPage [data-ap-form]')) apPickSync(); });
 document.addEventListener('input', e=>{ if(e.target.closest?.('#tripPage [data-agent-form]')) agentReadForm(); });
 function agentFormHtml(f, c){
   const F=agentForm(f), days=xpTripDays(f), opt=(list,v)=>list.map(([k,pl,en])=>`<option value="${k}" ${k===v?'selected':''}>${esc(L2(pl,en))}</option>`).join('');
@@ -7600,7 +7603,7 @@ function mpSheet(f, c, plan, days){
   if(S.kind==='min' && p) return PVP.minSheetHtml(p, L2);
   if(S.kind==='confirm') return PVP.confirmSheetHtml((S.ids||[]).length, L2);
   // Plan dni: „Dodaj miejsce” i szczegóły miejsca z osi dnia.
-  if(S.kind==='add' && XP.tab==='plan'){ const A=XP.addCtx||{}; return PVP.addPlaceSheetHtml(plan, A.day||xpActiveDay(f.trip,localKey(c)), {from:A.from, fromLabel:A.fromLabel, mode:A.mode, tab:S.tab||'mine', ai:!!(FAV.user&&(AIP.agent||AIP.ask)), t:L2}); }
+  if(S.kind==='add' && XP.tab==='plan'){ const A=XP.addCtx||{}; return PVP.addPlaceSheetHtml(plan, A.day||xpActiveDay(f.trip,localKey(c)), {from:A.from, fromLabel:A.fromLabel, mode:A.mode, tab:S.tab||'mine', ai:!!(FAV.user&&(AIP.agent||AIP.ask)), t:L2, days}); }
   if(S.kind==='tlplace' && p && XP.tab==='plan'){
     const day=xpActiveDay(f.trip,localKey(c)), P=xpPlanCtx(f,c), {T, back}=expDayCtx(f,c,day), tl=expTimeline(f,c,plan,day,P,T,back);
     const entry=tl.entries.find(e=>e.type==='visit'&&e.id===p.id), move=entry?tl.entries.find(e=>e.type==='move'&&e.i===entry.i):null;
@@ -8065,6 +8068,11 @@ function xpClick(e, f){
     if(XP.tab==='plan'){
       if(g('[data-jr-add]')){ EXP.mp.sheet={kind:'add', tab:'mine'}; renderTripPage(); return true; }
       if((b=g('[data-ap-tab]'))){ EXP.mp.sheet={kind:'add', tab:b.dataset.apTab}; renderTripPage(); return true; }
+      // „Dodaj do Dnia N”: zaznaczone Moje miejsca trafiają na dzień naraz (miejsca z innych dni są przenoszone).
+      if(g('[data-ap-all]')){ document.querySelectorAll('#tripPage [data-ap-form] .ap-list:first-of-type input[name=pid]').forEach(x=>{ x.checked=true; }); apPickSync(); return true; }
+      if(g('[data-ap-addsel]')){ const ids=[...document.querySelectorAll('#tripPage [data-ap-form] input[name=pid]:checked')].map(x=>x.value); if(!ids.length) return true;
+        const day=XP.addCtx?.day||xpActiveDay(f.trip,localKey(c)); EXP.mp.sheet=null; expChange(f,c,pl=>PVP.assignMany(pl, ids, day));
+        toast(L2(ids.length===1?'Dodano 1 miejsce do dnia.':`Dodano ${ids.length} miejsc do dnia.`, ids.length===1?'Added 1 place to the day.':`Added ${ids.length} places to the day.`)); return true; }
       if(g('[data-ap-near]')){ EXP.mp.sheet=null; XP.tab='more'; XP.moreTab='near'; renderTripPage(); return true; }
       if(g('[data-ap-step1]')){ EXP.mp.sheet=null; XP.tab='attr'; renderTripPage(); return true; }
       if((b=g('[data-tl-open]'))){ XP.sel=+b.dataset.xpTl; EXP.mp.sheet={kind:'tlplace', id:b.dataset.tlOpen}; renderTripPage(); PVMap?.select?.(XPMAP.marks, `p${XP.sel}`); return true; }
@@ -8985,6 +8993,8 @@ document.getElementById('tripPage').addEventListener('click', e=>{
     XP.tab=v==='today'?'plan':v==='more'?'more':v; TRIPV.city=false;
     if(v==='today' && c) XP.days.set(`${TRIPV.id}|${localKey(c)}`, ymdOf(0));
     if(v==='mine') EXP.filter='none';
+    // „Przypisz N miejsc do dni”: od razu okno „Dodaj do Dnia N” z Moimi miejscami (zamiast Odkrywaj).
+    if(v==='assign'){ XP.tab='plan'; XP.tabAuto=false; EXP.mp.sheet={kind:'add', tab:'mine'}; }
     if(window.PVW){ TRIPV.sheet=''; twSetTab(f,'sights'); renderTripPage(); twScrollTop(); return; }
     openTripSheet('city'); return; }
   // Przestrzeń podróży: zakładki, menu „⋯”, gotowość, dzień z osi podróży, fotoksiążka.

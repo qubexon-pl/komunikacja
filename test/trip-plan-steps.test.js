@@ -116,11 +116,20 @@ test("add-place sheet: three tabs, places without a day sorted by distance from 
   assert.match(html, /W pobliżu: Wawel/);
   for (const k of ["mine", "near", "ai"]) assert.match(html, new RegExp(`data-ap-tab="${k}"`));
   assert.ok(html.indexOf("Kazimierz") < html.indexOf("Rynek Główny"), "nearest first");
-  assert.doesNotMatch(html, /Muzeum/, "a place planned for another day does not come back");
+  assert.ok(html.indexOf("Na innych dniach") < html.indexOf("Muzeum"), "places from other days come after, in their own group");
+  assert.match(html, /<input type="checkbox" name="pid" value="k">/, "a checkbox per place, no jump to Discover");
+  assert.match(html, /data-ap-addsel disabled>Dodaj miejsce|data-ap-addsel disabled>Dodaj do dnia/);
+  const withDays = PVP.addPlaceSheetHtml(p, D1, { t, days });
+  assert.match(withDays, /Dodaj miejsca do Dnia 1/); assert.match(withDays, /data-ap-addsel disabled>Dodaj do Dnia 1</);
+  assert.match(withDays, /data-mp-close>Anuluj/); assert.match(withDays, /mp-sheet ap-sheet mp-full/, "full screen on phones");
+  assert.match(withDays, /Muzeum[\s\S]*teraz: Dzień 2/);
   const far = PVP.addPlaceSheetHtml(p, D1, { from: { lat: 50.2, lon: 19.6 }, t });
   assert.match(far, /ap-far[\s\S]*Daleko/);
   p.places.forEach((x) => { x.day = D1; });
   assert.match(PVP.addPlaceSheetHtml(p, D1, { t }), /data-ap-step1/, "nothing left: go back to step 1");
+  const app = read("assets/app.js");
+  assert.match(app, /g\('\[data-ap-addsel\]'\)[\s\S]{0,300}PVP\.assignMany/);
+  assert.match(read("assets/app.tripdash.css"), /\.mp-sheet\.mp-full,\.ag-modal\{padding:0 !important/, "add-places and AI guide sheets are full screen on phones");
   assert.match(PVP.addPlaceSheetHtml(p, D1, { t, tab: "ai" }), /data-xp-fill/, "without AI: a Wikipedia fallback");
 });
 
