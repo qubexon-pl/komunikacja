@@ -231,7 +231,8 @@
   const hm=m=>{ m=Math.max(0,Math.round(m)); return m<60?`${m} min`:`${Math.floor(m/60)}h${m%60?` ${String(m%60).padStart(2,'0')}m`:''}`; };
   function dayPanelHtml(plan, day, stats, {days=[], edit=true, t=PL, proposal=null, ai=false, aiBusy=false, next=''}={}){
     const s=stats.settings, i=days.findIndex(d=>d.value===day), title=s.title||(i>=0?t(`Dzień ${i+1}`,`Day ${i+1}`):'');
-    const ready=!!plan.days?.[day]?.ready, n=stats.count;
+    // Dzień bez miejsc nie jest „gotowy” (np. po „Wyczyść dzień” w starszej wersji, która zostawiała status).
+    const n=stats.count, ready=!!plan.days?.[day]?.ready && n>0;
     const cf=stats.conflicts.map(c=>c.kind==='time'?t(`Za dużo na ten dzień o ${fmtMin(c.over,t)} — zdejmij miejsce z dnia albo wydłuż dzień.`,`Too much for this day by ${fmtMin(c.over,t)} — take a place off the day or make the day longer.`)
       :c.kind==='late'?t(`${c.name}: spóźnienie na rezerwację o ${fmtMin(c.late,t)}.`,`${c.name}: late for the booking by ${fmtMin(c.late,t)}.`)
       :c.kind==='wrongday'?t(`${c.name} ma rezerwację na ${dayLabel(days,c.day,t)}.`,`${c.name} is booked for ${dayLabel(days,c.day,t)}.`)

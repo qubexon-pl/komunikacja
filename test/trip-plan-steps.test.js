@@ -289,3 +289,16 @@ test("phone: the full-screen route map is not inside a hidden column, and every 
   assert.match(read("assets/app.explore.css"), /\.xp-split>\.xp-mapcol:has\(\.xa-mapwrap\.full\)\{display:block\}/);
   assert.match(read("assets/app.tripdash.css"), /@media \(max-width:1023\.98px\)\{\s*\.ds-tools\{display:grid; grid-template-columns:repeat\(3, minmax\(0,1fr\)\); overflow:visible\}/);
 });
+
+test("clearing a day also clears its Gotowy / done status (Cofnij brings it back)", () => {
+  const { PVP } = load();
+  const app = read("assets/app.js");
+  assert.match(app, /PVP\.assignMany\(pl, ids, ''\); if\(pl\.days\?\.\[day\]\)\{ delete pl\.days\[day\]\.run; delete pl\.days\[day\]\.ready; \}/);
+  assert.match(app, /\.\.\.\(ready\?\{ready:true\}:\{\}\)/, "undo restores the status");
+  const p = plan(PVP);
+  p.days = { "2026-12-12": { ready: true } };
+  assert.doesNotMatch(PVP.dayPanelHtml(p, "2026-12-12", PVP.dayStats(p, "2026-12-12", {}), { days, t }), /gotowy/, "an empty day is never shown as ready");
+  const { settingsOf } = require("../src/explore-plans");
+  assert.equal(settingsOf({ ready: true }).ready, true, "the server keeps the status");
+  assert.equal(settingsOf({ ready: "yes" }).ready, undefined);
+});
