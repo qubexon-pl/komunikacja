@@ -5229,6 +5229,7 @@ async function aboutInfo(name, lat, lon){
 async function openAbout({name, lat, lon}){
   if(!window.PVUI || !name || lat==null || lon==null) return;
   const clean=aboutName(name);
+  twPin();
   const h=PVUI.sheet.open({title:L2(`O miejscu: ${clean}`,`About ${clean}`), html:`<div class="empty-note">${esc(L2('Wczytuję opis…','Loading…'))}</div>`});
   try{
     const info=await aboutInfo(clean, lat, lon);
@@ -6355,7 +6356,7 @@ let peopleModal=null;
 async function openPeople(f){
   if(!f?.tid || !FAV.user) return;
   peopleModal=peopleModal||new bootstrap.Modal(PEOPLE_EL);
-  PEOPLE.open=true;
+  PEOPLE.open=true; twPin();
   document.getElementById('peopleModalTrip').textContent=f.title||`${f.from} → ${f.to}`;
   const body=document.getElementById('peopleBody');
   body.innerHTML=SHARED.ok?peopleHtml(f, f.trip):sharingOffHtml();
@@ -6591,7 +6592,17 @@ const TW={tab:new Map(), ready:new Map(), menu:false};
 try{ for(const [k,v] of Object.entries(JSON.parse(sessionStorage.getItem('pv-tw-tab')||'{}'))) TW.tab.set(k,v); }catch(e){}
 // Po zmianie zakładki: strona wraca do początku zakładek (pod nagłówek), a nie zostaje w połowie poprzedniego widoku.
 function twScrollTop(){ const el=document.querySelector('#tripPage [data-tw-sticky]'); if(!el) return; const top=el.getBoundingClientRect().top+window.scrollY-(parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--tw-top'))||0); if(window.scrollY>top) window.scrollTo({top, behavior:'instant'}); }
+// Okna podróży (Koszt, Mapa, O miejscu, Uczestnicy…) zaczynają się tuż pod paskiem podróży: przed otwarciem przewijamy
+// stronę tak, by pasek był przyklejony u góry, i odświeżamy jego wysokość (--tw-top + --tw-bar w CSS).
+function twPin(){
+  if(S.sub!=='trip') return;
+  const el=document.querySelector('#tripPage [data-tw-sticky]'); if(!el) return;
+  const top=parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--tw-top'))||0, y=el.getBoundingClientRect().top+window.scrollY-top;
+  if(Math.abs(window.scrollY-y)>1) window.scrollTo({top:y, behavior:'instant'});
+  twSticky();
+}
 // Przyklejony pasek: wysokość górnej belki (--tw-top) i zwarty nagłówek, gdy obraz celu zniknął pod belką.
+document.addEventListener('show.bs.modal', ()=>{ if(document.body.classList.contains('pv-trip-dash')) twPin(); });
 function twSticky(){
   /* Telefon: pasek podróży (tytuł + zakładki) przykleja się do samej góry strony i po przewinięciu zakrywa pasek
      aplikacji — nie wisi w połowie ekranu, gdy pasek aplikacji jest ukryty (ramka Podavo, klawiatura). Komputer: pod
@@ -6715,7 +6726,7 @@ function twWorkspace(v){
       {title:L2('Narzędzia podróży','Travel tools'), rows:rows([{icon:'map', tone:'nav', title:L2('Mapa podróży','Trip map'), attrs:'data-tp-sheet="map"'}, cityBox&&!locked&&{icon:'bus', tone:'nav', title:L2('Komunikacja lokalna','Local transport'), attrs:'data-dash-explore="more"'}, costs?.rows?.length&&{icon:'wallet', tone:'budget', title:L2('Budżet','Budget'), sub:`${costs.missing?L2('od ','from '):L2('ok. ','about ')}${costs.total} zł`, attrs:'data-tp-sheet="cost"'}, v.c?.centre&&{icon:'landmark', tone:'stay', title:L2('Informacje o miejscu','About the place'), sub:about?.country||'', attrs:'data-tp-about'}, !f.shared&&!locked&&{icon:'suitcase', tone:'alert', title:L2('Pakowanie i dokumenty','Packing and documents'), sub:facts.prep?.total?`${facts.prep.done}/${facts.prep.total}`:L2('lista do odhaczania','a checklist'), attrs:'data-tp-sheet="prep"'}])},
       {title:L2('Wspomnienia','Memories'), rows:rows([f.tid&&!f.shared&&{icon:'images', tone:'memories', title:L2('Zdjęcia z podróży','Trip photos'), attrs:'data-tp-sheet="photos"'}, cityBox&&{icon:'circle-check', tone:'memories', title:L2('Odwiedzone miejsca','Visited places'), sub:L2('W planie zwiedzania','In the sightseeing plan'), attrs:'data-dash-tab="sights"'}, f.tid&&!f.shared&&{icon:'book-open', tone:'memories', title:L2('Fotoksiążka','Photo book'), sub:L2('Wybierz zdjęcia do albumu','Choose photos for the album'), attrs:'data-tw-photobook'}])},
       {title:L2('Ustawienia','Settings'), rows:rows([f.tid&&FAV.user&&{icon:'user-group', title:f.shared||locked?L2('Uczestnicy','Participants'):L2('Uczestnicy i udostępnianie','Participants and sharing'), sub:f.shared?f.shared.ownerName:SHARED.mine[f.tid]?.length?SHARED.mine[f.tid].join(', '):L2('Zaproś do podróży','Invite to the trip'), attrs:'data-tp-share'}, alertOk&&{icon:'bell', tone:'alert', title:L2('Alert cenowy','Price alert'), sub:alertSet?L2('włączony','on'):L2('wyłączony','off'), attrs:facts.alertAttrs}, !f.shared&&!locked&&{icon:'pen-to-square', title:L2('Edytuj w planerze','Edit in the planner'), attrs:'data-tp-plan'}])},
-      {title:L2('Ustawienia podróży','Trip settings'), danger:true, rows:rows([!f.shared&&!locked&&{icon:'pen', title:L2('Nazwa podróży','Trip name'), sub:title, attrs:'data-dash-rename'}, !f.shared&&!locked&&{icon:'flag', title:L2('Etap podróży','Trip stage'), sub:stLabel, attrs:'data-dash-state'}, !f.shared&&{icon:'trash-can', tone:'danger', danger:true, title:L2('Usuń podróż','Delete the trip'), sub:L2('Wymaga potwierdzenia','Asks to confirm'), attrs:'data-tp-remove'}])}];
+      {title:L2('Ustawienia podróży','Trip settings'), danger:true, rows:rows([!f.shared&&!locked&&{icon:'pen', title:L2('Nazwa podróży','Trip name'), sub:title, attrs:'data-dash-rename'}, !f.shared&&{icon:'trash-can', tone:'danger', danger:true, title:L2('Usuń podróż','Delete the trip'), sub:L2('Wymaga potwierdzenia','Asks to confirm'), attrs:'data-tp-remove'}])}];
     body=PVW.moreHtml(groups, L2);
   }
   return `<div class="tw is-${tab} dash-${st.toLowerCase()}" data-tw>${head}${sticky}<div class="tw-panel" id="tw-panel" role="tabpanel" aria-labelledby="tw-tab-${tab}">${body}</div></div>`;
@@ -6808,7 +6819,7 @@ function paintTripPage(page, f, T, head, flow, stepPanel, costs, cityBox, day, b
   if(xpShown()) xpPhotosMount(f);
 }
 function openTripSheet(key, back=''){
-  TRIPV.back=back;
+  TRIPV.back=back; if(!TRIPV.sheet) twPin();
   if(key.startsWith('step:')){ TRIPV.sheet='step'; TRIPV.step=key.slice(5); } else TRIPV.sheet=key;
   renderTripPage();
 }
