@@ -31,8 +31,7 @@ test("two steps: Miejsca do zwiedzania with Okolica, Zapytaj AI and a Plan dni b
   assert.doesNotMatch(one, /Moje miejsca|Odkrywaj|Najciekawsze|W całym kraju|data-xa-tab="ask"|data-xa-tab="mine"/);
   assert.doesNotMatch(PVP.tabsHtml("mine", { saved: 4 }, t), /Moje miejsca/, "no My places tab at all");
   const two = PVP.tabsHtml("plan", { saved: 4, ask: true, days: 2, ready: 1, unassigned: 3, ai: true }, t);
-  assert.match(two, /ps-prog[\s\S]*4 miejsca wybrano[\s\S]*1 z 2 dni gotowe[\s\S]*ps-edit" data-jr-add[\s\S]*Wybrane miejsca/, "chosen places open the Add-to-day list");
-  assert.match(two, /ps-unas[\s\S]*3 miejsca bez przypisanego dnia/);
+  assert.doesNotMatch(two, /ps-prog|ps-unas|bez przypisanego dnia|miejsca wybrano/, "Plan dni starts with the days: no progress line, no yellow box");
   assert.doesNotMatch(two, /ps-subs/, "no sub-tabs in step 2");
   assert.match(two, /^<button type="button" class="ps-back" data-xa-tab="attr">[\s\S]*Wróć do szukania miejsc/, "the way back is the first, full-width button");
   assert.match(PVP.tabsHtml("plan", { planned: 2, dayTrip: true }, t), /data-xa-tab="attr"[\s\S]*data-xa-tab="plan"/, "a day trip keeps its tabs");
@@ -83,7 +82,7 @@ test("each day offers Start exploring, Local transport and Generate plan with AI
 
 test("the AI agent plans only the chosen day and leaves places planned on other days alone", () => {
   const app = read("assets/app.js");
-  assert.match(app, /agentForm\(f\)\.days=\[day\]; AGENT\.open=true/);
+  assert.match(app, /agentForm\(f\)\.days=\[day\]; if\(src\) agentForm\(f\)\.source=src; AGENT\.open=true/);
   assert.match(app, /busy=plan\.places\.filter\(p=>p\.day && !F\.days\.includes\(p\.day\)\)/);
   assert.match(app, /keep:plan\.places\.filter\(p=>!busy\.includes\(p\)\)/);
   assert.match(app, /if\(p && p\.day && !mine\.has\(p\.day\)\) return null;/);
@@ -102,7 +101,10 @@ test("day summary: three metrics, one primary action that follows the day's stat
   assert.match(html, /ds-m ds-free" type="button" data-xp-fill="\d+"/, "free time is a button that plans it");
   assert.equal((html.match(/class="ds-primary"/g) || []).length, 1, "exactly one primary action");
   assert.match(html, /ds-primary" data-jr-next="2026-12-11"[\s\S]*Dokończ plan dnia/);
-  for (const a of ["data-xp-mapfull", "data-xp-transit", "data-agent-day", "data-ed-open", "data-xp-settings"]) assert.match(html, new RegExp(`ds-tool[^"]*" ${a}`));
+  for (const a of ["data-xp-mapfull", "data-agent-day", "data-ed-open", "data-xp-settings", "data-xp-day-clear"]) assert.match(html, new RegExp(`ds-tool[^"]*" ${a}`));
+  assert.doesNotMatch(html, /data-xp-transit|Asystent AI|>Komunikacja</, "no Komunikacja in day planning");
+  assert.match(html, /ds-ai" data-agent-day[^>]*>[\s\S]*?<span>Planuj z AI<\/span>/);
+  assert.match(html, /ds-clear" data-xp-day-clear="1"[\s\S]*?Wyczyść dzień/, "each day can be cleared");
   p.days = { [D1]: { ready: true } };
   assert.match(PVP.dayPanelHtml(p, D1, PVP.dayStats(p, D1, {}), { days, t }), /ds-primary" data-run-start[\s\S]*Rozpocznij zwiedzanie/);
   assert.doesNotMatch(PVP.dayPanelHtml(p, D1, st, { days, t }), /data-agent-day/, "no AI button without the assistant");
@@ -110,12 +112,17 @@ test("day summary: three metrics, one primary action that follows the day's stat
   assert.doesNotMatch(PVP.dayPanelHtml(p, D1, st, { days, t, edit: false }), /ds-primary|ds-tools/, "read-only trips get no actions");
 });
 
-test("add-place sheet: three tabs, places without a day sorted by distance from the reference point, far ones flagged", () => {
+test("add-place sheet: chosen places and Planuj z AI, places without a day sorted by distance, far ones flagged", () => {
   const { PVP } = load();
   const p = plan(PVP);
-  const html = PVP.addPlaceSheetHtml(p, D1, { from: { lat: 50.054, lon: 19.9354 }, fromLabel: "Wawel", t });
-  assert.match(html, /W pobliżu: Wawel/);
-  for (const k of ["mine", "near", "ai"]) assert.match(html, new RegExp(`data-ap-tab="${k}"`));
+  const html = PVP.addPlaceSheetHtml(p, D1, { from: { lat: 50.054, lon: 19.9354 }, fromLabel: "Wawel", t, ai: true });
+  assert.match(html, /Odległość od: Wawel/);
+  for (const k of ["mine", "ai"]) assert.match(html, new RegExp(`data-ap-tab="${k}"`));
+  assert.doesNotMatch(html, /data-ap-tab="near"|W pobliżu|Polecane AI/);
+  assert.match(html, /Wybrane miejsca[\s\S]*Planuj z AI/);
+  assert.match(html, /To wszystkie wybrane miejsca\. Więcej znajdziesz w Miejscach do zwiedzania\.[\s\S]*data-ap-step1>Miejsca do zwiedzania/, "a way to find more places");
+  const ai = PVP.addPlaceSheetHtml(p, D1, { t, ai: true, tab: "ai" });
+  assert.match(ai, /data-agent-day="2026-12-10" data-agent-src="mine"[\s\S]*Tylko z wybranych miejsc[\s\S]*data-agent-src="mix"[\s\S]*Wybrane miejsca i propozycje AI/);
   assert.ok(html.indexOf("Kazimierz") < html.indexOf("Rynek Główny"), "nearest first");
   assert.ok(html.indexOf("Na innych dniach") < html.indexOf("Muzeum"), "places from other days come after, in their own group");
   assert.match(html, /<input type="checkbox" name="pid" value="k">/, "a checkbox per place, no jump to Discover");
@@ -129,9 +136,9 @@ test("add-place sheet: three tabs, places without a day sorted by distance from 
   p.places.forEach((x) => { x.day = D1; });
   assert.match(PVP.addPlaceSheetHtml(p, D1, { t }), /data-ap-step1/, "nothing left: go back to step 1");
   const app = read("assets/app.js");
-  assert.match(app, /g\('\[data-ap-addsel\]'\)[\s\S]{0,300}PVP\.assignMany/);
+  assert.match(app, /g\('\[data-ap-addsel\]'\)[\s\S]{0,600}PVP\.assignMany/);
   assert.match(read("assets/app.tripdash.css"), /\.mp-sheet\.mp-full,\.ag-modal\{padding:0 !important/, "add-places and AI guide sheets are full screen on phones");
-  assert.match(PVP.addPlaceSheetHtml(p, D1, { t, tab: "ai" }), /data-xp-fill/, "without AI: a Wikipedia fallback");
+  assert.doesNotMatch(PVP.addPlaceSheetHtml(p, D1, { t, tab: "ai" }), /data-ap-tab|data-agent-day/, "without AI: only the chosen places");
 });
 
 test("place details from the timeline: facts we know, actions by mode", () => {
@@ -252,4 +259,28 @@ test("local transport in the trip plan: the map starts hidden and 'no connection
   assert.match(src, /setCityMap\(slot\.closest\('#cityTxPage'\) \? \(CITY\.txMapOpen \?\? !phoneWidth\(\)\) : false\);/);
   assert.match(src, /<p class="cp-none">[^`]*Brak połączeń komunikacją w otwartych rozkładach/);
   assert.doesNotMatch(src, /stateIll\(assetPaths\.noResults\)\}\$\{L2\('Brak połączeń komunikacją/);
+});
+
+test("own place with its own plan: one stop in the day, stops planned in a full-screen sheet", () => {
+  const { PVP } = load();
+  const p = plan(PVP);
+  p.places.push({ id: "lancut01", name: "Łańcut", custom: true, lat: 50.0687, lon: 22.2316, min: 240, day: D1, order: 5, sub: { stops: [] } });
+  const tl = PVP.buildTimeline(p, D1, { legs: [], startLabel: "Hotel" });
+  const v = tl.find((e) => e.id === "lancut01");
+  assert.equal(v.sub, 0);
+  assert.match(PVP.timelineHtml(tl, { t }), /class="tl-sub" data-sub-open="lancut01"[^>]*>[\s\S]*?Zaplanuj to miejsce/);
+  const empty = PVP.subPlanSheetHtml(p.places.at(-1), { t, dayLabel: "Dzień 1" });
+  assert.match(empty, /mp-full sp-sheet/); assert.match(empty, /Plan: Łańcut/); assert.match(empty, /Ten plan jest jeszcze pusty/);
+  assert.match(empty, /data-sub-own/); assert.match(empty, /data-sub-off="lancut01"/);
+  const stops = [{ id: "s1", name: "Zamek", lat: 50.0687, lon: 22.2316, min: 120 }, { id: "s2", name: "Muzeum Powozów", lat: 50.0675, lon: 22.2297, min: 60 }];
+  assert.ok(PVP.subTotal(stops) >= 180 && PVP.subTotal(stops) < 190, "visits plus the walk between them");
+  p.places.at(-1).sub = { stops };
+  const sheet = PVP.subPlanSheetHtml(p.places.at(-1), { t, data: { attractions: [{ id: "L1", title: "Synagoga", kind: "church" }] } });
+  assert.match(sheet, /sp-n[^>]*>1<[\s\S]*Zamek[\s\S]*sp-n[^>]*>2<[\s\S]*Muzeum Powozów/);
+  assert.match(sheet, /data-sub-add="L1"/); assert.match(sheet, /Razem ≈ 3 godz/);
+  assert.match(PVP.timelineHtml(PVP.buildTimeline(p, D1, { legs: [], startLabel: "Hotel" }), { t }), /Osobny plan · 2 punkty/);
+  const app = read("assets/app.js");
+  assert.match(app, /Czy to miejsce potrzebuje osobnego planu\?/);
+  assert.match(app, /\.\.\.\(sub\?\{sub:\{stops:\[\]\}\}:\{\}\)/);
+  assert.match(app, /EXP\.mp\.sheet=subP\?\{kind:'sub', id:subP\.id\}:null/, "adding it to a day opens its plan");
 });

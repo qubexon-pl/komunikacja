@@ -248,6 +248,8 @@ button.ds-m{cursor:pointer}
 .ds-tool i{font-size:.95rem; color:var(--pv-accent)}
 .ds-tool span{white-space:nowrap}
 .ds-tool.ds-ai{border-color:#E8D29A; background:#FFF8E6} .ds-tool.ds-ai i{color:#B98A1E}
+.ds-tool.ds-clear i{color:#C2410C} .ds-tool.ds-clear.armed{border-color:#C2410C; color:#9A3412; background:#FFF1EC}
+:root[data-theme="dark"] .ds-tool.ds-clear.armed{background:#3a2218; color:#FFB59A}
 :root[data-theme="dark"] .ds-tool.ds-ai{background:#3a3020; border-color:#5a4a2a}
 
 /* oś dnia — zwarta */
@@ -442,3 +444,47 @@ button.ds-m{cursor:pointer}
 .tl-next{display:inline-block; margin-left:2px; font-size:.62rem; font-weight:700; color:#B3261E; vertical-align:super}
 .tl-over .tl-time{color:#B3261E}
 :root[data-theme="dark"] .tl-warn{background:#3A2E14; color:#F3DDA8} :root[data-theme="dark"] .tl-next, :root[data-theme="dark"] .tl-over .tl-time{color:#FFB4B4}
+/* Dodaj miejsca do dnia: wybrane miejsca + przejście do Miejsc do zwiedzania; Planuj z AI z wyborem źródła miejsc. */
+.ap-more{display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:4px 10px; margin:10px 0 0; padding:10px 12px; border:1px dashed var(--line); border-radius:12px; font-size:.86rem; color:var(--ink-soft)}
+.ap-more .xa-linkbtn{font-weight:700; min-height:36px}
+.ap-ai{display:grid; gap:10px}
+.ap-aiopt{display:flex; align-items:flex-start; gap:12px; width:100%; padding:12px 14px; border:1.5px solid var(--line); border-radius:14px; background:var(--bg-alt); color:var(--ink); text-align:left; cursor:pointer}
+.ap-aiopt > i{margin-top:3px; color:var(--pv-accent); font-size:1.05rem}
+.ap-aiopt span{display:grid; gap:2px} .ap-aiopt small{color:var(--ink-soft); font-size:.82rem}
+.ap-aiopt:first-of-type{border-color:var(--pv-accent)}
+.ap-aiopt:focus-visible{outline:3px solid var(--pv-accent); outline-offset:2px}
+.ag-src{display:grid; gap:8px; margin:0 0 12px; padding:0; border:0}
+.ag-src legend{font-size:.9rem; font-weight:800; margin:0 0 6px}
+.ag-src label{display:flex; align-items:flex-start; gap:10px; padding:10px 12px; border:1.5px solid var(--line); border-radius:12px; cursor:pointer}
+.ag-src label:has(input:checked){border-color:var(--pv-accent); background:var(--bg-alt)}
+.ag-src input{margin-top:4px}
+.ag-src span{display:grid; gap:2px} .ag-src small{color:var(--ink-soft); font-size:.8rem}
+/* Osobny plan miejsca: przycisk pod miejscem na osi dnia i okno na cały ekran. */
+.xp-tl li.tl-visit > .tl-sub{grid-column:3 / -1; justify-self:start; display:inline-flex; align-items:center; gap:6px; min-height:36px; margin:2px 0 6px; padding:4px 12px; border:1.5px solid var(--pv-accent); border-radius:999px; background:var(--bg-alt); color:var(--pv-accent); font-size:.8rem; font-weight:800; cursor:pointer}
+.tl-sub .fa-chevron-right{font-size:.66rem}
+.sp-lead{display:flex; gap:8px; margin:0 0 10px; font-size:.88rem; color:var(--ink-soft)} .sp-lead i{margin-top:3px; color:var(--pv-accent)}
+.sp-h{margin:14px 0 6px; font-size:.92rem; font-weight:800}
+.sp-list,.sp-sugg{list-style:none; margin:0; padding:0; display:grid; gap:6px}
+.sp-stop,.sp-sugg li{display:flex; align-items:center; gap:10px; padding:8px 10px; border:1px solid var(--line); border-radius:12px; background:var(--bg-alt)}
+.sp-n{flex:0 0 22px; height:22px; border-radius:50%; display:grid; place-items:center; background:var(--pv-accent); color:#fff; font-size:.74rem; font-weight:800}
+.sp-tx{flex:1; min-width:0; display:grid} .sp-tx b{font-size:.9rem} .sp-tx small{color:var(--ink-soft); font-size:.76rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.sp-min{flex:0 0 auto; min-height:36px; border:1px solid var(--line); border-radius:8px; background:var(--bg); color:var(--ink); font-size:.8rem; padding:0 4px}
+.sp-acts{display:flex; flex-direction:column; gap:2px} .sp-acts{flex-direction:row}
+.sp-ic{width:32px; height:36px; border:0; border-radius:8px; background:transparent; color:var(--ink-soft); cursor:pointer} .sp-ic:disabled{opacity:.3} .sp-del{color:#C2410C}
+.sp-move{padding:0 0 0 18px; font-size:.76rem; color:var(--ink-soft)}
+.sp-sum{margin:8px 0 0; font-size:.86rem; font-weight:700}
+.sp-add{min-width:40px; min-height:40px}
+.sp-own{display:flex; align-items:flex-end; gap:8px; margin:10px 0 0} .sp-own .cp-field{flex:1; margin:0}
+.sp-off{color:#C2410C}
+@media (max-width:480px){ .sp-stop{flex-wrap:wrap} .sp-stop .sp-tx{flex-basis:calc(100% - 80px)} .sp-stop .sp-min{margin-left:32px} .sp-acts{margin-left:auto} }
+.ow-box{margin:14px 0 0}
+.ow-list{list-style:none; margin:0 0 8px; padding:0; display:grid; gap:6px}
+.ow-list li{display:flex; align-items:center; gap:10px; padding:6px 6px 6px 12px; border:1px solid var(--line); border-radius:12px; background:var(--bg-alt)}
+.ow-list li > i{color:var(--pv-accent)} .ow-list span{flex:1; display:grid} .ow-list small{color:var(--pv-accent); font-weight:700; font-size:.76rem}
+.ow-open{width:100%; min-height:44px}
+.ow-form{display:grid; gap:10px}
+.xa-addform.ow-form{grid-template-columns:1fr}
+.ow-sub input[type=radio]{width:auto; min-height:0; padding:0; flex:0 0 auto}
+.sp-own .cp-field{display:grid; gap:4px} .sp-own .cp-field span{font-size:.8rem; font-weight:700}
+.sp-own input{min-height:44px; padding:8px 12px; border:1.5px solid var(--line); border-radius:12px; background:var(--bg); color:var(--ink); width:100%}
+.sp-own .btn-ghost{min-height:44px; flex:0 0 auto}

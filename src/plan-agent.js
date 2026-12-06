@@ -68,6 +68,8 @@ function cleanForm(f = {}) {
     mustSee: text(v.mustSee, 400),
     avoid: text(v.avoid, 300),
     note: text(v.note, 500),
+    // "Only from chosen places": the plan uses only the traveller's own places (inPlan), no new ones from the tools.
+    onlyMine: v.onlyMine === true,
   };
 }
 
@@ -154,14 +156,16 @@ Rules:
 - Stops a day by pace: easy 3-4, normal 4-5, fast 5-${MAX_STOPS}, counting a meal. Walking: little = keep a day within about 3 km on foot, some = 6 km, lots = 10 km; with transit or car in "modes" a day may cover more, but still group places by district.
 - Budget: low = mostly free sights and cheap food, medium = a couple of paid entries a day, high = anything. Kids = family-friendly places and shorter visits. stepFree = avoid towers, ruins on hills and places marked wheelchair "no".
 - Visit lengths: realistic (a big museum 120-180, a church 20-40, a viewpoint 20-30, a meal 60-90).
+- When form.onlyMine is true the traveller wants a plan from their chosen places only: use only refs from inPlan, add no other place (no restaurants either), leave "ideas" empty, and say in the summary when the chosen places do not fill a day.
 - Write all text (summary, title, why, note, tips) in the traveller's language (lang), short and concrete. Do not state opening hours, prices or travel times as facts unless a tool gave them; say "zwykle" / "usually" for typical prices.`;
 
 // ---------- the tools ----------
 function tools(input, registry, { nearby, forecast }) {
   const add = (ref, place) => { registry.set(ref, place); return ref; };
   for (const p of input.keep) if (!p.visited) add(`k:${p.id}`, { ...p, source: "plan" });
+  const only = (list) => (input.form.onlyMine ? list.filter((t) => t.name !== "list_attractions" && t.name !== "search_places") : list);
   const show = (ref, p, extra = {}) => ({ ref, name: p.name, kind: p.kind, ...(p.lat != null ? { km: Math.round(km(input.home || input.centre, p) * 10) / 10 } : {}), ...extra });
-  return [
+  return only([
     {
       name: "list_attractions",
       description: "The city's known sights from Wikipedia/Wikidata: ref, name, kind (museum, sacral, castle, monument, park, square, building, area, sight), straight-line km from the stay, a short description and page views (popularity). Use the ref in the plan.",
@@ -235,7 +239,7 @@ function tools(input, registry, { nearby, forecast }) {
         };
       },
     },
-  ];
+  ]);
 }
 
 // One day in the agent's order (it puts lunch at noon and museums when they are open), from the stay: start times,
@@ -269,6 +273,7 @@ function sanitize(raw, input, registry) {
     for (const s of Array.isArray(d.stops) ? d.stops : []) {
       const ref = text(s?.ref, 80), p = registry.get(ref);
       if (!p || used.has(ref) || list.length >= MAX_STOPS) continue;
+      if (input.form.onlyMine && !ref.startsWith("k:")) continue;
       if (fixedOn.has(ref) && fixedOn.get(ref) !== d.day) continue;
       used.add(ref);
       list.push({ ref, name: p.name, lat: p.lat, lon: p.lon, minutes: Math.round(num(s.minutes, 15, 300) ?? p.min ?? 60), priority: ["must", "pref", "opt"].includes(s.priority) ? s.priority : "pref", note: text(s.note, 240), openingHours: p.openingHours });
@@ -295,7 +300,7 @@ function sanitize(raw, input, registry) {
   const ideas = [];
   for (const x of Array.isArray(raw?.ideas) ? raw.ideas : []) {
     const ref = text(x?.ref, 80), p = registry.get(ref);
-    if (!p || used.has(ref) || ideas.length >= 6) continue;
+    if (!p || used.has(ref) || ideas.length >= 6 || input.form.onlyMine) continue;
     used.add(ref);
     ideas.push({ ...placeOut(ref, p), note: text(x.note, 240) });
   }
@@ -340,9 +345,10 @@ async function gatherData(input, registry, deps) {
   };
   const at = input.home || input.centre;
   const categories = [...new Set([...input.form.interests.flatMap((i) => INTEREST_SEARCH[i] || []), "food", "cafe"])].slice(0, 6);
+  const skip = async () => ({ places: [] });
   const [attractions, places, weather] = await Promise.all([
-    run("list_attractions", { kind: "all" }),
-    run("search_places", { categories, lat: at.lat, lon: at.lon, radius_m: 2500 }),
+    input.form.onlyMine ? skip() : run("list_attractions", { kind: "all" }),
+    input.form.onlyMine ? skip() : run("search_places", { categories, lat: at.lat, lon: at.lon, radius_m: 2500 }),
     run("get_weather", {}),
   ]);
   return { data: { attractions: attractions.places || [], places: places.places || [], weather: weather.days || [] }, trace };

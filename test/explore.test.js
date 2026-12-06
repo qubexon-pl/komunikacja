@@ -404,3 +404,13 @@ test("the trip page loads the exploration helpers before app.js", () => {
   assert.match(fs.readFileSync(path.join(__dirname, "..", "assets/app.sw.js"), "utf8"), /\/assets\/app\.explore\.css/);
   assert.match(html, /\/assets\/app\.explore\.css/);
 });
+
+test("a place with its own plan keeps its stops (cleaned, at most 20)", () => {
+  const { normalizePlan } = require("../src/explore-plans");
+  const stops = Array.from({ length: 25 }, (_, i) => ({ id: `stop${String(i).padStart(4, "0")}`, name: `Punkt ${i}`, lat: 50.06, lon: 22.23, min: 45, kind: "castle", junk: "x" }));
+  const doc = normalizePlan({ city: "Kraków", places: [{ id: "lancut01", name: "Łańcut", custom: true, min: 240, sub: { stops: [...stops, { id: "BAD!", name: "x" }] } }, { id: "plain001", name: "Wawel" }] });
+  assert.equal(doc.places[0].sub.stops.length, 20);
+  assert.deepEqual(doc.places[0].sub.stops[0], { id: "stop0000", name: "Punkt 0", lat: 50.06, lon: 22.23, kind: "castle", min: 45 });
+  assert.equal(doc.places[1].sub, undefined);
+  assert.deepEqual(normalizePlan({ city: "X", places: [{ id: "lancut01", name: "Ł", sub: {} }] }).places[0].sub, { stops: [] });
+});

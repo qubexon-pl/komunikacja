@@ -190,3 +190,16 @@ test("with a Foundry prompt agent the app gathers attractions, places and weathe
   assert.deepEqual(plan.days[0].stops.map((s) => s.name).sort(), ["Pod Wawelem", "Wawel"]);
   assert.ok(plan.steps.some((s) => s.tool === "search_places"));
 });
+
+test("only chosen places: no search tools, no new places, no ideas", () => {
+  const input = cleanInput({ ...BODY, form: { ...BODY.form, onlyMine: true } });
+  assert.equal(input.form.onlyMine, true);
+  assert.equal(cleanForm({}).onlyMine, false);
+  const registry = new Map();
+  const names = tools(input, registry, { nearby: async () => OSM, forecast: null }).map((x) => x.name);
+  assert.deepEqual(names.sort(), ["check_day", "get_weather"]);
+  registry.set("w:pl:1", { name: "Wawel", lat: 50.054, lon: 19.935, source: "wikipedia" });
+  const out = sanitize({ days: [{ day: D2, stops: [{ ref: "w:pl:1", minutes: 60 }, { ref: "k:k1abcd", minutes: 90 }] }], ideas: [{ ref: "w:pl:1", note: "" }] }, input, registry);
+  assert.deepEqual(out.days[0].stops.map((s) => s.name), ["Muzeum Czartoryskich"]);
+  assert.equal(out.ideas.length, 0);
+});

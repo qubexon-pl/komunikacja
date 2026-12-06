@@ -48,6 +48,21 @@ function placeOf(p) {
   if (p.visited === true) { out.visited = true; const at = num(p.visitedAt, 0, 9e15); if (at !== null) out.visitedAt = Math.round(at); }
   if (p.skipped === true) out.skipped = true;
   if (p.custom === true) out.custom = true;
+  // A place with its own plan (e.g. another town): one stop in the day, with its own ordered list of stops.
+  if (p.sub && typeof p.sub === "object") {
+    const stops = [];
+    for (const x of Array.isArray(p.sub.stops) ? p.sub.stops : []) {
+      if (!x || !ID.test(x.id || "") || !text(x.name) || stops.some((y) => y.id === x.id)) continue;
+      const stop = { id: x.id, name: text(x.name, 120) }, at2 = coord(x.lat, x.lon);
+      if (at2) Object.assign(stop, at2);
+      for (const [k, max] of [["wiki", 120], ["kind", 30]]) { const v = text(x[k], max); if (v) stop[k] = v; }
+      const m = num(x.min, 5, 480);
+      stop.min = m === null ? 60 : Math.round(m);
+      stops.push(stop);
+      if (stops.length === 20) break;
+    }
+    out.sub = { stops };
+  }
   const from = coord(p.fromLat, p.fromLon);
   if (from) { out.fromLat = from.lat; out.fromLon = from.lon; }
   // Per-stretch choices of the day editor: how to get to this place (walk / car / public transport) and a public
