@@ -5365,6 +5365,7 @@ document.addEventListener('drop', e=>{ const z=EXP.mp.drag&&e.target.closest?.('
   const f=findTrip(TRIPV.id), c=f&&aiCity(f); if(!c||f.shared) return; const day=z.dataset.mpDrop==='none'?'':z.dataset.mpDrop, p=expPlan(f, localKey(c)).places.find(x=>x.id===id);
   if(p && (p.day||'')!==day) mpAssign(f, c, [id], day); });
 document.addEventListener('keydown', e=>{ if(e.key==='Escape' && EXP.mp.sheet && xpShown()){ e.stopImmediatePropagation(); EXP.mp.sheet=null; renderTripPage(); } }, true);
+document.addEventListener('keydown', e=>{ if(e.key==='Escape' && XP.adding && document.querySelector('#tripPage [data-ow-sheet]')){ e.stopImmediatePropagation(); XP.adding=false; XP.addDraft=''; XP.focus=''; renderTripPage(); } }, true);
 // Krótki komunikat na dole ekranu.
 /* ---------- Ulubione ---------- */
 const FAV={items:store('rzbus.favs')||[], user:null};
@@ -7545,7 +7546,7 @@ function exploreBox(f, c, more){
   let next='';
   if(XP.tab==='plan' && doc){
     const day=xpActiveDay(f.trip,localKey(c)), {T, back}=expDayCtx(f,c,day), stats=PVP.dayStats(plan, day, {mins:T.mins, back});
-    const st=PVP.settingsFor(plan, day), tl=expTimeline(f,c,plan,day,P,T,back), running=stats.runStarted && edit && !plan.days?.[day]?.run?.paused;
+    const st=PVP.settingsFor(plan, day), tl=expTimeline(f,c,plan,day,P,T,back), running=stats.runStarted && edit && !plan.days?.[day]?.run?.paused && plan.places.some(x=>x.day===day);
     timeline=EDIT.open&&EDIT.day===day&&edit?edEditorHtml(f,c,plan,day):PVP.timelineHtml(tl.entries, {sel:XP.sel??-1, t:L2, edit, gdir:tl.gdir, run:running, photos:xpPhotosOn(f)});
     const di=days.findIndex(d=>d.value===day), runTitle=st.title||(di>=0?L2(`Dzień ${di+1} · ${days[di].label}`,`Day ${di+1} · ${days[di].label}`):'');
     head=save+(running?PVP.activeHtml(plan, day, tl.entries, {t:L2, title:runTitle, gdir:tl.gdir, ai:!!AIP.ask, aiBusy:!!EXP.aiBusy, proposal:EXP.proposal, photos:xpPhotosOn(f), live:day===ymdOf(0), assistant:AIP.agent?`data-agent-day="${esc(day)}"`:AIP.ask?'data-xa-tab="ask"':''}):PVP.dayPanelHtml(plan, day, stats, {days, edit, t:L2, proposal:EXP.proposal, ai:!!(AIP.agent||AIP.ask), aiBusy:!!(EXP.aiBusy||AGENT.busy), next:days[days.findIndex(d=>d.value===day)+1]?.value||''}))
@@ -7619,9 +7620,11 @@ function ownBoxHtml(plan, edit){
         <label><input type="radio" name="sub" value="no" ${XP.addSub?'':'checked'}> <span><b>${esc(L2('Nie, to jedno miejsce','No, it is one place'))}</b><small>${esc(L2('np. kawiarnia, muzeum, punkt widokowy','e.g. a café, a museum, a viewpoint'))}</small></span></label>
         <label><input type="radio" name="sub" value="yes" ${XP.addSub?'checked':''}> <span><b>${esc(L2('Tak, osobny plan','Yes, its own plan'))}</b><small>${esc(L2('np. inne miasto: w Planie dni ułożysz, co tam zobaczysz','e.g. another town: in Day plans you plan what to see there'))}</small></span></label>
       </fieldset>
-      <span class="xa-addform-btns"><button type="submit" class="btn-grad"><i class="fa-solid fa-plus" aria-hidden="true"></i> ${esc(L2('Dodaj do wybranych miejsc','Add to chosen places'))}</button><button type="button" class="btn-ghost" data-xp-add-cancel>${esc(L2('Anuluj','Cancel'))}</button></span></form>`
-    :`<button type="button" class="btn-ghost xa-own ow-open" data-xp-add-open><i class="fa-solid fa-plus" aria-hidden="true"></i> ${esc(L2('Dodaj własne miejsce','Add your own place'))}</button>`;
-  return `<section class="ow-box"><h5 class="mp-ownh">${esc(L2('Coś spoza listy?','Something not on the list?'))}</h5>${list}${form}</section>`;
+      <div class="ap-foot ow-foot"><button type="button" class="btn-ghost" data-xp-add-cancel>${esc(L2('Anuluj','Cancel'))}</button><button type="submit" class="ds-primary"><i class="fa-solid fa-plus" aria-hidden="true"></i> ${esc(L2('Dodaj do wybranych miejsc','Add to chosen places'))}</button></div></form>`:'';
+  // Formularz w osobnym oknie (na telefonie pełny ekran nad paskami), żeby klawiatura nie zasłaniała pól.
+  const sheet=form?`<div class="xp-modal mp-sheet mp-full ow-sheet" role="dialog" aria-modal="true" aria-label="${esc(L2('Dodaj własne miejsce','Add your own place'))}" data-ow-sheet><div class="xp-modal-box"><div class="mp-shead"><h4>${esc(L2('Dodaj własne miejsce','Add your own place'))}</h4><button type="button" class="tp-sheet-x" data-xp-add-cancel aria-label="${esc(L2('Zamknij','Close'))}"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>${form}</div></div>`:'';
+  const open=`<button type="button" class="btn-ghost xa-own ow-open" data-xp-add-open><i class="fa-solid fa-plus" aria-hidden="true"></i> ${esc(L2('Dodaj własne miejsce','Add your own place'))}</button>`;
+  return `<section class="ow-box"><h5 class="mp-ownh">${esc(L2('Coś spoza listy?','Something not on the list?'))}</h5>${list}${open}${sheet}</section>`;
 }
 // Atrakcje wokół miejsca z osobnym planem (raz na miejsce, jak lista Okolica).
 const SUB={data:new Map(), busy:new Set(), err:new Map()};
@@ -8382,7 +8385,7 @@ function xpClick(e, f){
   if(g('[data-xa-about]')){ openAbout({name:String(c.label).split(',')[0], lat:c.centre.lat, lon:c.centre.lon}); return true; }
   if((b=g('[data-own-del]')) && window.PVP && !f.shared){ const id=b.dataset.ownDel, p=expPlan(f,localKey(c)).places.find(x=>x.id===id); if(p) mpChange(f, c, pl=>{ pl.places=pl.places.filter(x=>x.id!==id); }, L2(`Usunięto: ${p.name}`,`Removed: ${p.name}`)); return true; }
   if(g('[data-xp-add-open]')){ XP.addSub=false; XP.adding=true; XP.focus='xpAddName'; renderTripPage(); return true; }
-  if(g('[data-xp-add-cancel]')){ XP.adding=false; XP.addDraft=''; XP.focus=''; renderTripPage(); return true; }
+  if(g('[data-xp-add-cancel]') || (XP.adding && e.target.matches?.('[data-ow-sheet]'))){ XP.adding=false; XP.addDraft=''; XP.focus=''; renderTripPage(); return true; }
   if((b=g('[data-xp-kind]'))){ XP.kind=b.dataset.xpKind; XP.limit=20; renderTripPage(); return true; }
   if(g('[data-xp-more]')){ XP.limit+=20; renderTripPage(); return true; }
   if((b=g('[data-xp-open]'))){ const id=b.dataset.xpOpen; XP.open.has(id)?XP.open.delete(id):XP.open.add(id); renderTripPage(); return true; }

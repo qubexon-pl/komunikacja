@@ -336,14 +336,9 @@ button.ds-m{cursor:pointer}
 .act-nav button{display:grid; justify-items:center; gap:2px; min-height:52px; padding:6px 2px; border:0; border-radius:10px; background:none; color:#fff; font-size:.74rem; font-weight:700; cursor:pointer}
 .act-nav button i{font-size:1.05rem; color:var(--pv-gold,#F4C75E)}
 .act-nav button:hover{background:rgba(255,255,255,.12)}
-/* telefon/tablet: w trybie zwiedzania kontekstowa nawigacja zastępuje dolne menu aplikacji */
-@media (max-width:1023px){
-  body:has(#tripPage .act) .bottom-nav{display:none !important}
-  .act-nav{position:fixed; left:0; right:0; bottom:0; z-index:60; border-radius:0; padding:6px 8px calc(6px + env(safe-area-inset-bottom)); background:var(--pv-navy,#173B65); box-shadow:0 -6px 20px rgba(10,20,40,.25)}
-  body:has(#tripPage .act) #tripPage{padding-bottom:72px}
-}
+/* W trybie zwiedzania dolne menu aplikacji zostaje takie samo; Plan · Mapa · Transport · Asystent są w karcie dnia. */
 /* w trybie zwiedzania widok skupia się na dniu: bez postępu planowania i elementów edycji planu */
-#tripPage:has(.run.act) :is(.ps-prog,.ps-unas,.xa-trip,.xa-own,.xp-save,.xa-tabs.xp-tabs){display:none}
+#tripPage:has(.run.act) :is(.ps-back,.ps-prog,.ps-unas,.xa-trip,.xa-own,.xp-save,.xa-tabs.xp-tabs){display:none}
 :root[data-theme="dark"] :is(.ps-edit,.ps-unas .xa-linkbtn,.ft-card .xa-linkbtn,.ap-open){color:#8EC2FF}
 
 /* ciemny motyw z ustawień systemu (jak w app.css) */
@@ -503,3 +498,9 @@ button.ds-m{cursor:pointer}
 .xa-aiform{margin:12px 0; padding:12px 14px; border:1.5px solid #E8D29A; border-radius:14px; background:var(--bg-alt)}
 .xa-aiform .ag-head{display:flex; align-items:center; justify-content:space-between; gap:8px; margin:0 0 8px}
 .xa-aiform h5{margin:0; font-size:1rem; font-weight:800} .xa-aiform h5 i{color:#B98A1E}
+
+/* Dodaj własne miejsce: okno (pełny ekran na telefonie), przyciski na dole nad klawiaturą */
+.ow-sheet .ow-form{gap:12px; align-items:stretch; margin-top:4px}
+.ow-sheet .ow-foot{grid-template-columns:auto 1fr}
+.ow-sheet .ow-foot .ds-primary{display:inline-flex; align-items:center; justify-content:center; gap:8px}
+@media (max-width:767px){ .ow-sheet .xp-modal-box{display:flex; flex-direction:column} .ow-sheet .ow-form{flex:1; display:flex; flex-direction:column; align-items:stretch} .ow-sheet .ow-foot{margin-top:auto} }

@@ -101,7 +101,7 @@
     let t=start; list.forEach((p,i)=>{ t+=(mins?.[i]||0); if(p.fixed?.day===day){ const want=toMin(p.fixed.time); if(t>want+5) conflicts.push({kind:'late', id:p.id, name:p.name, late:t-want}); else t=Math.max(t,want); } t+=Math.round((p.min||60)*pace); });
     for(const p of plan.places) if(p.fixed && p.day && p.fixed.day!==p.day) conflicts.push({kind:'wrongday', id:p.id, name:p.name, day:p.fixed.day});
     if(list.length>MAX_DAY) conflicts.push({kind:'many', n:list.length});
-    return {count:list.length, visit, travel, meal, ret, total, avail, free:avail-total, start, end:start+total, conflicts, settings:s, runStarted:!!(plan.days?.[day]?.run?.started && !plan.days[day].run.done), dayDone:!!plan.days?.[day]?.run?.done};
+    return {count:list.length, visit, travel, meal, ret, total, avail, free:avail-total, start, end:start+total, conflicts, settings:s, runStarted:!!(list.length && plan.days?.[day]?.run?.started && !plan.days[day].run.done), dayDone:!!plan.days?.[day]?.run?.done};
   }
 
   // ---------- porządkowanie trasy (deterministyczne) ----------

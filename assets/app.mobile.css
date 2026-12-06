@@ -324,3 +324,10 @@ html,body{overscroll-behavior-y:contain}
 @media (prefers-reduced-motion: reduce){ .pv-pull.busy .pv-pull-dot i{animation-duration:2.4s} }
 @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) .pv-pull-dot{background:#1B2A40; color:#E8EEF7} }
 :root[data-theme="dark"] .pv-pull-dot{background:#1B2A40; color:#E8EEF7}
+
+/* ---- typing on a phone: the bottom menu hides while the keyboard is open, so the keyboard and the field share the
+   whole screen; full-screen sheets (.xp-modal) get the same extra room under their last field as the page. ---- */
+@media (max-width:767px){
+  html.keyboard-open .bottom-nav{display:none !important}
+  .xp-modal-box.kb-room{padding-bottom:40vh !important}
+}
