@@ -60,6 +60,7 @@ const { createGeocoder, createStreetSuggester } = require("./geocode");
 const { normalizeFavorites } = require("./favorites");
 const { normalizeBlocks } = require("./calendar");
 const { LIVE_SOURCES, createLiveCollector } = require("./live-data");
+const { createPerfTest, readPerfOptions, PROFILES: PERF_PROFILES, MAX_USERS: PERF_MAX_USERS, MAX_SECONDS: PERF_MAX_SECONDS, PERF_HEADER } = require("./perf-test");
 const { OPERATIONS_KEY, createPlkCollector, scheduleKey } = require("./plk");
 const { ageOf } = require("./snapshots");
 const { createScheduleStore } = require("./schedule");
@@ -296,7 +297,10 @@ function clientAddress(req) {
   return forwarded && forwarded.length <= 64 ? forwarded : remote;
 }
 
+// Admin → Wydajność: the test's own traffic (per-run secret header) is not rate limited (set by createServer).
+let isPerfTraffic = () => false;
 function takePublicRequest(req, name) {
+  if (isPerfTraffic(req.headers[PERF_HEADER])) return true;
   const key = `${name}|${clientAddress(req)}`;
   const now = Date.now();
   const entry = publicRequests.get(key);
@@ -1240,6 +1244,56 @@ async function serveSharedSettings(req, res, sharedSettings) {
 }
 
 // The admin page's list of people and their administrator rights.
+/** This app's public address (APP_BASE_URL), for "przez internet"; empty when it is not https. */
+function publicOrigin() {
+  try {
+    const u = new URL(process.env.APP_BASE_URL || process.env.APP_URL || "");
+    return u.protocol === "https:" ? u.origin : "";
+  } catch {
+    return "";
+  }
+}
+
+async function servePerf(req, res, segments, perf) {
+  if (!isAppAdmin(req.user)) {
+    json(res, 403, { error: "Ta część jest tylko dla administratorów." });
+    return;
+  }
+  if (!perf) {
+    json(res, 503, { error: "Test wydajności nie jest dostępny na tym serwerze." });
+    return;
+  }
+  const action = segments[3] || "";
+  if (req.method === "GET" && !action) {
+    json(res, 200, {
+      current: perf.status(),
+      history: await perf.history(),
+      profiles: PERF_PROFILES,
+      limits: { users: PERF_MAX_USERS, seconds: PERF_MAX_SECONDS },
+      targets: { local: true, public: !!publicOrigin() },
+    });
+    return;
+  }
+  if (req.method === "POST" && (action === "start" || action === "stop")) {
+    requireSameOrigin(req);
+    if (action === "stop") {
+      json(res, 200, { stopped: perf.stop() });
+      return;
+    }
+    const opts = readPerfOptions(await readJson(req));
+    const base = opts.target === "public" ? publicOrigin() : `http://127.0.0.1:${req.socket.localPort}`;
+    const token = readCookie(req, SESSION_COOKIE);
+    try {
+      json(res, 202, perf.start(opts, { base, cookie: token ? `${SESSION_COOKIE}=${encodeURIComponent(token)}` : undefined, by: req.user.displayName || req.user.email }));
+    } catch (error) {
+      json(res, error.status || 500, { error: error.message });
+    }
+    return;
+  }
+  res.setHeader("Allow", "GET, POST");
+  json(res, 405, { error: "Method not allowed." });
+}
+
 async function serveAdminUsers(req, res, url, segments, adminUsers) {
   if (!isAppAdmin(req.user)) {
     json(res, 403, { error: "Ta część jest tylko dla administratorów." });
@@ -1543,7 +1597,8 @@ async function serveTour(res, url, tour) {
   }
 }
 
-function createServer({ database, auth, fetchSource = fetch, geocode = createGeocoder({ fetchSource }), suggestStreets = createStreetSuggester({ fetchSource }), timetables = null, snapshots = null, plk = null, flights = null, collector = null, drive = createDrivingRouter({ fetchSource }), findPath = createPathRouter({ fetchSource }), tour = createTourRouter({ fetchSource }), walkDistances = createWalkTable({ fetchSource }), alerts = null, fareRates = createRates({ fetchSource }), wizz = null, pksFares = createPksFares({ fetchSource }), tripWeather = createTripWeather({ fetchSource, reverseName: typeof geocode?.reverse === "function" ? async (lat, lon) => (await geocode.reverse(lat, lon))?.locality || null : null }), transfers = null, cityTransit = null, ryanair = null, duffel = null, hotels = createHotels({ fetchSource }), aiPlanner = null, explorePlans = null, dayPlanner = null, placeCatalog = null, push = null, knowledge = createKnowledge({ fetchSource }), nearbyPlaces = createNearby({ fetchSource }), cityAttractions = createAttractions({ fetchSource }), cityAsk = null, planAgent = null, sharedSettings = null, adminUsers = null, plans = null, payments = null, llmSettings = null, llm = null, infra = null, aiAgents = null, photos = null, staticRoot = ROOT }) {
+function createServer({ database, auth, fetchSource = fetch, geocode = createGeocoder({ fetchSource }), suggestStreets = createStreetSuggester({ fetchSource }), timetables = null, snapshots = null, plk = null, flights = null, collector = null, drive = createDrivingRouter({ fetchSource }), findPath = createPathRouter({ fetchSource }), tour = createTourRouter({ fetchSource }), walkDistances = createWalkTable({ fetchSource }), alerts = null, fareRates = createRates({ fetchSource }), wizz = null, pksFares = createPksFares({ fetchSource }), tripWeather = createTripWeather({ fetchSource, reverseName: typeof geocode?.reverse === "function" ? async (lat, lon) => (await geocode.reverse(lat, lon))?.locality || null : null }), transfers = null, cityTransit = null, ryanair = null, duffel = null, hotels = createHotels({ fetchSource }), aiPlanner = null, explorePlans = null, dayPlanner = null, placeCatalog = null, push = null, knowledge = createKnowledge({ fetchSource }), nearbyPlaces = createNearby({ fetchSource }), cityAttractions = createAttractions({ fetchSource }), cityAsk = null, planAgent = null, sharedSettings = null, adminUsers = null, plans = null, payments = null, llmSettings = null, llm = null, infra = null, aiAgents = null, photos = null, perf = null, staticRoot = ROOT }) {
+  if (perf) isPerfTraffic = (header) => perf.isPerfRequest(header);
   // Database first: geocoding, driving routes, paths, walking times, weather, hotel and PKS prices are read from the
   // stored answers and only asked from the outside service when nothing fresh is stored.
   const keep = createStoredAnswers(snapshots);
@@ -2132,6 +2187,11 @@ function createServer({ database, auth, fetchSource = fetch, geocode = createGeo
           await serveSharedSettings(req, res, sharedSettings);
           return;
         }
+        // Admin → Wydajność: read-only load test started from the browser (src/perf-test.js), as in Podavo Clean.
+        if (segments[1] === "admin" && segments[2] === "perf" && segments.length <= 4) {
+          await servePerf(req, res, segments, perf);
+          return;
+        }
         if (segments[1] === "admin" && segments[2] === "users" && (segments.length === 3 || segments.length === 4)) {
           await serveAdminUsers(req, res, url, segments, adminUsers);
           return;
@@ -2223,7 +2283,7 @@ function createServer({ database, auth, fetchSource = fetch, geocode = createGeo
         return;
       }
 
-      if (infra && req.method === "GET" && ["/", "/plan", "/welcome"].includes(url.pathname)) infra.countVisit(clientAddress(req));
+      if (infra && req.method === "GET" && ["/", "/plan", "/welcome"].includes(url.pathname) && !isPerfTraffic(req.headers[PERF_HEADER])) infra.countVisit(clientAddress(req));
       // Visitors who are not signed in start on the welcome page; signed-in users go straight to the app.
       if (url.pathname === "/") {
         const user = await auth.resolveSession(readCookie(req, SESSION_COOKIE)).catch(() => null);
@@ -2391,6 +2451,10 @@ async function main() {
   transfers.ready().catch((error) => console.warn("Airport transfers could not load:", error.message));
   const server = createServer({
     auth,
+    perf: createPerfTest({
+      readSetting: async (key) => { const row = await readSetting(pool, key); try { return row?.value ? JSON.parse(row.value) : null; } catch { return null; } },
+      saveSetting: (key, value) => saveSetting(pool, key, JSON.stringify(value)),
+    }),
     push,
     sharedSettings: createSharedSettings({ read: (key) => readSetting(pool, key), save: (key, value) => saveSetting(pool, key, value) }),
     adminUsers: createAdminUsers(pool),

@@ -156,3 +156,47 @@
 .adm-agent-result.bad{background:color-mix(in srgb,var(--error) 9%,var(--bg-alt)); border-color:color-mix(in srgb,var(--error) 35%,transparent)}
 .adm-agent-result.bad i{color:var(--error)}
 #agentsCard[hidden]{display:none}
+
+/* Wydajność: test obciążenia z przeglądarki (jak Admin → Wydajność w Podavo Clean, v26.css) */
+.adm-perf{display:grid; gap:16px}
+.adm-perf[hidden]{display:none}
+.admin-page .perf-title{display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin:0 0 6px; padding:0; border:0}
+.admin-page .perf-title i{color:var(--adm-accent)}
+.perf-choices{display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:10px; margin:14px 0 6px; padding:0; border:0}
+.perf-choices legend{grid-column:1 / -1; float:none; padding:0; margin-bottom:6px; font-weight:800; font-size:14px}
+.perf-choices--profiles{grid-template-columns:repeat(auto-fit, minmax(140px, 1fr))}
+.perf-choice{display:grid; gap:2px; padding:12px 14px; border:1.5px solid var(--adm-border, #E3E8EE); border-radius:14px; background:#fff; cursor:pointer; position:relative; margin:0}
+.perf-choice input{position:absolute; opacity:0; pointer-events:none}
+.perf-choice strong{font-size:14px}
+.perf-choice small{color:var(--adm-muted, #5F6E82); font-size:12.5px; line-height:1.35}
+.perf-choice.is-on{border-color:var(--adm-navy, #1A2B4C); box-shadow:0 0 0 3px rgba(26,43,76,.1)}
+.perf-choice:has(input:focus-visible){outline:2px solid var(--adm-navy, #1A2B4C); outline-offset:2px}
+.perf-choice.is-off{opacity:.55; cursor:not-allowed}
+.perf-choices:disabled .perf-choice{cursor:default}
+.perf-fields{display:grid; grid-template-columns:repeat(auto-fit, minmax(120px, 1fr)); gap:10px; margin:8px 0}
+.perf-fields[hidden]{display:none}
+.perf-field{display:grid; gap:4px; font-size:13px; font-weight:700}
+.perf-field input{min-height:44px; padding:8px 10px; border:1px solid #D5DCE4; border-radius:12px; font:inherit; font-weight:600}
+.perf-actions{display:flex; gap:10px; margin:12px 0 4px}
+.admin-page .perf-stop{color:#B3261E; border-color:#E8B4AC}
+.perf-progress{height:8px; border-radius:999px; background:#E9EEF4; overflow:hidden; margin:8px 0 12px}
+.perf-progress span{display:block; height:100%; background:var(--adm-navy, #1A2B4C); transition:width .6s linear}
+.admin-page .perf-kpis{margin:10px 0 8px}
+.admin-page .perf-kpis .adm-stat b{font-size:22px}
+.perf-pill{display:inline-block; padding:3px 10px; border-radius:999px; font-size:12px; font-weight:800; vertical-align:middle}
+.perf-pill.ok{background:#E3F3EA; color:#1F6B47} .perf-pill.warn{background:#FFF4DE; color:#7A5A0E} .perf-pill.bad{background:#FBE5E1; color:#9A2F1F}
+.perf-bad{color:#B4442A} .perf-ok{color:#1F8A5B}
+.perf-server{margin:4px 0 10px}
+.perf-chart{margin:8px 0 12px} .perf-chart svg{width:100%; height:auto; display:block}
+.perf-bar{fill:#C9DCF3} .perf-err{fill:#E7A08C}
+.perf-line{fill:none; stroke:var(--adm-navy, #1A2B4C); stroke-width:2; stroke-linejoin:round}
+.perf-lbl{font-size:11px; fill:var(--adm-muted, #6B7A8F)} .perf-lbl-line{fill:var(--adm-navy, #1A2B4C); font-weight:700}
+.admin-page .perf-table{font-size:13.5px}
+.admin-page .perf-table th{white-space:nowrap}
+.admin-page .perf-table td small{display:block; color:var(--adm-muted); font-size:12px}
+.admin-page .perf-table .num{text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap}
+@media (max-width:700px){ .admin-page .perf-kpis{grid-template-columns:repeat(2, minmax(0,1fr))} }
+.perf-actions [hidden]{display:none !important}
+.adm-perf .table-responsive{overflow-x:auto; -webkit-overflow-scrolling:touch}
+.perf-chart svg{max-height:220px}
+.adm-perf{grid-template-columns:minmax(0,1fr)} .adm-perf>.adm-card{min-width:0}
