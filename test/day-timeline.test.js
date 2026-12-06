@@ -39,7 +39,9 @@ test("the timeline lists start, stretches and visits with times; a boat crossing
   const html = PVP.timelineHtml(e, { t, gdir: () => "https://www.google.com/maps/dir/?api=1" });
   assert.match(html, /Łódź \/ prom/);
   assert.match(html, /Rejs: sprawdź godziny/);
-  assert.match(html, /po chodnikach/);
+  assert.doesNotMatch(html, /po chodnikach/, "a checked route needs no badge; only estimates and crossings are marked");
+  assert.doesNotMatch(html, /Czasy przejścia są orientacyjne/, "mixed: estimates are marked one by one");
+  assert.doesNotMatch(html, /tl-cam|xa-gdir/, "no camera or big directions buttons while planning");
   assert.match(html, /≈ szacunek/);
   assert.match(html, /data-xp-tl="0"/);
   assert.match(html, /Przerwa na posiłek/);
