@@ -403,13 +403,14 @@ test("a round trip pairs flights on the chosen days; each strip shows its own on
   assert.deepEqual(result.options[0].returns.map((flight) => flight.flightNumber), ["CHEAPER", "OK"]);
   assert.equal(result.options[0].totalPln > result.options[0].ret.totalPln, true);
   // the way out alone on each day
-  assert.deepEqual(result.days, [{ day: "2026-11-09", cheapest: 70, airlines: { RYANAIR: 70 } }, { day: "2026-11-11", cheapest: 100, airlines: { RYANAIR: 100 } }]);
+  assert.deepEqual(result.days.map(({ checkedAt, ...d }) => d), [{ day: "2026-11-09", cheapest: 70, airlines: { RYANAIR: 70 } }, { day: "2026-11-11", cheapest: 100, airlines: { RYANAIR: 100 } }]);
+  assert.ok(result.days.every((d) => /^\d{4}-\d\d-\d\dT/.test(d.checkedAt))); // „Zapisane · z dnia …” on the strip
   // the way home alone, from the departure day itself (11th) on
   assert.deepEqual(result.backDays.map((d) => [d.day, d.cheapest]), [["2026-11-11", 40], ["2026-11-13", 90], ["2026-11-15", 10]]);
   assert.deepEqual(store.options({ ...near, date: "2026-11-12", back: "2026-11-13" }).options, []);
   const oneWay = store.options({ ...near, date: "2026-11-09" });
   assert.deepEqual(oneWay.options.map((flight) => flight.flightNumber), ["EARLIER"]);
-  assert.deepEqual(oneWay.days, [{ day: "2026-11-09", cheapest: 70, airlines: { RYANAIR: 70 } }, { day: "2026-11-11", cheapest: 100, airlines: { RYANAIR: 100 } }]);
+  assert.deepEqual(oneWay.days.map(({ checkedAt, ...d }) => d), [{ day: "2026-11-09", cheapest: 70, airlines: { RYANAIR: 70 } }, { day: "2026-11-11", cheapest: 100, airlines: { RYANAIR: 100 } }]);
 });
 
 test("a one-day trip cannot return before it has landed", async () => {
