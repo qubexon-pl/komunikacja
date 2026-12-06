@@ -7089,11 +7089,12 @@ function expSettingsSave(f, c, form, scope){
 function expClearDay(f, c){
   const key=localKey(c), plan=expPlan(f,key), day=xpActiveDay(f.trip,key), ids=PVP.dayPlaces(plan,day).map(p=>p.id);
   if(!ids.length){ renderTripPage(); return; }
-  const snap=JSON.stringify(plan.places), run=plan.days?.[day]?.run?JSON.stringify(plan.days[day].run):'';
+  const snap=JSON.stringify(plan.places), run=plan.days?.[day]?.run?JSON.stringify(plan.days[day].run):'', ready=!!plan.days?.[day]?.ready;
   EXP.proposal=null;
-  expChange(f,c,pl=>{ PVP.assignMany(pl, ids, ''); if(pl.days?.[day]) delete pl.days[day].run; });
+  // Pusty dzień nie jest „gotowy” ani „zakończony”: znika też status dnia (Cofnij go przywraca).
+  expChange(f,c,pl=>{ PVP.assignMany(pl, ids, ''); if(pl.days?.[day]){ delete pl.days[day].run; delete pl.days[day].ready; } });
   toast(L2(`Wyczyszczono dzień: ${mpN(ids.length)} bez dnia (nadal wybrane).`,`Day cleared: ${mpN(ids.length)} without a day (still chosen).`), ()=>{ const g=findTrip(TRIPV.id); if(g!==f) return;
-    expChange(f,c,pl=>{ pl.places=JSON.parse(snap); if(run){ pl.days=pl.days||{}; pl.days[day]={...(pl.days[day]||{}), run:JSON.parse(run)}; } }); toast(L2('Cofnięto zmianę.','Change undone.')); });
+    expChange(f,c,pl=>{ pl.places=JSON.parse(snap); if(run||ready){ pl.days=pl.days||{}; pl.days[day]={...(pl.days[day]||{}), ...(run?{run:JSON.parse(run)}:{}), ...(ready?{ready:true}:{})}; } }); toast(L2('Cofnięto zmianę.','Change undone.')); });
 }
 // Propozycje zmian pokazujemy przed zastosowaniem: kolejność dnia albo rozplanowanie nieprzypisanych miejsc na dni.
 function expPropose(f, c, kind){
@@ -7449,7 +7450,7 @@ function xpDayInfo(f, c, data){
   xpGroups(f.trip).filter(g=>g.city===key && !g.trip).forEach(g=>{ const d=xpDayOf(g,all); counts[d]=(counts[d]||0)+g.items.length; });
   const g=xpGroupOf(f.trip,key)||{}, home=xpCtx(c).home;
   const start={kind:g.startFrom==='centre'||g.startFrom==='custom'?g.startFrom:'home', hotel:f.trip.hotel?.name||'', address:f.trip.hotel?.address||'', hotelKnown:!!home, locating:!home&&HOTEL_BUSY.size>0, busy:!!XP.startBusy, err:XP.startErr||'', custom:g.startFrom==='custom'?g.startName||'':'', editing:XP.startEdit, modal:!!XP.startModal};
-  const pl=window.PVP&&!f.shared&&!c.dayTrip?expPlan(f,key):null, done=pl?Object.entries(pl.days||{}).filter(([,v])=>v?.run?.done||v?.ready).map(([d])=>d):[];
+  const pl=window.PVP&&!f.shared&&!c.dayTrip?expPlan(f,key):null, done=pl?Object.entries(pl.days||{}).filter(([d,v])=>(v?.run?.done||v?.ready) && pl.places.some(p=>p.day===d && !p.skipped)).map(([d])=>d):[];
   return {days, day, counts, done, start, budget:xpBudget(f,c), canSuggest:!!data?.attractions?.length || !XP.info.has(xpKey(c))};
 }
 /* Prawdziwa trasa planu: punkty idące po kolei („z poprzedniego miejsca”) to jeden odcinek zapytania /api/tour
@@ -7585,7 +7586,7 @@ function exploreBox(f, c, more){
   const tripBack=c.dayTrip&&window.PVP&&XP.tab==='plan'&&!tripTl&&items.length&&XP.tripEdit===localKey(c)?`<button type="button" class="btn-grad xp-editbtn" data-xp-trip-view><i class="fa-solid fa-check" aria-hidden="true"></i> ${esc(L2('Gotowe — pokaż oś dnia','Done — show the timeline'))}</button>`:'';
   const dayForm=edit&&XP.tab==='plan'&&!c.dayTrip&&!doc?PVX.dayTripFormHtml({open:XP.tripForm, t:L2}):'';
   // Wycieczka jednodniowa ma te same zakładki co miasto podróży (bez „Miejsc”); „Dojazdy” są pod planem, jak w mieście.
-  const tabs=doc?PVP.tabsHtml(XP.tab==='more'?'plan':XP.tab, {saved:plan.places.length, planned:plan.places.filter(p=>p.day).length, ask, days:days.length, ready:days.filter(d=>plan.days?.[d.value]?.ready).length, unassigned:PVP.unassigned(plan).length, ai:!!(FAV.user&&AIP.agent)}, L2)
+  const tabs=doc?PVP.tabsHtml(XP.tab==='more'?'plan':XP.tab, {saved:plan.places.length, planned:plan.places.filter(p=>p.day).length, ask, days:days.length, ready:days.filter(d=>plan.days?.[d.value]?.ready && plan.places.some(p=>p.day===d.value)).length, unassigned:PVP.unassigned(plan).length, ai:!!(FAV.user&&AIP.agent)}, L2)
     :c.dayTrip&&window.PVP?PVP.tabsHtml(XP.tab==='more'?'plan':XP.tab, {planned:items.length, ask, dayTrip:true}, L2)
     :PVX.tabsHtml(XP.tab, {attr:data?.attractions?.length||0, plan:items.length, ask}, L2);
   TRIPV.cityHead=cityHeadHtml(xpCityName(c), XP.info.get(key));

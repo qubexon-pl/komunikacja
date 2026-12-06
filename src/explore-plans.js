@@ -103,6 +103,8 @@ function settingsOf(s) {
   if (mealMin !== null) out.mealMin = Math.round(mealMin);
   if (typeof s.rest === "boolean") out.rest = s.rest;
   if (typeof s.stepFree === "boolean") out.stepFree = s.stepFree;
+  // "Dokończ plan dnia": the day is marked ready (cleared again when the day is cleared).
+  if (s.ready === true) out.ready = true;
   const transport = num(s.transportBudget, 0, 100000);
   if (transport !== null) out.transportBudget = Math.round(transport);
   // Sightseeing mode of the day: when it started and the extra breaks taken (after which place, how long).
