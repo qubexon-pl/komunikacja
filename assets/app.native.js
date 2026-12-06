@@ -220,6 +220,9 @@
       if(bar){ const pos = getComputedStyle(bar).position; if(pos === 'sticky' || pos === 'fixed') top = Math.max(0, bar.getBoundingClientRect().bottom); }
       const box = el.closest('.modal-body, .modal');
       if(box) top = Math.max(top, box.getBoundingClientRect().top);
+      // our own sheets (.xp-modal) cover the top bar; the field goes under the sheet's own (sticky) header
+      const sheet = el.closest('.xp-modal-box');
+      if(sheet){ const head = sheet.querySelector(':scope > .mp-shead, :scope > .ag-head'); top = Math.max(vv ? vv.offsetTop : 0, (head || sheet).getBoundingClientRect()[head ? 'bottom' : 'top']); }
       if(vv) top = Math.max(top, vv.offsetTop);
       return top;
     }
@@ -227,7 +230,7 @@
     // Extra room under the content while typing, so the field can scroll up even at the end of the page or dialog.
     function giveRoom(el){
       clearTimeout(roomTimer);
-      const box = el.closest('.modal-body') || document.body;
+      const box = el.closest('.modal-body, .xp-modal-box') || document.body;
       if(roomEl && roomEl !== box) roomEl.classList.remove('kb-room');
       roomEl = box; box.classList.add('kb-room');
     }
