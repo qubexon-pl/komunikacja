@@ -7317,6 +7317,7 @@ function agentReadForm(){
   return AGENT.form;
 }
 document.addEventListener('change', e=>{ if(e.target.closest?.('#tripPage [data-agent-form]')) agentReadForm(); });
+document.addEventListener('change', e=>{ if(e.target.closest?.('#tripPage [data-aim-form]')){ const f=findTrip(TRIPV.id); if(f) aiMoreRead(f); } });
 // Okno „Dodaj do Dnia N”: przycisk pokazuje liczbę zaznaczonych i jest nieaktywny bez wyboru.
 function apPickSync(){ const form=document.querySelector('#tripPage [data-ap-form]'); if(!form) return; const n=form.querySelectorAll('input[name=pid]:checked').length, btn=form.querySelector('[data-ap-addsel]'); if(btn){ btn.disabled=!n; btn.textContent=n?`${form.dataset.apLabel} (${n})`:form.dataset.apLabel; } }
 document.addEventListener('change', e=>{ if(e.target.closest?.('#tripPage [data-ap-form]')) apPickSync(); });
@@ -7328,6 +7329,7 @@ function agentFormHtml(f, c){
   return `<div class="xp-modal ag-modal" role="dialog" aria-modal="true" aria-labelledby="agTitle"><div class="xp-modal-box">
     <div class="ag-head"><h4 id="agTitle"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> ${esc(L2(`Planuj z AI — ${xpCityName(c)}`,`Plan with AI — ${xpCityName(c)}`))}</h4><button type="button" class="btn-ghost ag-x" data-agent-close aria-label="${esc(L2('Zamknij','Close'))}"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>
     <p class="ag-lead">${esc(L2('Powiedz, jak lubisz zwiedzać. AI ułoży dni z wybranych miejsc (albo także z własnych propozycji), sprawdzi pogodę, odległości i godziny otwarcia, a potem pokaże propozycję do zatwierdzenia.','Tell us how you like to explore. AI plans the days from your chosen places (or also its own ideas), checks the weather, distances and opening hours, then shows a proposal to approve.'))}</p>
+    ${busy?`<div class="ag-status" role="status" aria-live="polite"><i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i><span><b>${esc(L2('AI układa plan…','AI is planning…'))}</b><small>${esc(L2('To może potrwać do minuty. Propozycja pojawi się w Planie dni — nic nie zmieni się bez Twojej zgody.','This can take up to a minute. The proposal appears in Day plans — nothing changes without your OK.'))}</small></span></div>`:''}
     <form class="ai-form ag-form" data-agent-form autocomplete="off" onsubmit="return false">
       <fieldset class="ag-src"><legend>${esc(L2('Z jakich miejsc?','From which places?'))}</legend>
         <label><input type="radio" name="source" value="mine" ${F.source!=='mix'?'checked':''}> <span><b>${esc(L2('Tylko z wybranych miejsc','Only from chosen places'))}</b><small>${esc(L2('Tylko to, co wybrano w Miejscach do zwiedzania (Odkrywaj, własne miejsca).','Only what you chose in Places to visit (Discover, your own places).'))}</small></span></label>
@@ -7362,11 +7364,13 @@ function agentPropHtml(f){
   const all=xpTripDays(f), label=d=>{ const i=all.findIndex(x=>x.value===d); return i<0?d:L2(`Dzień ${i+1} · ${all[i].label}`,`Day ${i+1} · ${all[i].label}`); };
   const days=P.days.map(d=>`<li class="ag-day"><b>${esc(label(d.day))}${d.title?` — ${esc(d.title)}`:''}</b>${d.why?`<small>${esc(d.why)}</small>`:''}
     <ol>${d.stops.map(s=>`<li><span class="ag-t">${esc(s.time||'')}</span> ${esc(s.name)} <small>· ${esc(PVX.fmtMin?PVX.fmtMin(s.minutes,L2):s.minutes+' min')}${s.walkMin?` · ${esc(L2(`${s.walkMin} min dojścia`,`${s.walkMin} min walk`))}`:''}${s.source==='plan'?` · ${esc(L2('z Twoich miejsc','from your places'))}`:''}</small>${s.note?`<small class="ag-note">${esc(s.note)}</small>`:''}${s.warn?`<small class="ai-warn ag-note"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> ${esc(L2(...AG_WARN[s.warn]||['sprawdź godziny','check the hours']))}</small>`:''}</li>`).join('')}</ol>
-    <small>${esc(L2(`Pieszo ok. ${d.walkKm} km · koniec ok. ${d.ends}`,`About ${d.walkKm} km on foot · ends about ${d.ends}`))}${d.fits?'':` · <b>${esc(L2('dłuższy niż Twój dzień','longer than your day'))}</b>`}</small></li>`).join('');
+    <small>${esc(L2(`Pieszo ok. ${d.walkKm} km · koniec ok. ${d.ends}`,`About ${d.walkKm} km on foot · ends about ${d.ends}`))}${d.fits?'':` · <b>${esc(L2('dłuższy niż Twój dzień','longer than your day'))}</b>`}</small>
+    ${d.fits&&d.spare>=15?`<small class="ag-fit"><i class="fa-solid fa-circle-check" aria-hidden="true"></i> ${esc(L2(`Plan optymalny na Twoje godziny — zostaje ok. ${PVX.fmtMin(d.spare,L2)} wolnego.`,`Optimal for your hours — about ${PVX.fmtMin(d.spare,L2)} free.`))}</small>`:''}
+    ${d.dropped?.length?`<small class="ag-fit ag-cut"><i class="fa-solid fa-scissors" aria-hidden="true"></i> ${esc(L2(`Nie zmieściło się w godzinach: ${d.dropped.map(x=>x.name).join(', ')}.`,`Did not fit your hours: ${d.dropped.map(x=>x.name).join(', ')}.`))}</small>`:''}</li>`).join('');
   const ideas=P.ideas.length?`<p><b>${esc(L2('Do „Moich miejsc” (bez dnia):','To “My places” (no day):'))}</b> ${esc(P.ideas.map(x=>x.name).join(', '))}</p>`:'';
   const tips=P.tips.length?`<ul class="ag-tips">${P.tips.map(t=>`<li>${esc(t)}</li>`).join('')}</ul>`:'';
   return `<div class="xp-proposal ag-prop" role="region" aria-label="${esc(L2('Propozycja agenta AI','AI agent proposal'))}"><b><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> ${esc(AIP.names?.agent?L2(`Propozycja: ${AIP.names.agent}`,`Proposal: ${AIP.names.agent}`):L2('Propozycja agenta AI','AI agent proposal'))}</b>${P.summary?`<p>${esc(P.summary)}</p>`:''}<ol class="ag-days">${days}</ol>${ideas}${tips}
-    <small>${esc(L2('Po „Zastosuj” te dni dostaną nowe miejsca; to, co z nich zejdzie, wraca do „Moich miejsc”. Odwiedzone miejsca i rezerwacje zostają. Czasy dojść to szacunek.','After “Apply” these days get the new places; anything moved off them goes back to “My places”. Visited places and bookings stay. Walking times are estimates.'))}</small>
+    <small>${esc(L2('Po „Zastosuj” te dni dostaną nowe miejsca; to, co z nich zejdzie, zostaje w wybranych miejscach (bez dnia). Każdy dzień zmieści się w swoich godzinach. Odwiedzone miejsca i rezerwacje zostają. Czasy dojść to szacunek.','After “Apply” these days get the new places; anything moved off them goes back to “My places”. Visited places and bookings stay. Walking times are estimates.'))}</small>
     <div class="xa-addform-btns"><button type="button" class="btn-grad" data-agent-apply>${esc(L2('Zastosuj','Apply'))}</button><button type="button" class="btn-ghost" data-agent-open>${esc(L2('Zmień formularz','Change the form'))}</button><button type="button" class="btn-ghost" data-agent-discard>${esc(L2('Odrzuć','Discard'))}</button></div></div>`;
 }
 async function agentGenerate(f, c){
@@ -7377,7 +7381,7 @@ async function agentGenerate(f, c){
   // Miejsce zaplanowane na inny dzień nie jest już do planowania: nie wysyłamy go ani jako atrakcji, ani jako miejsca.
   const busy=plan.places.filter(p=>p.day && !F.days.includes(p.day)), busyWiki=new Set(busy.map(p=>p.wiki).filter(Boolean));
   const onlyMine=F.source!=='mix', attr=onlyMine?[]:(XP.data.get(xpKey(c))?.attractions||[]).filter(a=>!busyWiki.has(a.id)).slice(0,80).map(a=>({id:a.id, name:a.title, kind:a.kind||'sight', lat:a.lat, lon:a.lon, about:String(a.description||'').slice(0,200), views:a.views, img:a.image||''}));
-  AGENT.busy=true; renderTripPage();
+  AGENT.busy=true; renderTripPage(); document.querySelector('#tripPage .ag-modal .xp-modal-box')?.scrollTo({top:0});
   try{
     const r=await fetch('/api/ai/plan-agent', {method:'POST', credentials:'same-origin', headers:{'Content-Type':'application/json'}, body:JSON.stringify({city:xpCityName(c), lang:xpLang(), centre:{lat:ctx.centre.lat, lon:ctx.centre.lon},
       home:ctx.home?{lat:ctx.home.lat, lon:ctx.home.lon}:null, homeLabel:f.trip?.hotel?.name||'', days:F.days, form:{...F, onlyMine}, attractions:attr,
@@ -7578,7 +7582,7 @@ function exploreBox(f, c, more){
     :XP.tab==='more'?more()
     // Plan podróży (dokument): jedna lista „Okolica” — najciekawsze z oznaczeniami Obowiązkowe/Polecane, a pod nimi
     // „Więcej w okolicy” (restauracje, kawiarnie, atrakcje wokół). Bez osobnych zakładek i bez „W całym kraju”.
-    :doc?`${PVX.attrListHtml({data, kind:XP.kind, limit:XP.limit, inPlan, edit, err:XP.err.get(key)||'', t:L2, pick:true, badges:true})}${PVX.aiMoreHtml({state:XP.aiMore.get(`${f.tid}|${localKey(c)}`), chosen:new Set(plan.places.map(p=>String(p.name).toLowerCase())), edit, ask, t:L2})}${ownBoxHtml(plan, edit)}`
+    :doc?`${PVX.attrListHtml({data, kind:XP.kind, limit:XP.limit, inPlan, edit, err:XP.err.get(key)||'', t:L2, pick:true, badges:true})}${PVX.aiMoreHtml({state:XP.aiMore.get(`${f.tid}|${localKey(c)}`), chosen:new Set(plan.places.map(p=>String(p.name).toLowerCase())), edit, ask, t:L2})}${edit&&ask&&XP.aiMoreOpen?aiMoreFormHtml(f):''}${ownBoxHtml(plan, edit)}`
     :PVX.scopeHtml(XP.scope, XP.country.get(xpCountryKey(c))?.country||XP.info.get(key)?.facts?.country||'', L2)+(XP.scope==='near'?discPanel(f,c,plan,edit):XP.scope==='country'?xpCountryList(f,c,inPlan,edit)
       :PVX.attrListHtml({data, kind:XP.kind, limit:XP.limit, inPlan, edit, err:XP.err.get(key)||'', t:L2, pick:!!doc})+(edit&&!doc&&data?.attractions?.length?`<button type="button" class="btn-grad xa-suggbtn" data-xp-sugg-open><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> ${esc(L2('Zaproponuj trasę na mój czas','Suggest a route for my time'))}</button>`:''));
   const g=xpGroups(f.trip).find(x=>x.city===localKey(c)), base=c.dayTrip?tripCities(f.trip,f).find(x=>!x.dayTrip):null;
@@ -8138,12 +8142,39 @@ function xpRouteTo(f, from, to){
   CITY.el.scrollIntoView({behavior:'smooth', block:'start'});
 }
 // „Zapytaj AI” w Okolicy: dodatkowe miejsca spoza listy z Wikipedii, dopisywane pod nią (każde do wybrania).
-async function xpAiMore(f){
+/* Zapytaj AI (Miejsca do zwiedzania): te same filtry co „Planuj z AI” (zainteresowania, jak się poruszasz, tempo, budżet,
+   z dziećmi), wspólne z formularzem planu — ustawione raz działają w obu miejscach. */
+function aiMoreFormHtml(f){
+  const F=agentForm(f), chk=(name,v,on,label,icon='')=>`<label class="ai-chip"><input type="checkbox" name="${name}" value="${esc(v)}" ${on?'checked':''}><span>${icon?`<i class="fa-solid fa-${icon}" aria-hidden="true"></i> `:''}${esc(label)}</span></label>`;
+  const opt=(list,v)=>list.map(([k,pl,en])=>`<option value="${k}" ${k===v?'selected':''}>${esc(L2(pl,en))}</option>`).join('');
+  return `<section class="xa-aiform" id="xpAiMoreForm" aria-label="${esc(L2('Zapytaj AI o miejsca','Ask AI for places'))}"><div class="ag-head"><h5><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> ${esc(L2('Zapytaj AI o miejsca','Ask AI for places'))}</h5><button type="button" class="btn-ghost ag-x" data-xp-ai-more-close aria-label="${esc(L2('Zamknij','Close'))}"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>
+    <form class="ai-form ag-form" data-aim-form autocomplete="off" onsubmit="return false">
+      <fieldset class="ai-chips"><legend>${esc(L2('Co lubisz?','What do you like?'))}</legend>${AI_INTERESTS.map(([k,l,i])=>chk('interests',k,F.interests.includes(k),l,i)).join('')}</fieldset>
+      <fieldset class="ai-chips"><legend>${esc(L2('Jak się poruszasz?','How do you get around?'))}</legend>${AG_MODES.map(([k,pl,en,i])=>chk('modes',k,F.modes.includes(k),L2(pl,en),i)).join('')}</fieldset>
+      <div class="ai-selects"><label>${esc(L2('Tempo','Pace'))}<select name="pace">${opt(AG_PACE,F.pace)}</select></label><label>${esc(L2('Budżet','Budget'))}<select name="budget">${opt(AG_BUDGET,F.budget)}</select></label></div>
+      <div class="ag-flags"><label><input type="checkbox" name="kids" ${F.kids?'checked':''}> ${esc(L2('Z dziećmi','With children'))}</label><label><input type="checkbox" name="stepFree" ${F.stepFree?'checked':''}> ${esc(L2('Bez schodów i stromych podejść','Step-free'))}</label></div>
+      <label class="ai-notes">${esc(L2('Coś jeszcze?','Anything else?'))}<input name="note" maxlength="300" value="${esc(F.note)}" placeholder="${esc(L2('np. plaże, widok na zachód słońca, owoce morza','e.g. beaches, a sunset view, seafood'))}"></label>
+      <div class="xa-addform-btns"><button type="button" class="btn-grad" data-xp-ai-more-go><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> ${esc(L2('Szukaj miejsc z AI','Find places with AI'))}</button><button type="button" class="btn-ghost" data-xp-ai-more-close>${esc(L2('Anuluj','Cancel'))}</button></div>
+    </form></section>`;
+}
+function aiMoreRead(f){
+  const F=agentForm(f), form=document.querySelector('#tripPage [data-aim-form]'); if(!form) return F;
+  const all=n=>[...form.querySelectorAll(`input[name=${n}]:checked`)].map(x=>x.value);
+  Object.assign(F, {interests:all('interests'), modes:all('modes'), pace:form.pace.value, budget:form.budget.value, kids:form.kids.checked, stepFree:form.stepFree.checked, note:form.note.value.trim()});
+  return F;
+}
+async function xpAiMore(f, F=null){
   const c=aiCity(f); if(!c) return; const ck=`${f.tid}|${localKey(c)}`, st=XP.aiMore.get(ck)||{list:[]}; if(st.busy) return;
   const key=xpKey(c), attr=XP.data.get(key)?.attractions||[], known=new Set([...attr.map(a=>a.title), ...st.list.map(p=>p.name)].map(x=>String(x).toLowerCase()));
   XP.aiMore.set(ck, {...st, busy:true, err:''}); renderTripPage(); setTimeout(()=>document.getElementById('xpAiMore')?.scrollIntoView({behavior:'smooth', block:'center'}),60);
   const T=f.trip, day=T?.out?.day||(T?.ground||T?.multi?groundDates(f)?.day:'')||savedFlight(f)?.day||'', back=T?.ret?.day||(T?.ground||T?.multi?groundDates(f)?.back:'')||savedFlight(f)?.back||'';
-  const q=L2(`Zaproponuj 8 dodatkowych miejsc wartych odwiedzenia w ${xpCityName(c)} i okolicy, których nie ma na liście atrakcji: lokalne jedzenie, kawiarnie, widoki, plaże, mniej znane perełki. Każde z krótkim uzasadnieniem.`,`Suggest 8 more places worth visiting in and around ${xpCityName(c)} that are not on the attractions list: local food, cafés, viewpoints, beaches, hidden gems. Give each a short reason.`);
+  // Filtry z formularza: zainteresowania, poruszanie się, tempo, budżet, dzieci, schody, uwagi.
+  const lab=(list,k)=>{ const x=list.find(y=>y[0]===k); return x?L2(x[1],x[2]):''; };
+  const want=F?[F.interests?.length?L2(`zainteresowania: ${F.interests.map(k=>AI_INTERESTS.find(x=>x[0]===k)?.[1]||k).join(', ')}`,`interests: ${F.interests.join(', ')}`):'',
+    F.modes?.length?L2(`poruszanie się: ${F.modes.map(k=>lab(AG_MODES,k)).join(', ')} (miejsca w zasięgu)`,`getting around: ${F.modes.map(k=>lab(AG_MODES,k)).join(', ')} (places within reach)`):'',
+    L2(`tempo: ${lab(AG_PACE,F.pace)}`,`pace: ${lab(AG_PACE,F.pace)}`), L2(`budżet: ${lab(AG_BUDGET,F.budget)}`,`budget: ${lab(AG_BUDGET,F.budget)}`),
+    F.kids?L2('z dziećmi','with children'):'', F.stepFree?L2('bez schodów i stromych podejść','step-free'):'', F.note?L2(`uwagi: ${F.note}`,`notes: ${F.note}`):''].filter(Boolean).join('; '):'';
+  const q=L2(`Zaproponuj 8 dodatkowych miejsc wartych odwiedzenia w ${xpCityName(c)} i okolicy, których nie ma na liście atrakcji${want?` — dopasowanych do podróżnego (${want})`:': lokalne jedzenie, kawiarnie, widoki, plaże, mniej znane perełki'}. Każde z krótkim uzasadnieniem.`,`Suggest 8 more places worth visiting in and around ${xpCityName(c)} that are not on the attractions list${want?` — matching the traveller (${want})`:': local food, cafés, viewpoints, beaches, hidden gems'}. Give each a short reason.`);
   let next={list:st.list, busy:false, err:''};
   try{
     const r=await fetch('/api/ai/ask',{method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({question:q, city:String(c.label).split(',')[0], about:XP.info.get(key)?.extract||'', day, back, history:[],
@@ -8223,6 +8254,8 @@ function xpClick(e, f){
       if(g('[data-ap-step1]')){ EXP.mp.sheet=null; XP.tab='attr'; renderTripPage(); return true; }
       if((b=g('[data-tl-open]'))){ XP.sel=+b.dataset.xpTl; EXP.mp.sheet={kind:'tlplace', id:b.dataset.tlOpen}; renderTripPage(); PVMap?.select?.(XPMAP.marks, `p${XP.sel}`); return true; }
       if(EXP.mp.sheet && g('.mp-sheet') && g('[data-agent-day],[data-xp-fill],[data-ed-open],[data-run-visited],[data-xp-photo],[data-xp-assign-here]')) EXP.mp.sheet=null;
+      // Czas wolny w Planie dni: tylko wybrane miejsca (okno „Dodaj miejsca do dnia”), bez atrakcji spoza Miejsc do zwiedzania.
+      if(g('[data-xp-fill]') && !c.dayTrip){ EXP.mp.sheet={kind:'add', tab:'mine'}; renderTripPage(); return true; }
     }
     if((XP.tab==='mine'||XP.tab==='plan') && mpClick(e, f, c)) return true;
     if((b=g('[data-xp-filter]'))){ EXP.filter=b.dataset.xpFilter; renderTripPage(); return true; }
@@ -8253,7 +8286,14 @@ function xpClick(e, f){
     if(g('[data-agent-close]')){ if(!AGENT.busy) agentReadForm(); AGENT.open=false; renderTripPage(); return true; }
     if(g('[data-agent-go]')){ agentGenerate(f,c); return true; }
     if(g('[data-agent-discard]')){ AGENT.prop=null; renderTripPage(); return true; }
-    if(g('[data-agent-apply]')){ const P=AGENT.prop; AGENT.prop=null; if(P){ expChange(f,c,pl=>agentApply(pl,P)); XP.tab='plan'; if(P.days[0]) XP.days.set(`${TRIPV.id}|${localKey(c)}`, P.days[0].day); renderTripPage(); toast(L2('Plan zwiedzania z AI zapisany.','AI sightseeing plan saved.')); } return true; }
+    if(g('[data-agent-apply]')){ const P=AGENT.prop; AGENT.prop=null; if(P){
+      // Po zastosowaniu każdy dzień mieści się w swoich godzinach (oś dnia z posiłkiem i dojazdami): co się nie mieści, schodzi z dnia.
+      const ctx=xpCtx(c), start=ctx.home||ctx.centre; let fit=[];
+      expChange(f,c,pl=>{ agentApply(pl,P); fit=P.days.map(d=>({day:d.day, ...PVP.fitDay(pl, d.day, {start})})); });
+      XP.tab='plan'; if(P.days[0]) XP.days.set(`${TRIPV.id}|${localKey(c)}`, P.days[0].day); renderTripPage();
+      const off=fit.flatMap(x=>x.dropped.map(p=>p.name)), spare=fit.length===1?fit[0].spare:0;
+      toast(off.length?L2(`Plan z AI zapisany i mieści się w godzinach dnia. Nie zmieściło się: ${off.join(', ')} (zostaje wybrane, bez dnia).${spare>=15?` Wolnego czasu: ok. ${PVX.fmtMin(spare,L2)}.`:''}`,`AI plan saved and fits the day's hours. Did not fit: ${off.join(', ')} (still chosen, no day).${spare>=15?` Free time: about ${PVX.fmtMin(spare,L2)}.`:''}`)
+        :L2(`Plan z AI zapisany — mieści się w godzinach dnia.${spare>=15?` Wolnego czasu: ok. ${PVX.fmtMin(spare,L2)}.`:''}`,`AI plan saved — it fits the day's hours.${spare>=15?` Free time: about ${PVX.fmtMin(spare,L2)}.`:''}`)); } return true; }
     if((b=g('[data-xp-tl]'))){ xpTlSelect(+b.dataset.xpTl); return true; }
     // Edytuj plan dnia
     if(g('[data-ed-open]')){ if(c.dayTrip){ XP.tripEdit=localKey(c); renderTripPage(); return true; } edBegin(f,c); renderTripPage(); return true; }
@@ -8349,7 +8389,9 @@ function xpClick(e, f){
   if(g('[data-xp-retry]')){ XP.err.delete(xpKey(c)); renderTripPage(); return true; }
   if(g('[data-xp-about]')){ openAbout({name:String(c.label).split(',')[0], lat:c.centre.lat, lon:c.centre.lon}); return true; }
   if((b=g('[data-xp-ask-ex]'))){ xpAsk(f, b.dataset.xpAskEx); return true; }
-  if(g('[data-xp-ai-more]')){ XP.tab='attr'; XP.tabAuto=false; xpAiMore(f); return true; }
+  if(g('[data-xp-ai-more]')){ XP.tab='attr'; XP.tabAuto=false; XP.aiMoreOpen=true; if(!AIP.style) aiLoadStyle(); renderTripPage(); setTimeout(()=>document.getElementById('xpAiMoreForm')?.scrollIntoView({behavior:'smooth', block:'start'}),60); return true; }
+  if(g('[data-xp-ai-more-close]')){ aiMoreRead(f); XP.aiMoreOpen=false; renderTripPage(); return true; }
+  if(g('[data-xp-ai-more-go]')){ const F=aiMoreRead(f); XP.aiMoreOpen=false; xpAiMore(f, F); return true; }
   if((b=g('[data-xp-ai-pick]'))){ const p=XP.aiMore.get(`${f.tid}|${localKey(c)}`)?.list?.[+b.dataset.xpAiPick]; if(p){ const a=p.id&&xpAttraction(f,p.id); if(a) xpAddAttraction(f,a); else { XP.pick=null; xpAddManual(f,{name:{value:p.name}, note:{value:p.why||''}}); } } return true; }
   if((b=g('[data-xp-ask-add]'))){ const [hi,pi]=b.dataset.xpAskAdd.split(':').map(Number); xpAskAdd(f,hi,pi); return true; }
   if(g('[data-xp-ask-clear]')){ XP.chats.delete(`${f.tid}|${localKey(c)}`); XP.askErr=''; renderTripPage(); return true; }

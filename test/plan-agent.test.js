@@ -203,3 +203,16 @@ test("only chosen places: no search tools, no new places, no ideas", () => {
   assert.deepEqual(out.days[0].stops.map((s) => s.name), ["Muzeum Czartoryskich"]);
   assert.equal(out.ideas.length, 0);
 });
+
+test("a proposed day that runs past the end loses its last stops (never a booking) and reports the spare time", () => {
+  const input = cleanInput({ ...BODY, form: { ...BODY.form, end: "13:00" } });
+  const registry = new Map();
+  tools(input, registry, { nearby: null, forecast: null });
+  for (const [i, n] of ["A", "B", "C"].entries()) registry.set(`w:${n}`, { name: n, lat: 50.058 + i * 0.001, lon: 19.94, source: "wikipedia" });
+  const out = sanitize({ days: [{ day: D1, stops: [{ ref: "w:A", minutes: 90 }, { ref: "w:B", minutes: 90 }, { ref: "w:C", minutes: 90 }] }] }, input, registry);
+  const d = out.days[0];
+  assert.deepEqual(d.stops.map((s) => s.name), ["A", "B"]);
+  assert.deepEqual(d.dropped.map((x) => x.name), ["C"]);
+  assert.equal(d.fits, true);
+  assert.ok(d.spare >= 0 && d.spare < 60);
+});

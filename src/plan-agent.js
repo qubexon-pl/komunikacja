@@ -260,7 +260,7 @@ function planDay(list, day, input) {
   const shortest = fitDay(list.map((s, i) => ({ ...s, ...(i === 0 ? { time: input.form.start } : {}) })), { start }).walkKm;
   const conflicts = checkDay({ day, stops }).filter((c) => c.kind !== "overlap");
   const ends = `${String(Math.floor(clock / 60) % 24).padStart(2, "0")}:${String(clock % 60).padStart(2, "0")}`;
-  return { stops, walkKm: Math.round(walk * 10) / 10, shortestKm: shortest, ends, fits: clock <= toMin(input.form.end), conflicts };
+  return { stops, walkKm: Math.round(walk * 10) / 10, shortestKm: shortest, ends, endMin: clock, fits: clock <= toMin(input.form.end), conflicts };
 }
 
 // The model's answer → a proposal the app can apply: only known refs, each place once, bookings on their day.
@@ -291,9 +291,21 @@ function sanitize(raw, input, registry) {
   }
   days.sort((a, b) => a.day.localeCompare(b.day));
   const out = days.filter((d) => d.list.length).map((d) => {
-    const fixed = planDay(d.list, d.day, input);
+    // A day never runs past the form's end: the last stops that do not fit (never a booking) come off the day and
+    // are listed as "dropped"; "spare" is the free time left before the end.
+    let list = d.list, fixed = planDay(list, d.day, input);
+    const dropped = [];
+    while (!fixed.fits && list.length > 1) {
+      let i = list.length - 1;
+      while (i >= 0 && fixedOn.has(list[i].ref)) i--;
+      if (i < 0) break;
+      dropped.unshift(list[i]);
+      list = list.filter((_, k) => k !== i);
+      fixed = planDay(list, d.day, input);
+    }
     return {
       day: d.day, title: d.title, why: d.why, walkKm: fixed.walkKm, ends: fixed.ends, fits: fixed.fits,
+      spare: Math.max(0, toMin(input.form.end) - fixed.endMin), dropped: dropped.map((x) => ({ name: x.name, planId: registry.get(x.ref)?.source === "plan" ? registry.get(x.ref).id : undefined })),
       stops: fixed.stops.map((s, i) => ({ ...placeOut(s.ref, registry.get(s.ref)), time: s.time || "", walkMin: s.walkMin || 0, minutes: s.minutes, priority: s.priority, note: s.note, ...(fixed.conflicts.some((c) => c.index === i) ? { warn: fixed.conflicts.find((c) => c.index === i).kind } : {}) })),
     };
   });
