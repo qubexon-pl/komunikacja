@@ -6864,7 +6864,7 @@ function hotelQueries(h, city=''){
 }
 function hotelPoint(T){
   const h=T?.hotel; if(!h) return null;
-  if(h.lat!=null && h.lon!=null) return {lat:+h.lat, lon:+h.lon, label:h.name||L2('Nocleg','Your stay'), stay:true};
+  const at=stayAt(h); if(at) return at;
   const key=`${h.name||''}|${h.address||''}`; if(!h.address && !h.name) return null;
   if(HOTEL_GEO.has(key)) return HOTEL_GEO.get(key);
   HOTEL_GEO.set(key, null);
@@ -6879,6 +6879,23 @@ function hotelPoint(T){
   });
   return null;
 }
+// Położenie zapisanego hotelu, w jakiejkolwiek postaci przyszło (lat/lon, location, coordinates, liczby jako tekst).
+function stayAt(h){
+  if(!h) return null;
+  const n=v=>v===''||v==null?NaN:+v, cands=[[h.lat,h.lon],[h.latitude,h.longitude],[h.location?.lat,h.location?.lon??h.location?.lng],[h.location?.latitude,h.location?.longitude],[h.coordinates?.latitude,h.coordinates?.longitude],[h.location?.coordinates?.latitude,h.location?.coordinates?.longitude]];
+  for(const [a,b] of cands){ const lat=n(a), lon=n(b); if(Number.isFinite(lat)&&Number.isFinite(lon)&&Math.abs(lat)<=90&&Math.abs(lon)<=180&&!(lat===0&&lon===0)) return {lat, lon, label:h.name||L2('Nocleg','Your stay'), stay:true}; }
+  return null;
+}
+// Nocleg w danym mieście podróży: hotel celu albo nocleg po drodze (podróż w etapach) — ten, który leży najbliżej
+// miasta (do ~60 km, np. hotel w Słonecznym Brzegu dla Burgas). Bez położenia — null (wtedy pytamy o adres).
+function cityStay(T, centre, label=''){
+  const all=[T?.hotel?hotelPoint(T):null, ...(T?.stopHotels||[]).map(h=>{ const p=stayAt(h); return p?{...p, place:h.place||''}:null; })].filter(Boolean);
+  if(!centre || !window.PVX) return all[0]||null;
+  const named=label&&all.find(p=>p.place&&String(label).split(',')[0].trim()===String(p.place).split(',')[0].trim());
+  if(named) return named;
+  const near=all.map(p=>({p, k:PVX.km(centre,p)})).filter(x=>x.k<=60).sort((a,b)=>a.k-b.k)[0];
+  return near?near.p:null;
+}
 function baseCities(T, f){
   const pt=x=>x?.lat!=null?{lat:x.lat, lon:x.lon}:null, hotel=hotelPoint(T);
   if(T.airport && !T.ground && !T.multi){
@@ -6887,12 +6904,13 @@ function baseCities(T, f){
     const name=T.centre?.label||T.airport.city||f.to, centre=pt(T.centre)||pt(T.dest)||pt(T.airport)||cityGuess(name); if(!centre) return [];
     return [{label:name, centre, zone:T.airport.zone||Intl.DateTimeFormat().resolvedOptions().timeZone||'Europe/Warsaw', code:T.airport.code,
       // Start „Nocleg” to wyłącznie hotel. Bez hotelu — cel dojazdu z lotniska, ale nigdy samo lotnisko.
-      home:hotel||(!T.hotel&&T.dest?.lat!=null&&T.centre&&T.dest.lat!==T.centre.lat&&!(T.airport?.lat!=null&&window.PVX&&PVX.km(T.dest,T.airport)<3)?{lat:T.dest.lat, lon:T.dest.lon, label:T.dest.label}:null)}];
+      home:hotel||cityStay({stopHotels:T.stopHotels}, centre, name)||(!T.hotel&&T.dest?.lat!=null&&T.centre&&T.dest.lat!==T.centre.lat&&!(T.airport?.lat!=null&&window.PVX&&PVX.km(T.dest,T.airport)<3)?{lat:T.dest.lat, lon:T.dest.lon, label:T.dest.label}:null)}];
   }
   // Bez samolotu jedziemy po Polsce; miasto osiągnięte lotem w podróży w etapach ma strefę swojego lotniska.
   const zoneOf=label=>(T.legs||[]).find(L=>L.kind==='flight' && L.to===label)?.snap?.airport?.zone || 'Europe/Warsaw';
-  const stops=(T.stops||[]).filter(x=>x.lat!=null).map(x=>({label:x.label, centre:pt(x), zone:zoneOf(x.label), home:null}));
-  const dc=pt(T.dest)||cityGuess(T.dest?.label||f.to), dest=dc?[{label:T.dest?.label||f.to, centre:dc, zone:zoneOf(T.dest?.label||f.to), home:hotel}]:[];
+  // Miasta po drodze też mają swój nocleg (stopHotels); cel — hotel celu albo najbliższy zapisany nocleg.
+  const stops=(T.stops||[]).filter(x=>x.lat!=null).map(x=>({label:x.label, centre:pt(x), zone:zoneOf(x.label), home:cityStay({stopHotels:T.stopHotels}, pt(x), x.label)}));
+  const dc=pt(T.dest)||cityGuess(T.dest?.label||f.to), dest=dc?[{label:T.dest?.label||f.to, centre:dc, zone:zoneOf(T.dest?.label||f.to), home:hotel||cityStay(T, dc, T.dest?.label||f.to)}]:[];
   return [...stops, ...dest];
 }
 const localKey=c=>c.label;
@@ -7414,7 +7432,7 @@ function xpDayInfo(f, c, data){
   const key=localKey(c), day=xpActiveDay(f.trip,key), all=xpTripDays(f), days=day?all:[], counts={};
   xpGroups(f.trip).filter(g=>g.city===key && !g.trip).forEach(g=>{ const d=xpDayOf(g,all); counts[d]=(counts[d]||0)+g.items.length; });
   const g=xpGroupOf(f.trip,key)||{}, home=xpCtx(c).home;
-  const start={kind:g.startFrom==='centre'||g.startFrom==='custom'?g.startFrom:'home', hotel:f.trip.hotel?.name||'', hotelKnown:!!home, custom:g.startFrom==='custom'?g.startName||'':'', editing:XP.startEdit, modal:!!XP.startModal};
+  const start={kind:g.startFrom==='centre'||g.startFrom==='custom'?g.startFrom:'home', hotel:f.trip.hotel?.name||'', address:f.trip.hotel?.address||'', hotelKnown:!!home, custom:g.startFrom==='custom'?g.startName||'':'', editing:XP.startEdit, modal:!!XP.startModal};
   const pl=window.PVP&&!f.shared&&!c.dayTrip?expPlan(f,key):null, done=pl?Object.entries(pl.days||{}).filter(([,v])=>v?.run?.done||v?.ready).map(([d])=>d):[];
   return {days, day, counts, done, start, budget:xpBudget(f,c), canSuggest:!!data?.attractions?.length || !XP.info.has(xpKey(c))};
 }

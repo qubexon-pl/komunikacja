@@ -102,7 +102,7 @@ test("the stay is the start: a hotel without coordinates is found by its address
   const src = read("assets/app.js");
   assert.match(src, /function hotelPoint\(T\)/);
   assert.match(src, /hotel=hotelPoint\(T\)/);
-  assert.match(src, /home:hotel\|\|\(!T\.hotel&&/);
+  assert.match(src, /home:hotel\|\|cityStay\([^)]*\)\|\|\(!T\.hotel&&/);
   assert.match(src, /PVX\.km\(T\.dest,T\.airport\)<3/);
   const body = src.slice(src.indexOf("function hotelQueries"), src.indexOf("function hotelPoint"));
   const hotelQueries = vm.runInNewContext(`(${body.slice(body.indexOf("function")).trim()})`);
@@ -212,4 +212,25 @@ test("the airport transfer on the trip map follows roads (to the hotel when know
   const map = src.slice(src.indexOf("function mountTripMap("), src.indexOf("function tripMapBox("));
   assert.match(map, /line\(board\|\|arr,hotel,\{mode:[^}]*road:'car'\}\)/);
   assert.match(map, /line\(arr,board,\{[^}]*road:'walk'/);
+});
+
+test("a saved hotel location is used wherever it is stored, and cities on the way use their own stay", () => {
+  const src = read("assets/app.js");
+  const block = src.slice(src.indexOf("function stayAt(h)"), src.indexOf("function baseCities(T, f)"));
+  const km = (a, b) => { const R = 6371, r = (x) => x * Math.PI / 180, dLat = r(b.lat - a.lat), dLon = r(b.lon - a.lon); return 2 * R * Math.asin(Math.sqrt(Math.sin(dLat / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(dLon / 2) ** 2)); };
+  const ctx = { L2: (pl) => pl, window: { PVX: { km } } };
+  ctx.PVX = ctx.window.PVX;
+  ctx.hotelPoint = (T) => ctx.stayAt(T.hotel);
+  vm.runInNewContext(block + ";this.stayAt=stayAt;this.cityStay=cityStay;", ctx);
+  assert.equal(ctx.stayAt({ name: "Solea", lat: "42.69", lon: "27.71" }).lat, 42.69, "numbers saved as text");
+  assert.equal(ctx.stayAt({ name: "Solea", location: { coordinates: { latitude: 42.69, longitude: 27.71 } } }).lon, 27.71);
+  assert.equal(ctx.stayAt({ name: "Solea", lat: null, lon: null }), null);
+  assert.equal(ctx.stayAt({ name: "x", lat: 0, lon: 0 }), null);
+  const burgas = { lat: 42.5048, lon: 27.4626 };
+  const T = { hotel: { name: "Sofia hotel", lat: 42.69, lon: 23.32 }, stopHotels: [{ place: "Burgas", name: "Solea", lat: 42.69, lon: 27.71 }] };
+  assert.equal(ctx.cityStay(T, burgas, "Burgas").label, "Solea", "the stay of that city, not the trip's last hotel");
+  assert.equal(ctx.cityStay({ stopHotels: [{ name: "Solea", lat: 42.69, lon: 27.71 }] }, burgas, "").label, "Solea", "nearby (≈30 km) counts");
+  assert.equal(ctx.cityStay({ stopHotels: [{ name: "Far", lat: 43.2, lon: 27.9 }] }, burgas, ""), null, "a hotel 80 km away is not this city's stay");
+  assert.match(src, /home:cityStay\(\{stopHotels:T\.stopHotels\}, pt\(x\), x\.label\)/);
+  assert.match(read("assets/app.explore.js"), /value="\$\{esc\(kind==='home'&&!hotelKnown\?address:''\)\}"/, "the saved address is prefilled when the map could not find it");
 });
