@@ -18,6 +18,7 @@ const { fitDay, checkDay, walkMinutes, walkKm } = require("./route-fit");
 const PER_USER_PER_HOUR = 6;
 const MAX_DAYS = 10;
 const MAX_STOPS = 8;
+const FAR_KM = 40; // the same reach as search_places
 const MAX_ATTRACTIONS = 80;
 const MAX_KEEP = 120;
 const MAX_STEPS = 10;
@@ -83,7 +84,9 @@ function cleanInput(body = {}) {
     return at && ID.test(String(a?.id || "")) && text(a?.name, 120)
       ? { id: String(a.id), name: text(a.name, 120), kind: text(a.kind, 20) || "sight", ...at, about: text(a.about, 200), ...(num(a.views, 0, 1e9) !== null ? { views: Math.round(a.views) } : {}), ...(text(a.img, 400).startsWith("https://") ? { img: text(a.img, 400) } : {}) }
       : null;
-  }).filter(Boolean);
+  // A sight farther than FAR_KM from both the centre and the stay is not part of a day in this city (a whole coast's
+  // pin, another town): the agent does not get it, so it cannot plan a 70 km walk to it.
+  }).filter((a) => a && (km(centre, a) <= FAR_KM || (home && km(home, a) <= FAR_KM)));
   const keep = (Array.isArray(body.keep) ? body.keep : []).slice(0, MAX_KEEP).map((p) => {
     if (!ID.test(String(p?.id || "")) || !text(p?.name, 120)) return null;
     const at = point(p);

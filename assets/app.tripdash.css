@@ -436,3 +436,9 @@ button.ds-m{cursor:pointer}
 /* Brak połączeń komunikacją: jedna mała linijka zamiast dużej ilustracji. */
 .cp-none{display:flex; align-items:center; gap:8px; margin:8px 0 0; padding:8px 12px; border-radius:10px; background:var(--bg-alt,#f3f6fa); color:var(--ink-soft); font-size:.85rem; line-height:1.35}
 .toast-note{z-index:3300}
+/* Oś dnia: ostrzeżenie o odcinkach za daleko na pieszo i planie po północy; „+1” przy godzinie następnego dnia. */
+.tl-warn{display:flex; gap:8px; align-items:flex-start; margin:0 0 8px; padding:8px 10px; border-radius:10px; background:#FFF4E0; color:#6B4A00; font-size:.82rem; line-height:1.35}
+.tl-warn i{color:#C77700; margin-top:2px}
+.tl-next{display:inline-block; margin-left:2px; font-size:.62rem; font-weight:700; color:#B3261E; vertical-align:super}
+.tl-over .tl-time{color:#B3261E}
+:root[data-theme="dark"] .tl-warn{background:#3A2E14; color:#F3DDA8} :root[data-theme="dark"] .tl-next, :root[data-theme="dark"] .tl-over .tl-time{color:#FFB4B4}

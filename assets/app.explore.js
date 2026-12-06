@@ -16,8 +16,14 @@
     return 12742*Math.asin(Math.sqrt(Math.sin(dLat/2)**2+Math.cos(r(a.lat))*Math.cos(r(b.lat))*Math.sin(dLon/2)**2));
   }
   const walkMin=k=>Math.max(1, Math.round(k*1.25/4.8*60));
-  const carMin=k=>Math.max(2, Math.round(k*1.35/40*60)+3);
-  const moveMin=(k, mode)=>mode==='car'?carMin(k):walkMin(k);
+  // Autem: w mieście ok. 40 km/h, dalej (poza miastem) ok. 70 km/h; komunikacją: w mieście 18 km/h + czekanie,
+  // dalej autobus/pociąg ok. 45 km/h. Szacunek z linii prostej, dopóki nie ma prawdziwej trasy.
+  const carMin=k=>Math.max(2, Math.round(Math.min(k,15)*1.35/40*60+Math.max(0,k-15)*1.3/70*60)+3);
+  const transitMin=k=>Math.max(5, Math.round(Math.min(k,15)*1.3/18*60+Math.max(0,k-15)*1.3/45*60)+8);
+  // Dalej niż ok. 4 km w linii prostej (ponad godzinę marszu) nie liczymy pieszo: to dojazd komunikacją (szacunek).
+  const WALK_MAX_KM=4;
+  const tooFar=k=>Number.isFinite(+k)&&+k>WALK_MAX_KM;
+  const moveMin=(k, mode)=>mode==='car'?carMin(k):tooFar(k)?transitMin(k):walkMin(k);
   const fmtKm=(k,t=PL)=>k<1?`${Math.max(10,Math.round(k*1000/10)*10)} m`:`${k.toFixed(1).replace('.',t(',','.'))} km`;
   const fmtMin=(m,t=PL)=>m<60?`${m} min`:`${Math.floor(m/60)} ${t('godz.','h')}${m%60?` ${m%60} min`:''}`;
 
@@ -45,13 +51,14 @@
   // Odległość do każdego punktu od jego punktu startu; null, gdy któregoś położenia nie znamy.
   function legs(items, c){ return items.map((x,i)=>{ const o=originOf(items,i,c), r=routed(c,i); return r?+r.km:has(o)&&has(x)?km(o,x):null; }); }
   // Czas dojścia/dojazdu do punktu i: z prawdziwej trasy, a bez niej szacunek z odległości.
-  function legMins(items, c){ const L=legs(items,c), m=modeOf(c); return L.map((d,i)=>{ const r=routed(c,i); return r?Math.round(+r.minutes):d!=null?moveMin(d,m):null; }); }
+  // Pieszo za daleko (trasa chodnikami też): dojazd komunikacją, nie wielogodzinny marsz.
+  function legMins(items, c){ const L=legs(items,c), m=modeOf(c); return L.map((d,i)=>{ const r=routed(c,i); return r&&!(m==='walk'&&!r.ferry&&tooFar(d))?Math.round(+r.minutes):d!=null?moveMin(d,m):null; }); }
   function totals(items, c){
     const L=legs(items, c), M=legMins(items, c), known=L.filter(x=>x!=null), sum=known.reduce((s,x)=>s+x,0), walk=M.reduce((s,d)=>s+(d||0),0), visit=items.reduce((s,x)=>s+visitMin(x),0);
     const isRouted=known.length>0 && L.every((d,i)=>d==null||!!routed(c,i));
     return {km:sum, walkMin:known.length?walk:0, moveMin:known.length?walk:0, mins:M, mode:modeOf(c), routed:isRouted, visitMin:visit, totalMin:walk+visit, legs:L, origins:items.map((x,i)=>originOf(items,i,c)), missing:items.filter(x=>!has(x)).length, fromStart:items.length&&L[0]!=null?L[0]:null};
   }
-  const clock=m=>`${String(Math.floor(m/60)%24).padStart(2,'0')}:${String(Math.round(m)%60).padStart(2,'0')}`;
+  const clock=m=>{ m=Math.round(m); return `${String(Math.floor(m/60)%24).padStart(2,'0')}:${String(m%60).padStart(2,'0')}${m>=1440?' (+1)':''}`; };
   // Godziny dnia: dojście, zwiedzanie, kolejne dojście… od godziny startu („09:00”).
   function schedule(items, c, start='09:00'){
     const [h,m]=String(start).split(':').map(Number); let t=(h||0)*60+(m||0); const M=legMins(items,c);
@@ -225,8 +232,8 @@
     const label=o?(o.kind==='prev'?t(`od: ${o.label}`,`from ${o.label}`):o.kind==='home'?t(`od: ${o.label||'nocleg'}`,`from ${o.label||'your stay'}`):o.kind==='centre'?t(`od: ${o.label||'centrum'}`,`from ${o.label||'the centre'}`):t(`od: ${o.label}`,`from ${o.label}`)):'';
     const sel=edit?`<label class="xa-from"><span>${esc(t('Skąd:','From:'))}</span><span class="visually-hidden">${esc(t(` skąd idziesz do: ${x.name}`,` where you start for: ${x.name}`))}</span><select data-xp-from="${esc(x.id)}">${opts.map(([k,pl,en])=>`<option value="${k}" ${k===cur?'selected':''}>${esc(k==='custom'&&cur==='custom'&&x.fromName?x.fromName:t(pl,en))}</option>`).join('')}</select></label>`:'';
     const form=edit&&fromEdit===x.id?`<form class="xa-fromform" data-xp-from-form="${esc(x.id)}" autocomplete="off"><label class="cp-field"><span>${esc(t('Skąd zaczynasz','Where you start'))}</span><input id="xpFromName" name="name" required maxlength="120" placeholder="${esc(t('np. dworzec, kawiarnia, adres','e.g. station, café, address'))}"></label><span class="xa-addform-btns"><button type="submit" class="btn-grad">${esc(t('Ustaw','Set'))}</button><button type="button" class="btn-ghost" data-xp-from-cancel>${esc(t('Anuluj','Cancel'))}</button></span></form>`:'';
-    const car=T.mode==='car', est=!routed(ctx,i), boat=routed(ctx,i)?.ferry;
-    const dist=d!=null?`<i class="fa-solid fa-${boat?'ferry':car?'car-side':'person-walking'}" aria-hidden="true"></i> ${est?'≈ ':''}${esc(fmtKm(d,t))} · ${esc(fmtMin(T.mins[i]||0,t))}`:'';
+    const car=T.mode==='car', far=!car&&!routed(ctx,i)?.ferry&&tooFar(d), est=far||!routed(ctx,i), boat=routed(ctx,i)?.ferry;
+    const dist=d!=null?`<i class="fa-solid fa-${boat?'ferry':car?'car-side':far?'bus':'person-walking'}" aria-hidden="true"></i> ${far?esc(t('Za daleko pieszo — dojazd','Too far to walk — ride'))+' · ':''}${est?'≈ ':''}${esc(fmtKm(d,t))} · ${esc(fmtMin(T.mins[i]||0,t))}`:'';
     const gl=gmapsDir(o, x, boat?'transit':T.mode), link=gl?`<a class="xa-gdir" href="${esc(gl)}" target="_blank" rel="noopener" aria-label="${esc(t(`Wskazówki dojazdu w Google Maps: ${x.name}`,`Google Maps directions: ${x.name}`))}"><i class="fa-solid fa-diamond-turn-right" aria-hidden="true"></i> ${esc(t('Prowadź','Directions'))}</a>`:'';
     const ferry=boat?`<div class="xa-ferry" role="note"><i class="fa-solid fa-ferry" aria-hidden="true"></i><span><b>${esc(t(`Do: ${x.name} — przez wodę (${fmtKm(+boat.km||0,t)} łodzią lub promem).`,`To ${x.name} — across the water (${fmtKm(+boat.km||0,t)} by boat or ferry).`))}</b> ${esc(t(`Łodzie i promy odpływają z portu${boat.from?` (${boat.from})`:''}; sprawdź godziny rejsów i bilety przed wyjściem — poza sezonem kursują rzadziej albo wcale. Czas rejsu jest szacunkowy, doliczyliśmy go do planu.`,`Boats and ferries leave from the harbour${boat.from?` (${boat.from})`:''}; check departure times and tickets before you go — off-season they run less often or not at all. The crossing time is an estimate and is included in the plan.`))}</span>${gmapsDir(o,x,'transit')?`<a class="btn-ghost" href="${esc(gmapsDir(o,x,'transit'))}" target="_blank" rel="noopener"><i class="fa-solid fa-ship" aria-hidden="true"></i> ${esc(t('Połączenia w Google Maps','Connections in Google Maps'))}</a>`:''}</div>`:'';
     return `<li class="xa-leg">${sel||(label?`<span>${esc(label)}</span>`:'')}${dist?`<span class="xa-leg-d">${dist}</span>`:''}${link}${form}${ferry}</li>`;
@@ -351,5 +358,5 @@
   }
 
 
-  root.PVX={aiMoreHtml, esc, km, legs, legMins, gmapsDir, startHtml, moveMin, carMin, dayHtml, mapHtml, totals, shortest, mapsUrl, walkMin, fmtKm, fmtMin, visitMin, originOf, schedule, suggest, whereHtml, suggestHtml, tripHtml, fromAskHtml, scopeHtml, countryListHtml, dayTripHtml, dayTripFormHtml, headHtml, tabsHtml, attrListHtml, detailHtml, planHtml, askHtml, KIND};
+  root.PVX={aiMoreHtml, esc, km, legs, legMins, gmapsDir, startHtml, moveMin, carMin, transitMin, tooFar, WALK_MAX_KM, dayHtml, mapHtml, totals, shortest, mapsUrl, walkMin, fmtKm, fmtMin, visitMin, originOf, schedule, suggest, whereHtml, suggestHtml, tripHtml, fromAskHtml, scopeHtml, countryListHtml, dayTripHtml, dayTripFormHtml, headHtml, tabsHtml, attrListHtml, detailHtml, planHtml, askHtml, KIND};
 })(typeof window!=='undefined'?window:globalThis);
