@@ -52,6 +52,7 @@
     <button type="button" role="tab" class="adm-tab" data-tab="plans" aria-selected="false"><i class="fa-solid fa-credit-card" aria-hidden="true"></i> Plany i płatności</button>
     <button type="button" role="tab" class="adm-tab" data-tab="ai" aria-selected="false"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> AI</button>
     <button type="button" role="tab" class="adm-tab" data-tab="infra" aria-selected="false"><i class="fa-solid fa-server" aria-hidden="true"></i> Infrastruktura</button>
+    <button type="button" role="tab" class="adm-tab" data-tab="perf" aria-selected="false"><i class="fa-solid fa-gauge-high" aria-hidden="true"></i> Wydajność</button>
     <button type="button" role="tab" class="adm-tab" data-tab="keys" aria-selected="false"><i class="fa-solid fa-key" aria-hidden="true"></i> Klucze</button>
   </nav>
 
@@ -342,6 +343,31 @@
       <button type="button" class="btn-ghost" id="infraReload"><i class="fa-solid fa-rotate" aria-hidden="true"></i> Odśwież</button>
     </div>
     <div id="infraBody"><p class="text-soft">Wczytuję…</p></div>
+  </section>
+
+  <!-- Wydajność: test obciążenia z przeglądarki (src/perf-test.js), jak w Podavo Clean -->
+  <section class="adm-perf" id="tab-perf" role="tabpanel" hidden>
+    <div class="adm-card">
+      <h2 class="adm-h2 perf-title"><i class="fa-solid fa-gauge-high" aria-hidden="true"></i> Test wydajności</h2>
+      <p class="text-soft small">Wirtualni użytkownicy (≈ otwarte karty aplikacji) przez wybrany czas pobierają dane tak jak aplikacja: pojazdy na żywo, stronę, sesję, ustawienia, ulubione, rozkład i bazę danych. Test tylko czyta — niczego nie zapisuje ani nie wysyła. Mierzy czasy odpowiedzi, przepustowość, błędy i obciążenie serwera.</p>
+      <fieldset class="perf-choices" id="perfTargets"><legend>Co testujemy</legend></fieldset>
+      <fieldset class="perf-choices perf-choices--profiles" id="perfProfiles"><legend>Obciążenie</legend></fieldset>
+      <div class="perf-fields" id="perfCustom" hidden>
+        <label class="perf-field"><span>Użytkownicy</span><input type="number" inputmode="numeric" min="1" max="100" value="10" data-perf="users"></label>
+        <label class="perf-field"><span>Czas (s)</span><input type="number" inputmode="numeric" min="10" max="180" value="60" data-perf="seconds"></label>
+        <label class="perf-field"><span>Rozruch (s)</span><input type="number" inputmode="numeric" min="0" max="90" value="10" data-perf="rampSeconds"></label>
+        <label class="perf-field"><span>Przerwa (ms)</span><input type="number" inputmode="numeric" min="0" max="10000" value="500" data-perf="thinkMs"></label>
+      </div>
+      <p class="small text-soft" id="perfHint"></p>
+      <div class="perf-actions"><button type="button" class="btn-grad" id="perfStart"><i class="fa-solid fa-play" aria-hidden="true"></i> Uruchom test</button><button type="button" class="btn-ghost perf-stop" id="perfStop" hidden><i class="fa-solid fa-stop" aria-hidden="true"></i> Zatrzymaj test</button></div>
+      <div class="adm-msg" id="perfMsg" hidden></div>
+    </div>
+    <div class="adm-card" id="perfRun" hidden aria-live="polite"></div>
+    <div class="adm-card">
+      <h2 class="adm-h2 perf-title"><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i> Historia testów</h2>
+      <div id="perfHistory"><p class="text-soft small">Wczytuję…</p></div>
+      <p class="small text-soft">Ocena: <b>Dobrze</b> gdy 95% odpowiedzi przychodzi w ≤ 1 s i błędów ≤ 1%; <b>Do obserwacji</b> do 2,5 s i 5% błędów.</p>
+    </div>
   </section>
 
   <!-- Klucze -->

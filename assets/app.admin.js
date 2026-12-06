@@ -31,6 +31,7 @@
     if (tab.dataset.tab === 'plans') loadPlans();
     if (tab.dataset.tab === 'ai') { loadLlm(); loadAgents(); }
     if (tab.dataset.tab === 'infra') loadInfra();
+    if (tab.dataset.tab === 'perf') loadPerf(); else stopPerfPolling();
   }));
 
   /* ---------- wspólne ustawienia ---------- */
@@ -370,6 +371,90 @@
   }
   $('infraReload').addEventListener('click', loadInfra);
 
+  /* ---------- Wydajność: test obciążenia z przeglądarki (src/perf-test.js), jak w Podavo Clean ---------- */
+  const PERF_PROFILE = { smoke: 'Szybki', standard: 'Standard', stress: 'Obciążenie', custom: 'Własny' };
+  const PERF_HINT = { smoke: 'Sprawdzenie, czy wszystko odpowiada.', standard: 'Typowy ruch w ciągu dnia.', stress: 'Szczyt: gdzie zaczynają rosnąć czasy odpowiedzi.', custom: 'Własna liczba użytkowników i czas.' };
+  const PERF_TARGET = {
+    local: { title: 'podavo.voyage — serwer', text: 'Aplikacja i baza danych, bez internetu. Najczystszy pomiar kodu i bazy.' },
+    public: { title: 'podavo.voyage — przez internet', text: 'Jak użytkownik: przez publiczny adres (Azure, HTTPS).' },
+  };
+  const PERF_VERDICT = { ok: ['ok', 'Dobrze'], warn: ['warn', 'Do obserwacji'], bad: ['bad', 'Źle'], pending: ['warn', 'Trwa'] };
+  const PERF_STATUS = { running: 'trwa', done: 'zakończony', stopped: 'zatrzymany', failed: 'błąd' };
+  const msTxt = (n) => (n >= 1000 ? `${(n / 1000).toLocaleString('pl-PL', { maximumFractionDigits: 2 })} s` : `${n} ms`);
+  const pctOf = (a, b) => (b ? `${((a / b) * 100).toLocaleString('pl-PL', { maximumFractionDigits: 1 })}%` : '0%');
+  const whenShort = (iso) => new Date(iso).toLocaleString('pl-PL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const nf = (n) => Number(n || 0).toLocaleString('pl-PL');
+  const pill = (v) => `<span class="perf-pill ${PERF_VERDICT[v][0]}">${PERF_VERDICT[v][1]}</span>`;
+  const PERF = { info: null, target: 'local', profile: 'smoke', timer: 0, busy: false };
+  function stopPerfPolling() { clearInterval(PERF.timer); PERF.timer = 0; }
+  async function loadPerf() {
+    try {
+      PERF.info = await api('/api/admin/perf');
+      renderPerf();
+    } catch (e) { message($('perfMsg'), e.message, 'err'); }
+    const running = PERF.info?.current?.status === 'running';
+    // While a test runs, the numbers refresh every 2 s.
+    if (running && !PERF.timer) PERF.timer = setInterval(loadPerf, 2000);
+    if (!running) stopPerfPolling();
+  }
+  function choice(name, value, on, title, text, disabled = false) {
+    return `<label class="perf-choice${on ? ' is-on' : ''}${disabled ? ' is-off' : ''}"><input type="radio" name="${name}" value="${value}" ${on ? 'checked' : ''} ${disabled ? 'disabled' : ''}><strong>${esc(title)}</strong><small>${esc(text)}</small></label>`;
+  }
+  function renderPerf() {
+    const info = PERF.info; if (!info) return;
+    const running = info.current?.status === 'running';
+    $('perfTargets').innerHTML = '<legend>Co testujemy</legend>' + Object.keys(PERF_TARGET).map((t) => choice('perf-target', t, PERF.target === t, PERF_TARGET[t].title, info.targets[t] ? PERF_TARGET[t].text : 'Niedostępne: ustaw APP_BASE_URL (https).', !info.targets[t])).join('');
+    $('perfProfiles').innerHTML = '<legend>Obciążenie</legend>' + [...Object.keys(info.profiles), 'custom'].map((p) => { const s = info.profiles[p]; return choice('perf-profile', p, PERF.profile === p, PERF_PROFILE[p] || p, s ? `${s.users} użytk. · ${s.seconds} s` : PERF_HINT.custom); }).join('');
+    for (const fs of [$('perfTargets'), $('perfProfiles')]) fs.disabled = running || PERF.busy;
+    $('perfCustom').hidden = PERF.profile !== 'custom';
+    const shape = info.profiles[PERF.profile];
+    $('perfHint').textContent = shape ? `${PERF_HINT[PERF.profile]} Rozruch ${shape.rampSeconds} s, przerwa między żądaniami ok. ${shape.thinkMs} ms.` : '';
+    $('perfStart').hidden = running; $('perfStop').hidden = !running; $('perfStart').disabled = PERF.busy;
+    renderPerfRun(info.current);
+    $('perfHistory').innerHTML = !info.history.length ? '<p class="text-soft small">Jeszcze nie było testów.</p>'
+      : `<div class="table-responsive"><table class="table adm-table perf-table"><thead><tr><th>Kiedy</th><th>Co</th><th>Obciążenie</th><th class="num">Żądania</th><th class="num">Na sekundę</th><th class="num">p95</th><th class="num">Błędy</th><th class="num">CPU</th><th>Wynik</th></tr></thead><tbody>${info.history.map((h) => `<tr><td>${esc(whenShort(h.startedAt))}<small>${esc(h.by || '')}</small></td><td>${esc(PERF_TARGET[h.target]?.title || h.target)}</td><td>${esc(PERF_PROFILE[h.profile] || h.profile)} · ${h.users} × ${h.seconds} s</td><td class="num">${nf(h.requests)}</td><td class="num">${nf(h.rps)}</td><td class="num">${msTxt(h.p95)}</td><td class="num">${pctOf(h.errors, h.requests)}</td><td class="num">${h.cpu !== undefined ? `${h.cpu}%` : '—'}</td><td>${pill(h.verdict)}${h.status !== 'done' ? `<small>${PERF_STATUS[h.status] || h.status}</small>` : ''}</td></tr>`).join('')}</tbody></table></div>`;
+  }
+  function perfChart(run) {
+    const pts = run.timeline || []; if (pts.length < 2) return '';
+    const W = 640, H = 140, P = 24, maxReq = Math.max(1, ...pts.map((p) => p.requests)), maxP95 = Math.max(1, ...pts.map((p) => p.p95)), bw = (W - P * 2) / pts.length, x = (i) => P + i * bw;
+    const line = pts.map((p, i) => `${i ? 'L' : 'M'}${(x(i) + bw / 2).toFixed(1)},${(H - P - (p.p95 / maxP95) * (H - P * 2)).toFixed(1)}`).join(' ');
+    const bars = pts.map((p, i) => { const h = (p.requests / maxReq) * (H - P * 2), eh = (p.errors / maxReq) * (H - P * 2); return `<rect x="${x(i) + 1}" y="${H - P - h}" width="${Math.max(1, bw - 2)}" height="${h}" class="perf-bar" rx="2"/>${p.errors ? `<rect x="${x(i) + 1}" y="${H - P - eh}" width="${Math.max(1, bw - 2)}" height="${eh}" class="perf-err"/>` : ''}`; }).join('');
+    return `<figure class="perf-chart"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Przebieg testu: do ${maxReq} żądań na 5 s, p95 do ${msTxt(maxP95)}">${bars}<path d="${line}" class="perf-line"/><text x="${P}" y="14" class="perf-lbl">${maxReq} żądań / 5 s</text><text x="${W - P}" y="14" text-anchor="end" class="perf-lbl perf-lbl-line">p95 do ${msTxt(maxP95)}</text><text x="${P}" y="${H - 6}" class="perf-lbl">0 s</text><text x="${W - P}" y="${H - 6}" text-anchor="end" class="perf-lbl">${pts.at(-1).t} s</text></svg><figcaption class="small text-soft">Słupki: żądania co 5 s (czerwone — błędy). Linia: 95% odpowiedzi w tym czasie.</figcaption></figure>`;
+  }
+  function renderPerfRun(run) {
+    const box = $('perfRun'); box.hidden = !run; if (!run) return;
+    const live = run.status === 'running', progress = Math.min(100, (run.elapsedMs / (run.options.seconds * 1000)) * 100);
+    box.innerHTML = `<h2 class="adm-h2 perf-title"><i class="fa-solid fa-chart-line" aria-hidden="true"></i> ${live ? 'Test trwa' : 'Ostatni test'} ${pill(run.verdict)}</h2>
+      <p class="small text-soft">${esc(PERF_TARGET[run.options.target]?.title || run.options.target)} · ${esc(PERF_PROFILE[run.options.profile] || run.options.profile)} · ${run.options.users} użytk. × ${run.options.seconds} s · ${esc(whenShort(run.startedAt))} · ${esc(run.by || '')} · ${PERF_STATUS[run.status]}</p>
+      ${live ? `<div class="perf-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(progress)}" aria-label="Postęp testu"><span style="width:${progress}%"></span></div>` : ''}
+      ${run.note ? `<div class="adm-msg info"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> ${esc(run.note)}</div>` : ''}
+      <div class="adm-stats perf-kpis">${tile('Żądania', nf(run.requests))}${tile('Na sekundę', nf(run.rps))}${tile('95% odpowiedzi w', msTxt(run.p95), `mediana ${msTxt(run.p50)} · 99%: ${msTxt(run.p99)}`)}${tile('Błędy', `<span class="${run.errors ? 'perf-bad' : ''}">${pctOf(run.errors, run.requests)}</span>`, `${nf(run.errors)} żądań`)}</div>
+      ${run.server ? `<p class="small perf-server">Serwer: CPU procesu <b>${run.server.cpuPercent}%</b> · opóźnienie pętli zdarzeń p99 <b>${run.server.loopP99Ms} ms</b> (max ${run.server.loopMaxMs} ms) · pamięć ${run.server.rssMb} MB${run.options.target === 'local' ? '<span class="text-soft"> — generator ruchu działa na tym samym serwerze, więc CPU obejmuje też jego pracę.</span>' : ''}</p>` : ''}
+      ${perfChart(run)}
+      <div class="table-responsive"><table class="table adm-table perf-table"><thead><tr><th>Adres</th><th class="num">Żądania</th><th class="num">Średnio</th><th class="num">Mediana</th><th class="num">95%</th><th class="num">99%</th><th class="num">Max</th><th class="num">Błędy</th><th>Kody</th></tr></thead><tbody>${run.endpoints.map((e) => `<tr><td>${esc(e.label)}</td><td class="num">${nf(e.count)}</td><td class="num">${msTxt(e.avg)}</td><td class="num">${msTxt(e.p50)}</td><td class="num">${msTxt(e.p95)}</td><td class="num">${msTxt(e.p99)}</td><td class="num">${msTxt(e.max)}</td><td class="num">${e.errors ? `<span class="perf-bad">${e.errors}</span>` : '<i class="fa-solid fa-check perf-ok" aria-label="brak"></i>'}</td><td class="small">${esc(Object.entries(e.codes).map(([c, n]) => `${c}×${n}`).join(' · '))}</td></tr>`).join('')}</tbody></table></div>`;
+  }
+  $('tab-perf').addEventListener('change', (e) => {
+    if (e.target.name === 'perf-target') PERF.target = e.target.value;
+    if (e.target.name === 'perf-profile') PERF.profile = e.target.value;
+    if (e.target.name === 'perf-target' || e.target.name === 'perf-profile') renderPerf();
+  });
+  $('perfStart').addEventListener('click', async () => {
+    const info = PERF.info; if (!info) return;
+    const custom = Object.fromEntries([...document.querySelectorAll('[data-perf]')].map((i) => [i.dataset.perf, +i.value]));
+    const shape = PERF.profile === 'custom' ? custom : info.profiles[PERF.profile];
+    if (!confirm(`Uruchomić test wydajności?\n\n${PERF_TARGET[PERF.target].title}: ${shape.users} równoczesnych użytkowników przez ${shape.seconds} s. Test tylko czyta dane, ale obciążenie jest prawdziwe — prawdziwi użytkownicy mogą odczuć spowolnienie. Najlepiej poza godzinami szczytu.`)) return;
+    PERF.busy = true; message($('perfMsg'), ''); renderPerf();
+    try {
+      await api('/api/admin/perf/start', { method: 'POST', body: JSON.stringify({ target: PERF.target, profile: PERF.profile, ...(PERF.profile === 'custom' ? custom : {}) }) });
+    } catch (e) { message($('perfMsg'), e.message, 'err'); }
+    PERF.busy = false;
+    loadPerf();
+  });
+  $('perfStop').addEventListener('click', async () => {
+    try { await api('/api/admin/perf/stop', { method: 'POST', body: '{}' }); } catch (e) { message($('perfMsg'), e.message, 'err'); }
+    loadPerf();
+  });
+
   /* ---------- klucz PKP PLK (zapisanego klucza serwer nigdy nie odsyła) ---------- */
   const OLD_PLK_KEY = 'rzbus.plk.old';
   async function loadPlkStatus() {
@@ -428,6 +513,6 @@
     startIdle(+f.sIdle.value);
     loadUsers();
     const tab = location.hash.slice(1);
-    if (['users', 'plans', 'ai', 'infra', 'keys'].includes(tab)) document.querySelector(`.adm-tab[data-tab="${tab}"]`)?.click();
+    if (['users', 'plans', 'ai', 'infra', 'perf', 'keys'].includes(tab)) document.querySelector(`.adm-tab[data-tab="${tab}"]`)?.click();
   })();
 })();
