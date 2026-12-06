@@ -415,3 +415,24 @@ button.ds-m{cursor:pointer}
 .xa-okh{margin:0 0 8px; font-size:1rem; font-weight:800; display:flex; align-items:center; gap:8px} .xa-okh i{color:var(--pv-accent)}
 :root[data-theme="dark"] .ps-back{color:#8EC2FF; border-color:#8EC2FF}
 @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) .ps-back{color:#8EC2FF; border-color:#8EC2FF} }
+/* Zapytaj AI → propozycje dopisane do Okolicy */
+.ps-subs .ps-ai-more .mp-ti i{color:#B98A1E}
+.xa-aisec{display:grid; gap:8px; margin-top:12px}
+.xa-aimore{justify-self:stretch; min-height:46px; border-color:#E8D29A !important; background:#FFF8E6 !important; color:#7A4E00 !important; font-weight:800}
+.xa-aimore i{color:#B98A1E}
+.xa-badge.ai{background:#FFF3D6; color:#7A4E00}
+.xa-ic-ai{background:#FFF3D6 !important; color:#B98A1E !important}
+:root[data-theme="dark"] :is(.xa-aimore,.xa-badge.ai,.xa-ic-ai){background:#3a3020 !important; color:#FFD98A !important; border-color:#5a4a2a !important}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) :is(.xa-aimore,.xa-badge.ai,.xa-ic-ai){background:#3a3020 !important; color:#FFD98A !important; border-color:#5a4a2a !important} }
+
+/* Okno „Skąd zaczynasz dzień?”: pola wyraźnie odróżnione od opisów (ramka, białe tło, cień), błąd w oknie. */
+.xa-startmodal .xa-field>span,.xa-startmodal .xa-startform .cp-field>span{font-size:.78rem; font-weight:700; letter-spacing:.02em; text-transform:uppercase; color:var(--ink-soft)}
+.xa-startmodal .xa-field select,.xa-startmodal .xa-startform .cp-field input{min-height:52px; padding:0 14px; border:2px solid #9fb4cf; border-radius:12px; background:#fff; color:var(--ink); font-size:1rem; font-weight:600; box-shadow:0 1px 2px rgba(15,25,45,.08)}
+.xa-startmodal .xa-field select:focus,.xa-startmodal .xa-startform .cp-field input:focus{outline:none; border-color:#2878D0; box-shadow:0 0 0 4px rgba(40,120,208,.2)}
+.xa-starterr{margin:0; padding:10px 12px; border-radius:10px; background:#fdecec; color:#9b1c1c; font-size:.88rem; font-weight:600}
+.xa-startform .btn-grad[disabled]{opacity:.75; cursor:progress}
+:root[data-theme="dark"] .xa-startmodal .xa-field select,:root[data-theme="dark"] .xa-startmodal .xa-startform .cp-field input{background:#0f1a2b; border-color:#4a6488; color:#f1f5fb}
+:root[data-theme="dark"] .xa-starterr{background:#3a1717; color:#ffc9c9}
+/* Brak połączeń komunikacją: jedna mała linijka zamiast dużej ilustracji. */
+.cp-none{display:flex; align-items:center; gap:8px; margin:8px 0 0; padding:8px 12px; border-radius:10px; background:var(--bg-alt,#f3f6fa); color:var(--ink-soft); font-size:.85rem; line-height:1.35}
+.toast-note{z-index:3300}

@@ -86,7 +86,7 @@ test("the place menu has no day actions in step 1", () => {
 test("tabs fit in one row; compact header with an info icon; undo toast; drag and drop with a menu fallback", () => {
   const { PVP } = load();
   const tabs = PVP.tabsHtml("mine", { saved: 5, planned: 3, ask: true }, t);
-  assert.match(tabs, /style="--n:4"/, "step 1 while in My places: Okolica, Zapytaj AI, Moje miejsca, Plan dni →");
+  assert.match(tabs, /style="--n:3"/, "step 1: Okolica, Zapytaj AI, Plan dni →");
   assert.match(read("assets/app.explore.css"), /\.xa-tabs\.mp-tabs\{display:grid; grid-template-columns:repeat\(var\(--n,3\), minmax\(0,1fr\)\)/);
   const app = read("assets/app.js");
   assert.match(app, /function cityHeadHtml/);
@@ -106,7 +106,7 @@ test("short labels: Do zaplanowania, icon buttons for Filtry/Zaznacz", () => {
   assert.match(html, />Do zaplanowania/);
   assert.match(html, /data-mp-filters aria-haspopup="dialog" aria-label="Filtry i sortowanie"/);
   assert.match(html, /data-mp-select aria-pressed="true" aria-label="Zakończ zaznaczanie"/);
-  assert.match(PVP.tabsHtml("mine", {}, t), />Moje miejsca</);
+  assert.doesNotMatch(PVP.tabsHtml("mine", {}, t), />Moje miejsca</, "no My places tab");
   const icons = PVP.collectionHtml({ ...PVP.newPlan("X"), places: [{ id: "c1", name: "Dubrovnik Cathedral" }, { id: "c2", name: "Mury miejskie" }, { id: "c3", name: "Rector's Palace" }] }, { days, t });
   assert.match(icons, /fa-church/); assert.match(icons, /fa-chess-rook/); assert.match(icons, /fa-monument/);
 });

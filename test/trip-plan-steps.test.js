@@ -27,12 +27,11 @@ test("two steps: Miejsca do zwiedzania with Okolica, Zapytaj AI and a Plan dni b
   const { PVP } = load();
   const one = PVP.tabsHtml("attr", { saved: 4, planned: 2, ask: true, days: 2, ready: 1 }, t);
   assert.match(one, /ps-prog ps-one[\s\S]*Miejsca do zwiedzania[\s\S]*4 miejsca wybrano/);
-  for (const k of ["attr", "ask"]) assert.match(one, new RegExp(`role="tab" class="xa-tab[^"]*" aria-selected="[a-z]+" data-xa-tab="${k}"`));
-  assert.match(one, /data-xa-tab="attr"[\s\S]*Okolica[\s\S]*data-xa-tab="ask"[\s\S]*Zapytaj AI[\s\S]*ps-next" data-xa-tab="plan"[\s\S]*Plan dni <small>1\/2<\/small>/, "Okolica · Zapytaj AI · Plan dni →");
-  assert.doesNotMatch(one, /Moje miejsca|Odkrywaj|Najciekawsze|W całym kraju/);
-  assert.match(PVP.tabsHtml("mine", { saved: 4 }, t), /data-xa-tab="mine"[\s\S]*Moje miejsca/, "My places shows as a tab only while you are in it");
+  assert.match(one, /data-xa-tab="attr"[\s\S]*Okolica[\s\S]*ps-ai-more" data-xp-ai-more[\s\S]*Zapytaj AI[\s\S]*ps-next" data-xa-tab="plan"[\s\S]*Plan dni <small>1\/2<\/small>/, "Okolica · Zapytaj AI · Plan dni →");
+  assert.doesNotMatch(one, /Moje miejsca|Odkrywaj|Najciekawsze|W całym kraju|data-xa-tab="ask"|data-xa-tab="mine"/);
+  assert.doesNotMatch(PVP.tabsHtml("mine", { saved: 4 }, t), /Moje miejsca/, "no My places tab at all");
   const two = PVP.tabsHtml("plan", { saved: 4, ask: true, days: 2, ready: 1, unassigned: 3, ai: true }, t);
-  assert.match(two, /ps-prog[\s\S]*4 miejsca wybrano[\s\S]*1 z 2 dni gotowe[\s\S]*Edytuj miejsca/, "one progress line with Edit places");
+  assert.match(two, /ps-prog[\s\S]*4 miejsca wybrano[\s\S]*1 z 2 dni gotowe[\s\S]*ps-edit" data-jr-add[\s\S]*Wybrane miejsca/, "chosen places open the Add-to-day list");
   assert.match(two, /ps-unas[\s\S]*3 miejsca bez przypisanego dnia/);
   assert.doesNotMatch(two, /ps-subs/, "no sub-tabs in step 2");
   assert.match(two, /^<button type="button" class="ps-back" data-xa-tab="attr">[\s\S]*Wróć do szukania miejsc/, "the way back is the first, full-width button");
@@ -199,10 +198,12 @@ test("start of the day: a one-line notice instead of a form over the plan; choos
   assert.doesNotMatch(PVX.dayHtml({ ...base, start: { kind: "home", hotel: "Solea", hotelKnown: true } }), /xa-startneed|xa-startmodal/);
   const app = read("assets/app.js");
   assert.match(app, /g\('\[data-xp-start-close\]'\)\)\{ XP\.startModal=false; XP\.startEdit=false;/);
-  assert.match(app, /XP\.startEdit=false; XP\.startModal=false; XP\.focus='';/, "a saved start closes the window");
+  assert.match(app, /XP\.startEdit=false; XP\.startModal=false; XP\.startErr=''; XP\.focus='';/, "a saved start closes the window");
+  assert.match(app, /if\(!at\)\{ XP\.startErr=L2\(/, "a failed search shows its error inside the window, not under it");
+  assert.doesNotMatch(app.slice(app.indexOf("async function xpDayStart"), app.indexOf("async function xpFromCustom")), /toast\(L2\(`Nie znaleźliśmy/);
 });
 
-test("Okolica: the most popular places are marked Obowiązkowe (5) and Polecane (next 10); nearby places follow in the same section", () => {
+test("Okolica: the most popular places are marked Obowiązkowe (5) and Polecane (next 10); Zapytaj AI adds more places to the same list", () => {
   const { PVX } = load();
   const attractions = Array.from({ length: 18 }, (_, i) => ({ id: `Q${i}`, title: `Miejsce ${i}`, kind: "square" }));
   const html = PVX.attrListHtml({ data: { attractions }, t, pick: true, badges: true, limit: 20 });
@@ -211,6 +212,44 @@ test("Okolica: the most popular places are marked Obowiązkowe (5) and Polecane 
   assert.match(html, /Obowiązkowe<\/span><b>Miejsce 0<\/b>/); assert.match(html, /Polecane<\/span><b>Miejsce 5<\/b>/);
   assert.match(html, /<span class="xa-tx"><b>Miejsce 15<\/b>/, "the rest has no badge");
   assert.doesNotMatch(PVX.attrListHtml({ data: { attractions }, t }), /xa-badge/, "other lists are unchanged");
+  const ai = PVX.aiMoreHtml({ state: { list: [{ name: "Konoba X", why: "lokalna kuchnia" }, { name: "Punkt widokowy" }] }, chosen: new Set(["punkt widokowy"]), ask: true, t });
+  assert.match(ai, /Propozycja AI<\/span><b>Konoba X<\/b><small>lokalna kuchnia/);
+  assert.match(ai, /data-xp-ai-pick="0"/); assert.doesNotMatch(ai, /data-xp-ai-pick="1"/, "already chosen");
+  assert.match(ai, /data-xp-ai-more[^>]*>[\s\S]*Zaproponuj jeszcze więcej/);
+  assert.match(PVX.aiMoreHtml({ ask: true, t }), /Zapytaj AI o więcej miejsc/);
+  assert.equal(PVX.aiMoreHtml({ ask: false, t }), "", "no AI, nothing extra");
   const app = read("assets/app.js");
-  assert.match(app, /:doc\?`\$\{PVX\.attrListHtml\(\{[^}]*badges:true\}\)\}<section class="xa-okolica"[\s\S]{0,400}discPanel\(f,c,plan,edit\)/);
+  assert.match(app, /:doc\?`\$\{PVX\.attrListHtml\(\{[^}]*badges:true\}\)\}\$\{PVX\.aiMoreHtml\(/);
+  assert.doesNotMatch(app.slice(app.indexOf(":doc?`${PVX.attrListHtml"), app.indexOf(":doc?`${PVX.attrListHtml")+400), /discPanel|Więcej w okolicy/, "no Więcej w okolicy section");
+  assert.match(app, /if\(doc && \(XP\.tab==='mine'\|\|XP\.tab==='ask'\)\) XP\.tab='attr';/);
+  assert.match(app, /p\?\.name && !p\.id && !known\.has/, "only places that are not already on the list");
+});
+
+test("a saved hotel address counts as present: wider map search, no 'Brakuje adresu', busy and error states in the window", () => {
+  const { PVX } = load();
+  const src = read("assets/app.js");
+  const body = src.slice(src.indexOf("function hotelQueries"), src.indexOf("function hotelPoint"));
+  const hotelQueries = vm.runInNewContext(`(${body.slice(body.indexOf("function")).trim()})`);
+  const q = hotelQueries({ name: "Solea Family Hotel", address: "ul. Yantra 12, 8238 Ravda, Bulgaria" }, "Burgas");
+  for (const x of ["Yantra 12, Ravda, Bulgaria", "Solea Family Hotel, Ravda", "Ravda, Bulgaria"]) assert.ok(q.includes(x), x);
+  assert.equal(q[q.length - 1], "Ravda");
+  assert.match(src, /if\(!p\)\{ setTimeout\(\(\)=>\{ if\(HOTEL_GEO\.get\(key\)===null\) HOTEL_GEO\.delete\(key\); \}, 60000\)/, "a failed search is retried later");
+  const base = { days: [{ value: "2027-05-19", label: "19" }, { value: "2027-05-20", label: "20" }], day: "2027-05-19", counts: {}, done: [], budget: 300, edit: true, compact: true, t };
+  const finding = PVX.dayHtml({ ...base, start: { kind: "home", hotel: "Solea", address: "ul. Yantra 12, Ravda", hotelKnown: false, locating: true } });
+  assert.match(finding, /Szukamy hotelu na mapie: ul\. Yantra 12, Ravda/); assert.doesNotMatch(finding, /Brakuje adresu|data-xp-start-open/);
+  const lost = PVX.dayHtml({ ...base, start: { kind: "home", hotel: "Solea", address: "ul. Yantra 12, Ravda", hotelKnown: false } });
+  assert.doesNotMatch(lost, /Brakuje adresu/); assert.match(lost, /Popraw adres/);
+  assert.match(PVX.dayHtml({ ...base, start: { kind: "home", hotel: "Solea", hotelKnown: false } }), /Brakuje adresu: Solea/, "no address at all still asks");
+  const form = PVX.startHtml({ kind: "home", hotel: "Solea", address: "x", hotelKnown: false, busy: true, err: "Nie znaleźliśmy" }, t);
+  assert.match(form, /disabled aria-busy="true"/); assert.match(form, /class="xa-starterr" role="alert"/);
+  const css = read("assets/app.tripdash.css");
+  assert.match(css, /\.xa-startmodal \.xa-field select,\.xa-startmodal \.xa-startform \.cp-field input\{[^}]*border:2px solid/);
+  assert.match(css, /\.toast-note\{z-index:3300\}/);
+});
+
+test("local transport in the trip plan: the map starts hidden and 'no connections' is one small line", () => {
+  const src = read("assets/app.js");
+  assert.match(src, /setCityMap\(slot\.closest\('#cityTxPage'\) \? \(CITY\.txMapOpen \?\? !phoneWidth\(\)\) : false\);/);
+  assert.match(src, /<p class="cp-none">[^`]*Brak połączeń komunikacją w otwartych rozkładach/);
+  assert.doesNotMatch(src, /stateIll\(assetPaths\.noResults\)\}\$\{L2\('Brak połączeń komunikacją/);
 });
