@@ -7414,7 +7414,7 @@ function xpDayInfo(f, c, data){
   const key=localKey(c), day=xpActiveDay(f.trip,key), all=xpTripDays(f), days=day?all:[], counts={};
   xpGroups(f.trip).filter(g=>g.city===key && !g.trip).forEach(g=>{ const d=xpDayOf(g,all); counts[d]=(counts[d]||0)+g.items.length; });
   const g=xpGroupOf(f.trip,key)||{}, home=xpCtx(c).home;
-  const start={kind:g.startFrom==='centre'||g.startFrom==='custom'?g.startFrom:'home', hotel:f.trip.hotel?.name||'', hotelKnown:!!home, custom:g.startFrom==='custom'?g.startName||'':'', editing:XP.startEdit};
+  const start={kind:g.startFrom==='centre'||g.startFrom==='custom'?g.startFrom:'home', hotel:f.trip.hotel?.name||'', hotelKnown:!!home, custom:g.startFrom==='custom'?g.startName||'':'', editing:XP.startEdit, modal:!!XP.startModal};
   const pl=window.PVP&&!f.shared&&!c.dayTrip?expPlan(f,key):null, done=pl?Object.entries(pl.days||{}).filter(([,v])=>v?.run?.done||v?.ready).map(([d])=>d):[];
   return {days, day, counts, done, start, budget:xpBudget(f,c), canSuggest:!!data?.attractions?.length || !XP.info.has(xpKey(c))};
 }
@@ -7858,7 +7858,7 @@ async function xpDayStart(f, kind, form){
   const pick=XP.startPick; XP.startPick=null;
   const at=pick?.point?[pick.point[0], pick.point[1]]:await geocodeFirst(hotelQueries({address:name}, xpCityName(c))).then(p=>p?[p.lat,p.lon]:null);
   if(!at){ toast(L2(`Nie znaleźliśmy na mapie: ${name}. Wybierz adres z podpowiedzi.`,`Not found on the map: ${name}. Pick the address from the suggestions.`)); return; }
-  XP.startEdit=false; XP.focus='';
+  XP.startEdit=false; XP.startModal=false; XP.focus='';
   const lat=+(+at[0]).toFixed(5), lon=+(+at[1]).toFixed(5), key=localKey(c);
   if(kind==='home'){
     const h=f.trip.hotel||{id:'manual', manual:true, name:name.split(',')[0].slice(0,80), currency:'PLN'};
@@ -8057,6 +8057,9 @@ function xpClick(e, f){
     setTimeout(()=>document.querySelector('#tripPage .xa-sugg')?.scrollIntoView({behavior:'smooth', block:'nearest'}),60); return true; }
   if((b=g('[data-gm-view]')) && b.closest('.xa-gmbar, .xa-gm')){ XP.gview=b.dataset.gmView==='google'?'google':'podavo'; renderTripPage(); return true; }
   if(g('[data-xp-hotel-fix]')){ XP.startEdit=true; XP.focus='xpStartName'; renderTripPage(); return true; }
+  // Start dnia w oknie: otwórz (pole adresu od razu aktywne) / zamknij bez zmian.
+  if(g('[data-xp-start-open]')){ XP.startModal=true; XP.focus='xpStartName'; renderTripPage(); return true; }
+  if(g('[data-xp-start-close]')){ XP.startModal=false; XP.startEdit=false; XP.focus=''; renderTripPage(); return true; }
   if(g('[data-xp-mapfit]')){ XPMAP.fit?.(); return true; }
   if(g('[data-xp-mapfull]')){ XP.mapFull=!XP.mapFull; document.body.classList.toggle('xa-map-full', XP.mapFull); renderTripPage(); setTimeout(()=>{ XPMAP.map?.invalidateSize(); XPMAP.fit?.(); },60); return true; }
   if((b=g('[data-xp-unadd]'))){ const key=localKey(c);

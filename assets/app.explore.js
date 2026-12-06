@@ -256,8 +256,16 @@
     // Wersja zwięzła (Plan dni): ustawienia są w oknie „Ustawienia dnia”; tu tylko dni, ewentualnie adres startu
     // (gdy go brakuje) i „Dopełnij wolny czas”.
     if(compact){
-      const need=start&&((start.kind==='home'&&!start.hotelKnown)||(start.kind==='custom'&&!start.custom)||start.editing);
-      return `<section class="xa-dayplan" aria-label="${esc(t('Plan dnia','Day plan'))}">${chips}${edit&&need?`<div class="xa-dayform">${startHtml(start,t)}</div>`:''}</section>`;
+      /* Start dnia nie wisi już nad planem: brak adresu to jedna linijka „Ustaw start”, a wybór/adres jest w oknie
+         na cały ekran (na telefonie) z ✕ i „Anuluj”. */
+      const miss=start&&((start.kind==='home'&&!start.hotelKnown)||(start.kind==='custom'&&!start.custom));
+      const open=edit&&start&&(start.modal||start.editing);
+      const notice=edit&&miss&&!open?`<div class="xa-startneed" role="status"><i class="fa-solid fa-location-crosshairs" aria-hidden="true"></i><span>${esc(start.kind==='home'?(start.hotel?t(`Brakuje adresu: ${start.hotel}. Do tego czasu liczymy od centrum.`,`Address missing: ${start.hotel}. Until then we count from the centre.`):t('Brakuje adresu noclegu. Do tego czasu liczymy od centrum.','Your stay has no address. Until then we count from the centre.')):t('Podaj, skąd zaczynasz dzień.','Tell us where you start the day.'))}</span><button type="button" class="xa-linkbtn" data-xp-start-open aria-haspopup="dialog">${esc(t('Ustaw start','Set the start'))}</button></div>`:'';
+      const asks=start&&(start.editing||miss);
+      const modal=open?`<div class="xp-modal mp-sheet mp-full xa-startmodal" role="dialog" aria-modal="true" aria-label="${esc(t('Start dnia','Start of the day'))}"><div class="xp-modal-box"><div class="mp-shead"><h4>${esc(t('Skąd zaczynasz dzień?','Where do you start the day?'))}</h4><button type="button" class="tp-sheet-x" data-xp-start-close aria-label="${esc(t('Anuluj','Cancel'))}"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>
+        <p class="xa-note">${esc(t('Od tego miejsca liczymy dojście do pierwszego punktu dnia i powrót.','We count the way to the first place of the day and back from here.'))}</p>${startHtml({...start, editing:!!start.editing},t)}
+        <div class="ap-foot${asks?' one':''}">${asks?`<button type="button" class="btn-ghost" data-xp-start-close>${esc(t('Anuluj','Cancel'))}</button>`:`<button type="button" class="btn-ghost" data-xp-start-close>${esc(t('Anuluj','Cancel'))}</button><button type="button" class="ds-primary" data-xp-start-close>${esc(t('Gotowe','Done'))}</button>`}</div></div></div>`:'';
+      return `<section class="xa-dayplan" aria-label="${esc(t('Plan dnia','Day plan'))}">${chips}</section>${notice}${modal}`;
     }
     const mins=[...new Set([...DAY_BUDGETS, budget])].sort((a,b)=>a-b);
     const form=edit?`<div class="xa-dayform">
