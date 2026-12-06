@@ -284,3 +284,8 @@ test("own place with its own plan: one stop in the day, stops planned in a full-
   assert.match(app, /\.\.\.\(sub\?\{sub:\{stops:\[\]\}\}:\{\}\)/);
   assert.match(app, /EXP\.mp\.sheet=subP\?\{kind:'sub', id:subP\.id\}:null/, "adding it to a day opens its plan");
 });
+
+test("phone: the full-screen route map is not inside a hidden column, and every day action is on screen", () => {
+  assert.match(read("assets/app.explore.css"), /\.xp-split>\.xp-mapcol:has\(\.xa-mapwrap\.full\)\{display:block\}/);
+  assert.match(read("assets/app.tripdash.css"), /@media \(max-width:1023\.98px\)\{\s*\.ds-tools\{display:grid; grid-template-columns:repeat\(3, minmax\(0,1fr\)\); overflow:visible\}/);
+});
