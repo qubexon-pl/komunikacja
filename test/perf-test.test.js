@@ -80,4 +80,6 @@ test("the server exposes it to admins only, exempts the test's traffic from the 
   const js = fs.readFileSync(path.join(__dirname, "..", "assets/app.admin.js"), "utf8");
   assert.match(js, /api\('\/api\/admin\/perf\/start'/);
   assert.match(js, /setInterval\(loadPerf, 2000\)/);
+  assert.doesNotMatch(js, /[^.\w]confirm\(/, "Podavo's own dialog, not the browser's confirm()");
+  assert.match(js, /await confirmDialog\(\{\n\s+title: 'Uruchomić test wydajności\?'/);
 });
