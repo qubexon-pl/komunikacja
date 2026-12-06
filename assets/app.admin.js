@@ -17,6 +17,43 @@
     return body;
   }
   function message(el, text, kind = 'ok') { el.hidden = !text; el.textContent = text || ''; el.className = `adm-msg ${kind}`; }
+  /** Podavo's own confirm dialog (like Clean's useConfirm) instead of the browser's confirm box; resolves true/false. */
+  function confirmDialog({ title, text = '', confirmLabel = 'Potwierdź', cancelLabel = 'Anuluj', danger = false }) {
+    return new Promise((resolve) => {
+      const back = document.createElement('div');
+      back.className = 'adm-modal';
+      back.innerHTML = `<div class="adm-modal__card" role="alertdialog" aria-modal="true" aria-labelledby="admModalTitle" aria-describedby="admModalText">
+        <h2 class="adm-modal__title" id="admModalTitle">${esc(title)}</h2>
+        ${text ? `<p class="adm-modal__text" id="admModalText">${esc(text)}</p>` : ''}
+        <div class="adm-modal__actions">
+          <button type="button" class="adm-modal__btn adm-modal__btn--ghost" data-a="no">${esc(cancelLabel)}</button>
+          <button type="button" class="adm-modal__btn${danger ? ' adm-modal__btn--danger' : ''}" data-a="yes">${esc(confirmLabel)}</button>
+        </div></div>`;
+      const before = document.activeElement;
+      const done = (value) => {
+        document.removeEventListener('keydown', onKey, true);
+        back.classList.add('is-closing');
+        setTimeout(() => back.remove(), 160);
+        if (before && before.focus) before.focus();
+        resolve(value);
+      };
+      const onKey = (e) => {
+        if (e.key === 'Escape') { e.preventDefault(); done(false); }
+        if (e.key === 'Tab') { // keep focus on the two buttons
+          const b = [...back.querySelectorAll('button')], i = b.indexOf(document.activeElement);
+          e.preventDefault(); b[(i + (e.shiftKey ? b.length - 1 : 1)) % b.length].focus();
+        }
+      };
+      back.addEventListener('click', (e) => {
+        if (e.target === back) return done(false);
+        const a = e.target.closest('[data-a]');
+        if (a) done(a.dataset.a === 'yes');
+      });
+      document.addEventListener('keydown', onKey, true);
+      document.body.appendChild(back);
+      back.querySelector('[data-a="yes"]').focus();
+    });
+  }
 
   /* ---------- zakładki ---------- */
   // Karty z liczbami (jak w Podavo Clean) otwierają swoją sekcję.
@@ -442,7 +479,12 @@
     const info = PERF.info; if (!info) return;
     const custom = Object.fromEntries([...document.querySelectorAll('[data-perf]')].map((i) => [i.dataset.perf, +i.value]));
     const shape = PERF.profile === 'custom' ? custom : info.profiles[PERF.profile];
-    if (!confirm(`Uruchomić test wydajności?\n\n${PERF_TARGET[PERF.target].title}: ${shape.users} równoczesnych użytkowników przez ${shape.seconds} s. Test tylko czyta dane, ale obciążenie jest prawdziwe — prawdziwi użytkownicy mogą odczuć spowolnienie. Najlepiej poza godzinami szczytu.`)) return;
+    const ok = await confirmDialog({
+      title: 'Uruchomić test wydajności?',
+      text: `${PERF_TARGET[PERF.target].title}: ${shape.users} równoczesnych użytkowników przez ${shape.seconds} s. Test tylko czyta dane, ale obciążenie jest prawdziwe — prawdziwi użytkownicy mogą odczuć spowolnienie. Najlepiej poza godzinami szczytu.`,
+      confirmLabel: 'Uruchom test',
+    });
+    if (!ok) return;
     PERF.busy = true; message($('perfMsg'), ''); renderPerf();
     try {
       await api('/api/admin/perf/start', { method: 'POST', body: JSON.stringify({ target: PERF.target, profile: PERF.profile, ...(PERF.profile === 'custom' ? custom : {}) }) });

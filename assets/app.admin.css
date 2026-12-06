@@ -200,3 +200,19 @@
 .adm-perf .table-responsive{overflow-x:auto; -webkit-overflow-scrolling:touch}
 .perf-chart svg{max-height:220px}
 .adm-perf{grid-template-columns:minmax(0,1fr)} .adm-perf>.adm-card{min-width:0}
+
+/* Confirm dialog (like Clean's): replaces the browser's confirm() */
+.adm-modal{--adm-ink:#13203A; --adm-muted:#5F6E82; position:fixed; inset:0; z-index:5000; display:grid; place-items:center; padding:20px; background:rgba(15,27,48,.45); backdrop-filter:blur(3px); animation:admFade .16s ease-out}
+.adm-modal.is-closing{animation:admFade .16s ease-in reverse forwards}
+.adm-modal__card{width:min(440px,100%); background:#fff; border-radius:20px; padding:22px 22px 18px; box-shadow:0 24px 60px rgba(15,27,48,.28); animation:admPop .18s ease-out}
+.adm-modal__title{margin:0 0 8px; font-size:18px; font-weight:800; color:var(--adm-ink,#1a2b4c); line-height:1.3}
+.adm-modal__text{margin:0; font-size:14.5px; line-height:1.5; color:var(--adm-muted,#5b6678)}
+.adm-modal__actions{display:flex; justify-content:flex-end; gap:10px; margin-top:20px; flex-wrap:wrap}
+.adm-modal__btn{min-height:44px; padding:0 20px; border-radius:12px; border:0; font:inherit; font-weight:700; cursor:pointer; background:var(--adm-ink,#1a2b4c); color:#fff}
+.adm-modal__btn--ghost{background:#eef2f7; color:var(--adm-ink,#1a2b4c)}
+.adm-modal__btn--danger{background:#b4442a}
+.adm-modal__btn:focus-visible{outline:2px solid var(--adm-ink,#1a2b4c); outline-offset:2px}
+@media (max-width:480px){ .adm-modal{align-items:end; padding:12px} .adm-modal__actions .adm-modal__btn{flex:1} }
+@keyframes admFade{from{opacity:0}to{opacity:1}}
+@keyframes admPop{from{transform:translateY(8px) scale(.98); opacity:0}to{transform:none; opacity:1}}
+@media (prefers-reduced-motion:reduce){ .adm-modal,.adm-modal__card{animation:none} }
