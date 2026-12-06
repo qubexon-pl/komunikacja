@@ -6965,7 +6965,7 @@ function cityExploreBox(f, T){
 /* ---------- Trasa zwiedzania: o mieście z Wikipedii, atrakcje z Wikipedii z opisami, własna trasa (atrakcje i miejsca
    dodane ręcznie) w wybranej kolejności z odległościami, i pytania do AI. HTML w app.explore.js (PVX). Trasa jest
    zapisana w podróży jako lista {city, items} pod „explore”, tak jak przejazdy po mieście pod „local”. ---------- */
-const XP={days:new Map(), routes:new Map(), mapFull:false, mapView:null, tab:'', info:new Map(), data:new Map(), err:new Map(), busy:new Set(), kind:'', sort:'popular', limit:20, open:new Set(), adding:false, chats:new Map(), asking:'', askErr:'', draft:'', addDraft:'', focus:'', fromEdit:'', sugg:null, scope:'city', country:new Map(), countryBusy:new Set(), countryErr:new Map(), maxKm:0, countryLimit:30, tripForm:false};
+const XP={days:new Map(), routes:new Map(), mapFull:false, mapView:null, tab:'', info:new Map(), data:new Map(), err:new Map(), busy:new Set(), kind:'', sort:'popular', limit:20, open:new Set(), adding:false, chats:new Map(), aiMore:new Map(), asking:'', askErr:'', draft:'', addDraft:'', focus:'', fromEdit:'', sugg:null, scope:'city', country:new Map(), countryBusy:new Set(), countryErr:new Map(), maxKm:0, countryLimit:30, tripForm:false};
 const XP_MAX=20; // punktów trasy w jednym mieście (limit długości list przy zapisie)
 const xpLang=()=>isEn()?'en':'pl';
 const xpKey=c=>`${(+c.centre.lat).toFixed(2)},${(+c.centre.lon).toFixed(2)}|${xpLang()}`;
@@ -7510,7 +7510,9 @@ function exploreBox(f, c, more){
   if(!XP.info.has(key) && !XP.busy.has(key) && !XP.err.has(key)) setTimeout(()=>xpLoad(c),0);
   if(FAV.user && AIP.enabled===null) aiInit();
   const ask=FAV.user && !f.shared && AIP.ask, plan=doc?expPlan(f, localKey(c)):null;
-  if(!XP.tab || (XP.tab==='ask'&&!ask) || (XP.tab==='mine'&&!doc)) { XP.tab=items.length||plan?.places.some(p=>p.day)?'plan':plan?.places.length?'mine':'attr'; XP.tabAuto=true; }
+  if(!XP.tab || (XP.tab==='ask'&&!ask) || (XP.tab==='mine'&&!doc)) { XP.tab=items.length||plan?.places.some(p=>p.day)?'plan':'attr'; XP.tabAuto=true; }
+  // Plan podróży: bez „Moich miejsc” i bez osobnej rozmowy — wybrane miejsca są w Planie dni, AI dopisuje do Okolicy.
+  if(doc && (XP.tab==='mine'||XP.tab==='ask')) XP.tab='attr';
   // Plan wczytuje się po pierwszym rysowaniu: dopóki użytkownik nie wybrał zakładki, zaplanowane dni otwierają „Plan dni”.
   if(XP.tabAuto && !TRIPV.city && XP.tab!=='plan' && XP.tab!=='more' && plan?.places.some(p=>p.day)) XP.tab='plan';
   if(TRIPV.city) XP.tab='more';
@@ -7559,7 +7561,7 @@ function exploreBox(f, c, more){
     :XP.tab==='more'?more()
     // Plan podróży (dokument): jedna lista „Okolica” — najciekawsze z oznaczeniami Obowiązkowe/Polecane, a pod nimi
     // „Więcej w okolicy” (restauracje, kawiarnie, atrakcje wokół). Bez osobnych zakładek i bez „W całym kraju”.
-    :doc?`${PVX.attrListHtml({data, kind:XP.kind, limit:XP.limit, inPlan, edit, err:XP.err.get(key)||'', t:L2, pick:true, badges:true})}<section class="xa-okolica" aria-label="${esc(L2('Więcej w okolicy','More nearby'))}"><h4 class="xa-okh"><i class="fa-solid fa-location-crosshairs" aria-hidden="true"></i> ${esc(L2('Więcej w okolicy','More nearby'))}</h4>${discPanel(f,c,plan,edit)}</section>`
+    :doc?`${PVX.attrListHtml({data, kind:XP.kind, limit:XP.limit, inPlan, edit, err:XP.err.get(key)||'', t:L2, pick:true, badges:true})}${PVX.aiMoreHtml({state:XP.aiMore.get(`${f.tid}|${localKey(c)}`), chosen:new Set(plan.places.map(p=>String(p.name).toLowerCase())), edit, ask, t:L2})}`
     :PVX.scopeHtml(XP.scope, XP.country.get(xpCountryKey(c))?.country||XP.info.get(key)?.facts?.country||'', L2)+(XP.scope==='near'?discPanel(f,c,plan,edit):XP.scope==='country'?xpCountryList(f,c,inPlan,edit)
       :PVX.attrListHtml({data, kind:XP.kind, limit:XP.limit, inPlan, edit, err:XP.err.get(key)||'', t:L2, pick:!!doc})+(edit&&!doc&&data?.attractions?.length?`<button type="button" class="btn-grad xa-suggbtn" data-xp-sugg-open><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> ${esc(L2('Zaproponuj trasę na mój czas','Suggest a route for my time'))}</button>`:''));
   const g=xpGroups(f.trip).find(x=>x.city===localKey(c)), base=c.dayTrip?tripCities(f.trip,f).find(x=>!x.dayTrip):null;
@@ -8036,6 +8038,24 @@ function xpRouteTo(f, from, to){
   setEnd('from', [from.lat,from.lon], from.label, true); setEnd('to', [to.lat,to.lon], to.title);
   CITY.el.scrollIntoView({behavior:'smooth', block:'start'});
 }
+// „Zapytaj AI” w Okolicy: dodatkowe miejsca spoza listy z Wikipedii, dopisywane pod nią (każde do wybrania).
+async function xpAiMore(f){
+  const c=aiCity(f); if(!c) return; const ck=`${f.tid}|${localKey(c)}`, st=XP.aiMore.get(ck)||{list:[]}; if(st.busy) return;
+  const key=xpKey(c), attr=XP.data.get(key)?.attractions||[], known=new Set([...attr.map(a=>a.title), ...st.list.map(p=>p.name)].map(x=>String(x).toLowerCase()));
+  XP.aiMore.set(ck, {...st, busy:true, err:''}); renderTripPage(); setTimeout(()=>document.getElementById('xpAiMore')?.scrollIntoView({behavior:'smooth', block:'center'}),60);
+  const T=f.trip, day=T?.out?.day||(T?.ground||T?.multi?groundDates(f)?.day:'')||savedFlight(f)?.day||'', back=T?.ret?.day||(T?.ground||T?.multi?groundDates(f)?.back:'')||savedFlight(f)?.back||'';
+  const q=L2(`Zaproponuj 8 dodatkowych miejsc wartych odwiedzenia w ${xpCityName(c)} i okolicy, których nie ma na liście atrakcji: lokalne jedzenie, kawiarnie, widoki, plaże, mniej znane perełki. Każde z krótkim uzasadnieniem.`,`Suggest 8 more places worth visiting in and around ${xpCityName(c)} that are not on the attractions list: local food, cafés, viewpoints, beaches, hidden gems. Give each a short reason.`);
+  let next={list:st.list, busy:false, err:''};
+  try{
+    const r=await fetch('/api/ai/ask',{method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({question:q, city:String(c.label).split(',')[0], about:XP.info.get(key)?.extract||'', day, back, history:[],
+      attractions:attr.slice(0,60).map(a=>({id:a.id, name:a.title, kind:a.kind, about:a.description||'', km:a.km})), plan:[], totalKm:0})});
+    const body=await r.json().catch(()=>({})); if(!r.ok) throw new Error(body.error||'');
+    const fresh=(body.places||[]).filter(p=>p?.name && !p.id && !known.has(String(p.name).toLowerCase())).map(p=>({name:String(p.name).slice(0,120), why:String(p.why||'').slice(0,200)}));
+    next.list=[...st.list, ...fresh].slice(0,40);
+    if(!fresh.length) next.err=L2('AI nie znalazło nowych miejsc poza listą. Spróbuj ponownie za chwilę.','The AI found no new places beyond the list. Try again in a moment.');
+  }catch(e){ next.err=e.message||L2('Brak połączenia.','No connection.'); }
+  XP.aiMore.set(ck, next); if(findTrip(TRIPV.id)===f) renderTripPage();
+}
 async function xpAsk(f, question){
   const c=aiCity(f), q=String(question||'').trim(), ck=`${f.tid}|${localKey(c)}`; if(!c || q.length<3 || XP.asking) return;
   const key=xpKey(c), items=xpItems(f.trip,localKey(c)), tot=PVX.totals(items, xpCtx(c)), chat=XP.chats.get(ck)||[];
@@ -8223,6 +8243,8 @@ function xpClick(e, f){
   if(g('[data-xp-retry]')){ XP.err.delete(xpKey(c)); renderTripPage(); return true; }
   if(g('[data-xp-about]')){ openAbout({name:String(c.label).split(',')[0], lat:c.centre.lat, lon:c.centre.lon}); return true; }
   if((b=g('[data-xp-ask-ex]'))){ xpAsk(f, b.dataset.xpAskEx); return true; }
+  if(g('[data-xp-ai-more]')){ XP.tab='attr'; XP.tabAuto=false; xpAiMore(f); return true; }
+  if((b=g('[data-xp-ai-pick]'))){ const p=XP.aiMore.get(`${f.tid}|${localKey(c)}`)?.list?.[+b.dataset.xpAiPick]; if(p){ const a=p.id&&xpAttraction(f,p.id); if(a) xpAddAttraction(f,a); else { XP.pick=null; xpAddManual(f,{name:{value:p.name}, note:{value:p.why||''}}); } } return true; }
   if((b=g('[data-xp-ask-add]'))){ const [hi,pi]=b.dataset.xpAskAdd.split(':').map(Number); xpAskAdd(f,hi,pi); return true; }
   if(g('[data-xp-ask-clear]')){ XP.chats.delete(`${f.tid}|${localKey(c)}`); XP.askErr=''; renderTripPage(); return true; }
   return false;

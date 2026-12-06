@@ -156,6 +156,15 @@
       <small class="cs-src xa-src">${esc(t('Atrakcje z artykułu o mieście i okolicznych artykułów Wikipedii (CC BY-SA 4.0); rodzaje: Wikidata (CC0).','Attractions from the city article and nearby Wikipedia articles (CC BY-SA 4.0); kinds: Wikidata (CC0).'))}</small>`;
   }
 
+  /* Okolica + AI: „Zapytaj AI” dopisuje do listy miejsca spoza Wikipedii (lokalne jedzenie, widoki, mniej znane).
+     Każde można wybrać tak jak atrakcję z Wikipedii — trafia do wybranych miejsc planu. */
+  function aiMoreHtml({state=null, chosen=new Set(), edit=true, ask=false, t=PL}={}){
+    if(!ask && !state?.list?.length) return '';
+    const btn=edit&&ask?`<button type="button" class="btn-ghost xa-aimore" data-xp-ai-more ${state?.busy?'disabled aria-busy="true"':''}><i class="fa-solid fa-${state?.busy?'spinner fa-spin':'wand-magic-sparkles'}" aria-hidden="true"></i> ${esc(state?.busy?t('AI szuka miejsc…','AI is looking…'):state?.list?.length?t('Zaproponuj jeszcze więcej','Suggest even more'):t('Zapytaj AI o więcej miejsc','Ask AI for more places'))}</button>`:'';
+    const rows=(state?.list||[]).map((p,i)=>{ const on=chosen.has(String(p.name).toLowerCase());
+      return `<li class="xa-row xa-airow"><span class="xa-open"><span class="xa-ic xa-ic-ai"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i></span><span class="xa-tx"><span class="xa-badge ai"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> ${esc(t('Propozycja AI','AI pick'))}</span><b>${esc(p.name)}</b>${p.why?`<small>${esc(p.why)}</small>`:''}</span></span>${edit?(on?`<span class="xa-add on" aria-label="${esc(t(`Wybrane: ${p.name}`,`Chosen: ${p.name}`))}"><i class="fa-solid fa-check" aria-hidden="true"></i><span> ${esc(t('Wybrane','Chosen'))}</span></span>`:`<button type="button" class="xa-add" data-xp-ai-pick="${i}" aria-label="${esc(t(`Wybierz: ${p.name}`,`Choose: ${p.name}`))}"><i class="fa-solid fa-plus" aria-hidden="true"></i><span> ${esc(t('Wybierz','Choose'))}</span></button>`):''}</li>`; }).join('');
+    return `<section class="xa-aisec" id="xpAiMore" aria-label="${esc(t('Propozycje AI','AI picks'))}">${rows?`<ol class="xa-list">${rows}</ol>`:''}${state?.err?`<p class="empty-note ai-err" role="alert">${esc(state.err)}</p>`:''}${btn}${rows?`<small class="ai-foot">${esc(t('Propozycje AI na podstawie wiedzy o mieście — godziny otwarcia sprawdź przed wyjściem.','AI picks from what it knows about the city — check opening hours before you go.'))}</small>`:''}</section>`;
+  }
   // Przełącznik listy atrakcji: w mieście albo w całym kraju (wycieczki jednodniowe).
   function scopeHtml(scope, country, t=PL){
     const b=(k,label,icon)=>`<button type="button" class="xa-scope-b${k===scope?' on':''}" data-xp-scope="${k}" aria-pressed="${k===scope}"><i class="fa-solid fa-${icon}" aria-hidden="true"></i> ${esc(label)}</button>`;
@@ -342,5 +351,5 @@
   }
 
 
-  root.PVX={esc, km, legs, legMins, gmapsDir, startHtml, moveMin, carMin, dayHtml, mapHtml, totals, shortest, mapsUrl, walkMin, fmtKm, fmtMin, visitMin, originOf, schedule, suggest, whereHtml, suggestHtml, tripHtml, fromAskHtml, scopeHtml, countryListHtml, dayTripHtml, dayTripFormHtml, headHtml, tabsHtml, attrListHtml, detailHtml, planHtml, askHtml, KIND};
+  root.PVX={aiMoreHtml, esc, km, legs, legMins, gmapsDir, startHtml, moveMin, carMin, dayHtml, mapHtml, totals, shortest, mapsUrl, walkMin, fmtKm, fmtMin, visitMin, originOf, schedule, suggest, whereHtml, suggestHtml, tripHtml, fromAskHtml, scopeHtml, countryListHtml, dayTripHtml, dayTripFormHtml, headHtml, tabsHtml, attrListHtml, detailHtml, planHtml, askHtml, KIND};
 })(typeof window!=='undefined'?window:globalThis);
