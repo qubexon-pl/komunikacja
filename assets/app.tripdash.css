@@ -488,3 +488,9 @@ button.ds-m{cursor:pointer}
 .sp-own .cp-field{display:grid; gap:4px} .sp-own .cp-field span{font-size:.8rem; font-weight:700}
 .sp-own input{min-height:44px; padding:8px 12px; border:1.5px solid var(--line); border-radius:12px; background:var(--bg); color:var(--ink); width:100%}
 .sp-own .btn-ghost{min-height:44px; flex:0 0 auto}
+/* Telefon i tablet: wszystkie działania dnia widoczne naraz (dwa rzędy), bez przewijania paska w bok — „Wyczyść dzień”
+   chowało się za prawą krawędzią. */
+@media (max-width:1023.98px){
+  .ds-tools{display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); overflow:visible}
+  .ds-tool{min-width:0} .ds-tool span{white-space:normal; text-align:center; line-height:1.15}
+}

@@ -267,6 +267,8 @@ a.xa-mapbtn{display:grid; place-items:center; text-decoration:none}
 /* Telefon i tablet: bez mapy pod osią dnia — mapa otwiera się pod miejscem, które klikniesz. */
 @media (max-width:1023.98px){
   .xp-split>.xp-mapcol{display:none}
+  /* „Mapa trasy” na cały ekran: kolumna mapy musi być widoczna, inaczej mapa ma 0×0 px i nic nie widać. */
+  .xp-split>.xp-mapcol:has(.xa-mapwrap.full){display:block}
   .xp-tl li.tl-visit>.xp-mapcol{grid-column:1/-1; margin:2px 0 12px; animation:xpMapIn .18s ease-out}
   .xp-tl li.tl-visit>.xp-mapcol .xa-planmap{height:min(52vh, 340px)}
 }
