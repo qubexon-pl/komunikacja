@@ -302,3 +302,20 @@ test("clearing a day also clears its Gotowy / done status (Cofnij brings it back
   assert.equal(settingsOf({ ready: true }).ready, true, "the server keeps the status");
   assert.equal(settingsOf({ ready: "yes" }).ready, undefined);
 });
+
+test("an AI day never runs past the day's hours: the last places come off, bookings stay, free time is reported", () => {
+  const { PVP } = load();
+  const p = PVP.newPlan("Kraków");
+  p.days[D1] = { start: "09:00", end: "14:00", meal: false };
+  const at = (id, lat, min, extra = {}) => ({ id, name: id, lat, lon: 19.937, min, day: D1, ...extra });
+  p.places.push({ ...at("a", 50.061, 90), order: 0 }, { ...at("b", 50.062, 90), order: 1 }, { ...at("d", 50.064, 90), order: 2 }, { ...at("c", 50.063, 90, { fixed: { day: D1, time: "12:00" } }), order: 3 });
+  const r = PVP.fitDay(p, D1, { start: { lat: 50.06, lon: 19.937 } });
+  assert.equal(r.dropped.map((x) => x.id).join(), "d", "the last place that is not a booking comes off; the booking (c) stays");
+  assert.ok(r.fits && r.spare >= 0);
+  assert.equal(p.places.find((x) => x.id === "d").day, "", "a dropped place stays chosen, without a day");
+  const app = read("assets/app.js");
+  assert.match(app, /agentApply\(pl,P\); fit=P\.days\.map\(d=>\(\{day:d\.day, \.\.\.PVP\.fitDay\(pl, d\.day, \{start\}\)\}\)\)/);
+  assert.match(app, /if\(g\('\[data-xp-fill\]'\) && !c\.dayTrip\)\{ EXP\.mp\.sheet=\{kind:'add', tab:'mine'\}/, "free time offers only chosen places");
+  assert.match(app, /class="ag-status" role="status"/, "the planning status is at the top of the window");
+  assert.match(app, /data-aim-form[\s\S]*Co lubisz\?[\s\S]*Jak się poruszasz\?[\s\S]*Tempo[\s\S]*Budżet/, "Zapytaj AI has the same filters");
+});

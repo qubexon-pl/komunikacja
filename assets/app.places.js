@@ -458,6 +458,20 @@
     out.push({type:'end', time:clock(t), at:t, ...(t>1440?{over:true}:{})});
     return out;
   }
+  /* Dzień w swoich godzinach: oś dnia (te same szacunki przejść co „Dodaj miejsca”, z posiłkiem i dojazdami) nie może
+     kończyć się po końcu dnia. Zdejmujemy ostatnie miejsca (nigdy rezerwacji ani odwiedzonych), aż plan się zmieści;
+     zdjęte zostają wybrane, bez dnia. Zwraca zdjęte miejsca i ile czasu zostaje wolnego. */
+  function fitDay(plan, day, {start=null}={}){
+    const s=settingsFor(plan, day), st=toMin(s.start)??540, endAt=s.end?toMin(s.end):st+(+s.budget||480), mode=s.mode==='car'?'car':'walk', dropped=[];
+    const legsOf=list=>list.map((p,i)=>{ const prev=i?list[i-1]:start; if(!has(prev)||!has(p)) return {min:0}; const km=dist(prev,p); return {km, min:legEst(km,mode)}; });
+    for(let guard=0; guard<40; guard++){
+      const list=dayPlaces(plan, day), tl=buildTimeline(plan, day, {legs:legsOf(list), mode}), end=tl[tl.length-1].at;
+      if(end<=endAt || list.length<=1) return {dropped, spare:Math.max(0,endAt-end), fits:end<=endAt, endAt};
+      const cut=[...list].reverse().find(p=>!p.visited && p.fixed?.day!==day); if(!cut) return {dropped, spare:0, fits:false, endAt};
+      cut.day=''; delete cut.order; dropped.unshift(cut);
+    }
+    return {dropped, spare:0, fits:false, endAt};
+  }
   const MODE_IC={walk:'person-walking', car:'car-side', ferry:'ferry', transit:'bus'};
   const kmTx=(k,t)=>k==null?'':k<1?`${Math.round(k*1000)} m`:`${(Math.round(k*10)/10).toString().replace('.',t(',','.'))} km`;
   // Aparat przy miejscu: zdjęcie zrobione tutaj trafia do zdjęć podróży z przypisanym miejscem (licznik obok ikony).
@@ -742,5 +756,5 @@
   // Przypisanie wielu miejsc naraz; zmieniony dzień ma nową kolejność, więc trasa liczy się od nowa.
   function assignMany(plan, ids, day){ for(const id of ids) assign(plan, id, day); return plan; }
 
-  root.PVP={subPlanSheetHtml, subTotal, activeHtml, runStatus, runDelay, trimPlan, progressHtml, dayPanelHtml, freeTimeHtml, addRowHtml, addPlaceSheetHtml, planPlaceSheetHtml, journeyHeadHtml, nextStopHtml, stepsHtml, editorHtml, segmentSheetHtml, DISC_ICON:CAT_IC, discoverHtml, parseMapLink, DISC_CATS, buildTimeline, timelineHtml, runHtml, current, summary, DEFAULTS, MAX_DAY, newPlan, fromGroups, toGroups, syncDay, assign, move, dayPlaces, unassigned, settingsFor, dayStats, optimise, distribute, routeLen, tabsHtml, collectionHtml, filtersSheetHtml, placeSheetHtml, daySheetHtml, minSheetHtml, confirmSheetHtml, placeInfoHtml, assignMany, mpList, mpGroups, MP_DEFAULT, PCAT, dayHeadHtml, settingsHtml, saveHtml, clock, toMin, id};
+  root.PVP={fitDay, subPlanSheetHtml, subTotal, activeHtml, runStatus, runDelay, trimPlan, progressHtml, dayPanelHtml, freeTimeHtml, addRowHtml, addPlaceSheetHtml, planPlaceSheetHtml, journeyHeadHtml, nextStopHtml, stepsHtml, editorHtml, segmentSheetHtml, DISC_ICON:CAT_IC, discoverHtml, parseMapLink, DISC_CATS, buildTimeline, timelineHtml, runHtml, current, summary, DEFAULTS, MAX_DAY, newPlan, fromGroups, toGroups, syncDay, assign, move, dayPlaces, unassigned, settingsFor, dayStats, optimise, distribute, routeLen, tabsHtml, collectionHtml, filtersSheetHtml, placeSheetHtml, daySheetHtml, minSheetHtml, confirmSheetHtml, placeInfoHtml, assignMany, mpList, mpGroups, MP_DEFAULT, PCAT, dayHeadHtml, settingsHtml, saveHtml, clock, toMin, id};
 })(typeof window!=='undefined'?window:globalThis);
