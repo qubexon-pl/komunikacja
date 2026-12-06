@@ -64,12 +64,12 @@ test("a day is a journey: from where, then where to with the travel time; planne
   assert.equal(PVP.nextStopHtml(p, D2, { days, t, edit: false }), "");
 });
 
-test("each day offers Start exploring, Local transport and Generate plan with AI", () => {
+test("each day offers Start exploring and Generate plan with AI (transport moved to Więcej)", () => {
   const { PVP } = load();
   const p = plan(PVP);
   const head = PVP.journeyHeadHtml(p, D1, PVP.dayStats(p, D1, { mins: [5] }), { days, t, ai: true });
   assert.match(head, /data-run-start[\s\S]*Rozpocznij zwiedzanie/);
-  assert.match(head, /data-xp-transit[\s\S]*Komunikacja lokalna/);
+  assert.doesNotMatch(head, /data-xp-transit|Komunikacja lokalna/, "Transport i okolica lives in Więcej now");
   assert.match(head, /data-agent-day="2026-12-10"[\s\S]*Wygeneruj plan z AI/);
   assert.match(head, /data-xp-settings/);
   assert.doesNotMatch(head, /data-xp-fill|data-xp-distribute|Nieprzypisane/);
