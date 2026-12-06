@@ -180,3 +180,22 @@ test("active sightseeing: statuses, one main action that follows the stop, delay
   assert.match(app, /delete r\.paused/);
   assert.match(read("assets/app.places.js"), /Zastosuj zmiany/);
 });
+
+test("start of the day: a one-line notice instead of a form over the plan; choosing it happens in a full-screen window with Cancel", () => {
+  const { PVX } = load();
+  const days = [{ value: D1, label: "czw." }, { value: D2, label: "pt." }];
+  const base = { days, day: D1, compact: true, t };
+  const miss = PVX.dayHtml({ ...base, start: { kind: "home", hotel: "Solea", hotelKnown: false } });
+  assert.match(miss, /<\/section><div class="xa-startneed"[\s\S]*Brakuje adresu: Solea[\s\S]*data-xp-start-open/, "notice sits outside the sticky day chips");
+  assert.doesNotMatch(miss, /xa-startform|data-xp-daystart/, "no form floating over the plan");
+  const open = PVX.dayHtml({ ...base, start: { kind: "home", hotel: "Solea", hotelKnown: false, modal: true } });
+  assert.match(open, /xp-modal mp-sheet mp-full xa-startmodal/);
+  assert.match(open, /data-xp-start-close aria-label="Anuluj"/); assert.match(open, /data-xp-daystart-form="home"/);
+  assert.match(open, /btn-ghost" data-xp-start-close>Anuluj/);
+  assert.doesNotMatch(open, /xa-startneed/);
+  assert.match(PVX.dayHtml({ ...base, start: { kind: "centre", modal: true } }), /ds-primary" data-xp-start-close>Gotowe/);
+  assert.doesNotMatch(PVX.dayHtml({ ...base, start: { kind: "home", hotel: "Solea", hotelKnown: true } }), /xa-startneed|xa-startmodal/);
+  const app = read("assets/app.js");
+  assert.match(app, /g\('\[data-xp-start-close\]'\)\)\{ XP\.startModal=false; XP\.startEdit=false;/);
+  assert.match(app, /XP\.startEdit=false; XP\.startModal=false; XP\.focus='';/, "a saved start closes the window");
+});
