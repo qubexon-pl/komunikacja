@@ -113,7 +113,7 @@ test("screens: three tabs, compact place cards with details, day head with setti
   plan.places.push({ id: "bbbbbb1", name: "Muzeum", day: "", priority: "must", min: 90 });
   const days = [{ value: D1, label: "czw., 3 grudnia" }, { value: D2, label: "pt., 4 grudnia" }];
   const tabs = PVP.tabsHtml("mine", { saved: 4, planned: 3 }, t);
-  for (const l of ["Odkrywaj", "Miejsca do zwiedzania", "Moje miejsca", "Plan dni"]) assert.match(tabs, new RegExp(l));
+  for (const l of ["Okolica", "Miejsca do zwiedzania", "Moje miejsca", "Plan dni"]) assert.match(tabs, new RegExp(l));
   assert.doesNotMatch(tabs, /Dojazdy/);
   const html = PVP.collectionHtml(plan, { days, filter: "none", t });
   assert.match(html, /Muzeum/);

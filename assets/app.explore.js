@@ -136,7 +136,7 @@
 
   // Lista atrakcji: jeden wiersz na miejsce (miniatura, nazwa, krótki opis) i przycisk „Dodaj do planu”.
   // Kliknięcie wiersza otwiera okno ze szczegółami.
-  function attrListHtml({data, kind='', limit=20, inPlan=new Set(), edit=true, err='', t=PL, pick=false}={}){
+  function attrListHtml({data, kind='', limit=20, inPlan=new Set(), edit=true, err='', t=PL, pick=false, badges=false}={}){
     const centre=has(data?.centre)?data.centre:null;
     if(err) return `<div class="empty-note">${esc(err)} <button type="button" class="btn-ghost" data-xp-retry>${esc(t('Spróbuj ponownie','Try again'))}</button></div>`;
     if(!data) return `<div class="empty-note" role="status">${esc(t('Szukam atrakcji w Wikipedii…','Looking for attractions on Wikipedia…'))}</div>`;
@@ -144,8 +144,10 @@
     if(!all.length) return `<div class="empty-note">${esc(t('Wikipedia nie opisuje tu atrakcji z położeniem na mapie.','Wikipedia lists no attractions with a map position here.'))}</div>`;
     const there=new Set(all.map(a=>a.kind)), list=all.filter(a=>!kind||a.kind===kind);
     const chips=there.size>2?`<div class="xa-kinds" role="group" aria-label="${esc(t('Rodzaj','Kind'))}">${KIND.filter(([k])=>!k||there.has(k)).map(([k,pl,en])=>`<button type="button" class="xa-kind${k===kind?' on':''}" data-xp-kind="${k}" aria-pressed="${k===kind}">${esc(t(pl,en))}</button>`).join('')}</div>`:'';
+    // Okolica: kolejność z Wikipedii to popularność — pierwsze 5 to „Obowiązkowe”, kolejne 10 „Polecane”.
+    const rank=new Map(all.map((a,i)=>[a.id,i])), badge=a=>{ if(!badges) return ''; const r=rank.get(a.id); return r<5?`<span class="xa-badge must"><i class="fa-solid fa-star" aria-hidden="true"></i> ${esc(t('Obowiązkowe','Must-see'))}</span>`:r<15?`<span class="xa-badge rec"><i class="fa-solid fa-thumbs-up" aria-hidden="true"></i> ${esc(t('Polecane','Recommended'))}</span>`:''; };
     const rows=list.slice(0,limit).map(a=>{ const inp=inPlan.has(a.id), sub=a.description||String(a.extract||'').split('. ')[0], loc=whereHtml(a, centre, t);
-      return `<li class="xa-row"><button type="button" class="xa-open" data-xa-open="${esc(a.id)}" aria-haspopup="dialog">${a.image?`<img src="${esc(a.image)}" alt="" loading="lazy" referrerpolicy="no-referrer">`:`<span class="xa-ic"><i class="fa-solid fa-${KIND_ICON[a.kind]||'landmark'}" aria-hidden="true"></i></span>`}<span class="xa-tx"><b>${esc(a.title)}</b>${sub?`<small>${esc(sub)}</small>`:''}${loc}</span></button>
+      return `<li class="xa-row"><button type="button" class="xa-open" data-xa-open="${esc(a.id)}" aria-haspopup="dialog">${a.image?`<img src="${esc(a.image)}" alt="" loading="lazy" referrerpolicy="no-referrer">`:`<span class="xa-ic"><i class="fa-solid fa-${KIND_ICON[a.kind]||'landmark'}" aria-hidden="true"></i></span>`}<span class="xa-tx">${badge(a)}<b>${esc(a.title)}</b>${sub?`<small>${esc(sub)}</small>`:''}${loc}</span></button>
         ${edit?(inp?`<button type="button" class="xa-add on" data-xp-unadd="${esc(a.id)}" aria-pressed="true" aria-label="${esc(t(`Usuń z planu: ${a.title}`,`Remove from plan: ${a.title}`))}"><i class="fa-solid fa-check" aria-hidden="true"></i><span> ${esc(pick?t('Wybrane','Chosen'):t('W planie','In plan'))}</span></button>`:`<button type="button" class="xa-add" data-xp-add="${esc(a.id)}" aria-label="${esc(t(`Dodaj do planu: ${a.title}`,`Add to plan: ${a.title}`))}"><i class="fa-solid fa-plus" aria-hidden="true"></i><span> ${esc(pick?t('Wybierz','Choose'):t('Dodaj do planu','Add to plan'))}</span></button>`):''}</li>`; }).join('');
     const left=list.slice(0,limit).filter(a=>!inPlan.has(a.id)).length;
     const pickAll=pick&&edit?`<div class="xa-pickall"><span>${esc(t('Wybierz miejsca, które chcesz zobaczyć — trafią do „Moich miejsc”.','Choose the places you want to see — they go to “My places”.'))}</span>${left?`<button type="button" class="btn-ghost" data-xp-addall><i class="fa-regular fa-square-check" aria-hidden="true"></i> ${esc(t(`Wybierz wszystkie (${left})`,`Choose all (${left})`))}</button>`:''}</div>`:'';

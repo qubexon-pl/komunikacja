@@ -86,7 +86,7 @@ test("the place menu has no day actions in step 1", () => {
 test("tabs fit in one row; compact header with an info icon; undo toast; drag and drop with a menu fallback", () => {
   const { PVP } = load();
   const tabs = PVP.tabsHtml("mine", { saved: 5, planned: 3, ask: true }, t);
-  assert.match(tabs, /style="--n:3"/, "step 1: Odkrywaj, Zapytaj Podavo AI, Moje miejsca");
+  assert.match(tabs, /style="--n:4"/, "step 1 while in My places: Okolica, Zapytaj AI, Moje miejsca, Plan dni →");
   assert.match(read("assets/app.explore.css"), /\.xa-tabs\.mp-tabs\{display:grid; grid-template-columns:repeat\(var\(--n,3\), minmax\(0,1fr\)\)/);
   const app = read("assets/app.js");
   assert.match(app, /function cityHeadHtml/);

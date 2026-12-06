@@ -400,3 +400,18 @@ button.ds-m{cursor:pointer}
 .xa-startmodal .xp-modal-box{display:flex; flex-direction:column}
 .xa-startmodal .ap-foot{margin-top:auto}
 .xa-startmodal .xa-startform .btn-grad{width:100%}
+
+/* Krok 1: Okolica · Zapytaj AI · Plan dni →; krok 2: wyraźny powrót do szukania miejsc */
+.ps-subs .ps-next{background:var(--red,#2878D0) !important; color:#fff !important; border-color:transparent !important}
+.ps-subs .ps-next .mp-ti i,.ps-subs .ps-next .mp-tl{color:#fff}
+.ps-subs .ps-next small{opacity:.85; font-weight:600}
+.ps-back{display:flex; align-items:center; justify-content:center; gap:8px; width:100%; min-height:44px; margin:0 0 10px; border:1.5px solid var(--red,#2878D0); border-radius:12px; background:var(--bg-alt); color:var(--red,#2878D0); font-weight:800; cursor:pointer}
+.ps-back:focus-visible{outline:3px solid var(--pv-accent); outline-offset:2px}
+.xa-badge{display:inline-flex; align-items:center; gap:4px; width:max-content; margin:0 0 2px; padding:1px 8px; border-radius:99px; font-size:.7rem; font-weight:800}
+.xa-badge.must{background:#FFF1D6; color:#8A5A00} .xa-badge.rec{background:#E6F0FB; color:#1E5FA8}
+:root[data-theme="dark"] .xa-badge.must{background:#3a3020; color:#FFD98A} :root[data-theme="dark"] .xa-badge.rec{background:#1a2a44; color:#9CC4F5}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) .xa-badge.must{background:#3a3020; color:#FFD98A} :root:not([data-theme="light"]) .xa-badge.rec{background:#1a2a44; color:#9CC4F5} }
+.xa-okolica{margin-top:16px; padding-top:12px; border-top:1px solid var(--line)}
+.xa-okh{margin:0 0 8px; font-size:1rem; font-weight:800; display:flex; align-items:center; gap:8px} .xa-okh i{color:var(--pv-accent)}
+:root[data-theme="dark"] .ps-back{color:#8EC2FF; border-color:#8EC2FF}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) .ps-back{color:#8EC2FF; border-color:#8EC2FF} }
