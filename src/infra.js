@@ -43,15 +43,47 @@ const sum = (s) => (s?.points || []).reduce((n, p) => n + (p.total ?? 0), 0);
 const hourly = (s, f) => (s?.points || []).map((p) => ({ at: p.at, value: p[f] ?? 0 }));
 const pct = (v) => (v === null || v === undefined ? "—" : `${Math.round(v)}%`);
 
+// App Service plan sizes, and the next size up for each (same family first, then the next family).
+const SKUS = {
+  F1: { cores: null, ram: "1 GB", next: "B1" }, D1: { cores: null, ram: "1 GB", next: "B1" },
+  B1: { cores: 1, ram: "1,75 GB", next: "B2" }, B2: { cores: 2, ram: "3,5 GB", next: "B3" }, B3: { cores: 4, ram: "7 GB", next: "P1v3" },
+  S1: { cores: 1, ram: "1,75 GB", next: "S2" }, S2: { cores: 2, ram: "3,5 GB", next: "S3" }, S3: { cores: 4, ram: "7 GB", next: "P1v3" },
+  P0v3: { cores: 1, ram: "4 GB", next: "P1v3" }, P1v3: { cores: 2, ram: "8 GB", next: "P2v3" }, P2v3: { cores: 4, ram: "16 GB", next: "P3v3" }, P3v3: { cores: 8, ram: "32 GB", next: null },
+  P1v2: { cores: 1, ram: "3,5 GB", next: "P2v2" }, P2v2: { cores: 2, ram: "7 GB", next: "P3v2" }, P3v2: { cores: 4, ram: "14 GB", next: "P1v3" },
+};
+const skuKey = (sku) => Object.keys(SKUS).find((k) => k.toLowerCase() === String(sku || "").trim().toLowerCase()) || null;
+// What to move to from this plan: always a different, bigger plan than the current one.
+function upgrade(sku) {
+  const next = SKUS[skuKey(sku)]?.next;
+  if (!next) return "wyższy plan albo więcej instancji (skalowanie w poziomie)";
+  const n = SKUS[next];
+  const size = [n.cores ? `${n.cores} ${n.cores === 1 ? "rdzeń" : n.cores < 5 ? "rdzenie" : "rdzeni"}` : null, `${n.ram} RAM`].filter(Boolean).join(", ");
+  return `${next} (${size})`;
+}
+
+// One verdict for the App Service plan, so the panel never shows "upgrade" and "no change needed" side by side.
+function planAdvice(p) {
+  const cpuAvg = p.cpuAvg ?? null, cpuMax = p.cpuMax ?? null, memAvg = p.memAvg ?? null;
+  const cpuBusy = (cpuAvg ?? 0) > 70 || ((cpuAvg ?? 0) >= 40 && (cpuMax ?? 0) > 95);
+  const memBusy = (memAvg ?? 0) > 80;
+  if (cpuBusy || memBusy) {
+    const why = [
+      cpuBusy ? `procesor średnio ${pct(cpuAvg)}, szczyt ${pct(cpuMax)}` : null,
+      memBusy ? `pamięć średnio ${pct(memAvg)}${skuKey(p.sku) === "B1" || skuKey(p.sku) === "S1" ? " (Voyage trzyma w pamięci rozkłady i sieć lotów)" : ""}` : null,
+    ].filter(Boolean).join("; ");
+    return { level: "warn", resource: "plan", text: `Plan ${p.sku} jest mocno obciążony: ${why}. Rozważ ${upgrade(p.sku)}.` };
+  }
+  if (cpuAvg === null && memAvg === null) return { level: "info", resource: "plan", text: `Brak metryk planu ${p.sku} z ostatniej doby.` };
+  if ((cpuMax ?? 0) > 95) return { level: "info", resource: "plan", text: `Plan ${p.sku} wystarcza: procesor średnio ${pct(cpuAvg)}, pamięć ${pct(memAvg)}. Były krótkie skoki procesora do ${pct(cpuMax)}; zmiana planu nie jest potrzebna, chyba że w tych chwilach rośnie czas odpowiedzi.` };
+  if ((cpuAvg ?? 0) < 40 && (memAvg ?? 0) < 70) return { level: "ok", resource: "plan", text: `Plan ${p.sku} wystarcza: procesor średnio ${pct(cpuAvg)}, pamięć ${pct(memAvg)}. Zmiana planu nie jest potrzebna.` };
+  return { level: "info", resource: "plan", text: `Plan ${p.sku} daje radę przy umiarkowanym obciążeniu (procesor średnio ${pct(cpuAvg)}, pamięć ${pct(memAvg)}). Jeśli wzrośnie, następny krok to ${upgrade(p.sku)}.` };
+}
+
 // Plain-language advice: is the current plan enough, or is a higher one worth it.
 function advise(r) {
   const out = [];
   const p = r.plan, a = r.app, d = r.database;
-  if (p) {
-    if ((p.cpuAvg ?? 0) > 70 || (p.cpuMax ?? 0) > 95) out.push({ level: "warn", text: `Procesor planu ${p.sku} jest mocno obciążony (średnio ${pct(p.cpuAvg)}, szczyt ${pct(p.cpuMax)}). Rozważ B2 (2 rdzenie) albo S1 z autoskalowaniem.` });
-    if ((p.memAvg ?? 0) > 80) out.push({ level: "warn", text: `Pamięć planu ${p.sku} jest prawie pełna (średnio ${pct(p.memAvg)}). Voyage trzyma w pamięci rozkłady i sieć lotów; rozważ B2 (3,5 GB RAM).` });
-    if ((p.cpuAvg ?? 100) < 40 && (p.memAvg ?? 100) < 70) out.push({ level: "ok", text: `Plan ${p.sku} wystarcza: procesor średnio ${pct(p.cpuAvg)}, pamięć ${pct(p.memAvg)}. Zmiana planu nie jest potrzebna.` });
-  }
+  if (p) out.push(planAdvice(p));
   if (a) {
     if (a.requests > 0 && a.errors5xx / a.requests > 0.01) out.push({ level: "warn", text: `${a.errors5xx} odpowiedzi z błędem 5xx na ${a.requests} żądań w ciągu doby (${((a.errors5xx / a.requests) * 100).toFixed(1)}%). Sprawdź logi aplikacji.` });
     if ((a.responseAvgMs ?? 0) > 2000) out.push({ level: "warn", text: `Średni czas odpowiedzi to ${a.responseAvgMs} ms. Jeśli procesor nie jest obciążony, przyczyną bywa wybudzanie bazy serverless albo wolne źródła danych (loty, rozkłady).` });
@@ -154,4 +186,4 @@ function createInfra({ env = process.env, fetchSource = fetch, credential = null
   return { countVisit, countUser, report };
 }
 
-module.exports = { advise, createInfra, targets };
+module.exports = { advise, createInfra, targets, upgrade };

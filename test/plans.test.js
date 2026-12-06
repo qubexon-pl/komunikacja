@@ -10,7 +10,7 @@ const { DEFAULT_PRICING, PlanError, allocate, checkUserLimit, newTrips, normaliz
 const { normalizePayu, signatureValid } = require("../src/payments");
 const { createLlmSettings, llmEnv, normalizeLlm } = require("../src/llm-settings");
 const { createLlm } = require("../src/llm");
-const { advise, targets } = require("../src/infra");
+const { advise, targets, upgrade } = require("../src/infra");
 
 const read = (file) => fs.readFileSync(path.resolve(__dirname, "..", file), "utf8");
 const trip = (id) => ({ type: "trip", view: "podroz", id, from: "Rzeszów", to: "Rzym", name: id });
@@ -102,6 +102,20 @@ test("infrastructure: the app's own Azure names, and plain advice", () => {
   assert.equal(t.db, "/subscriptions/sub-123/resourceGroups/rg-komunikacja-plc/providers/Microsoft.Sql/servers/sql-voyage/databases/voyage");
   assert.match(advise({ plan: { sku: "B1", cpuAvg: 85, cpuMax: 99, memAvg: 50 } })[0].text, /B2/);
   assert.match(advise({ plan: { sku: "B1", cpuAvg: 10, cpuMax: 30, memAvg: 40 } })[0].text, /wystarcza/);
+  // One verdict per plan: short spikes on a quiet plan are not an "upgrade" next to a "no change needed".
+  const spikes = advise({ plan: { sku: "B2", cpuAvg: 17, cpuMax: 98, memAvg: 50 } });
+  assert.equal(spikes.filter((x) => x.resource === "plan").length, 1);
+  assert.equal(spikes[0].level, "info");
+  assert.match(spikes[0].text, /nie jest potrzebna/);
+  assert.doesNotMatch(spikes[0].text, /Rozważ/);
+  // Never recommend the plan it already runs on.
+  const busy = advise({ plan: { sku: "B2", cpuAvg: 85, cpuMax: 99, memAvg: 90 } });
+  assert.equal(busy.length, 1);
+  assert.equal(busy[0].level, "warn");
+  assert.match(busy[0].text, /Rozważ B3/);
+  assert.doesNotMatch(busy[0].text, /Rozważ B2/);
+  assert.match(upgrade("S1"), /^S2/);
+  assert.match(upgrade("P3v3"), /skalowanie/);
   assert.match(advise({ database: { status: "Paused", freeLimit: true, freeLimitBehavior: "AutoPause" } })[0].text, /darmowego limitu/);
 });
 
