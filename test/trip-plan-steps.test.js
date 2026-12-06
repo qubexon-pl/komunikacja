@@ -23,17 +23,19 @@ function plan(PVP) {
   return p;
 }
 
-test("two steps: Miejsca do zwiedzania with Discover, Ask Podavo AI and My places; then Plan dni", () => {
+test("two steps: Miejsca do zwiedzania with Okolica, Zapytaj AI and a Plan dni button; then Plan dni with a clear way back", () => {
   const { PVP } = load();
   const one = PVP.tabsHtml("attr", { saved: 4, planned: 2, ask: true, days: 2, ready: 1 }, t);
   assert.match(one, /ps-prog ps-one[\s\S]*Miejsca do zwiedzania[\s\S]*4 miejsca wybrano/);
-  assert.match(one, /data-xa-tab="plan"[\s\S]*Plan dni \(1\/2\)/);
-  for (const k of ["attr", "ask", "mine"]) assert.match(one, new RegExp(`role="tab" class="xa-tab[^"]*" aria-selected="[a-z]+" data-xa-tab="${k}"`));
-  assert.match(one, /Zapytaj Podavo AI/);
+  for (const k of ["attr", "ask"]) assert.match(one, new RegExp(`role="tab" class="xa-tab[^"]*" aria-selected="[a-z]+" data-xa-tab="${k}"`));
+  assert.match(one, /data-xa-tab="attr"[\s\S]*Okolica[\s\S]*data-xa-tab="ask"[\s\S]*Zapytaj AI[\s\S]*ps-next" data-xa-tab="plan"[\s\S]*Plan dni <small>1\/2<\/small>/, "Okolica · Zapytaj AI · Plan dni →");
+  assert.doesNotMatch(one, /Moje miejsca|Odkrywaj|Najciekawsze|W całym kraju/);
+  assert.match(PVP.tabsHtml("mine", { saved: 4 }, t), /data-xa-tab="mine"[\s\S]*Moje miejsca/, "My places shows as a tab only while you are in it");
   const two = PVP.tabsHtml("plan", { saved: 4, ask: true, days: 2, ready: 1, unassigned: 3, ai: true }, t);
   assert.match(two, /ps-prog[\s\S]*4 miejsca wybrano[\s\S]*1 z 2 dni gotowe[\s\S]*Edytuj miejsca/, "one progress line with Edit places");
   assert.match(two, /ps-unas[\s\S]*3 miejsca bez przypisanego dnia/);
   assert.doesNotMatch(two, /ps-subs/, "no sub-tabs in step 2");
+  assert.match(two, /^<button type="button" class="ps-back" data-xa-tab="attr">[\s\S]*Wróć do szukania miejsc/, "the way back is the first, full-width button");
   assert.match(PVP.tabsHtml("plan", { planned: 2, dayTrip: true }, t), /data-xa-tab="attr"[\s\S]*data-xa-tab="plan"/, "a day trip keeps its tabs");
 });
 
@@ -198,4 +200,17 @@ test("start of the day: a one-line notice instead of a form over the plan; choos
   const app = read("assets/app.js");
   assert.match(app, /g\('\[data-xp-start-close\]'\)\)\{ XP\.startModal=false; XP\.startEdit=false;/);
   assert.match(app, /XP\.startEdit=false; XP\.startModal=false; XP\.focus='';/, "a saved start closes the window");
+});
+
+test("Okolica: the most popular places are marked Obowiązkowe (5) and Polecane (next 10); nearby places follow in the same section", () => {
+  const { PVX } = load();
+  const attractions = Array.from({ length: 18 }, (_, i) => ({ id: `Q${i}`, title: `Miejsce ${i}`, kind: "square" }));
+  const html = PVX.attrListHtml({ data: { attractions }, t, pick: true, badges: true, limit: 20 });
+  assert.equal((html.match(/xa-badge must/g) || []).length, 5);
+  assert.equal((html.match(/xa-badge rec/g) || []).length, 10);
+  assert.match(html, /Obowiązkowe<\/span><b>Miejsce 0<\/b>/); assert.match(html, /Polecane<\/span><b>Miejsce 5<\/b>/);
+  assert.match(html, /<span class="xa-tx"><b>Miejsce 15<\/b>/, "the rest has no badge");
+  assert.doesNotMatch(PVX.attrListHtml({ data: { attractions }, t }), /xa-badge/, "other lists are unchanged");
+  const app = read("assets/app.js");
+  assert.match(app, /:doc\?`\$\{PVX\.attrListHtml\(\{[^}]*badges:true\}\)\}<section class="xa-okolica"[\s\S]{0,400}discPanel\(f,c,plan,edit\)/);
 });

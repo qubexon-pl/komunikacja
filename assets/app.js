@@ -7557,6 +7557,9 @@ function exploreBox(f, c, more){
     :XP.tab==='mine'?PVP.collectionHtml(plan, {days, filter:EXP.filter, f:EXP.mp.f, sel:EXP.mp.sel, selecting:EXP.mp.selecting&&edit, edit, t:L2, save, add:mpAddHtml()})+mpSheet(f,c,plan,days)
     :XP.tab==='ask'?PVX.askHtml({thread:XP.chats.get(`${f.tid}|${localKey(c)}`)||[], busy:XP.asking===`${f.tid}|${localKey(c)}`, err:XP.askErr, byId, inPlan, edit, t:L2, city:xpCityName(c)})
     :XP.tab==='more'?more()
+    // Plan podróży (dokument): jedna lista „Okolica” — najciekawsze z oznaczeniami Obowiązkowe/Polecane, a pod nimi
+    // „Więcej w okolicy” (restauracje, kawiarnie, atrakcje wokół). Bez osobnych zakładek i bez „W całym kraju”.
+    :doc?`${PVX.attrListHtml({data, kind:XP.kind, limit:XP.limit, inPlan, edit, err:XP.err.get(key)||'', t:L2, pick:true, badges:true})}<section class="xa-okolica" aria-label="${esc(L2('Więcej w okolicy','More nearby'))}"><h4 class="xa-okh"><i class="fa-solid fa-location-crosshairs" aria-hidden="true"></i> ${esc(L2('Więcej w okolicy','More nearby'))}</h4>${discPanel(f,c,plan,edit)}</section>`
     :PVX.scopeHtml(XP.scope, XP.country.get(xpCountryKey(c))?.country||XP.info.get(key)?.facts?.country||'', L2)+(XP.scope==='near'?discPanel(f,c,plan,edit):XP.scope==='country'?xpCountryList(f,c,inPlan,edit)
       :PVX.attrListHtml({data, kind:XP.kind, limit:XP.limit, inPlan, edit, err:XP.err.get(key)||'', t:L2, pick:!!doc})+(edit&&!doc&&data?.attractions?.length?`<button type="button" class="btn-grad xa-suggbtn" data-xp-sugg-open><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> ${esc(L2('Zaproponuj trasę na mój czas','Suggest a route for my time'))}</button>`:''));
   const g=xpGroups(f.trip).find(x=>x.city===localKey(c)), base=c.dayTrip?tripCities(f.trip,f).find(x=>!x.dayTrip):null;
