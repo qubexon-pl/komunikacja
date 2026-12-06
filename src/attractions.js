@@ -43,7 +43,10 @@ const KIND_OF = new Map(Object.entries(KINDS).flatMap(([k, list]) => list.map((i
 // Never a sight, even when the city article links it: places to live in, areas, transport, rivers, schools, people.
 const NOT_SIGHT_CLASS = new Set(["Q515", "Q486972", "Q1549591", "Q747074", "Q5119", "Q6256", "Q123705", "Q15284", "Q3957", "Q532", "Q4022",
   "Q55488", "Q1248784", "Q3918", "Q5", "Q1637706", "Q200250", "Q1907114", "Q7930989", "Q484170", "Q262166", "Q2074737", "Q1093829",
-  "Q34442", "Q928830", "Q4830453", "Q43229", "Q178561", "Q1190554", "Q10864048", "Q13406463", "Q3624078", "Q2983893", "Q1394476"]);
+  "Q34442", "Q928830", "Q4830453", "Q43229", "Q178561", "Q1190554", "Q10864048", "Q13406463", "Q3624078", "Q2983893", "Q1394476",
+  // Whole regions, coasts and ranges ("Bulgarian Black Sea Coast", "Riwiera Makarska"): a pin in their middle is not a
+  // place to walk to. Coast, geographic region, historical region, cultural region, peninsula, mountain range, sea, gulf.
+  "Q93352", "Q82794", "Q1620908", "Q3502482", "Q34763", "Q46831", "Q165", "Q1322134"]);
 // Parts of a city that are worth a visit as a whole and have their own sights: a state or enclave inside the city
 // (Watykan in Rome), an old town, a district or quarter. Within AREA_KM of the centre they are shown as "area" and
 // their own articles are read one level deeper, so St Peter's or the Vatican Museums come with Watykan.
