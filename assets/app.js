@@ -3899,7 +3899,7 @@ function cityPanel(){
   return el;
 }
 // Na stronach komunikacji miejskiej mapa jest domyślnie schowana (planer i wyniki są ważniejsze); otwiera ją przycisk
-// „Pokaż mapę”, wskazanie punktu na mapie albo wybór linii. W planie podróży mapa jest widoczna jak wcześniej.
+// „Pokaż mapę”, wskazanie punktu na mapie albo wybór linii. W planie podróży też (od wersji z ukrytą mapą w Zwiedzaniu).
 // Na telefonie (<768 px) na stronie komunikacji mapa otwiera się na cały ekran (lista wraca przyciskiem „Lista”,
 // z zachowaniem miejsca przewinięcia); na komputerze i tablecie mapa stoi obok wyników.
 const phoneWidth=()=>window.matchMedia?.('(max-width:767px)').matches;
@@ -3988,7 +3988,8 @@ function mountCity(slot=document.querySelector('.city-slot')){
     else if(w.home) setEnd('from',[w.home.lat,w.home.lon],w.home.label,true);
   } else if(!CITY.code) CITY.map.setView([w.centre?.lat||RZ_CENTER[0], w.centre?.lon||RZ_CENTER[1]],13);
   // Strona komunikacji: na tablecie i komputerze mapa od razu obok wyników; na telefonie po „Pokaż mapę” (pełny ekran).
-  setCityMap(slot.closest('#cityTxPage') ? (CITY.txMapOpen ?? !phoneWidth()) : true);
+  // W planie podróży (Zwiedzanie) mapa komunikacji jest schowana — pokazuje ją przycisk „Pokaż mapę” albo wybór trasy.
+  setCityMap(slot.closest('#cityTxPage') ? (CITY.txMapOpen ?? !phoneWidth()) : false);
   setTimeout(()=>CITY.map.invalidateSize(),0);
   startVehicles();
 }
@@ -4052,7 +4053,7 @@ async function cityPlan(){
   CITY.walk={minutes:walkMin, estimated:!d.walk};
   const walkHtml=`<div class="cp-walk"><div><b><i class="fa-solid fa-person-walking" aria-hidden="true"></i> Pieszo ok. ${fmtDuration(walkMin)}</b><small>${d.walk?'trasa piesza':'szacunek z odległości'} · ${fmtKm(hav(a,b)*WALK_FACTOR/1000)}</small></div>
     <div class="cp-walk-btns">${linkBtn(gDir(a,b,'walking'),'diamond-turn-right','Wskazówki (Google Maps)')}${CITY.want?.canSave?'<button type="button" class="btn-ghost cp-save" data-cp-save-walk><i class="fa-solid fa-plus" aria-hidden="true"></i> Dodaj do planu</button>':''}</div></div>`;
-  if(!d.trips.length){ CITY.sel=null; renderCitySummary(); out.innerHTML=walkHtml+`<div class="empty-note">${stateIll(assetPaths.noResults)}${L2('Brak połączeń komunikacją w otwartych rozkładach.','No public transport connections in the open timetables.')}</div>`; if(d.walk) drawShape(d.walk.shape); return; }
+  if(!d.trips.length){ CITY.sel=null; renderCitySummary(); out.innerHTML=walkHtml+`<p class="cp-none"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> ${L2('Brak połączeń komunikacją w otwartych rozkładach.','No public transport connections in the open timetables.')}</p>`; if(d.walk) drawShape(d.walk.shape); return; }
   // Karty tras (assets/app.transport.js): zwinięte — godziny, czas, przesiadki, linie, stan na żywo; rozwinięte — oś podróży.
   const fastest=Math.min(...d.trips.map(t=>t.minutes)), fewest=Math.min(...d.trips.map(t=>t.transfers));
   const iFast=d.trips.findIndex(x=>x.minutes===fastest), iFew=d.trips.findIndex(x=>x.transfers===fewest&&x.minutes!==fastest);
@@ -6843,7 +6844,7 @@ function tripCities(T, f){
 const cityAtOf=cities=>{ let i=cities.length-1; while(i>0 && cities[i].dayTrip) i--; return Math.min(TRIPV.cityAt??i, cities.length-1); };
 // Hotel bez współrzędnych (np. dodany ręcznie, a adresu nie znaleźliśmy od razu): szukamy go po adresie, zanim
 // plan zwiedzania pokaże start. Znalezione położenie zapisujemy w podróży, żeby nie szukać przy każdym otwarciu.
-const HOTEL_GEO=new Map();
+const HOTEL_GEO=new Map(), HOTEL_BUSY=new Set();
 async function geocodeFirst(queries){
   for(const q of queries){
     if(!q || q.length<3) continue;
@@ -6853,13 +6854,20 @@ async function geocodeFirst(queries){
   return null;
 }
 // Kolejne próby: pełny adres, sam adres bez kraju, ulica z kodem i miejscowością, nazwa hotelu z miastem.
+// Kod pocztowy w dowolnym kraju („20207 Mlini”, „8238 Ravda”, „Ravda 8238”), a skróty ulicy („ul.”, „bul.”, „str.”)
+// dokładamy też bez nich — mapa nie zna np. „ul. Yantra”, a zna „Yantra”. Na końcu miejscowość (z krajem i bez).
 function hotelQueries(h, city=''){
   const a=String(h?.address||'').trim(), parts=a.split(',').map(x=>x.trim()).filter(Boolean);
-  const town=parts.find(x=>/^\d{2}[-\s]?\d{3}\s+\S/.test(x))?.replace(/^\d{2}[-\s]?\d{3}\s+/,'')||'';
+  const zip=/^(?:[A-Z]{1,2}-?)?\d{2}[-\s]?\d{2,3}\s+(?=\D)|^\d{4}\s+(?=\D)|\s+\d{3,6}$/;
+  let town=(parts.slice(1).find(x=>zip.test(x))||'').replace(zip,'').trim();
+  if(!town && parts.length>2 && !/\d/.test(parts[parts.length-2])) town=parts[parts.length-2];
+  const country=parts.length>2&&!/\d/.test(parts[parts.length-1])?parts[parts.length-1]:'';
   // Zapis bez znaków lokalnych („Tudjmana” zamiast „Tuđmana”) — mapa szuka też wersji z „đ”; na końcu sama miejscowość,
   // żeby start był przynajmniej w tej miejscowości, a nie na lotnisku.
   const dj=x=>x.replace(/dj/g,'đ').replace(/Dj/g,'Đ'), street=parts[0]||'', bare=street.replace(/\s+\d+[a-z]?$/i,'');
-  const out=[a, /dj/i.test(a)?dj(a):'', parts.length>2?parts.slice(0,-1).join(', '):'', town&&street?`${street}, ${town}`:'', town&&/dj/i.test(street)?`${dj(street)}, ${town}`:'', town&&bare!==street?`${dj(bare)}, ${town}`:'', h?.name&&(town||city)?`${h.name}, ${town||city}`:'', city&&a&&!a.toLowerCase().includes(city.toLowerCase())?`${a}, ${city}`:'', town];
+  const plain=street.replace(/^(?:ul\.?|ulica|ulitsa|bul\.?|str\.?|st\.?|al\.?|aleja|pl\.?|ulitza)\s+/i,'');
+  const out=[a, /dj/i.test(a)?dj(a):'', parts.length>2?parts.slice(0,-1).join(', '):'', town&&street?`${street}, ${town}`:'', town&&/dj/i.test(street)?`${dj(street)}, ${town}`:'', town&&bare!==street?`${dj(bare)}, ${town}`:'',
+    town&&plain!==street?[plain, town, country].filter(Boolean).join(', '):'', h?.name&&(town||city)?`${h.name}, ${town||city}`:'', city&&a&&!a.toLowerCase().includes(city.toLowerCase())?`${a}, ${city}`:'', town&&country?`${town}, ${country}`:'', town];
   return [...new Set(out.filter(Boolean))];
 }
 function hotelPoint(T){
@@ -6867,9 +6875,11 @@ function hotelPoint(T){
   const at=stayAt(h); if(at) return at;
   const key=`${h.name||''}|${h.address||''}`; if(!h.address && !h.name) return null;
   if(HOTEL_GEO.has(key)) return HOTEL_GEO.get(key);
-  HOTEL_GEO.set(key, null);
+  HOTEL_GEO.set(key, null); HOTEL_BUSY.add(key);
   geocodeFirst(hotelQueries(h, T.airport?.city||T.centre?.label||T.dest?.label||'')).then(p=>{
-    if(!p) return;
+    HOTEL_BUSY.delete(key);
+    // Nie znaleźliśmy (albo mapa chwilowo nie odpowiada): spróbujemy znowu za minutę, przy kolejnym odświeżeniu.
+    if(!p){ setTimeout(()=>{ if(HOTEL_GEO.get(key)===null) HOTEL_GEO.delete(key); }, 60000); if(S.sub==='trip') renderTripPage(); return; }
     HOTEL_GEO.set(key, {...p, label:h.name||L2('Nocleg','Your stay'), stay:true});
     const f=findTrip(TRIPV.id);
     if(f?.trip?.hotel && `${f.trip.hotel.name||''}|${f.trip.hotel.address||''}`===key && f.trip.hotel.lat==null && !f.shared){
@@ -7432,7 +7442,7 @@ function xpDayInfo(f, c, data){
   const key=localKey(c), day=xpActiveDay(f.trip,key), all=xpTripDays(f), days=day?all:[], counts={};
   xpGroups(f.trip).filter(g=>g.city===key && !g.trip).forEach(g=>{ const d=xpDayOf(g,all); counts[d]=(counts[d]||0)+g.items.length; });
   const g=xpGroupOf(f.trip,key)||{}, home=xpCtx(c).home;
-  const start={kind:g.startFrom==='centre'||g.startFrom==='custom'?g.startFrom:'home', hotel:f.trip.hotel?.name||'', address:f.trip.hotel?.address||'', hotelKnown:!!home, custom:g.startFrom==='custom'?g.startName||'':'', editing:XP.startEdit, modal:!!XP.startModal};
+  const start={kind:g.startFrom==='centre'||g.startFrom==='custom'?g.startFrom:'home', hotel:f.trip.hotel?.name||'', address:f.trip.hotel?.address||'', hotelKnown:!!home, locating:!home&&HOTEL_BUSY.size>0, busy:!!XP.startBusy, err:XP.startErr||'', custom:g.startFrom==='custom'?g.startName||'':'', editing:XP.startEdit, modal:!!XP.startModal};
   const pl=window.PVP&&!f.shared&&!c.dayTrip?expPlan(f,key):null, done=pl?Object.entries(pl.days||{}).filter(([,v])=>v?.run?.done||v?.ready).map(([d])=>d):[];
   return {days, day, counts, done, start, budget:xpBudget(f,c), canSuggest:!!data?.attractions?.length || !XP.info.has(xpKey(c))};
 }
@@ -7878,10 +7888,13 @@ function xpSetFrom(f, id, from, extra={}){
 // „Start dnia z”: adres hotelu (zapisany w hotelu podróży, z położeniem) albo inne miejsce na ten dzień.
 async function xpDayStart(f, kind, form){
   const c=aiCity(f), name=form.name.value.trim(); if(!c || !name) return;
-  const pick=XP.startPick; XP.startPick=null;
-  const at=pick?.point?[pick.point[0], pick.point[1]]:await geocodeFirst(hotelQueries({address:name}, xpCityName(c))).then(p=>p?[p.lat,p.lon]:null);
-  if(!at){ toast(L2(`Nie znaleźliśmy na mapie: ${name}. Wybierz adres z podpowiedzi.`,`Not found on the map: ${name}. Pick the address from the suggestions.`)); return; }
-  XP.startEdit=false; XP.startModal=false; XP.focus='';
+  if(XP.startBusy) return;
+  // Przycisk pokazuje, że szukamy; błąd jest w oknie (komunikat na dole ekranu chował się pod oknem na cały ekran).
+  const pick=XP.startPick; XP.startPick=null; XP.startBusy=true; XP.startErr=''; renderTripPage();
+  const at=pick?.point?[pick.point[0], pick.point[1]]:await geocodeFirst(hotelQueries({name:kind==='home'?f.trip.hotel?.name:'', address:name}, xpCityName(c))).then(p=>p?[p.lat,p.lon]:null);
+  XP.startBusy=false;
+  if(!at){ XP.startErr=L2(`Nie znaleźliśmy na mapie: ${name}. Wpisz samą miejscowość albo wybierz adres z podpowiedzi.`,`Not found on the map: ${name}. Type just the town or pick the address from the suggestions.`); renderTripPage(); return; }
+  XP.startEdit=false; XP.startModal=false; XP.startErr=''; XP.focus='';
   const lat=+(+at[0]).toFixed(5), lon=+(+at[1]).toFixed(5), key=localKey(c);
   if(kind==='home'){
     const h=f.trip.hotel||{id:'manual', manual:true, name:name.split(',')[0].slice(0,80), currency:'PLN'};

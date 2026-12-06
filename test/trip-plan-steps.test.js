@@ -198,7 +198,9 @@ test("start of the day: a one-line notice instead of a form over the plan; choos
   assert.doesNotMatch(PVX.dayHtml({ ...base, start: { kind: "home", hotel: "Solea", hotelKnown: true } }), /xa-startneed|xa-startmodal/);
   const app = read("assets/app.js");
   assert.match(app, /g\('\[data-xp-start-close\]'\)\)\{ XP\.startModal=false; XP\.startEdit=false;/);
-  assert.match(app, /XP\.startEdit=false; XP\.startModal=false; XP\.focus='';/, "a saved start closes the window");
+  assert.match(app, /XP\.startEdit=false; XP\.startModal=false; XP\.startErr=''; XP\.focus='';/, "a saved start closes the window");
+  assert.match(app, /if\(!at\)\{ XP\.startErr=L2\(/, "a failed search shows its error inside the window, not under it");
+  assert.doesNotMatch(app.slice(app.indexOf("async function xpDayStart"), app.indexOf("async function xpFromCustom")), /toast\(L2\(`Nie znaleźliśmy/);
 });
 
 test("Okolica: the most popular places are marked Obowiązkowe (5) and Polecane (next 10); Zapytaj AI adds more places to the same list", () => {
@@ -221,4 +223,33 @@ test("Okolica: the most popular places are marked Obowiązkowe (5) and Polecane 
   assert.doesNotMatch(app.slice(app.indexOf(":doc?`${PVX.attrListHtml"), app.indexOf(":doc?`${PVX.attrListHtml")+400), /discPanel|Więcej w okolicy/, "no Więcej w okolicy section");
   assert.match(app, /if\(doc && \(XP\.tab==='mine'\|\|XP\.tab==='ask'\)\) XP\.tab='attr';/);
   assert.match(app, /p\?\.name && !p\.id && !known\.has/, "only places that are not already on the list");
+});
+
+test("a saved hotel address counts as present: wider map search, no 'Brakuje adresu', busy and error states in the window", () => {
+  const { PVX } = load();
+  const src = read("assets/app.js");
+  const body = src.slice(src.indexOf("function hotelQueries"), src.indexOf("function hotelPoint"));
+  const hotelQueries = vm.runInNewContext(`(${body.slice(body.indexOf("function")).trim()})`);
+  const q = hotelQueries({ name: "Solea Family Hotel", address: "ul. Yantra 12, 8238 Ravda, Bulgaria" }, "Burgas");
+  for (const x of ["Yantra 12, Ravda, Bulgaria", "Solea Family Hotel, Ravda", "Ravda, Bulgaria"]) assert.ok(q.includes(x), x);
+  assert.equal(q[q.length - 1], "Ravda");
+  assert.match(src, /if\(!p\)\{ setTimeout\(\(\)=>\{ if\(HOTEL_GEO\.get\(key\)===null\) HOTEL_GEO\.delete\(key\); \}, 60000\)/, "a failed search is retried later");
+  const base = { days: [{ value: "2027-05-19", label: "19" }, { value: "2027-05-20", label: "20" }], day: "2027-05-19", counts: {}, done: [], budget: 300, edit: true, compact: true, t };
+  const finding = PVX.dayHtml({ ...base, start: { kind: "home", hotel: "Solea", address: "ul. Yantra 12, Ravda", hotelKnown: false, locating: true } });
+  assert.match(finding, /Szukamy hotelu na mapie: ul\. Yantra 12, Ravda/); assert.doesNotMatch(finding, /Brakuje adresu|data-xp-start-open/);
+  const lost = PVX.dayHtml({ ...base, start: { kind: "home", hotel: "Solea", address: "ul. Yantra 12, Ravda", hotelKnown: false } });
+  assert.doesNotMatch(lost, /Brakuje adresu/); assert.match(lost, /Popraw adres/);
+  assert.match(PVX.dayHtml({ ...base, start: { kind: "home", hotel: "Solea", hotelKnown: false } }), /Brakuje adresu: Solea/, "no address at all still asks");
+  const form = PVX.startHtml({ kind: "home", hotel: "Solea", address: "x", hotelKnown: false, busy: true, err: "Nie znaleźliśmy" }, t);
+  assert.match(form, /disabled aria-busy="true"/); assert.match(form, /class="xa-starterr" role="alert"/);
+  const css = read("assets/app.tripdash.css");
+  assert.match(css, /\.xa-startmodal \.xa-field select,\.xa-startmodal \.xa-startform \.cp-field input\{[^}]*border:2px solid/);
+  assert.match(css, /\.toast-note\{z-index:3300\}/);
+});
+
+test("local transport in the trip plan: the map starts hidden and 'no connections' is one small line", () => {
+  const src = read("assets/app.js");
+  assert.match(src, /setCityMap\(slot\.closest\('#cityTxPage'\) \? \(CITY\.txMapOpen \?\? !phoneWidth\(\)\) : false\);/);
+  assert.match(src, /<p class="cp-none">[^`]*Brak połączeń komunikacją w otwartych rozkładach/);
+  assert.doesNotMatch(src, /stateIll\(assetPaths\.noResults\)\}\$\{L2\('Brak połączeń komunikacją/);
 });
