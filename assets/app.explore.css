@@ -635,3 +635,22 @@ a.xa-mapbtn{display:grid; place-items:center; text-decoration:none}
 .xa .mp-bar i{display:inline-block; height:auto; border-radius:0; background:none; transition:none}
 :root[data-theme="dark"] .xa .mp-bar{background:none}
 @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) .xa .mp-bar{background:none} }
+
+/* Mapa trasy (tryb zwiedzania i plan dnia) jako okno: przyciemnione tło, pasek z tytułem i X, mapa w ramce */
+.xa-mapbody{position:relative}
+.xa-mapwrap.full{position:fixed; z-index:3001; top:max(12px, env(safe-area-inset-top, 0px)); bottom:max(12px, env(safe-area-inset-bottom, 0px)); left:12px; right:12px; display:flex; flex-direction:column; margin:0; border:0; border-radius:18px; overflow:hidden; background:#fff; box-shadow:0 0 0 100vmax rgba(10,20,40,.55), 0 24px 60px rgba(10,20,40,.35); animation:xaMapIn .18s ease-out}
+.xa-mapwrap.full .xa-mapbody{flex:1 1 auto; min-height:0}
+.xa-mapwrap.full .xa-planmap{height:100%}
+.xa-mapwrap.full .xa-maptools{top:10px}
+.xa-mapwrap.full .xa-mapsum{bottom:16px}
+.xa-maphead{flex:none; display:flex; align-items:center; gap:10px; padding:12px 12px 12px 18px; color:#fff; background:linear-gradient(140deg,var(--navy),var(--navy-3)); border-bottom:3px solid var(--teal)}
+.xa-maphead h4{flex:1 1 auto; margin:0; color:#fff; font-size:1.1rem; font-weight:800}
+.xa-maphead h4 i{color:var(--teal); margin-right:4px}
+.xa-mapx{flex:none; width:44px; height:44px; border:0; border-radius:50%; background:rgba(255,255,255,.14); color:#fff; display:grid; place-items:center; font-size:1.05rem; cursor:pointer}
+.xa-mapx:hover{background:rgba(255,255,255,.24)} .xa-mapx:focus-visible{outline:2px solid #fff; outline-offset:2px}
+@media (min-width:768px){ .xa-mapwrap.full{top:50%; left:50%; right:auto; bottom:auto; width:min(980px, calc(100vw - 48px)); height:min(780px, calc(100dvh - 64px)); transform:translate(-50%,-50%); animation:none} }
+@keyframes xaMapIn{from{opacity:0; transform:translateY(10px)}to{opacity:1; transform:none}}
+@media (prefers-reduced-motion:reduce){ .xa-mapwrap.full{animation:none} }
+/* Kolumna mapy na komputerze jest „sticky” (własny kontekst warstw): gdy mapa jest oknem, kolumna idzie nad resztę strony */
+:is(.xp-mapcol, .xp-split):has(.xa-mapwrap.full){z-index:3001}
+.xa-maptools .xa-mapbtn{margin-left:0} .xa-maptools .xa-mappick + .xa-mapbtn{margin-left:auto}

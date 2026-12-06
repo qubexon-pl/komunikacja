@@ -526,3 +526,52 @@ button.ds-m{cursor:pointer}
   body.pv-trip-dash .tp-sheet-map .tp-map{height:calc(100dvh - var(--tw-top,0px) - var(--tw-bar,48px) - var(--app-bottom,62px) - 130px)}
   .tp-sheet-bar{padding-bottom:8px; border-bottom:1px solid var(--line)}
 }
+
+/* ---------- Pasek widoków podróży (Przegląd · Podróż · Zwiedzanie · Więcej): wyraźny przełącznik, nie zwykły tekst ---------- */
+.tw-tabs{gap:4px; padding:4px; border:1px solid var(--line); border-bottom:1px solid var(--line); border-radius:14px; background:var(--tw-tabs-bg,#fff); box-shadow:0 1px 2px rgba(15,35,65,.06), 0 6px 16px -12px rgba(15,35,65,.35)}
+.tw-tabs button{min-height:42px; border-bottom:0; margin-bottom:0; border-radius:10px; transition:background .15s, color .15s}
+.tw-tabs button:hover:not(.on){background:var(--soft,#EEF3F9); color:var(--ink)}
+.tw-tabs button.on{background:var(--navy); color:#fff; box-shadow:0 2px 6px -2px rgba(23,59,112,.45)}
+.tw-tabs button.on i{color:var(--gold)}
+.tw-tabs button:focus-visible{outline-offset:2px; border-radius:10px}
+@media (max-width:429.98px){
+  .tw-tabs button{flex-direction:column; gap:2px; min-height:50px; font-size:.78rem; line-height:1.1}
+  .tw-tabs button i{display:inline-block; font-size:.95rem}
+}
+@media (min-width:768px){ .tw-tabs{display:inline-grid; border-radius:14px} }
+.tw-sticky{padding-bottom:6px}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) .tw-tabs{--tw-tabs-bg:var(--bg-alt)} }
+:root[data-theme="dark"] .tw-tabs{--tw-tabs-bg:var(--bg-alt)}
+
+/* ---------- Okna podróży: baner w nagłówku jak w „Alercie cenowym” (granat, złota linia, nazwa podróży nad tytułem)
+   i własne tło okna, odróżnione od strony pod spodem. Etap podróży (step) ma swój nagłówek i zostaje bez zmian. ---------- */
+.tp-sheet{--tp-accent:var(--gold); --tp-sheet-bg:#fff}
+.tp-sheet-transit{--tp-accent:#5FA8FF}
+.tp-sheet-map{--tp-accent:var(--teal)}
+.tp-sheet-cost{--tp-accent:#3FB37F}
+.tp-sheet-photos{--tp-accent:#E98AA6}
+.tp-sheet-prep{--tp-accent:#F2A43A; --tp-sheet-bg:#FFF8EC}
+.tp-sheet:not(.tp-sheet-step){background:var(--tp-sheet-bg)}
+.tp-sheet:not(.tp-sheet-step) .tp-sheet-bar{position:relative; gap:10px; padding:16px 14px 14px 18px !important; color:#fff; background:linear-gradient(140deg,var(--navy),var(--navy-3)); border-bottom:3px solid var(--tp-accent) !important}
+.tp-sheet-tt{flex:1 1 auto; min-width:0; display:grid; gap:3px}
+.tp-sheet-kicker{font-size:.72rem; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:#C8D3E3; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.tp-sheet:not(.tp-sheet-step) .tp-sheet-bar h4{margin:0; color:#fff; font-size:1.2rem; font-weight:800; line-height:1.2; overflow-wrap:anywhere}
+.tp-sheet:not(.tp-sheet-step) .tp-sheet-bar h4 i{color:var(--tp-accent); margin-right:4px}
+.tp-sheet:not(.tp-sheet-step) .tp-sheet-x{flex:none; width:44px; height:44px; border:0; border-radius:50%; background:rgba(255,255,255,.14); color:#fff; display:grid; place-items:center; font-size:1.05rem; cursor:pointer}
+.tp-sheet:not(.tp-sheet-step) .tp-sheet-x:hover{background:rgba(255,255,255,.24)}
+.tp-sheet:not(.tp-sheet-step) .tp-sheet-x:focus-visible{outline:2px solid #fff; outline-offset:2px}
+.tp-sheet:not(.tp-sheet-step) .tp-sheet-back{color:#fff; border-color:rgba(255,255,255,.4); background:rgba(255,255,255,.1)}
+.tp-sheet:not(.tp-sheet-step) .tp-sheet-body{padding-top:14px}
+/* Przygotowanie do wyjazdu: ciepłe tło okna, grupy jako białe karty */
+.tp-sheet-prep .pr-group{background:#fff; border-color:#F1DDB8}
+.tp-sheet-prep .pr-tabs{background:#fff}
+/* Transport i okolica w oknie: bez powtórzonego nagłówka, panel wyszukiwania bez dodatkowej ramki */
+.tp-transit .tr-tabs{margin-bottom:12px}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) .tp-sheet{--tp-sheet-bg:var(--bg-alt)} :root:not([data-theme="light"]) .tp-sheet-prep{--tp-sheet-bg:#1E2533} :root:not([data-theme="light"]) .tp-sheet-prep .pr-group,:root:not([data-theme="light"]) .tp-sheet-prep .pr-tabs{background:var(--bg-alt); border-color:#3A4B66} }
+:root[data-theme="dark"] .tp-sheet{--tp-sheet-bg:var(--bg-alt)}
+:root[data-theme="dark"] .tp-sheet-prep{--tp-sheet-bg:#1E2533}
+:root[data-theme="dark"] .tp-sheet-prep .pr-group,:root[data-theme="dark"] .tp-sheet-prep .pr-tabs{background:var(--bg-alt); border-color:#3A4B66}
+/* „O miejscu” (wspólne okno aplikacji) otwarte ze strony podróży: ten sam baner */
+.tw-hero .pv-sheet-head{padding:16px 14px 14px 18px; color:#fff; background:linear-gradient(140deg,var(--navy),var(--navy-3)); border-bottom:3px solid var(--gold)}
+.tw-hero .pv-sheet-title{color:#fff}
+.tw-hero .pv-sheet-x{background:rgba(255,255,255,.14); color:#fff; border:0}

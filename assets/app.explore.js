@@ -311,14 +311,15 @@
     const st=items.length?originOf(items,0,C):null, opt=(v,l)=>`<option value="${esc(v)}">${esc(l)}</option>`;
     const mine=`<optgroup label="${esc(t('Ten dzień','This day'))}">${has(st)?opt('start', `${t('Start','Start')}: ${st.label||''}`):''}${items.map((x,i)=>has(x)?opt(`p${i}`, `${i+1}. ${x.name}`):'').join('')}</optgroup>`;
     const rest=others.map(o=>`<optgroup label="${esc(o.label)}">${o.items.map((x,j)=>has(x)?opt(`o${o.idx}:${j}`, x.name):'').join('')}</optgroup>`).join('');
-    return `${google?`<div class="xa-gmbar">${google.toggle}</div>`:''}<div class="xa-mapwrap${full?' full':''}" data-xa-mapwrap><div class="xa-maptools">
+    // Pełny ekran = okno z paskiem tytułu i X (jak inne okna podróży), nie mapa bez ramki z przyciskiem na dole.
+    const mhead=full?`<div class="xa-maphead"><h4 id="xaMapTitle"><i class="fa-solid fa-map" aria-hidden="true"></i> ${esc(t('Mapa trasy','Route map'))}</h4><button type="button" class="xa-mapx" data-xp-mapfull aria-label="${esc(t('Zamknij mapę','Close the map'))}" title="${esc(t('Zamknij','Close'))}"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>`:'';
+    return `${google?`<div class="xa-gmbar">${google.toggle}</div>`:''}<div class="xa-mapwrap${full?' full':''}" data-xa-mapwrap${full?' role="dialog" aria-modal="true" aria-labelledby="xaMapTitle"':''}>${mhead}<div class="xa-mapbody"><div class="xa-maptools">
         <label class="xa-mappick" data-pv-sel-anchor><i class="fa-solid fa-location-dot" aria-hidden="true"></i><span class="visually-hidden">${esc(t('Pokaż na mapie','Show on the map'))}</span><select data-xp-mappick><option value="">${esc(t('Moje punkty…','My places…'))}</option>${mine}${rest}</select><i class="fa-solid fa-chevron-down xa-mappick-chev" aria-hidden="true"></i></label>
         ${mapsUrl(items,C)?`<a class="xa-mapbtn xa-mapg" href="${esc(mapsUrl(items,C))}" target="_blank" rel="noopener" aria-label="${esc(t('Cała trasa w Google Maps (nawigacja)','The whole route in Google Maps (navigation)'))}"><i class="fa-solid fa-diamond-turn-right" aria-hidden="true"></i></a>`:''}
         <button type="button" class="xa-mapbtn" data-xp-mapfit aria-label="${esc(t('Pokaż cały plan','Show the whole plan'))}"><i class="fa-solid fa-expand" aria-hidden="true"></i></button>
-        <button type="button" class="xa-mapbtn" data-xp-mapfull aria-pressed="${full}" aria-label="${esc(full?t('Zamknij pełny ekran','Exit full screen'):t('Mapa na pełny ekran','Full-screen map'))}"><i class="fa-solid fa-${full?'compress':'up-right-and-down-left-from-center'}" aria-hidden="true"></i></button>
+        ${full?'':`<button type="button" class="xa-mapbtn" data-xp-mapfull aria-pressed="false" aria-label="${esc(t('Mapa w oknie','Map in a window'))}"><i class="fa-solid fa-up-right-and-down-left-from-center" aria-hidden="true"></i></button>`}
       </div><div class="xa-planmap" id="xpPlanMap" role="img" aria-label="${esc(t('Mapa planu z numerami punktów','Plan map with numbered stops'))}"></div>
-      ${full?`<button type="button" class="xa-mapclose" data-xp-mapfull><i class="fa-solid fa-xmark" aria-hidden="true"></i> ${esc(t('Zamknij mapę','Close the map'))}</button>`:''}
-      <div class="xa-mapsum">${T.walkMin?`<i class="fa-solid fa-${T.mode==='car'?'car-side':'person-walking'}" aria-hidden="true"></i> ${T.routed?'':'≈ '}${esc(fmtKm(T.km,t))} · ${esc(fmtMin(T.walkMin,t))}`:''}</div></div>`;
+      <div class="xa-mapsum">${T.walkMin?`<i class="fa-solid fa-${T.mode==='car'?'car-side':'person-walking'}" aria-hidden="true"></i> ${T.routed?'':'≈ '}${esc(fmtKm(T.km,t))} · ${esc(fmtMin(T.walkMin,t))}`:''}</div></div></div>`;
   }
   // Gotowy plan jako etap podróży: wybór dnia, a w przebiegu podróży pojawia się ikona „Zwiedzanie”.
   function tripHtml({inTrip=false, day='', days=[], city=''}, T, t=PL){
