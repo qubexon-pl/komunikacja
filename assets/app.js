@@ -7627,21 +7627,24 @@ function ownBoxHtml(plan, edit){
   return `<section class="ow-box"><h5 class="mp-ownh">${esc(L2('Coś spoza listy?','Something not on the list?'))}</h5>${list}${open}${sheet}</section>`;
 }
 // Atrakcje wokół miejsca z osobnym planem (raz na miejsce, jak lista Okolica).
-const SUB={data:new Map(), busy:new Set(), err:new Map()};
+const SUB={data:new Map(), busy:new Set(), err:new Map(), ai:new Set(), aiErr:new Map()};
 async function subLoad(p){
   const k=`${p.lat},${p.lon}`; if(p.lat==null || SUB.data.has(k) || SUB.busy.has(k)) return;
   SUB.busy.add(k); SUB.err.delete(k);
   try{
-    const r=await fetch('/api/places/attractions?'+new URLSearchParams({lat:(+p.lat).toFixed(4), lon:(+p.lon).toFixed(4), lang:xpLang(), name:String(p.name).split(',')[0]})), body=await r.json().catch(()=>({}));
+    // Jak dla miasta podróży: najpierw artykuł o miejscu, z jego sekcji o zabytkach biorą się atrakcje (małe miasta mają mało punktów z samej mapy).
+    const q={lat:(+p.lat).toFixed(4), lon:(+p.lon).toFixed(4), lang:xpLang()}, name=String(p.name).split(',')[0];
+    const info=await fetch('/api/places/about?'+new URLSearchParams({...q, name})).then(r=>r.ok?r.json():{found:false}).catch(()=>({found:false}));
+    const r=await fetch('/api/places/attractions?'+new URLSearchParams({...q, name, title:info?.found?info.title:''})), body=await r.json().catch(()=>({}));
     if(!r.ok) throw new Error(body.error||'');
-    SUB.data.set(k, body);
+    SUB.data.set(k, {...body, about:info?.found?info.extract||'':''});
   }catch(e){ SUB.err.set(k, L2('Atrakcje w okolicy są chwilowo niedostępne — dodaj własny punkt.','Sights nearby are unavailable right now — add your own stop.')); }
   SUB.busy.delete(k); if(EXP.mp.sheet?.kind==='sub') renderTripPage();
 }
 function subSheet(f, c, plan, p, days){
   if(p.lat!=null) subLoad(p);
   const k=`${p.lat},${p.lon}`, i=days.findIndex(d=>d.value===p.day);
-  return PVP.subPlanSheetHtml(p, {data:SUB.data.get(k)||null, busy:SUB.busy.has(k), err:SUB.err.get(k)||'', dayLabel:i>=0?L2(`Dzień ${i+1}`,`Day ${i+1}`):'', edit:!f.shared, t:L2});
+  return PVP.subPlanSheetHtml(p, {data:SUB.data.get(k)||null, busy:SUB.busy.has(k), err:SUB.err.get(k)||'', ai:!!(FAV.user&&AIP.ask), aiBusy:SUB.ai.has(p.id), aiErr:SUB.aiErr.get(p.id)||'', dayLabel:i>=0?L2(`Dzień ${i+1}`,`Day ${i+1}`):'', edit:!f.shared, t:L2});
 }
 // Zmiana osobnego planu: czas miejsca w dniu = suma punktów i przejść (gdy plan ma punkty).
 function subChange(f, c, id, fn){
@@ -7657,6 +7660,40 @@ async function subOwn(f, c, id, form){
   subChange(f, c, id, st=>st.push({id:xpId(), name:(link?L2('Punkt z mapy','Point from the map'):name).slice(0,120), ...(at?{lat:+(+at[0]).toFixed(5), lon:+(+at[1]).toFixed(5)}:{}), min:60}));
   if(!at) toast(L2(`Dodano: ${name} (nie znaleźliśmy go na mapie)`,`Added: ${name} (not found on the map)`));
 }
+// Planuj z AI w osobnym planie: AI wybiera punkty z atrakcji tego miejsca (i własne propozycje) na tyle godzin, ile podano,
+// z filtrami z formularza Planuj z AI (zainteresowania, tempo, budżet…). Punkty dopisują się na koniec, z „Cofnij”.
+async function subAi(f, c, p, hours){
+  const k=`${p.lat},${p.lon}`; if(SUB.ai.has(p.id)) return;
+  SUB.ai.add(p.id); SUB.aiErr.delete(p.id); renderTripPage();
+  const F=agentForm(f), data=SUB.data.get(k)||{}, attr=(data.attractions||[]).slice(0,60), have=new Set((p.sub?.stops||[]).map(x=>String(x.name).toLowerCase()));
+  const lab=(list,key)=>{ const x=list.find(y=>y[0]===key); return x?L2(x[1],x[2]):''; };
+  const want=[F.interests?.length?L2(`zainteresowania: ${F.interests.map(x=>AI_INTERESTS.find(y=>y[0]===x)?.[1]||x).join(', ')}`,`interests: ${F.interests.join(', ')}`):'',
+    L2(`tempo: ${lab(AG_PACE,F.pace)}`,`pace: ${lab(AG_PACE,F.pace)}`), L2(`budżet: ${lab(AG_BUDGET,F.budget)}`,`budget: ${lab(AG_BUDGET,F.budget)}`),
+    F.kids?L2('z dziećmi','with children'):'', F.stepFree?L2('bez schodów','step-free'):'', F.note?L2(`uwagi: ${F.note}`,`notes: ${F.note}`):''].filter(Boolean).join('; ');
+  const name=String(p.name).split(',')[0];
+  const q=L2(`Zaplanuj pobyt w ${name} na ok. ${hours} godz. (${want}). Wybierz 4–7 miejsc w kolejności zwiedzania pieszo — najpierw z listy atrakcji, uzupełnij o jedzenie lub widok. Każde z krótkim uzasadnieniem.`,
+    `Plan about ${hours} hours in ${name} (${want}). Pick 4–7 places in walking order — first from the attractions list, add food or a viewpoint. Each with a short reason.`);
+  let added=0;
+  try{
+    const r=await fetch('/api/ai/ask',{method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({question:q, city:name, about:data.about||'', history:[],
+      attractions:attr.map(a=>({id:a.id, name:a.title, kind:a.kind, about:a.description||'', km:a.km})), plan:[], totalKm:0})});
+    const body=await r.json().catch(()=>({})); if(!r.ok) throw new Error(body.error||'');
+    const picks=(body.places||[]).filter(x=>x?.name && !have.has(String(x.name).toLowerCase())).slice(0,8);
+    const stops=[];
+    for(const x of picks){
+      const a=x.id?attr.find(y=>y.id===x.id):attr.find(y=>String(y.title).toLowerCase()===String(x.name).toLowerCase());
+      if(a){ stops.push({id:xpId(), wiki:a.id, name:a.title, lat:a.lat, lon:a.lon, kind:a.kind, min:PVX.visitMin(a)}); continue; }
+      const g=await fetch('/api/geocode?'+new URLSearchParams({q:`${x.name}, ${name}`, scope:'world'})).then(y=>y.ok?y.json():null).catch(()=>null), pt=g?.places?.[0]?.points?.[0];
+      stops.push({id:xpId(), name:String(x.name).slice(0,120), ...(pt && PVX.km(p,{lat:pt[0],lon:pt[1]})<30?{lat:+(+pt[0]).toFixed(5), lon:+(+pt[1]).toFixed(5)}:{}), min:60});
+    }
+    const room=20-(p.sub?.stops||[]).length, use=stops.slice(0, Math.max(0, room)); added=use.length;
+    if(!added) throw new Error(L2('AI nie zaproponowało nowych punktów. Spróbuj ponownie za chwilę.','The AI suggested no new stops. Try again in a moment.'));
+    const snap=JSON.stringify(p.sub||{stops:[]});
+    subChange(f, c, p.id, st=>st.push(...use));
+    toast(L2(`AI dodało ${added} ${added===1?'punkt':added<5?'punkty':'punktów'} do planu: ${p.name}.`,`The AI added ${added} stop${added===1?'':'s'} to ${p.name}.`), ()=>subChange(f, c, p.id, (st, x)=>{ st.splice(0, st.length, ...JSON.parse(snap).stops); }));
+  }catch(e){ SUB.aiErr.set(p.id, e.message||L2('Brak połączenia.','No connection.')); }
+  SUB.ai.delete(p.id); if(findTrip(TRIPV.id)===f) renderTripPage();
+}
 function subClick(g, f, c){
   let b;
   const plan=expPlan(f,localKey(c));
@@ -7666,6 +7703,7 @@ function subClick(g, f, c){
   if((b=g('[data-sub-add]'))){ const a=(SUB.data.get(`${p.lat},${p.lon}`)?.attractions||[]).find(x=>x.id===b.dataset.subAdd); if(!a) return true;
     if((p.sub?.stops||[]).length>=20){ toast(L2('Osobny plan mieści 20 punktów.','A separate plan holds 20 stops.')); return true; }
     subChange(f, c, p.id, st=>{ if(!st.some(x=>x.wiki===a.id)) st.push({id:xpId(), wiki:a.id, name:a.title, lat:a.lat, lon:a.lon, kind:a.kind, min:PVX.visitMin(a)}); }); return true; }
+  if((b=g('[data-sub-ai]'))){ subAi(f, c, p, +b.dataset.subAi||3); return true; }
   if((b=g('[data-sub-del]'))){ subChange(f, c, p.id, st=>{ const i=st.findIndex(x=>x.id===b.dataset.subDel); if(i>=0) st.splice(i,1); }); return true; }
   if((b=g('[data-sub-up],[data-sub-down]'))){ const up=b.hasAttribute('data-sub-up'), sid=up?b.dataset.subUp:b.dataset.subDown;
     subChange(f, c, p.id, st=>{ const i=st.findIndex(x=>x.id===sid), j=up?i-1:i+1; if(i>=0 && j>=0 && j<st.length) [st[i],st[j]]=[st[j],st[i]]; }); return true; }

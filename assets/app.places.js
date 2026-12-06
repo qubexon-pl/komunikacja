@@ -307,7 +307,7 @@
     let sum=0; (stops||[]).forEach((s,i)=>{ sum+=Math.round(s.min||60); const prev=stops[i-1]; if(prev&&has(prev)&&has(s)) sum+=legEst(dist(prev,s), mode); });
     return sum;
   }
-  function subPlanSheetHtml(p, {data=null, busy=false, err='', dayLabel='', edit=true, t=PL}={}){
+  function subPlanSheetHtml(p, {data=null, busy=false, err='', dayLabel='', edit=true, t=PL, ai=false, aiBusy=false, aiErr=''}={}){
     const stops=p.sub?.stops||[], total=subTotal(stops), have=new Set(stops.map(s=>s.wiki).filter(Boolean));
     const mins=[15,30,45,60,90,120,150,180,240,300];
     const row=(s,i)=>{ const c=catInfo(catOf(s),t), opts=[...new Set([...mins, Math.round(s.min||60)])].sort((a,b)=>a-b);
@@ -322,10 +322,11 @@
       :err?`<p class="xa-note">${esc(err)}</p>`
       :sugg.length?`<ul class="sp-sugg">${sugg.map(a=>{ const c=catInfo(catOf({kind:a.kind, name:a.title}),t); return `<li><span class="mp-ic" style="--c:${c.col}"><i class="fa-solid fa-${c.icon}" aria-hidden="true"></i></span><span class="sp-tx"><b>${esc(a.title)}</b>${a.description?`<small>${esc(String(a.description).slice(0,90))}</small>`:''}</span>${edit?`<button type="button" class="btn-ghost sp-add" data-sub-add="${esc(a.id)}" aria-label="${esc(t(`Dodaj: ${a.title}`,`Add: ${a.title}`))}"><i class="fa-solid fa-plus" aria-hidden="true"></i></button>`:''}</li>`; }).join('')}</ul>`
       :data?`<p class="xa-note">${esc(t('Nie znaleźliśmy atrakcji w okolicy — dodaj własny punkt.','No sights found nearby — add your own stop.'))}</p>`:'';
-    const own=edit?`<form class="sp-own" data-sub-own autocomplete="off" onsubmit="return false"><label class="cp-field"><span>${esc(t('Własny punkt','Your own stop'))}</span><input name="name" required maxlength="200" placeholder="${esc(t('np. restauracja, ulica, link z mapy','e.g. a restaurant, a street, a map link'))}"></label><button type="submit" class="btn-ghost"><i class="fa-solid fa-plus" aria-hidden="true"></i> ${esc(t('Dodaj','Add'))}</button></form>`:'';
+    const own=edit?`<form class="sp-own" data-sub-own autocomplete="off" onsubmit="return false"><label class="cp-field"><span class="visually-hidden">${esc(t('Własny punkt','Your own stop'))}</span><input name="name" required maxlength="200" placeholder="${esc(t('np. restauracja, ulica, link z mapy','e.g. a restaurant, a street, a map link'))}"></label><button type="submit" class="btn-ghost"><i class="fa-solid fa-plus" aria-hidden="true"></i> ${esc(t('Dodaj','Add'))}</button></form>`:'';
     const body=`<p class="sp-lead"><i class="fa-solid fa-diagram-project" aria-hidden="true"></i> ${esc(t(`Osobny plan dla: ${p.name}${dayLabel?` (${dayLabel})`:''}. W planie dnia to jeden punkt; tu układasz, co zobaczysz na miejscu.`,`A separate plan for ${p.name}${dayLabel?` (${dayLabel})`:''}. In the day plan it is one stop; here you plan what to see there.`))}</p>
       <h5 class="sp-h">${esc(t('Plan na miejscu','Plan there'))}</h5>${list}
-      ${edit?`<h5 class="sp-h">${esc(t(`Dodaj punkty: ${p.name}`,`Add stops: ${p.name}`))}</h5>${near}${own}`:''}
+      ${edit&&ai?`<div class="sp-ai"><button type="button" class="ds-tool ds-ai sp-aibtn" data-sub-ai="${Math.max(1, Math.round((p.min||240)/60))}" ${aiBusy||busy?'disabled aria-busy="true"':''}><i class="fa-solid fa-${aiBusy?'spinner fa-spin':'wand-magic-sparkles'}" aria-hidden="true"></i><span>${esc(aiBusy?t('AI układa plan…','AI is planning…'):t('Planuj z AI','Plan with AI'))}</span></button><small>${esc(stops.length?t('AI dopisze kolejne punkty według Twoich ustawień z Planuj z AI.','The AI adds more stops, using your Plan with AI settings.'):t(`AI wybierze punkty na ok. ${Math.max(1, Math.round((p.min||240)/60))} godz., według Twoich ustawień z Planuj z AI.`,`The AI picks stops for about ${Math.max(1, Math.round((p.min||240)/60))} h, using your Plan with AI settings.`))}</small>${aiErr?`<p class="xa-note" role="alert">${esc(aiErr)}</p>`:''}</div>`:''}
+      ${edit?`<h5 class="sp-h">${esc(t(`Atrakcje z Wikipedii: ${p.name}`,`Sights from Wikipedia: ${p.name}`))}</h5>${near}<h5 class="sp-h">${esc(t('Własny punkt','Your own stop'))}</h5>${own}`:''}
       <div class="ap-foot">${edit?`<button type="button" class="btn-ghost sp-off" data-sub-off="${esc(p.id)}">${esc(t('Wyłącz osobny plan','Turn off the separate plan'))}</button>`:''}<button type="button" class="ds-primary" data-mp-close>${esc(t('Gotowe','Done'))}</button></div>`;
     return sheet(t(`Plan: ${p.name}`,`Plan: ${p.name}`), body, t, 'ap-sheet mp-full sp-sheet');
   }

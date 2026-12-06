@@ -504,3 +504,20 @@ button.ds-m{cursor:pointer}
 .ow-sheet .ow-foot{grid-template-columns:auto 1fr}
 .ow-sheet .ow-foot .ds-primary{display:inline-flex; align-items:center; justify-content:center; gap:8px}
 @media (max-width:767px){ .ow-sheet .xp-modal-box{display:flex; flex-direction:column} .ow-sheet .ow-form{flex:1; display:flex; flex-direction:column; align-items:stretch} .ow-sheet .ow-foot{margin-top:auto} }
+
+/* Pola w oknach (własne miejsce, osobny plan) odróżniają się od tła: biała karta z wyraźną ramką, jak w „Ustaw start”. */
+.ow-sheet .ow-form .cp-field input,.sp-sheet .sp-own input{min-height:52px; padding:0 14px; border:2px solid #9fb4cf; border-radius:12px; background:#fff; color:var(--ink); font-size:1rem; font-weight:600; box-shadow:0 1px 2px rgba(15,25,45,.08)}
+.ow-sheet .ow-form .cp-field input:focus,.sp-sheet .sp-own input:focus{outline:none; border-color:#2878D0; box-shadow:0 0 0 4px rgba(40,120,208,.2)}
+:root[data-theme="dark"] .ow-sheet .ow-form .cp-field input,:root[data-theme="dark"] .sp-sheet .sp-own input{background:#0f1a2b; border-color:#4a6488; color:#f1f5fb}
+.sp-sheet .sp-own .btn-ghost{min-height:52px}
+.sp-ai{display:grid; gap:6px; margin:12px 0 4px}
+.sp-ai .sp-aibtn{display:flex; align-items:center; font-size:.92rem; justify-content:center; gap:8px; min-height:48px; width:100%; font-weight:700}
+.sp-ai small{color:var(--muted,#5b6b80); font-size:.8rem}
+
+/* Telefon: okna podróży (Mapa podróży, Koszt, Zdjęcia…) nad przyklejonym paskiem podróży (z-index 1070), od samej góry —
+   wcześniej pasek zasłaniał ich nagłówek z „Zamknij” i z mapy nie dało się wrócić. */
+@media (max-width:767px){
+  .tp-sheet-layer{z-index:1080; top:0; padding-top:env(safe-area-inset-top,0px)}
+  .tp-sheet-map .tp-map{height:calc(100dvh - var(--app-bottom,62px) - 110px - env(safe-area-inset-top,0px))}
+  .tp-sheet-bar{padding-bottom:8px; border-bottom:1px solid var(--line)}
+}
