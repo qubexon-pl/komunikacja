@@ -83,3 +83,19 @@ test("weather is a compact chip in the desktop top bar that opens the full card"
   assert.doesNotMatch(shell, /\.bottom-nav \.wx\b/, "the sidebar no longer holds the weather card");
   assert.match(shell, /\.wx-dock\{ display:none; \}/, "phones keep the weather card in the header");
 });
+
+test("Kierunki on desktop: the list/map switch shares the first row with search and airlines", () => {
+  assert.match(shell, /body\.explore-mode #explore\{ display:grid; grid-template-columns:auto minmax\(0,1fr\);/);
+  assert.match(shell, /body\.explore-mode #explore > \.disc-modes\{ grid-column:1; grid-row:1;/);
+  assert.match(shell, /body\.explore-mode #explore > \.explore-head\{ grid-column:2; grid-row:1; \}/);
+});
+
+test("Kierunki: the destination card scrolls inside the map and stays above the attribution", () => {
+  assert.match(shell, /@media \(min-width:768px\)\{\s*\.explore-stage \.explore-card\{\s*z-index:1001; max-height:calc\(100% - 28px - 26px\); overflow-y:auto;/);
+});
+
+test("Moje podróże and Ulubione: trip cards and the timeline are centred on wide screens", () => {
+  const dash = read("assets/app.dashboard.css");
+  assert.match(dash, /\.mt-grid\{display:flex; flex-wrap:wrap; justify-content:center\} \.mt-grid > \*\{flex:1 1 300px; min-width:0; max-width:420px\}/);
+  assert.match(shell, /#favPage \.trip-timeline,#myTripsPage \.trip-timeline\{ max-width:920px; margin-left:auto; margin-right:auto; \}/);
+});
