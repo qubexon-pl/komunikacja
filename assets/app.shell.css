@@ -736,3 +736,57 @@ body.trip-mode .hero-right{display:none !important}
   #favPage .trip-timeline,#myTripsPage .trip-timeline{ max-width:920px; margin-left:auto; margin-right:auto; }
   #favPage .tl-card,#myTripsPage .tl-card{ max-width:none; }
 }
+
+/* ================================================================
+   Planuj homepage sections (Phase 2a, assets/app.home.js). Desktop only; phones keep today's planner.
+   Trips and recent searches sit side by side on top; destination rows fill the width below.
+   ================================================================ */
+.pv-home{ display:none; }
+@media (min-width:1024px){
+  body[data-view="podroz"]:not(.tt-mode) .pv-home:not([hidden]){ display:grid; grid-template-columns:minmax(0,1fr); gap:20px; width:100%; margin:8px 0 24px; }
+  body[data-view="podroz"] #planResults:not(:empty) ~ .pv-home{ display:none !important; }
+  /* with sections below, the empty planner's picture would only push them down */
+  body.pv-home-on[data-view="podroz"] #planResults:empty::before,
+  body.pv-home-on[data-view="podroz"] #planResults:empty::after{ display:none !important; }
+  body.pv-home-on[data-view="podroz"] #planResults:empty{ padding:0 !important; margin:0 !important; }
+
+  .ph-side{ display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr)); gap:20px; }
+  .ph-sec{ min-width:0; padding:18px 20px 16px; border:1px solid var(--line); border-radius:var(--pv-radius-md,16px); background:var(--bg-alt); box-shadow:var(--shadow-soft); }
+  .ph-gold{ border-color:color-mix(in srgb,var(--gold) 55%,var(--line)); }
+  .ph-head{ display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 12px; margin-bottom:12px; }
+  .ph-title{ margin:0; font-size:1.125rem; font-weight:800; color:var(--ink); }
+  .ph-title i{ margin-right:4px; color:var(--red); }
+  .ph-gold .ph-title i{ color:color-mix(in srgb,var(--gold) 70%,var(--ink)); }
+  .ph-lead{ order:2; flex:1 1 100%; margin:0; font-size:.86rem; color:var(--ink-soft); }
+  .ph-clear{ margin-left:auto; border:0; background:none; color:var(--red); font:inherit; font-size:.82rem; font-weight:700; padding:4px 6px; border-radius:8px; }
+  .ph-clear:hover{ background:var(--soft); }
+  .ph-foot{ margin:10px 0 0; font-size:.75rem; color:var(--ink-soft); }
+
+  .ph-cards{ list-style:none; margin:0; padding:0; display:grid; grid-template-columns:repeat(auto-fill,minmax(210px,1fr)); gap:12px; }
+  .ph-card-btn{ display:flex; flex-direction:column; width:100%; height:100%; padding:0; overflow:hidden; text-align:left; font:inherit; color:inherit;
+    border:1px solid var(--line); border-radius:14px; background:var(--bg-alt); transition:border-color .15s, box-shadow .15s; }
+  .ph-card-btn:hover{ border-color:color-mix(in srgb,var(--red) 45%,var(--line)); box-shadow:var(--shadow-lift); }
+  .ph-card-btn:focus-visible{ outline:2px solid var(--red); outline-offset:2px; }
+  .ph-art{ display:grid; place-items:center; height:96px; background:linear-gradient(180deg,#F8E2BE,#F2D2A2) center bottom / cover no-repeat; color:var(--navy); font-size:1.4rem; }
+  .ph-body{ display:flex; flex-direction:column; gap:3px; padding:10px 12px 12px; flex:1 1 auto; }
+  .ph-city{ font-size:1rem; font-weight:800; color:var(--ink); }
+  .ph-country,.ph-when{ font-size:.78rem; color:var(--ink-soft); }
+  .ph-wx{ align-self:flex-start; display:inline-flex; align-items:center; gap:5px; margin-top:2px; padding:2px 8px; border-radius:999px; background:var(--soft); font-size:.76rem; font-weight:700; color:var(--ink); }
+  .ph-wx small{ font-weight:500; color:var(--ink-soft); }
+  .ph-price{ margin-top:auto; padding-top:6px; font-size:.78rem; color:var(--ink-soft); }
+  .ph-price b{ font-size:1.05rem; color:var(--ink); }
+
+  .ph-list{ list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:6px; }
+  .ph-row{ display:flex; align-items:center; gap:12px; width:100%; min-height:52px; padding:6px 10px; border:1px solid transparent; border-radius:12px;
+    background:transparent; color:var(--ink); font:inherit; text-align:left; text-decoration:none; }
+  .ph-row:hover{ background:var(--soft); color:var(--ink); }
+  .ph-row:focus-visible{ outline:2px solid var(--red); outline-offset:1px; }
+  .ph-row-art,.ph-row-ic{ flex:none; display:grid; place-items:center; width:44px; height:44px; border-radius:10px; background:#F2D2A2 center bottom / cover no-repeat; color:var(--red); }
+  .ph-row-ic{ background:var(--soft); }
+  .ph-row-tx{ display:flex; flex-direction:column; flex:1 1 auto; min-width:0; }
+  .ph-row-tx b{ font-size:.92rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .ph-row-tx small{ font-size:.78rem; color:var(--ink-soft); }
+  .ph-tag{ flex:none; padding:2px 8px; border-radius:999px; background:var(--soft); font-size:.72rem; font-weight:700; color:var(--ink-soft); }
+  .ph-row > i{ flex:none; color:var(--ink-soft); font-size:.8rem; }
+}
+@media (min-width:1024px) and (prefers-reduced-motion:reduce){ .ph-card-btn{ transition:none; } }

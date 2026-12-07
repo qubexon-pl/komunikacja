@@ -1657,6 +1657,7 @@ function setSubpage(sub){
   if(sub==='moje') renderMyTrips();
   if(sub==='trip') renderTripPage();
   if(sub==='kierunki'){ EXPLORE.open=true; setTimeout(()=>{ renderExplore(); EXPLORE.map?.invalidateSize(); }, 60); }
+  renderPlanHome();
 }
 function setTimetableMode(on){ setSubpage(on?'rozklad':''); }
 // Przejście z menu: kategoria i jej podstrona.
@@ -5114,6 +5115,70 @@ document.getElementById('explore').addEventListener('change', e=>{
   const code=/\(([A-Z]{3})\)$/.exec(e.target.value.trim())?.[1]||e.target.value.trim().toUpperCase();
   if(exploreAirports().has(code)){ EXPLORE.removed.delete(code); EXPLORE.from.add(code); renderExplore(); }
 });
+/* ---------- Planuj: sections under the search form on desktop (docs/DESKTOP_MODERNIZATION.md, Phase 2a) ----------
+   Built by PVH (app.home.js) from stored fares and forecasts (/api/discover), the traveller's saved trips and the
+   searches kept on this device. Fetched only on desktop, once per home location; a section without data is hidden. */
+// var: navCounts() and setSubpage() can run before this part of the file has, and then simply skip the sections.
+var HOME={near:null, weekend:null, key:'', seq:0};
+var HOME_MQ=matchMedia('(min-width:1024px)');
+var RECENT_KEY='podavo.recentSearches';
+function recentSearches(){ const l=store(RECENT_KEY); return Array.isArray(l)?l.filter(x=>x&&x.from&&x.to).slice(0,6):[]; }
+function rememberSearch(r){
+  if(!r.from||!r.to) return;
+  store(RECENT_KEY, [{...r, at:Date.now()}, ...recentSearches().filter(x=>!(x.from===r.from&&x.to===r.to))].slice(0,6));
+}
+function homeTrips(){
+  const today=ymdOf(0), out=[];
+  for(const f of FAV.items){
+    if(f.type!=='trip') continue;
+    const fl=savedFlight(f)||groundDates(f), end=fl?.back||fl?.day;
+    if(end && end<today) continue;
+    const inDays=fl?.day?Math.round((Date.parse(fl.day)-Date.parse(today))/86400000):null;
+    out.push({title:f.title||L2(`Podróż do ${f.to}`,`Trip to ${f.to}`), to:f.to||'', day:fl?.day||'', back:fl?.back||'', booked:f.status==='booked', tid:f.status==='booked'||f.shared?tidOf(f):'', inDays});
+  }
+  return out.sort((a,b)=>(a.day||'9999').localeCompare(b.day||'9999')).slice(0,4);
+}
+async function loadPlanHome(){
+  const home=exploreHome(), origin=`${(+home[0]).toFixed(2)},${(+home[1]).toFixed(2)}`, today=ymdOf(0), key=`${origin}|${today}`;
+  if(HOME.key===key) return;
+  HOME.key=key; const seq=++HOME.seq;
+  const fri=PVH.nextFriday(today);
+  const get=q=>fetch('/api/discover?'+new URLSearchParams(q)).then(r=>r.ok?r.json():null).catch(()=>null);
+  const [near, weekend]=await Promise.all([
+    get({origin, from:today, to:PVH.addDays(today,30), nights:'0', radius:'300', limit:'60'}),
+    fri?get({origin, from:fri, to:PVH.addDays(fri,1), nights:'2', radius:'300', limit:'30'}):null,
+  ]);
+  if(seq!==HOME.seq) return;
+  HOME.near=near; HOME.weekend=weekend; renderPlanHome();
+}
+function renderPlanHome(){
+  const el=document.getElementById('planHome'); if(!el || !HOME || !globalThis.PVH) return;
+  const on=HOME_MQ.matches && S.agency==='podroz' && !S.sub;
+  if(!on){ el.hidden=true; document.body.classList.remove('pv-home-on'); return; }
+  loadPlanHome();
+  let trips=[]; try{ trips=homeTrips(); }catch(e){} // saved trips load later in the file
+  const html=PVH.home({near:HOME.near, weekend:HOME.weekend, trips, recent:recentSearches()}, {t:L2, art:name=>globalThis.PVCA?.url(name)||''});
+  if(el.innerHTML!==html) el.innerHTML=html;
+  el.hidden=!html; document.body.classList.toggle('pv-home-on', !!html);
+}
+HOME_MQ.addEventListener?.('change', renderPlanHome);
+document.getElementById('planHome')?.addEventListener('click', e=>{
+  const p=e.target.closest('[data-home-plan]');
+  if(p){ const src=p.dataset.homeSet==='weekend'?HOME.weekend:HOME.near; discPlanFrom(src?.destinations?.find(x=>x.code===p.dataset.homePlan)); document.querySelector('.search-box')?.scrollIntoView({behavior:'smooth', block:'start'}); return; }
+  const r=e.target.closest('[data-home-recent]');
+  if(r){
+    const x=recentSearches()[+r.dataset.homeRecent]; if(!x) return;
+    plFrom.value=x.from; plTo.value=x.to;
+    const future=x.day && x.day>=ymdOf(0);
+    if(x.back && future){ document.querySelector('[data-round="1"]')?.click(); plDate.value=x.day; plBack.value=x.back; }
+    else { if(plRound.checked) document.querySelector('[data-round="0"]')?.click(); plDate.value=future?x.day:''; }
+    document.getElementById('planHint').textContent=future?L2('Uzupełniono z ostatniego wyszukiwania. Kliknij „Szukaj”.','Filled in from a recent search. Click “Search”.'):L2('Uzupełniono z ostatniego wyszukiwania. Wybierz nową datę i kliknij „Szukaj”.','Filled in from a recent search. Pick a new date and click “Search”.');
+    document.querySelector('.search-box')?.scrollIntoView({behavior:'smooth', block:'start'}); (future?document.querySelector('#planForm .pl-go'):plDate)?.focus({preventScroll:true});
+    return;
+  }
+  if(e.target.closest('[data-home-clear]')){ store(RECENT_KEY, []); renderPlanHome(); return; }
+  const t=e.target.closest('[data-trip-open]'); if(t){ e.preventDefault(); openTrip(t.dataset.tripOpen); }
+});
 document.getElementById('explore').addEventListener('click', e=>{
   const air=e.target.closest('[data-explore-air]');
   if(air){ const a=air.dataset.exploreAir; if(EXPLORE.airlines.has(a) && EXPLORE.airlines.size>1) EXPLORE.airlines.delete(a); else EXPLORE.airlines.add(a); renderExplore(); return; }
@@ -5192,8 +5257,9 @@ async function loadDisc(force){
   }catch(e){ if(seq===DISC.seq) DISC.data={error:L2('Brak połączenia z serwerem.','No connection to the server.')}; }
   if(seq===DISC.seq){ if(document.getElementById('exploreSearch')?.value && DISC.data?.destinations) DISC.q=PVD.parseQuery(document.getElementById('exploreSearch').value,{today:ymdOf(0), countries:[...new Set(DISC.data.destinations.map(d=>d.country))]}); renderDisc(); }
 }
-function discPlan(code){
-  const d=DISC.data?.destinations?.find(x=>x.code===code); if(!d) return;
+function discPlan(code){ discPlanFrom(DISC.data?.destinations?.find(x=>x.code===code)); }
+function discPlanFrom(d){
+  if(!d) return;
   exploreChoose({city:d.city, country:d.country, code:d.code});
   plDate.value=d.outbound.day;
   if(d.ret){ document.querySelector('[data-round="1"]')?.click(); plBack.value=d.ret.day; }
@@ -5606,6 +5672,7 @@ function navCounts(){
   const upcoming=f=>{ const fl=savedFlight(f)||groundDates(f), end=fl?.back||fl?.day; return !end || end>=ymdOf(0); };
   set('myTripsCount', FAV.items.filter(f=>f.type==='trip' && f.status==='booked' && upcoming(f)).length, 'podróży');
   set('favCount', FAV.items.filter(f=>f.status!=='booked').length, 'ulubionych');
+  renderPlanHome();
   document.querySelectorAll('[data-count-of]').forEach(b=>{ const src=document.getElementById(b.dataset.countOf); b.hidden=!src||src.hidden; b.textContent=src?.textContent||''; });
 }
 function renderFavorites(){
@@ -9933,6 +10000,7 @@ document.getElementById('planForm').addEventListener('submit', async e=>{
     const last=stages[stages.length-1];
     stages[0].at=at; last.round=round; last.home=places[0];
     S.plan={stages, by}; store(planKey(view), {from:places[0].label,to:last.to});
+    if(view==='podroz' && !legRun) rememberSearch({from:places[0].label, to:last.to, day:plDate.value||'', back:plRound.checked?plBack.value||'':''});
     const RG=S.restoreGround; S.restoreGround=null;
     if(RG && RG.legs.length===stages.length){ stages.forEach((P,k)=>{ P.groundPick=RG.legs[k]||null; }); if(RG.back && last.round) last.groundBack=RG.back; }
     for(const P of stages) if(wantsFlights(P)) loadTripFlights(P);
