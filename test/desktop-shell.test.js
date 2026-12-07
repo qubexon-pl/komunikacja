@@ -99,3 +99,30 @@ test("Moje podróże and Ulubione: trip cards and the timeline are centred on wi
   assert.match(dash, /\.mt-grid\{display:flex; flex-wrap:wrap; justify-content:center\} \.mt-grid > \*\{flex:1 1 300px; min-width:0; max-width:420px\}/);
   assert.match(shell, /#favPage \.trip-timeline,#myTripsPage \.trip-timeline\{ max-width:920px; margin-left:auto; margin-right:auto; \}/);
 });
+
+test("Kierunki destination card shows the city's own picture", () => {
+  const js = read("assets/app.js");
+  assert.match(js, /const artUrl=window\.PVD\?\.sceneSvg\?PVD\.sceneSvg\(PVD\.fallbackArt\(a\.city\), a\.city\):'';/);
+  assert.match(js, /<div class="ec-art\$\{artUrl\?' has-city':''\}"/);
+});
+
+test("trip overview: journey stages as buttons, main action beside the tabs from 768 px", () => {
+  const js = read("assets/app.js"), td = read("assets/app.tripdash.js"), css = read("assets/app.tripdash.css");
+  assert.match(js, /const jsum=mode==='plane'&&T\.out\?`<section class="tw-card tw-steps"/);
+  assert.match(js, /<\/h4>\$\{tripFlow\(T\)\}<div class="tw-jfoot">/);
+  assert.match(td, /<div class="tw-bar">\$\{tabsHtml\(tab, t\)\}\$\{primary\?`<button type="button" class="tw-primary tw-bar-primary" \$\{primary\.attrs\}>/);
+  assert.match(css, /\.tw\.is-overview \.tw-main > \.tw-slot:has\(> \.tw-primary\)\{display:none\}/);
+  assert.match(css, /\.tw-steps \.tp-point > :not\(i\):not\(small\):not\(b\)\{display:none\}/);
+});
+
+test("cards do not change their border colour on hover", () => {
+  const app = read("assets/app.css"), dash = read("assets/app.dashboard.css"), td = read("assets/app.tripdash.css");
+  assert.doesNotMatch(app, /\.fav-card:hover\{[^}]*border-color/);
+  assert.doesNotMatch(app, /\.res-card:hover,\.fl-card:hover,\.dest-card:hover\{[^}]*border-color/);
+  assert.doesNotMatch(dash, /\.dash-more button:hover,\.dash-leg:is\(button\):hover\{[^}]*border-color/);
+  assert.doesNotMatch(td, /\.tw-tool:hover\{[^}]*border-color/);
+});
+
+test("Ulubione cards fill the row and the row is centred", () => {
+  assert.match(shell, /\.fav-grid\{ display:flex; flex-wrap:wrap; justify-content:center; \}/);
+});

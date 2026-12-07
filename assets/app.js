@@ -4873,7 +4873,10 @@ function openExploreCard(code){
   const flightKm=near?hav([near.lat,near.lon],[a.lat,a.lon])/1000:null, minutes=flightKm?Math.round(flightKm/780*60+30):null;
   const names=[...d.airlines].map(x=>AIRLINES[x]?.name||x).join(', '), wx=wxChip([a.lat,a.lon], ymdOf(0));
   const item=(icon,html)=>`<li><i class="${icon}" aria-hidden="true"></i><span>${html}</span></li>`;
-  box.innerHTML=`<div class="ec-art" aria-hidden="true"></div>
+  // The destination's own painted picture (app.cityart.js) when there is one, else a generic scene with its name;
+  // the plane banner only when neither can be drawn.
+  const artUrl=window.PVD?.sceneSvg?PVD.sceneSvg(PVD.fallbackArt(a.city), a.city):'';
+  box.innerHTML=`<div class="ec-art${artUrl?' has-city':''}" aria-hidden="true"${artUrl?` style="background-image:url('${esc(artUrl)}')"`:''}></div>
     <button type="button" class="ec-close" data-explore-close aria-label="${L2('Zamknij kartę','Close card')}"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
     <div class="ec-body">
       <h4>${esc(a.city)} (${esc(a.code)})</h4>
@@ -6805,13 +6808,16 @@ function twWorkspace(v){
     share:f.tid&&FAV.user&&!locked?{attrs:`data-tp-share aria-expanded="${PEOPLE.open}"`, label:f.shared?L2('Uczestnicy','Participants'):L2('Udostępnij podróż','Share the trip')}:null,
     menu, menuOpen:TW.menu, stateMenu:DASH.menu&&!locked?PVD.stateMenuHtml(st, v.life.auto, L2):'', renaming:DASH.renaming&&!locked, locked, manual:v.life.manual, source:about?.image&&!window.PVCA?.has(dest)?{url:about.url}:null}, L2)
     +(f.shared?`<p class="tp-status shared dash-shared"><i class="fa-solid fa-user-group" aria-hidden="true"></i> ${L2('Udostępnił(a)','Shared by')}: ${esc(f.shared.ownerName)}</p>`:'');
-  const sticky=PVW.stickyHtml({title, sub:[PVW.dateRange(day, back, lang), stLabel].filter(Boolean).join(' · '), back:backL, tab}, L2);
+  const tasks=tab==='overview'?PVD.nextActions(facts, L2).filter(a=>a.id!=='plan' && !(st==='IN_PROGRESS'&&a.id==='explore')):[];
+  const prim=tab==='overview'?PVW.primaryAction({state:locked?'COMPLETED':st, tasks, explore:{...ex, running:!!ex.running}, shared:!!f.shared, locked}, L2):null;
+  const sticky=PVW.stickyHtml({title, sub:[PVW.dateRange(day, back, lang), stLabel].filter(Boolean).join(' · '), back:backL, tab, primary:prim}, L2);
   let body='';
   if(tab==='overview'){
-    const tasks=PVD.nextActions(facts, L2).filter(a=>a.id!=='plan' && !(st==='IN_PROGRESS'&&a.id==='explore'));
     const readyShown=!!R && st!=='COMPLETED' && !locked;
-    const prim=PVW.primaryAction({state:locked?'COMPLETED':st, tasks, explore:{...ex, running:!!ex.running}, shared:!!f.shared, locked}, L2);
-    const jsum=PVW.journeySummaryHtml(out||ret?{mode, carrier:mode==='plane'?(T.out?.airlineName||T.out?.airline||''):'', out:out&&{...out, date:out.date}, ret:ret&&{...ret}}:null, L2);
+    // Flights: the stages of the journey as buttons (Wyjście, Wylot, Przylot, Do centrum, Nocleg, Powrót…), each opening
+    // its own details, instead of repeating the flight times that the stage windows already show.
+    const jsum=mode==='plane'&&T.out?`<section class="tw-card tw-steps" aria-label="${esc(L2('Przebieg podróży','Journey stages'))}"><h4 class="tw-h"><i class="fa-solid fa-plane tw-hi" aria-hidden="true"></i> ${esc(L2('Przebieg podróży','Journey stages'))}${T.out?.airlineName||T.out?.airline?` · ${esc(T.out.airlineName||T.out.airline)}`:''}</h4>${tripFlow(T)}<div class="tw-jfoot"><span class="tw-muted">${esc(L2('Kliknij etap, aby zobaczyć szczegóły.','Choose a stage to see its details.'))}</span><button type="button" class="tw-link" data-dash-tab="journey">${esc(L2('Cała podróż','The whole journey'))} <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></button></div></section>`
+      :PVW.journeySummaryHtml(out||ret?{mode, carrier:mode==='plane'?(T.out?.airlineName||T.out?.airline||''):'', out:out&&{...out, date:out.date}, ret:ret&&{...ret}}:null, L2);
     const sights=cityBox?PVW.sightsSummaryHtml({...ex, next:locked||st==='COMPLETED'?'':ex.next, active:['DEPARTURE_DAY','IN_PROGRESS','RETURN_DAY'].includes(st), base:ONWARD, locked}, L2):'';
     const cost=costs?.rows?.length?`${costs.missing?L2('od ','from '):L2('Ok. ','About ')}${Number(costs.total).toLocaleString(isEn()?'en-GB':'pl-PL')} zł${(costs.people||1)>1?` · ${PVW.peopleText(costs.people, L2)}`:''}`:'';
     const tools=[...(locked?[]:[{tone:'stay', icon:'bed', title:L2('Nocleg','Stay'), sub:h?`${h.name}${stays>1?` +${stays-1}`:''}`:L2('Dodaj nocleg','Add a stay'), attrs:'data-tp-sheet="hotel"'}]),

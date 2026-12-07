@@ -60,10 +60,11 @@
     return `<div class="tw-menu" role="menu" aria-label="${esc(t('Opcje podróży','Trip options'))}">${items.map(x=>`<button type="button" role="menuitem" class="${x.danger?'danger':''}" ${x.attrs}>${ic(x.icon)} ${esc(x.label)}</button>`).join('')}</div>`;
   }
   // Przyklejony zwarty nagłówek (po przewinięciu obrazu) i zakładki podróży — jeden pasek, żeby nic na siebie nie wchodziło.
-  function stickyHtml({title, sub='', back, tab='overview'}, t=PL){
+  // primary: the overview's main action, shown on the same row as the tabs from 768 px (the phone keeps it in the page).
+  function stickyHtml({title, sub='', back, tab='overview', primary=null}, t=PL){
     return `<div class="tw-sticky" data-tw-sticky>
       <div class="tw-mini" aria-hidden="true"><a class="tw-icon sm" href="${esc(back.href)}" ${back.attrs||''} tabindex="-1">${ic('arrow-left')}</a><span class="tw-mini-tx"><b>${esc(title)}</b>${sub?`<small>${esc(sub)}</small>`:''}</span></div>
-      ${tabsHtml(tab, t)}</div>`;
+      <div class="tw-bar">${tabsHtml(tab, t)}${primary?`<button type="button" class="tw-primary tw-bar-primary" ${primary.attrs}>${ic(primary.icon)} <span>${esc(primary.label)}</span></button>`:''}</div></div>`;
   }
   function tabsHtml(current, t=PL){
     const cur=tabOf(current);
