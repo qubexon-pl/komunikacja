@@ -17,8 +17,7 @@
   /* status */
   --success:#199B70; --warning:#E9A23B; --error:#DC5555; --info:#2878D0; --danger:#DC5555; --ok:#1E9E6A; --warn:#E29B1B;
   /* depth and type */
-  --shadow-soft:0 1px 2px rgba(23,59,112,.05),0 12px 32px -18px rgba(23,59,112,.22);
-  --shadow-lift:0 2px 4px rgba(23,59,112,.06),0 24px 48px -24px rgba(23,59,112,.32);
+  --shadow-soft:var(--pv-shadow-1,0 1px 2px rgba(23,59,112,.06),0 2px 8px -4px rgba(23,59,112,.10)); --shadow-lift:var(--pv-shadow-2,0 2px 4px rgba(23,59,112,.06),0 12px 28px -14px rgba(23,59,112,.24));
   --font-body:'Plus Jakarta Sans','Archivo',system-ui,sans-serif;
   --font-display:'Plus Jakarta Sans','Archivo',system-ui,sans-serif;
 }
@@ -487,7 +486,7 @@ html{scroll-padding-top:120px}
 .stats-band{margin-bottom:22px}
 .stat-card{padding:10px 18px}
 .stat-card .num{font-size:1.6rem; margin-top:2px}
-.map-filters{position:sticky; top:56px; z-index:1010; padding:8px 0; margin-bottom:8px !important; background:var(--bg)}
+.map-filters{position:sticky; top:var(--pv-topbar-h,56px); z-index:1010; padding:8px 0; margin-bottom:8px !important; background:var(--bg)}
 .search-input{max-width:420px; font-size:1rem; border-bottom:2px solid var(--ink)}
 #lateList{grid-template-columns:minmax(0,1fr); max-height:clamp(440px,76vh,900px); overflow:auto}
 .set-card{padding:9px 0; gap:10px}

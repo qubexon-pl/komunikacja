@@ -1,0 +1,48 @@
+# Podavo.voyage: desktop UX and UI modernization
+
+Working notes for the brief "Podavo.voyage — Desktop UX and UI Modernization". The audit and the plan are kept as a shared document in the project; this file is the copy that travels with the code. It follows [PODAVO_REFACTOR.md](./PODAVO_REFACTOR.md), whose shell, sheets and stepper this work builds on.
+
+## Principles
+
+- Plain JavaScript, Bootstrap, Leaflet and Capacitor stay; no new frontend dependencies.
+- Every API, data model and render function is reused. Desktop layouts are added at 1024 px and wider with media queries, and where columns need different markup, with a wrapper rendered only on desktop around the same render functions. The phone layout keeps its own code path.
+- Nothing fabricated: prices, weather, opening hours and history appear only from stored or fetched data.
+- One PR per phase, each with screenshots at 1366, 1440, 1920 and 2560 px and at 390 px for the phone.
+
+## Phases
+
+| Phase | Scope |
+| --- | --- |
+| 1 | Tokens, layout modes, shell sizes, workspace grid and context panel, status label, empty state, weather chip |
+| 2 | Planuj homepage sections, compact search summary and transport comparison, Kierunki map workspace |
+| 3 | Moje podróże dashboard, Trip Control Center |
+| 4 | Sightseeing workspace, journey timeline (statuses, safe dates) |
+| 5 | Wspomnienia, photo book editor, Ulubione and price alerts |
+| 6 | Admin workspace and operational monitoring |
+| 7 | Responsive, accessibility, performance and regression pass |
+
+## Phase 1: design system and desktop shell
+
+**Palette.** Today's Podavo colours stay (navy #173B70, blue #2878D0, gold #F2B84B, background #F4F7FB, border #E2E9F2, success #199B70, error #DC5555); the brief's hex values were not adopted, by the owner's choice. Gold stays reserved for AI help, inspiration and travel highlights; state uses green, amber and red with an icon or words.
+
+**Depth.** `--shadow-soft` and `--shadow-lift` now resolve to two lighter steps, `--pv-shadow-1` and `--pv-shadow-2`.
+
+**Layout modes.**
+
+| Mode | Width | Shell |
+| --- | --- | --- |
+| phone | below 768 | unchanged: top bar 56 px, bottom bar |
+| tablet | 768–1023 | unchanged: page tabs in the top bar |
+| compact | 1024–1439 | top bar 60 px, sidebar 232 px or 72 px collapsed, page padding 24 px, context panels open as drawers |
+| standard | 1440–1919 | page padding 32 px, context panel (340 px) docked next to the page |
+| expanded | 1920 and wider | content limit 1600 px (was 1360), context panel 360 px; the planner's search form keeps 1360 px |
+
+**Workspace grid.** `<div class="pv-ws has-ctx"><div class="pv-ws-main">…</div><aside class="pv-ws-ctx" id="…" aria-label="…">…</aside></div>`. On phones and tablets the panel follows the page. On compact desktop it is hidden and a `.pv-ws-ctx-btn` with `data-pv-ctx="<aside id>"` opens it with `PVUI.context.open`, which moves the panel's own nodes into a drawer and back when it closes, so listeners, scroll position and filters are kept and nothing is fetched twice. From 1440 px it is docked on the right and sticky under the top bar. Pages adopt it from Phase 2.
+
+**Drawers.** Desktop side sheets are `--pv-drawer-w`, between 380 and 480 px.
+
+**Shared pieces** in `assets/app.ui.js`: `PVUI.status(kind, text)` (ok, warn, error, info, ai, muted: icon and words) and `PVUI.empty({img|icon, title, text, action})`.
+
+**Weather.** On desktop the weather card left the sidebar. A compact chip in the top bar (icon, temperature, place) opens the same card under it; Escape or a click outside closes it. Phones keep the card in the header. It is the same `#wx` element, so `renderWeather()` and its controls are unchanged.
+
+**Checks.** `scripts/check-layout.mjs` now also measures 1366, 1920 and 2560 px. `test/desktop-shell.test.js` covers the tokens, modes, sizes and shared pieces.
