@@ -51,7 +51,7 @@
 .dash-tile{flex:none; display:grid; place-items:center; width:40px; height:40px; border-radius:12px; background:color-mix(in srgb,var(--pv-accent) 10%,var(--bg-alt, #fff)); color:var(--pv-accent); font-size:1.1rem}
 .dash-chev{font-size:.72rem; color:var(--ink-soft); justify-self:end; transition:transform .2s}
 .dash-more button:hover,.dash-leg:is(button):hover,.dash-card:hover,.dash-flow>summary:hover{transform:translateY(-1px)}
-.dash-more button:hover,.dash-leg:is(button):hover{border-color:color-mix(in srgb,var(--pv-gold) 60%,var(--card-border))}
+.dash-more button:hover,.dash-leg:is(button):hover{background:color-mix(in srgb,var(--pv-gold) 6%,var(--bg-alt))}
 .dash-more button:focus-visible,.dash-leg:is(button):focus-visible,.dash-card:focus-visible,.dash-flow>summary:focus-visible,.dash-support button:focus-visible{outline:2px solid var(--pv-gold); outline-offset:2px}
 @media (prefers-reduced-motion:reduce){ .dash-more button,.dash-leg,.dash-card,.dash-flow>summary,.dash-chev{transition:none} .dash-more button:hover,.dash-leg:is(button):hover,.dash-card:hover,.dash-flow>summary:hover{transform:none} }
 /* Karta podróży */

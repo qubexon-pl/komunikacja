@@ -736,3 +736,12 @@ body.trip-mode .hero-right{display:none !important}
   #favPage .trip-timeline,#myTripsPage .trip-timeline{ max-width:920px; margin-left:auto; margin-right:auto; }
   #favPage .tl-card,#myTripsPage .tl-card{ max-width:none; }
 }
+
+/* Kierunki: the destination card shows the city's own picture */
+.ec-art.has-city{ background-color:#F2D2A2; background-position:center bottom; background-size:cover; background-repeat:no-repeat; }
+
+/* Ulubione (from 700 px): cards (price alerts, routes, stops) fill the row and the row is centred, like Moje podróże */
+@media (min-width:700px){
+  .fav-grid{ display:flex; flex-wrap:wrap; justify-content:center; }
+  .fav-grid > *{ flex:1 1 320px; min-width:0; max-width:460px; }
+}
