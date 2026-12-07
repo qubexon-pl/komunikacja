@@ -43,7 +43,11 @@
     upcoming.sort((a,b)=>(a.day||'9999').localeCompare(b.day||'9999'));
     active.sort((a,b)=>(a.day||'').localeCompare(b.day||''));
     archive.sort((a,b)=>(b.back||b.day||'').localeCompare(a.back||a.day||''));
-    return {active, upcoming, archive, nearest:active[0]||upcoming.find(v=>v.day)||null};
+    /* Podział do widoku (Phase 3): nadchodzące gotowe do wyjazdu (gotowość pełna albo podróż udostępniona, bez
+       gotowości) i te w przygotowaniu (czegoś wymaganego brakuje); zakończone osobno od zarchiwizowanych ręcznie. */
+    const prep=upcoming.filter(v=>v.readiness && !v.readiness.done), ready=upcoming.filter(v=>!prep.includes(v));
+    const archived=archive.filter(v=>v.archived), completed=archive.filter(v=>!v.archived);
+    return {active, upcoming, archive, ready, prep, completed, archived, nearest:active[0]||upcoming.find(v=>v.day)||null};
   }
 
   /* ---------- Plany zwiedzania podróży, zsumowane ----------

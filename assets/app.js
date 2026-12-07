@@ -5875,7 +5875,7 @@ document.getElementById('myTripsPage')?.addEventListener('click', e=>{
    najbliższa albo trwająca podróż wyróżniona, gotowość podróży, zbiorczy plan zwiedzania i menu „⋯”. Dane zbiorcze
    (plany zwiedzania wszystkich podróży, obrazy celów, których urządzenie jeszcze nie ma) — jedno zapytanie
    /api/trips-summary. Bez map, tras i pogody na tej liście. */
-const MTV={view:['cards','list','calendar'].includes(store('podavo.mytrips.view'))?store('podavo.mytrips.view'):'cards', menu:'', sum:null, busy:false, at:0, archiveOpen:false};
+const MTV={view:['cards','list','calendar'].includes(store('podavo.mytrips.view'))?store('podavo.mytrips.view'):'cards', menu:'', sum:null, busy:false, at:0, archiveOpen:false, doneOpen:false};
 function mtTrips(){
   const list=FAV.items.filter(f=>f.type==='trip' && f.status==='booked');
   const shared=SHARED.items.map(x=>({...x.trip, shared:{ownerId:x.ownerId, ownerName:x.ownerName}}));
@@ -5937,6 +5937,7 @@ async function mtMenu(f, act){
 document.getElementById('myTripsPage')?.addEventListener('click', e=>{
   const g=s=>e.target.closest(s), find=k=>mtTrips().find(f=>favKey(f)===k);
   let b;
+  if((b=g('[data-mt-new]'))){ document.querySelector('a.view-tab[data-view="podroz"]')?.click(); setTimeout(()=>document.getElementById('plFrom')?.focus(), 120); return; }
   if((b=g('[data-mt-view]'))){ MTV.view=b.dataset.mtView; store('podavo.mytrips.view', MTV.view); MYT.tab=MTV.view==='calendar'?'calendar':'upcoming'; history.replaceState(null, '', pageUrl(S.agency, 'moje'));
     // The tabs stay where they were on the screen: a shorter view (or one still loading) must not throw the page back to the top.
     const page=document.getElementById('myTripsPage'), top=b.closest('.mt-views')?.getBoundingClientRect().top;
@@ -5957,7 +5958,7 @@ document.getElementById('myTripsPage')?.addEventListener('keydown', e=>{
   if(e.key==='Escape' && MTV.menu){ MTV.menu=''; renderMyTrips(); return; }
   if((e.key==='Enter'||e.key===' ') && e.target.matches?.('[data-mt-open]')){ e.preventDefault(); const f=mtTrips().find(x=>favKey(x)===e.target.dataset.mtOpen); if(f) mtOpen(f); }
 });
-document.getElementById('myTripsPage')?.addEventListener('toggle', e=>{ if(e.target.matches?.('[data-mt-archive]')) MTV.archiveOpen=e.target.open; }, true);
+document.getElementById('myTripsPage')?.addEventListener('toggle', e=>{ if(e.target.matches?.('[data-mt-archive]')) MTV.archiveOpen=e.target.open; if(e.target.matches?.('[data-mt-done]')) MTV.doneOpen=e.target.open; }, true);
 // Jedno zapytanie zbiorcze: plany zwiedzania wszystkich podróży i obrazy celów, których jeszcze nie ma na urządzeniu.
 function mtLoad(vms){
   if(!FAV.user || MTV.busy || Date.now()-MTV.at<60000) return;
@@ -5984,11 +5985,11 @@ function renderMyTrips(){
 }
 function renderMyTripsList(){
   const page=document.getElementById('myTripsPage'); if(!page) return;
-  const wantArchive=MYT.tab==='archive'; if(MYT.tab==='calendar') MTV.view='calendar'; else if(wantArchive){ MTV.archiveOpen=true; if(MTV.view==='calendar') MTV.view='cards'; }
+  const wantArchive=MYT.tab==='archive'; if(MYT.tab==='calendar') MTV.view='calendar'; else if(wantArchive){ MTV.archiveOpen=true; MTV.doneOpen=true; if(MTV.view==='calendar') MTV.view='cards'; }
   const all=mtTrips(), vms=all.map(mtVM), G=PVT.group(vms), view=MTV.view;
   if(view!=='calendar') mtLoad(vms);
   const btn=(v,i,pl,en)=>`<button type="button" role="tab" class="fav-filter ${view===v?'on':''}" data-mt-view="${v}" aria-selected="${view===v}"><i class="fa-${v==='calendar'?'regular':'solid'} fa-${i}" aria-hidden="true"></i> ${L2(pl,en)}</button>`;
-  const tabs=`<div class="fav-filters mytrips-tabs mt-views" role="tablist" aria-label="${L2('Widok podróży','Trips view')}">${btn('cards','table-cells-large','Karty','Cards')}${btn('list','list','Lista','List')}${btn('calendar','calendar','Kalendarz','Calendar')}</div>`;
+  const tabs=`<div class="fav-filters mytrips-tabs mt-views" role="tablist" aria-label="${L2('Widok podróży','Trips view')}">${btn('cards','table-cells-large','Karty','Cards')}${btn('list','list','Lista','List')}${btn('calendar','calendar','Kalendarz','Calendar')}<button type="button" class="btn-grad mt-new" data-mt-new><i class="fa-solid fa-plus" aria-hidden="true"></i> ${L2('Nowa podróż','New trip')}</button></div>`;
   if(view==='calendar'){ MYT.tab='calendar'; page.innerHTML=tabs+tripCalendarHtml(); return; }
   MYT.tab='upcoming';
   if(!all.length){ page.innerHTML=tabs+`<div class="empty-note">${stateIll(assetPaths.noTrips)}${L2('Nie masz jeszcze zapisanych podróży. Zaplanuj lot, a na ostatnim kroku kliknij „Zapisz moją podróż”.','You have no saved trips yet. Plan a flight and press “Save as my trip” at the last step.')}</div>`; return; }
@@ -5996,10 +5997,13 @@ function renderMyTripsList(){
   const one=v=>view==='list'?PVT.rowHtml(v,{menu:MTV.menu===v.key, t:L2}):PVT.cardHtml(v,{menu:MTV.menu===v.key, t:L2});
   const wrap=list=>view==='list'?`<ul class="mt-list">${list.map(one).join('')}</ul>`:`<div class="mt-grid">${list.map(one).join('')}</div>`;
   const sec=(id, title, list, extra='')=>list.length?`<section class="mt-sec" aria-labelledby="mt-${id}"><h2 class="mt-h" id="mt-${id}">${title} <small>${list.length}</small></h2>${extra}${wrap(list)}</section>`:'';
-  const archive=G.archive.length?`<section class="mt-sec mt-archive" id="mtArchive"><details ${MTV.archiveOpen?'open':''} data-mt-archive><summary class="mt-h">${L2('Archiwum','Archive')} <small>${G.archive.length}</small></summary>${wrap(G.archive)}</details></section>`:'';
-  page.innerHTML=PVD.PAINT_FILTER+tabs+sec('active', L2('W trakcie','On the way'), G.active)+sec('upcoming', L2('Nadchodzące','Upcoming'), G.upcoming)
-    +(!G.active.length&&!G.upcoming.length?`<div class="empty-note">${L2('Nie masz nadchodzących podróży.','You have no upcoming trips.')}</div>`:'')+archive;
-  if(wantArchive||location.hash==='#archive') document.getElementById('mtArchive')?.scrollIntoView({block:'start'});
+  // Zakończone i archiwum zwinięte; „#archive” (i karta „Archiwum”) otwiera archiwum.
+  const fold=(id, title, list, open, attr)=>list.length?`<section class="mt-sec mt-archive" id="${id}"><details ${open?'open':''} ${attr}><summary class="mt-h">${title} <small>${list.length}</small></summary>${wrap(list)}</details></section>`:'';
+  const lead=G.prep.length?`<p class="mt-lead">${L2('Czegoś jeszcze brakuje: kliknij kartę, aby zobaczyć, co uzupełnić.','Something is still missing: open a card to see what to add.')}</p>`:'';
+  page.innerHTML=PVD.PAINT_FILTER+tabs+sec('active', L2('W trakcie','On the way'), G.active)+sec('upcoming', L2('Nadchodzące','Upcoming'), G.ready)+sec('prep', L2('W przygotowaniu','In preparation'), G.prep, lead)
+    +(!G.active.length&&!G.upcoming.length?`<div class="empty-note">${L2('Nie masz nadchodzących podróży.','You have no upcoming trips.')}</div>`:'')
+    +fold('mtDone', L2('Zakończone','Completed'), G.completed, MTV.doneOpen, 'data-mt-done')+fold('mtArchive', L2('Archiwum','Archive'), G.archived, MTV.archiveOpen, 'data-mt-archive');
+  if(wantArchive||location.hash==='#archive') (document.getElementById('mtDone')||document.getElementById('mtArchive'))?.scrollIntoView({block:'start'});
 }
 /* ---------- Kalendarz podróży (assets/app.calendar.js): podróże, plany z ulubionych i zablokowane dni ----------
    Podróże i plany biorą daty z zapisanych ulubionych; zablokowane dni (wolne / zajęte) są na koncie, /api/calendar. */

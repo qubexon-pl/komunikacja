@@ -194,3 +194,20 @@ test("Kierunki: the list and the map stay in sync, and the workspace fits the sc
   assert.match(shell, /\.explore-map-wrap:has\(\.explore-stage\.card-on\) \.explore-style/);
   assert.match(shell, /\.explore-card \.ec-plan\{ position:sticky;/);
 });
+
+// Phase 3: Moje podróże.
+test("Moje podróże: trips come first on desktop, with a New trip button and the new groups", () => {
+  const app = read("assets/app.js");
+  const html = read("index.html");
+  assert.match(html, /id="myphotos-sec"><span class="sec-num" data-num-desktop="02">01<\/span>/);
+  assert.match(html, /id="mytrips-sec"><span class="sec-num" data-num-desktop="01">02<\/span>/);
+  const desk = shell.slice(shell.indexOf("Moje podróże (Phase 3)"));
+  assert.match(desk, /@media \(min-width:1024px\)\{\s*body\.mytrips-mode main\.shell\{ display:flex; flex-direction:column; \}/);
+  assert.match(desk, /#mytrips-sec\{ order:1; \}[\s\S]*#myTripsPage\{ order:2;[\s\S]*#myphotos-sec\{ order:3; \}[\s\S]*#myPhotosPage\{ order:4;/);
+  assert.match(app, /data-mt-new><i class="fa-solid fa-plus" aria-hidden="true"><\/i> \$\{L2\('Nowa podróż','New trip'\)\}/);
+  assert.match(app, /sec\('upcoming', L2\('Nadchodzące','Upcoming'\), G\.ready\)\+sec\('prep', L2\('W przygotowaniu','In preparation'\), G\.prep, lead\)/);
+  assert.match(app, /fold\('mtDone', L2\('Zakończone','Completed'\), G\.completed, MTV\.doneOpen, 'data-mt-done'\)\+fold\('mtArchive', L2\('Archiwum','Archive'\), G\.archived/);
+});
+test("phones keep the trip view tabs uncrowded: the New trip button shows from 768 px", () => {
+  assert.match(shell, /@media \(max-width:767\.98px\)\{ \.mt-new\{ display:none !important; \} \}/);
+});

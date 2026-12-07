@@ -78,3 +78,10 @@ The workspace was already in place: the toolbar (search, airlines, departure air
 - **Destination card:** while it is open, the map style switch and the hint step aside. On a long card, "Zaplanuj podróż" stays in view at the bottom.
 
 Not done here: filters for temperature and trip length. The map's route data has no weather or stay length; the "Lista z cenami" view already filters by stay length. Airport alias normalisation is a server change and gets its own PR.
+
+## Phase 3a: Moje podróże
+
+- From 1024 px, **01 Moje podróże** comes first and **02 Moje zdjęcia** (the photo tile and storage) follows it. The order is set with CSS `order`, and the desktop numbers come from `data-num-desktop`. Phones keep today's order and numbering. The photo tile moves into Wspomnienia in Phase 5.
+- **Groups:** W trakcie, then Nadchodzące (ready to go), then W przygotowaniu (a required readiness item is missing), with a line saying a card shows what to add. Zakończone and Archiwum are folded below. `PVT.group` keeps `active`, `upcoming` and `archive` and adds `ready`, `prep`, `completed` and `archived`. A shared trip has no readiness, so it counts as ready. `#archive` opens both folded groups.
+- **Nowa podróż** sits beside the Karty / Lista / Kalendarz tabs and opens the planner (from 768 px; on phones the tabs need the row, and Planuj is in the bottom bar).
+- The cards were already in place: picture, name, dates, nights, people (when more than one), countdown, readiness chip and the next action.
