@@ -19,11 +19,13 @@ const SCHEMA = {
       items: {
         type: "object",
         additionalProperties: false,
-        required: ["id", "name", "why"],
+        required: ["id", "name", "why", "lat", "lon"],
         properties: {
           id: { type: "string", description: "The id of the attraction from the given list, copied exactly; empty when it is not on the list" },
           name: { type: "string", description: "The name of the place as on a map" },
           why: { type: "string", description: "One short sentence" },
+          lat: { type: ["number", "null"], description: "Latitude (WGS84) of the place when you know it reliably, otherwise null" },
+          lon: { type: ["number", "null"], description: "Longitude (WGS84) of the place when you know it reliably, otherwise null" },
         },
       },
     },
@@ -38,6 +40,8 @@ The user message is JSON: the question, the earlier questions and answers of thi
 - Stay on travel, the city, its history, culture, food, transport and practical matters. Politely decline anything else.`;
 
 const text = (v, max) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, max) : "");
+// Coordinates only when both are real numbers in range (the app also checks they are near the chosen point).
+const coords = (p) => (Number.isFinite(p?.lat) && Number.isFinite(p?.lon) && Math.abs(p.lat) <= 90 && Math.abs(p.lon) <= 180 && !(p.lat === 0 && p.lon === 0) ? { lat: +p.lat.toFixed(6), lon: +p.lon.toFixed(6) } : {});
 const bad = (message, status = 400) => Object.assign(new Error(message), { status, expose: true });
 
 function createCityAsk({ llm, now = Date.now } = {}) {
@@ -77,7 +81,7 @@ function createCityAsk({ llm, now = Date.now } = {}) {
     }
     const known = new Set(attractions.map((a) => a.id));
     const places = (Array.isArray(raw?.places) ? raw.places : []).slice(0, 6)
-      .map((p) => ({ id: known.has(p?.id) ? p.id : "", name: text(p?.name, 120), why: text(p?.why, 240) }))
+      .map((p) => ({ id: known.has(p?.id) ? p.id : "", name: text(p?.name, 120), why: text(p?.why, 240), ...coords(p) }))
       .filter((p) => p.name);
     const answer = String(raw?.answer || "").trim().slice(0, 4000);
     if (!answer) throw bad("AI nie odpowiedziało. Spróbuj ponownie.", 502);

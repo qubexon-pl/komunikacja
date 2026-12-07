@@ -4037,7 +4037,16 @@ async function cityPlan(){
   if(!a||!b){ out.innerHTML=`<div class="empty-note">Nie znaleźliśmy miejsca „${esc(!a?f.from.value:f.to.value)}”. Wpisz inaczej albo wskaż je na mapie.</div>`; return; }
   const q={from:`${a[0]},${a[1]}`, to:`${b[0]},${b[1]}`, zone:CITY.zone, time:f.when.value||''}; if(f.arrive.checked) q.arriveBy='1';
   let d=await fetch('/api/transit/plan?'+new URLSearchParams(q)).then(r=>r.json()).catch(()=>null);
-  if(!d || d.error){ out.innerHTML=`<div class="empty-note">${esc(d?.error||'Planer jest chwilowo niedostępny.')}</div>`; return; }
+  if(!d || d.error){
+    // Brak komunikacji miejskiej w naszych rozkładach (albo planer nie odpowiada): zamiast samego błędu — pieszo i autem/taksówką.
+    const km=hav(a,b)*WALK_FACTOR/1000, wm=Math.max(1, Math.round(km/WALK_KMH*60)), dm=Math.max(3, Math.round(hav(a,b)*1.35/1000/30*60)+3);
+    CITY.trips=[]; CITY.sel=null; CITY.walk={minutes:wm, estimated:true}; renderCitySummary();
+    out.innerHTML=`<div class="cp-walk"><div><b><i class="fa-solid fa-person-walking" aria-hidden="true"></i> ${L2(`Pieszo ok. ${fmtDuration(wm)}`,`On foot about ${fmtDuration(wm)}`)}</b><small>${L2('szacunek z odległości','estimate from distance')} · ${fmtKm(km)}</small></div>
+      <div class="cp-walk-btns">${linkBtn(gDir(a,b,'walking'),'diamond-turn-right',L2('Wskazówki (Google Maps)','Directions (Google Maps)'))}${CITY.want?.canSave?`<button type="button" class="btn-ghost cp-save" data-cp-save-walk><i class="fa-solid fa-plus" aria-hidden="true"></i> ${L2('Dodaj do planu','Add to plan')}</button>`:''}</div></div>
+      ${wm>25?`<div class="cp-walk cp-drive"><div><b><i class="fa-solid fa-taxi" aria-hidden="true"></i> ${L2(`Taksówką lub autem ok. ${fmtDuration(dm)}`,`By taxi or car about ${fmtDuration(dm)}`)}</b><small>${L2('szacunek bez korków','estimate without traffic')}</small></div><div class="cp-walk-btns">${linkBtn(gDir(a,b,'driving'),'car',L2('Trasa (Google Maps)','Route (Google Maps)'))}</div></div>`:''}
+      <p class="cp-none"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> ${d?.error?L2('Nie mamy rozkładów komunikacji miejskiej w tym mieście.','We have no city transport timetables here.'):L2('Planer komunikacji jest chwilowo niedostępny.','The transit planner is unavailable right now.')}</p>`;
+    return;
+  }
   // Rozkłady miast są publikowane na kilka tygodni naprzód: dalszy dzień liczymy z tego samego dnia tygodnia w najbliższym tygodniu.
   let proxy='';
   const want=(q.time||'').slice(0,10), today=localNow(CITY.zone).slice(0,10);
@@ -8200,7 +8209,7 @@ function trNearHtml(f, c){
   const refs=[...(x.home?[['home',L2('Nocleg','Stay')]]:[]),['centre',L2('Centrum','Centre')],['me',L2('Moja lokalizacja','My location')],...(plan?plan.places.filter(p=>p.lat!=null).slice(0,20).map(p=>[`p:${p.id}`,p.name]):[])];
   const ctl=`<div class="tr-ctl"><label class="xa-field"><span>${L2('Wokół','Around')}</span><select data-trn-ref>${refs.map(([v,l])=>`<option value="${esc(v)}" ${TRN.ref===v?'selected':''}>${esc(l)}</option>`).join('')}</select></label>
     <label class="xa-field"><span>${L2('Promień','Radius')}</span><select data-trn-radius>${[0.5,1,2,3,5].map(r=>`<option value="${r}" ${TRN.radius===r?'selected':''}>${r<1?`${r*1000} m`:`${r} km`}</option>`).join('')}</select></label>
-    <span class="tr-go-row"><button type="button" class="btn-grad tr-go" data-trn-go ${TRN.busy?'disabled aria-busy="true"':''}><i class="fa-solid fa-${TRN.busy?'spinner fa-spin':'magnifying-glass'}" aria-hidden="true"></i> ${TRN.busy?L2('Szukam…','Searching…'):L2('Szukaj','Search')}</button>${FAV.user&&AIP.ask?`<button type="button" class="btn-ghost tr-ai" data-trn-ai ${TRN.ai?.busy?'disabled aria-busy="true"':''}><i class="fa-solid fa-${TRN.ai?.busy?'spinner fa-spin':'wand-magic-sparkles'}" aria-hidden="true"></i> ${TRN.ai?.busy?L2('AI szuka…','AI is looking…'):L2('Zapytaj AI','Ask AI')}</button>`:''}</span></div>
+    <span class="tr-go-row"><button type="button" class="btn-grad tr-go" data-trn-go ${TRN.busy?'disabled aria-busy="true"':''}><i class="fa-solid fa-${TRN.busy?'spinner fa-spin':'magnifying-glass'}" aria-hidden="true"></i> ${TRN.busy?L2('Szukam…','Searching…'):L2('Szukaj','Search')}</button>${FAV.user&&AIP.ask?`<button type="button" class="btn-ghost tr-askai" data-trn-ai ${TRN.ai?.busy?'disabled aria-busy="true"':''}><i class="fa-solid fa-${TRN.ai?.busy?'spinner fa-spin':'wand-magic-sparkles'}" aria-hidden="true"></i> ${TRN.ai?.busy?L2('AI szuka…','AI is looking…'):L2('Zapytaj AI','Ask AI')}</button>`:''}</span></div>
     <div class="xp-filter" role="group" aria-label="${L2('Rodzaje','Kinds')}">${TR_CATS.map(([k,i,pl,en])=>`<button type="button" class="xa-kind${TRN.cats.includes(k)?' on':''}" data-trn-cat="${k}" aria-pressed="${TRN.cats.includes(k)}"><i class="fa-solid fa-${i}" aria-hidden="true"></i> ${esc(L2(pl,en))}</button>`).join('')}</div>`;
   const d=TRN.data, f2=d?.freshness||{};
   const msg=TRN.err?`<p class="tr-msg err" role="alert"><i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i> ${esc(TRN.err)} <button type="button" class="xa-linkbtn" data-trn-retry>${L2('Spróbuj ponownie','Try again')}</button></p>`
@@ -8225,7 +8234,7 @@ function trAiHtml(c){
   const A=TRN.ai; if(!A) return '';
   const city=xpCityName(c);
   const rows=(A.list||[]).map((p,i)=>`<li class="xp-card tr-aicard"><div class="xp-card-main"><span class="xp-thumb xp-ic xa-ic-ai"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i></span><span class="xp-name"><b>${esc(p.name)}</b>${p.why?`<small>${esc(p.why)}</small>`:''}</span>
-    ${trActsHtml(p.name, `${p.name}, ${city}`, `data-trn-aidest="${i}"`)}</div></li>`).join('');
+    ${trActsHtml(p.name, p.lat!=null?`${p.lat.toFixed(6)},${p.lon.toFixed(6)}`:`${p.name}, ${city}`, `data-trn-aidest="${i}"`)}</div></li>`).join('');
   return `<section class="tr-aisec" aria-label="${esc(L2('Propozycje AI w okolicy','AI picks nearby'))}"><h5 class="tr-h"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> ${L2('Propozycje AI w okolicy','AI picks nearby')}</h5>
     ${A.busy&&!rows?`<ul class="xp-cards tr-skel" aria-busy="true">${'<li class="xp-card sk"><span></span><span></span></li>'.repeat(3)}</ul>`:''}${rows?`<ul class="xp-cards">${rows}</ul>`:''}
     ${A.err?`<p class="tr-msg err" role="alert"><i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i> ${esc(A.err)}</p>`:''}${rows?`<small class="ai-foot">${L2('Propozycje AI — sprawdź godziny otwarcia i adres przed wyjściem.','AI suggestions — check opening hours and the address before you go.')}</small>`:''}</section>`;
@@ -8236,14 +8245,16 @@ async function trAskAi(f, c){
   const known=new Set((TRN.data?.places||[]).map(x=>String(x.name).toLowerCase()));
   TRN.ai={busy:true, err:'', list:[]}; renderTripPage(); setTimeout(()=>document.querySelector('.tr-aisec')?.scrollIntoView({behavior:'smooth', block:'start'}),60);
   const rad=TRN.radius<1?`${TRN.radius*1000} m`:`${TRN.radius} km`, city=xpCityName(c);
-  const q=L2(`Zaproponuj do 8 miejsc w promieniu ${rad} od punktu „${p.label}” (${p.lat.toFixed(4)}, ${p.lon.toFixed(4)}) w ${city}${cats.length?`, rodzaje: ${cats.join(', ')}`:''}. Podaj prawdziwe, istniejące miejsca z dokładną nazwą, każde z jednym zdaniem, dlaczego warto.`,
-    `Suggest up to 8 places within ${rad} of “${p.label}” (${p.lat.toFixed(4)}, ${p.lon.toFixed(4)}) in ${city}${cats.length?`, kinds: ${cats.join(', ')}`:''}. Real, existing places with their exact name, each with one sentence on why.`);
+  const q=L2(`Zaproponuj do 8 miejsc w promieniu ${rad} od punktu „${p.label}” (${p.lat.toFixed(4)}, ${p.lon.toFixed(4)}) w ${city}${cats.length?`, rodzaje: ${cats.join(', ')}`:''}. Podaj prawdziwe, istniejące miejsca z dokładną nazwą i współrzędnymi GPS (lat, lon), każde z jednym zdaniem, dlaczego warto.`,
+    `Suggest up to 8 places within ${rad} of “${p.label}” (${p.lat.toFixed(4)}, ${p.lon.toFixed(4)}) in ${city}${cats.length?`, kinds: ${cats.join(', ')}`:''}. Real, existing places with their exact name and GPS coordinates (lat, lon), each with one sentence on why.`);
   const T=f.trip, day=T?.out?.day||(T?.ground||T?.multi?groundDates(f)?.day:'')||'', back=T?.ret?.day||(T?.ground||T?.multi?groundDates(f)?.back:'')||'';
   let next={busy:false, err:'', list:[]};
   try{
     const r=await fetch('/api/ai/ask',{method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({question:q, city, about:'', day, back, history:[], attractions:[], plan:[], totalKm:0})});
     const body=await r.json().catch(()=>({})); if(!r.ok) throw new Error(body.error||'');
-    next.list=(body.places||[]).filter(x=>x?.name && !known.has(String(x.name).toLowerCase())).slice(0,8).map(x=>({name:String(x.name).slice(0,120), why:String(x.why||'').slice(0,200)}));
+    // Współrzędne od AI tylko gdy wypadają w rozsądnej odległości od punktu (inaczej to pomyłka): wtedy Google Maps i „Ustaw jako cel” trafiają w punkt.
+    const reach=Math.max(TRN.radius*3, 15)*1000, near=(x)=>Number.isFinite(x?.lat)&&Number.isFinite(x?.lon)&&hav([p.lat,p.lon],[x.lat,x.lon])<=reach;
+    next.list=(body.places||[]).filter(x=>x?.name && !known.has(String(x.name).toLowerCase())).slice(0,8).map(x=>({name:String(x.name).slice(0,120), why:String(x.why||'').slice(0,200), ...(near(x)?{lat:+x.lat, lon:+x.lon}:{})}));
     if(!next.list.length) next.err=L2('AI nie zaproponowało nowych miejsc. Spróbuj z innymi rodzajami albo większym promieniem.','The AI suggested no new places. Try other kinds or a larger radius.');
   }catch(e){ next.err=e.message||L2('Brak połączenia.','No connection.'); }
   TRN.ai=next; if(findTrip(TRIPV.id)===f) renderTripPage();
@@ -8508,7 +8519,7 @@ function xpClick(e, f){
   if(g('[data-trn-go]')||g('[data-trn-retry]')){ trSearch(f,c); return true; }
   if(g('[data-trn-ai]')){ trAskAi(f,c); return true; }
   if((b=g('[data-trn-dest]'))){ const p=TRN.data?.places?.find(x=>x.key===b.dataset.trnDest); if(p) trSetDest(f,c,p); return true; }
-  if((b=g('[data-trn-aidest]'))){ const p=TRN.ai?.list?.[+b.dataset.trnAidest]; if(p) trSetDest(f,c,{name:p.name}); return true; }
+  if((b=g('[data-trn-aidest]'))){ const p=TRN.ai?.list?.[+b.dataset.trnAidest]; if(p) trSetDest(f,c,p.lat!=null?{name:p.name, lat:p.lat, lon:p.lon}:{name:p.name}); return true; }
   if(g('[data-trn-refresh]')){ trSearch(f,c,true); return true; }
   if((b=g('[data-trn-cat]'))){ const k=b.dataset.trnCat; TRN.cats=TRN.cats.includes(k)?TRN.cats.filter(x=>x!==k):[...TRN.cats,k]; renderTripPage(); return true; }
   if((b=g('[data-trn-save]'))){ trSaveTo(f,c,b.dataset.trnSave,false); return true; }
