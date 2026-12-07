@@ -59,3 +59,14 @@ test("W okolicy: nothing before Szukaj, Zapytaj AI, and Google Maps / Ustaw jako
   assert.match(app, /function trSetDest\(f, c, place\)\{\n  XP\.moreTab='transit'; TRIPV\.city=true;/);
   assert.match(app, /if\(place\.lat!=null\) setEnd\('to', \[\+place\.lat, \+place\.lon\], place\.name, true\);/);
 });
+
+test("AI places carry GPS (kept only near the chosen point); no city transport → on foot and by taxi instead of an error", () => {
+  const { SCHEMA } = require("../src/city-ask");
+  assert.deepEqual(SCHEMA.properties.places.items.required, ["id", "name", "why", "lat", "lon"]);
+  const app = read("assets/app.js");
+  assert.match(app, /const reach=Math\.max\(TRN\.radius\*3, 15\)\*1000, near=/);
+  assert.match(app, /trSetDest\(f,c,p\.lat!=null\?\{name:p\.name, lat:p\.lat, lon:p\.lon\}:\{name:p\.name\}\)/);
+  assert.match(app, /Pieszo ok\. \$\{fmtDuration\(wm\)\}/);
+  assert.match(app, /Nie mamy rozkładów komunikacji miejskiej w tym mieście\./);
+  assert.match(app, /class="btn-ghost tr-askai" data-trn-ai/, "not the .tr-ai class that adds a top margin");
+});

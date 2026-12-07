@@ -667,3 +667,6 @@ a.xa-mapbtn{display:grid; place-items:center; text-decoration:none}
 .tr-aisec .tr-h i{color:#8B5CF6}
 @media (max-width:380px){ .tr-ctl{grid-template-columns:1fr 1fr} }
 .tr-go-row>*{height:44px; padding-top:0; padding-bottom:0}
+
+.tr-go-row{align-items:stretch} .tr-go-row>.tr-askai{margin:0}
+.cp-drive{margin-top:8px}
