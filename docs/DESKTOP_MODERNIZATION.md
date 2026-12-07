@@ -46,3 +46,18 @@ Working notes for the brief "Podavo.voyage — Desktop UX and UI Modernization".
 **Weather.** On desktop the weather card left the sidebar. A compact chip in the top bar (icon, temperature, place) opens the same card under it; Escape or a click outside closes it. Phones keep the card in the header. It is the same `#wx` element, so `renderWeather()` and its controls are unchanged.
 
 **Checks.** `scripts/check-layout.mjs` now also measures 1366, 1920 and 2560 px. `test/desktop-shell.test.js` covers the tokens, modes, sizes and shared pieces.
+
+## Phase 2a: Planuj homepage sections
+
+Under the journey search form, from 1024 px, `assets/app.home.js` (`PVH`) renders sections that appear only when they have data:
+
+| Section | Source |
+| --- | --- |
+| Kontynuuj planowanie | the traveller's upcoming saved trips (Moje podróże and Ulubione), up to 4 |
+| Ostatnie wyszukiwania | the last 6 planner searches, kept in this browser (`podavo.recentSearches`), with a Clear button |
+| Gdzie jest teraz ciepło? | `/api/discover` destinations whose stored flight days have an Open-Meteo forecast with a maximum of 15 °C or more, warmest first |
+| Okazje z Twojej okolicy | the cheapest stored fares from airports within 300 km of home (the same answer, places already shown as warm left out) |
+| Weekend w Europie | `/api/discover` with return flights out on the coming Friday or Saturday for 2 nights, European countries only |
+| Odkrywaj Polskę | stored domestic flights from the same answer |
+
+Each price card says one way or return and per person, and each row of cards says where prices come from and when the newest was collected. Choosing a card fills the search form (as Kierunki does); a recent search fills the form and asks for a new date when the old one has passed. Two `/api/discover` calls are made once per home location and day, on desktop only. When a search shows results the sections give way to them; with sections on screen the empty planner's picture is hidden.
