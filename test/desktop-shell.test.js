@@ -171,3 +171,26 @@ test("after a search the planner folds into a one-line summary on desktop, with 
   assert.match(desktop, /@media \(min-width:1024px\)\{\s*body\.pv-sum-on\[data-view="podroz"\] \.search-box > \.trip-tabs/);
   assert.match(desktop, /\.search-box > #planForm,[\s\S]*\.search-box > \.trip-options\{ display:none !important; \}/);
 });
+
+// Phase 2c: Kierunki map workspace.
+test("Kierunki: a price limit filters the map and the list, and destinations without a stored price never pass it", () => {
+  const app = read("assets/app.js");
+  assert.match(app, /max:\+store\('podavo\.explore\.max'\)\|\|0\}/, "the limit is remembered");
+  assert.match(app, /const EXPLORE_MAX=\[0,100,200,300,500,800\];/);
+  assert.match(app, /if\(EXPLORE\.max && !\(d\.price!=null && d\.price<=EXPLORE\.max\)\) continue;/);
+  assert.match(app, /<select data-explore-max aria-label="\$\{esc\(L2\('Cena do','Price up to'\)\)\}">/);
+  assert.match(app, /Brak kierunków do \$\{EXPLORE\.max\} zł w tym obszarze/);
+});
+
+test("Kierunki: the list and the map stay in sync, and the workspace fits the screen", () => {
+  const app = read("assets/app.js");
+  // a destination chosen on the map scrolls the list (only the list) to it
+  assert.match(app, /function exploreListMark\(\)\{[\s\S]*?box\.scrollTop\+=/);
+  // pointer or keyboard focus on a list row highlights its marker
+  assert.match(app, /function exploreHover\(code\)\{ EXPLORE\.markers\.forEach\(\(el,codes\)=>el\.classList\.toggle\('is-hover'/);
+  assert.match(app, /\['mouseover',true\],\['focusin',true\],\['mouseout',false\],\['focusout',false\]/);
+  assert.match(shell, /\.explore-bubble\.is-hover\{/);
+  assert.match(shell, /body\.explore-mode \.explore-stage #exploreMap,\s*body\.explore-mode \.explore-stage \.explore-list\{ height:clamp\(460px, calc\(100vh - 380px\), 860px\); \}/);
+  assert.match(shell, /\.explore-map-wrap:has\(\.explore-stage\.card-on\) \.explore-style/);
+  assert.match(shell, /\.explore-card \.ec-plan\{ position:sticky;/);
+});

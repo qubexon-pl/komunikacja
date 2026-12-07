@@ -843,3 +843,23 @@ body.trip-mode .hero-right{display:none !important}
   .cmp-go{ margin-top:auto; padding-top:6px; font-size:.78rem; font-weight:700; color:var(--red); }
 }
 @media (prefers-reduced-motion:reduce){ .cmp-card{ transition:none; } }
+
+/* Kierunki (Phase 2c): price limit in the list header, and the marker of the destination under the pointer in the list. */
+.el-max{display:inline-flex; align-items:center; gap:6px; margin-left:auto; color:rgba(255,255,255,.85); font-size:.76rem}
+.el-max select{padding:3px 24px 3px 8px; border:1px solid rgba(255,255,255,.22); border-radius:8px; background:#13294D; color:#fff; font:inherit; font-weight:700}
+.el-max select:focus-visible{outline:2px solid #F2B84B; outline-offset:1px}
+.explore-bubble.is-hover{transform:scale(1.25); box-shadow:0 0 0 3px #fff, 0 4px 14px rgba(0,0,0,.45); z-index:2}
+@media (prefers-reduced-motion:reduce){ .explore-bubble{transition:none} }
+/* The list and the map share one height that fits the screen below the toolbar, so the whole workspace,
+   map controls included, is visible without scrolling the page (from 992 px, where the list sits beside the map). */
+@media (min-width:992px){
+  body.explore-mode .explore-stage #exploreMap,
+  body.explore-mode .explore-stage .explore-list{ height:clamp(460px, calc(100vh - 380px), 860px); }
+}
+/* With a destination card open, the map style switch and the hint step aside so the card's buttons stay clickable. */
+@media (min-width:768px){
+  .explore-map-wrap:has(.explore-stage.card-on) .explore-style,
+  .explore-stage.card-on .explore-hint{ visibility:hidden; }
+}
+/* A long card scrolls, and its "Zaplanuj podróż" button stays in view at the bottom. */
+@media (min-width:768px){ .explore-stage .explore-card .ec-plan{ position:sticky; bottom:8px; z-index:1; box-shadow:0 6px 18px -6px rgba(0,0,0,.55); } }
