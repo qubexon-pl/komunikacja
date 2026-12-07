@@ -72,6 +72,6 @@ test("Co dalej?: make or finish the packing list before departure, check out on 
   assert.equal(ids({ state: "RETURN_DAY", hotel: true, explore: { collected: 1 } })[0], "checkout");
   const app = read("assets/app.js");
   assert.match(app, /get prep\(\)\{ return \['suitcase'/);
-  assert.match(app, /if\(k==='prep'\) return PVD\.prepHtml/);
+  assert.match(app, /if\(k==='prep'\)\{[^}]*return PVD\.prepHtml/);
   assert.match(app, /f\.trip=\{\.\.\.f\.trip, prep\}/);
 });

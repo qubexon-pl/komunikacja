@@ -654,3 +654,16 @@ a.xa-mapbtn{display:grid; place-items:center; text-decoration:none}
 /* Kolumna mapy na komputerze jest „sticky” (własny kontekst warstw): gdy mapa jest oknem, kolumna idzie nad resztę strony */
 :is(.xp-mapcol, .xp-split):has(.xa-mapwrap.full){z-index:3001}
 .xa-maptools .xa-mapbtn{margin-left:0} .xa-maptools .xa-mappick + .xa-mapbtn{margin-left:auto}
+
+/* W okolicy: Szukaj i Zapytaj AI w jednym rzędzie pod wyborem punktu, podpowiedź przed szukaniem, akcje przy miejscu */
+.tr-ctl{grid-template-columns:minmax(0,1fr) 110px}
+.tr-go-row{grid-column:1/-1; display:flex; gap:8px}
+.tr-go-row>*{flex:1 1 0; min-height:44px; display:inline-flex; align-items:center; justify-content:center; gap:6px}
+.tr-hint{display:flex; gap:8px; align-items:flex-start; margin:10px 0 4px; padding:12px 14px; border-radius:12px; background:var(--soft,#EEF3F9); color:var(--ink-soft); font-size:.88rem; line-height:1.4}
+.tr-hint i{margin-top:2px; color:var(--pv-accent,#2878D0)}
+.xp-card-main > .tr-go2{grid-column:2/-1; grid-row:2; flex-wrap:wrap; gap:6px}
+.tr-go2 .xp-save{min-height:36px; display:inline-flex; align-items:center; gap:6px; padding:0 12px; font-size:.82rem; text-decoration:none}
+.tr-aisec{margin-top:16px}
+.tr-aisec .tr-h i{color:#8B5CF6}
+@media (max-width:380px){ .tr-ctl{grid-template-columns:1fr 1fr} }
+.tr-go-row>*{height:44px; padding-top:0; padding-bottom:0}
