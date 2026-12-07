@@ -85,3 +85,11 @@ Not done here: filters for temperature and trip length. The map's route data has
 - **Groups:** W trakcie, then Nadchodzące (ready to go), then W przygotowaniu (a required readiness item is missing), with a line saying a card shows what to add. Zakończone and Archiwum are folded below. `PVT.group` keeps `active`, `upcoming` and `archive` and adds `ready`, `prep`, `completed` and `archived`. A shared trip has no readiness, so it counts as ready. `#archive` opens both folded groups.
 - **Nowa podróż** sits beside the Karty / Lista / Kalendarz tabs and opens the planner (from 768 px; on phones the tabs need the row, and Planuj is in the bottom bar).
 - The cards were already in place: picture, name, dates, nights, people (when more than one), countdown, readiness chip and the next action.
+
+## Phase 3b: trip control centre
+
+The trip overview already had most of what the brief asks for: the illustrated header, which folds into a sticky bar with the title, dates and status; tabs; readiness with its missing items; tasks; journey stages; sightseeing; and tools. This phase adds **W skrócie** (`PVW.contextHtml`), a card beside the tasks from 1024 px. Each row appears only when there is data:
+- **Participants:** the number of people, plus who the trip is shared with or the owner's name. It opens sharing.
+- **Budget:** the trip's cost total. Shown only when the trip has costs. It opens the cost sheet.
+- **Price alert:** on or off, with the last price checked. It opens the alert.
+- **Weather at the destination:** today during the trip, otherwise the departure day. Within the forecast horizon `wxChip` shows the forecast; further out it says when the forecast becomes available, and with no data the row hides.

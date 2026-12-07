@@ -6886,11 +6886,20 @@ function twWorkspace(v){
       ...(cost?[{tone:'budget', icon:'wallet', title:L2('Budżet','Budget'), sub:cost, attrs:'data-tp-sheet="cost"'}]:[]),
       ...(f.tid&&!f.shared?[{tone:'memories', icon:'images', title:L2('Zdjęcia','Photos'), sub:L2('Wspomnienia z podróży','Trip memories'), attrs:'data-tp-sheet="photos"'}, {tone:'memories', icon:'book-open', title:L2('Fotoksiążka','Photo book'), sub:L2('Wybierz zdjęcia','Choose photos'), attrs:'data-tw-photobook'}]:[])];
     // Kolejność na telefonie zależy od etapu (§12): w podróży najpierw zwiedzanie, po powrocie wspomnienia.
+    // „W skrócie” (od 1024 px, obok zadań): tylko to, co wiemy — uczestnicy, budżet z kosztów podróży, alert cenowy
+    // tej trasy i pogoda w celu (prognoza tylko w jej horyzoncie; dalej wxChip mówi, od kiedy będzie).
+    const share=SHARED.mine[f.tid]||[], wxDay=['IN_PROGRESS','RETURN_DAY'].includes(st)?ymdOf(0):day, wxAt=ptOf(T.centre)||ptOf(T.dest);
+    const ctx=PVW.contextHtml([
+      {icon:'user-group', label:L2('Uczestnicy','Participants'), html:esc(PVW.peopleText(people||1, L2))+(f.shared?` <small>${esc(L2('od','from'))} ${esc(f.shared.ownerName||'')}</small>`:share.length?` <small>${esc(share.join(', '))}</small>`:''), attrs:f.tid&&FAV.user?'data-tp-share':''},
+      cost&&{icon:'wallet', label:L2('Budżet','Budget'), html:esc(cost), attrs:'data-tp-sheet="cost"'},
+      alertOk&&{icon:'bell', label:L2('Alert cenowy','Price alert'), html:alertSet?esc(L2('włączony','on'))+(alertSet.last?.price!=null?` <small>${esc(L2('ostatnio','last'))} ${Math.round(alertSet.last.price)} zł</small>`:''):esc(L2('wyłączony','off')), attrs:facts.alertAttrs||''},
+      !locked&&st!=='COMPLETED'&&wxAt&&wxDay&&{icon:'cloud-sun', label:L2(`Pogoda: ${dest}`,`Weather: ${dest}`), html:wxChip(wxAt, wxDay)},
+    ], L2);
     const ord=st==='IN_PROGRESS'?{ready:5, tasks:2, prim:1, journey:4, sights:3, tools:6}:locked||st==='COMPLETED'?{ready:9, tasks:2, prim:1, journey:5, sights:3, tools:4}:{ready:1, tasks:2, prim:3, journey:4, sights:5, tools:6};
     const o=k=>` style="order:${ord[k]}"`;
     body=`<div class="tw-ov">
       <div class="tw-main"><div class="tw-slot"${o('prim')}>${PVW.primaryHtml(prim)}</div><div class="tw-slot"${o('journey')}>${jsum}</div>${sights?`<div class="tw-slot"${o('sights')}>${sights}</div>`:''}</div>
-      <div class="tw-side">${readyShown?`<div class="tw-slot"${o('ready')}>${PVW.readinessHtml(R, {open:!!TW.ready.get(tid), labels:TW_READY_TX}, L2)}</div>`:''}<div class="tw-slot"${o('tasks')}>${PVW.tasksHtml(locked||st==='COMPLETED'?[]:tasks.filter(a=>!(prim&&a.attrs===prim.attrs&&prim.id!=='prep')), {done:readyShown&&R.done, during:!['PLANNING','PRE_DEPARTURE'].includes(st)}, L2)}</div><div class="tw-slot"${o('tools')}>${PVW.toolsHtml(tools, L2)}</div></div></div>`;
+      <div class="tw-side">${readyShown?`<div class="tw-slot"${o('ready')}>${PVW.readinessHtml(R, {open:!!TW.ready.get(tid), labels:TW_READY_TX}, L2)}</div>`:''}<div class="tw-slot"${o('tasks')}>${PVW.tasksHtml(locked||st==='COMPLETED'?[]:tasks.filter(a=>!(prim&&a.attrs===prim.attrs&&prim.id!=='prep')), {done:readyShown&&R.done, during:!['PLANNING','PRE_DEPARTURE'].includes(st)}, L2)}</div>${ctx?`<div class="tw-slot tw-ctx-slot" style="order:3">${ctx}</div>`:''}<div class="tw-slot"${o('tools')}>${PVW.toolsHtml(tools, L2)}</div></div></div>`;
   } else if(tab==='journey'){
     const items=twJourneyItems(f, T, ex);
     const groups=PVW.groupByDay(items, d=>{ const x=d?longDay(d,{weekday:'long', day:'numeric', month:'long'}):L2('Bez daty','No date'); return x.charAt(0).toUpperCase()+x.slice(1); });

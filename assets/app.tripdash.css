@@ -626,3 +626,20 @@ button.ds-m{cursor:pointer}
 @media (max-width:767px){
   .tw-steps .tp-flow{flex-wrap:nowrap; overflow-x:auto; overscroll-behavior-x:contain; scroll-snap-type:x proximity; padding-bottom:4px; scrollbar-width:thin}
 }
+
+/* „W skrócie” (Phase 3): participants, budget, price alert and weather beside the tasks, from 1024 px. */
+.tw-ctx-slot{ display:none; }
+@media (min-width:1024px){
+  .tw-ctx-slot{ display:block; }
+  .tw-ctx-list{ list-style:none; margin:6px 0 0; padding:0; display:flex; flex-direction:column; }
+  .tw-ctx-list > li + li{ border-top:1px solid var(--line); }
+  .tw-ctx-row{ display:flex; align-items:center; gap:10px; width:100%; min-height:46px; padding:8px 4px; border:0; background:none; color:var(--ink); font:inherit; text-align:left; border-radius:10px; }
+  button.tw-ctx-row:hover{ background:var(--soft); }
+  button.tw-ctx-row:focus-visible{ outline:2px solid var(--red); outline-offset:1px; }
+  .tw-ctx-ic{ flex:none; width:20px; text-align:center; color:var(--ink-soft); }
+  .tw-ctx-k{ flex:none; font-size:.85rem; color:var(--ink-soft); }
+  .tw-ctx-v{ flex:1 1 auto; min-width:0; text-align:right; font-size:.88rem; font-weight:700; overflow:hidden; text-overflow:ellipsis; }
+  .tw-ctx-v small{ font-weight:500; color:var(--ink-soft); }
+  .tw-ctx-go{ flex:none; font-size:.7rem; color:var(--ink-soft); }
+  .tw-ctx-list > li:has(.wx-chip:empty){ display:none; }
+}
