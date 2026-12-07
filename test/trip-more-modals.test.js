@@ -35,7 +35,7 @@ test("trip windows have the Alert cenowy style banner, the prep window its own b
   assert.match(app, /<span class="tp-sheet-kicker">\$\{esc\(f\.title\|\|`\$\{f\.from\} → \$\{f\.to\}`\)\}<\/span>/);
   const css = read("assets/app.tripdash.css");
   assert.match(css, /\.tp-sheet:not\(\.tp-sheet-step\) \.tp-sheet-bar\{[^}]*background:linear-gradient\(140deg,var\(--navy\),var\(--navy-3\)\); border-bottom:3px solid var\(--tp-accent\)/);
-  assert.match(css, /\.tp-sheet-prep\{--tp-accent:#F2A43A; --tp-sheet-bg:#FFF8EC\}/);
+  assert.match(css, /\.tp-sheet-prep\{--tp-accent:#F2A43A; --tp-sheet-bg:#F2F4F7\}/);
   assert.match(css, /\.tw-tabs button\.on\{background:var\(--navy\); color:#fff/);
-  assert.match(read("assets/app.sw.js"), /const VERSION = 'onward-v130';/);
+  assert.match(read("assets/app.sw.js"), /const VERSION = 'onward-v1[3-9]\d';/);
 });

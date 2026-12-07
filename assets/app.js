@@ -6501,6 +6501,49 @@ function prepFacts(f, T){
   return {plane:!!T.out, country:d?.about?.country||'', nights:day&&back?Math.max(0,PVD.daysBetween(day,back)):0, coast:/(morze|sea|coast|wybrzeż|adriat|plaż|beach|island|wysp)/i.test(`${d?.about?.title||''} ${f.to}`), car:T.access?.mode==='car'||/car/.test(String(T.ground?.out?.kind||'')), people:T.people||1};
 }
 function prepOf(f, T){ return T.prep&&Array.isArray(T.prep.pack)?T.prep:PVD.prepDefaults(prepFacts(f,T), L2); }
+/* Propozycje AI do listy pakowania (src/packing-ai.js): serwer czyta prognozę pogody na dni podróży i fakty o niej,
+   AI proponuje rzeczy, których jeszcze nie ma na liście. Każdą można dodać osobno albo wszystkie naraz. */
+const PREPAI={tid:'', busy:false, err:'', note:'', weather:'', from:'', items:[], added:new Set()};
+const PREP_GROUP={clothes:0, tech:1, care:2, other:3};
+function prepAiHtml(f){
+  if(f.shared || !FAV.user || !AIP.ask) return '';
+  const A=PREPAI.tid===tidOf(f)?PREPAI:null, left=A?A.items.filter((_,i)=>!A.added.has(i)).length:0;
+  const gl={clothes:L2('Ubrania','Clothes'), tech:L2('Elektronika','Electronics'), care:L2('Higiena i zdrowie','Toiletries and health'), other:L2('Inne','Other'), docs:L2('Dokumenty','Documents')};
+  const rows=A?.items.length?`<ul class="pa-list">${A.items.map((x,i)=>`<li class="pa-item${A.added.has(i)?' on':''}"><span class="pa-tx"><b>${esc(x.text)}</b><small>${esc(gl[x.group]||'')}${x.why?` · ${esc(x.why)}`:''}</small></span>${A.added.has(i)?`<span class="pa-ok"><i class="fa-solid fa-check" aria-hidden="true"></i> ${L2('Dodane','Added')}</span>`:`<button type="button" class="btn-ghost pa-add" data-prepai-add="${i}" aria-label="${esc(L2(`Dodaj do listy: ${x.text}`,`Add to the list: ${x.text}`))}"><i class="fa-solid fa-plus" aria-hidden="true"></i> ${L2('Dodaj','Add')}</button>`}</li>`).join('')}</ul>`:'';
+  const head=A&&(A.weather||A.note||A.from)?`<div class="pa-wx">${A.weather?`<p class="pa-wxline"><i class="fa-solid fa-cloud-sun-rain" aria-hidden="true"></i> ${esc(L2('Prognoza na dni podróży: ','Forecast for the trip: '))}<b>${esc(A.weather)}</b></p>`:A.from?`<p class="pa-wxline"><i class="fa-solid fa-calendar-day" aria-hidden="true"></i> ${esc(L2(`Prognoza będzie dostępna od ${longDay(A.from,{day:'numeric', month:'long'})} — na razie propozycje według typowej pogody.`,`The forecast will be available from ${longDay(A.from,{day:'numeric', month:'long'})} — for now, suggestions follow typical weather.`))}</p>`:''}${A.note?`<p class="pa-note">${esc(A.note)}</p>`:''}</div>`:'';
+  return `<section class="pa" aria-label="${esc(L2('Propozycje AI','AI suggestions'))}"><div class="pa-top"><h5><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> ${L2('Propozycje AI','AI suggestions')}</h5><p>${L2('Na podstawie prognozy pogody na dni podróży, miejsca, sposobu podróży i planu zwiedzania.','Based on the forecast for your travel days, the place, how you travel and your sightseeing plan.')}</p></div>
+    ${head}${A?.busy&&!rows?`<ul class="xp-cards tr-skel" aria-busy="true">${'<li class="xp-card sk"><span></span><span></span></li>'.repeat(3)}</ul>`:''}${rows}
+    ${A?.err?`<p class="tr-msg err" role="alert"><i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i> ${esc(A.err)}</p>`:''}
+    <div class="pa-acts">${left>1?`<button type="button" class="btn-grad" data-prepai-all><i class="fa-solid fa-check-double" aria-hidden="true"></i> ${L2(`Dodaj wszystkie (${left})`,`Add all (${left})`)}</button>`:''}<button type="button" class="btn-ghost" data-prepai-go ${A?.busy?'disabled aria-busy="true"':''}><i class="fa-solid fa-${A?.busy?'spinner fa-spin':'wand-magic-sparkles'}" aria-hidden="true"></i> ${A?.busy?L2('AI sprawdza pogodę…','AI is checking the weather…'):A?.items.length?L2('Zaproponuj ponownie','Suggest again'):L2('Zapytaj AI, co jeszcze zabrać','Ask AI what else to take')}</button></div>
+    ${rows?`<small class="ai-foot">${L2('Propozycje AI — sprawdź je przed wyjazdem. Prognoza: Open-Meteo.','AI suggestions — check them before you go. Forecast: Open-Meteo.')}</small>`:''}</section>`;
+}
+async function prepAiAsk(f){
+  const T=f.trip; if(!T || PREPAI.busy) return;
+  const facts=prepFacts(f,T), c=dashCity(f,T), V=T.ground||T.multi?groundDates(f):null;
+  const day=T.out?.day||V?.day||'', back=T.ret?.day||V?.back||'', prep=prepOf(f,T);
+  const have=[...(prep.pack||[]).flatMap(g=>(g.i||[]).map(x=>x.t)), ...(prep.docs||[]).map(x=>x.t)];
+  const places=c&&window.PVP?expPlan(f,localKey(c)).places.map(p=>p.name).slice(0,25):[];
+  Object.assign(PREPAI, {tid:tidOf(f), busy:true, err:'', items:[], added:new Set(), note:'', weather:'', from:''}); renderTripPage();
+  setTimeout(()=>document.querySelector('.tp-sheet .pa')?.scrollIntoView({behavior:'smooth', block:'start'}),60);
+  try{
+    const r=await fetch('/api/ai/packing',{method:'POST', credentials:'same-origin', headers:{'Content-Type':'application/json'}, body:JSON.stringify({city:xpCityName(c||{label:f.to}), country:facts.country, lat:c?.centre?.lat, lon:c?.centre?.lon, day, back, nights:facts.nights, plane:facts.plane, car:facts.car, coast:facts.coast, people:facts.people, places, have, lang:xpLang()})});
+    const b=await r.json().catch(()=>({})); if(!r.ok) throw new Error(b.error||L2('AI jest chwilowo niedostępne.','AI is unavailable right now.'));
+    Object.assign(PREPAI, {items:b.items||[], note:b.note||'', weather:b.weather||'', from:b.forecastFrom||''});
+    if(!PREPAI.items.length) PREPAI.err=L2('AI uważa, że lista jest kompletna — niczego nie dodało.','The AI thinks the list is complete — nothing to add.');
+  }catch(e){ PREPAI.err=e.message||L2('Brak połączenia.','No connection.'); }
+  PREPAI.busy=false; if(findTrip(TRIPV.id)===f) renderTripPage();
+}
+// Dodanie propozycji do listy: rzecz do swojej grupy (Ubrania, Elektronika…), dokument do „Dokumentów”.
+function prepAiAdd(f, idxs){
+  if(PREPAI.tid!==tidOf(f)) return;
+  const prep=JSON.parse(JSON.stringify(prepOf(f,f.trip))); let n=0;
+  for(const i of idxs){ const x=PREPAI.items[i]; if(!x || PREPAI.added.has(i)) continue;
+    if(x.group==='docs'){ if(!(prep.docs||[]).some(y=>y.t.toLowerCase()===x.text.toLowerCase()) && (prep.docs||[]).length<20){ (prep.docs=prep.docs||[]).push({t:x.text, d:0}); n++; } }
+    else { const gi=Math.min(PREP_GROUP[x.group]??3, Math.max(0,(prep.pack||[]).length-1)), g=prep.pack[gi]; if(g && !(g.i||[]).some(y=>y.t.toLowerCase()===x.text.toLowerCase()) && (g.i||[]).length<20){ (g.i=g.i||[]).push({t:x.text, d:0}); n++; } }
+    PREPAI.added.add(i); }
+  if(n) prepSave(f, prep); else renderTripPage();
+  if(n) toast(L2(n===1?'Dodano do listy.':`Dodano do listy: ${n}.`, n===1?'Added to the list.':`Added to the list: ${n}.`));
+}
 function prepSave(f, prep){ f.trip={...f.trip, prep}; if(!f.shared) saveFavorites().catch(()=>{}); renderTripPage(); }
 function dashCity(f,T){ return tripCities(T,f).find(c=>!c.dayTrip)||null; }
 function dashLoad(f, c){
@@ -6767,7 +6810,7 @@ function tripSheetBody(f, T, flow, stepPanel, costs, cityBox){
   if(k==='city') return cityBox;
   // Transport i okolica (z zakładki „Więcej”, z trybu zwiedzania i z planu dnia): ten sam panel co dawniej w Zwiedzaniu.
   if(k==='transit') return TRIPV.transitFn?`<div class="tp-transit">${TRIPV.transitFn(true)}</div>`:'';
-  if(k==='prep') return PVD.prepHtml(prepOf(f,T), {tab:DASH.prepTab||'pack', edit:!f.shared, t:L2});
+  if(k==='prep'){ if(FAV.user && AIP.enabled===null) aiInit(); return PVD.prepHtml(prepOf(f,T), {tab:DASH.prepTab||'pack', edit:!f.shared, t:L2})+prepAiHtml(f); }
   return '';
 }
 function paintTripPage(page, f, T, head, flow, stepPanel, costs, cityBox, day, back){
@@ -6824,6 +6867,7 @@ function paintTripPage(page, f, T, head, flow, stepPanel, costs, cityBox, day, b
 }
 function openTripSheet(key, back=''){
   TRIPV.back=back; if(!TRIPV.sheet) twPin();
+  if(key==='transit' && TRIPV.sheet!=='transit') trReset();
   if(key.startsWith('step:')){ TRIPV.sheet='step'; TRIPV.step=key.slice(5); } else TRIPV.sheet=key;
   renderTripPage();
 }
@@ -6966,7 +7010,7 @@ function cityExploreBox(f, T){
   /* Przestrzeń podróży: „Transport i okolica” to okno (zakładka „Więcej”), a nie widok w Zwiedzaniu. Każde wejście,
      które dotąd przełączało Zwiedzanie na XP.tab='more' (Transport w trybie zwiedzania, dojazd do miejsca, W pobliżu),
      otwiera teraz to okno; Zwiedzanie zostaje przy planie dni. */
-  if(window.PVW && XP.tab==='more'){ XP.tab='plan'; XP.tabAuto=false; if(TRIPV.sheet!=='transit'){ if(!TRIPV.sheet) twPin(); TRIPV.sheet='transit'; TRIPV.back=''; } }
+  if(window.PVW && XP.tab==='more'){ XP.tab='plan'; XP.tabAuto=false; if(TRIPV.sheet!=='transit'){ if(!TRIPV.sheet) twPin(); trReset(); TRIPV.sheet='transit'; TRIPV.back=''; } }
   if(XP.openCity){ const i=cities.findIndex(x=>localKey(x)===XP.openCity); if(i>=0) TRIPV.cityAt=i; XP.openCity=''; }
   const at=cityAtOf(cities), c=cities[at], list=localList(T,c), edit=!f.shared;
   // Wycieczka jednodniowa jest połączona kropkowaną linią z miastem podróży, z numerem dnia wycieczki („dzień 3”).
@@ -8131,7 +8175,9 @@ function discMap(){
    zapisane miejsca z katalogu (od razu), dostawca (OpenStreetMap/Overpass) tylko gdy trzeba albo na „Odśwież”.
    Błąd dostawcy to nie „brak miejsc”: krótki komunikat i ponowienie. Wynik: do Moich miejsc albo od razu do dnia. */
 const TR_CATS=[['attr','landmark','Atrakcje','Sights',['history','museum','view']],['food','utensils','Restauracje','Restaurants',['food']],['shop','bag-shopping','Sklepy','Shops',['shopping']],['stop','bus','Przystanki','Stops',['stop']],['beach','umbrella-beach','Plaże','Beaches',['beach']],['pharm','prescription-bottle-medical','Apteki','Pharmacies',['pharmacy']]];
-const TRN={ref:'home', radius:1, cats:['attr'], view:'list', data:null, busy:false, err:'', key:'', at:null, asked:false};
+const TRN={ref:'home', radius:1, cats:['attr'], view:'list', data:null, busy:false, err:'', key:'', at:null, asked:false, ai:null};
+// Nowe okno „Transport i okolica”: W okolicy zaczyna od pustej listy — wyniki dopiero po „Szukaj” albo „Zapytaj AI”.
+function trReset(){ TRN.ctl?.abort(); TRN.data=null; TRN.busy=false; TRN.err=''; TRN.key=''; TRN.asked=false; TRN.ai=null; }
 function trRef(c){ const x=xpCtx(c);
   if(TRN.ref==='me'&&TRN.at) return {...TRN.at, label:L2('Moja lokalizacja','My location')};
   if(TRN.ref.startsWith('p:')){ const f=findTrip(TRIPV.id), p=f&&expPlan(f,localKey(c)).places.find(y=>y.id===TRN.ref.slice(2)); if(p?.lat!=null) return {lat:p.lat, lon:p.lon, label:p.name}; }
@@ -8154,9 +8200,8 @@ function trNearHtml(f, c){
   const refs=[...(x.home?[['home',L2('Nocleg','Stay')]]:[]),['centre',L2('Centrum','Centre')],['me',L2('Moja lokalizacja','My location')],...(plan?plan.places.filter(p=>p.lat!=null).slice(0,20).map(p=>[`p:${p.id}`,p.name]):[])];
   const ctl=`<div class="tr-ctl"><label class="xa-field"><span>${L2('Wokół','Around')}</span><select data-trn-ref>${refs.map(([v,l])=>`<option value="${esc(v)}" ${TRN.ref===v?'selected':''}>${esc(l)}</option>`).join('')}</select></label>
     <label class="xa-field"><span>${L2('Promień','Radius')}</span><select data-trn-radius>${[0.5,1,2,3,5].map(r=>`<option value="${r}" ${TRN.radius===r?'selected':''}>${r<1?`${r*1000} m`:`${r} km`}</option>`).join('')}</select></label>
-    <button type="button" class="btn-grad tr-go" data-trn-go ${TRN.busy?'disabled':''}><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i> ${L2('Szukaj','Search')}</button></div>
+    <span class="tr-go-row"><button type="button" class="btn-grad tr-go" data-trn-go ${TRN.busy?'disabled aria-busy="true"':''}><i class="fa-solid fa-${TRN.busy?'spinner fa-spin':'magnifying-glass'}" aria-hidden="true"></i> ${TRN.busy?L2('Szukam…','Searching…'):L2('Szukaj','Search')}</button>${FAV.user&&AIP.ask?`<button type="button" class="btn-ghost tr-ai" data-trn-ai ${TRN.ai?.busy?'disabled aria-busy="true"':''}><i class="fa-solid fa-${TRN.ai?.busy?'spinner fa-spin':'wand-magic-sparkles'}" aria-hidden="true"></i> ${TRN.ai?.busy?L2('AI szuka…','AI is looking…'):L2('Zapytaj AI','Ask AI')}</button>`:''}</span></div>
     <div class="xp-filter" role="group" aria-label="${L2('Rodzaje','Kinds')}">${TR_CATS.map(([k,i,pl,en])=>`<button type="button" class="xa-kind${TRN.cats.includes(k)?' on':''}" data-trn-cat="${k}" aria-pressed="${TRN.cats.includes(k)}"><i class="fa-solid fa-${i}" aria-hidden="true"></i> ${esc(L2(pl,en))}</button>`).join('')}</div>`;
-  if(!TRN.asked){ setTimeout(()=>trSearch(f,c),0); }
   const d=TRN.data, f2=d?.freshness||{};
   const msg=TRN.err?`<p class="tr-msg err" role="alert"><i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i> ${esc(TRN.err)} <button type="button" class="xa-linkbtn" data-trn-retry>${L2('Spróbuj ponownie','Try again')}</button></p>`
     :d?`<p class="tr-msg${f2.stale?' warn':''}" role="status"><i class="fa-solid fa-${f2.stale?'triangle-exclamation':'clock-rotate-left'}" aria-hidden="true"></i> ${esc(f2.stale?L2('Wyświetlamy wcześniej zapisane miejsca.','Showing previously saved places.'):L2(`Zaktualizowano: ${f2.newest?new Date(f2.newest).toLocaleString(isEn()?'en-GB':'pl-PL',{day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'}):'—'}`,`Updated: ${f2.newest?new Date(f2.newest).toLocaleString('en-GB',{day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'}):'—'}`))} · <button type="button" class="xa-linkbtn" data-trn-refresh ${TRN.busy?'disabled':''}>${L2('Odśwież','Refresh')}</button></p>`:'';
@@ -8165,9 +8210,52 @@ function trNearHtml(f, c){
   const kmTx=k=>k==null?'':k<1?`${Math.round(k*1000)} m`:`${Math.round(k*10)/10} km`;
   const rows=d?.places?.length?`<ul class="xp-cards">${d.places.slice(0,60).map(p=>`<li class="xp-card"><div class="xp-card-main"><span class="xp-thumb xp-ic"><i class="fa-solid fa-${ic[p.category]||(p.category==='pharmacy'?'prescription-bottle-medical':p.category==='stop'?'bus':'location-dot')}" aria-hidden="true"></i></span>
       <span class="xp-name"><b>${esc(p.name)}</b><small>${esc([kmTx(p.km), p.openingHours?L2(`godz.: ${p.openingHours}`,`hours: ${p.openingHours}`):''].filter(Boolean).join(' · '))}</small></span>
+      ${trActsHtml(p.name, `${(+p.lat).toFixed(6)},${(+p.lon).toFixed(6)}`, `data-trn-dest="${esc(p.key)}"`)}
       ${edit&&plan&&!['stop','pharmacy'].includes(p.category)?(saved.has(p.key)?`<span class="xp-saved"><i class="fa-solid fa-bookmark" aria-hidden="true"></i></span>`:`<span class="tr-acts"><button type="button" class="btn-ghost xp-save" data-trn-save="${esc(p.key)}" aria-label="${esc(L2(`Do Moich miejsc: ${p.name}`,`To My places: ${p.name}`))}"><i class="fa-regular fa-bookmark" aria-hidden="true"></i></button><button type="button" class="btn-ghost xp-save" data-trn-day="${esc(p.key)}"><i class="fa-solid fa-calendar-plus" aria-hidden="true"></i> ${L2('Do dnia','To day')}</button></span>`):''}</div></li>`).join('')}</ul><small class="xa-note">${esc(d.attribution||'')}</small>`
     :d&&!TRN.busy?`<p class="xa-note">${L2('Nic tu nie znaleźliśmy w tym promieniu — zwiększ promień albo wybierz inne rodzaje.','Nothing found within this radius — widen it or pick other kinds.')}</p>`:'';
-  return ctl+msg+skel+rows;
+  const hint=!d&&!TRN.busy&&!TRN.err&&!TRN.ai?`<p class="tr-hint"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> ${L2('Wybierz punkt, promień i rodzaje miejsc, a potem naciśnij „Szukaj”'+(FAV.user&&AIP.ask?' albo „Zapytaj AI”':'')+'.','Pick a point, a radius and kinds of places, then press “Search”'+(FAV.user&&AIP.ask?' or “Ask AI”':'')+'.')}</p>`:'';
+  return ctl+hint+msg+skel+rows+trAiHtml(c);
+}
+// Akcje przy miejscu z okolicy: punkt w Google Maps i „Ustaw jako cel” w zakładce Komunikacja.
+function trActsHtml(name, query, destAttr){
+  return `<span class="tr-acts tr-go2"><a class="btn-ghost xp-save" href="https://www.google.com/maps/search/?api=1&amp;query=${encodeURIComponent(query)}" target="_blank" rel="noopener" aria-label="${esc(L2(`Otwórz w Google Maps: ${name}`,`Open in Google Maps: ${name}`))}"><i class="fa-solid fa-map-location-dot" aria-hidden="true"></i> Google Maps</a><button type="button" class="btn-ghost xp-save" ${destAttr} aria-label="${esc(L2(`Ustaw jako cel w Komunikacji: ${name}`,`Set as destination in Transport: ${name}`))}"><i class="fa-solid fa-flag-checkered" aria-hidden="true"></i> ${L2('Ustaw jako cel','Set as destination')}</button></span>`;
+}
+// Propozycje AI w okolicy wybranego punktu (bez współrzędnych: Google Maps szuka po nazwie i mieście).
+function trAiHtml(c){
+  const A=TRN.ai; if(!A) return '';
+  const city=xpCityName(c);
+  const rows=(A.list||[]).map((p,i)=>`<li class="xp-card tr-aicard"><div class="xp-card-main"><span class="xp-thumb xp-ic xa-ic-ai"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i></span><span class="xp-name"><b>${esc(p.name)}</b>${p.why?`<small>${esc(p.why)}</small>`:''}</span>
+    ${trActsHtml(p.name, `${p.name}, ${city}`, `data-trn-aidest="${i}"`)}</div></li>`).join('');
+  return `<section class="tr-aisec" aria-label="${esc(L2('Propozycje AI w okolicy','AI picks nearby'))}"><h5 class="tr-h"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> ${L2('Propozycje AI w okolicy','AI picks nearby')}</h5>
+    ${A.busy&&!rows?`<ul class="xp-cards tr-skel" aria-busy="true">${'<li class="xp-card sk"><span></span><span></span></li>'.repeat(3)}</ul>`:''}${rows?`<ul class="xp-cards">${rows}</ul>`:''}
+    ${A.err?`<p class="tr-msg err" role="alert"><i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i> ${esc(A.err)}</p>`:''}${rows?`<small class="ai-foot">${L2('Propozycje AI — sprawdź godziny otwarcia i adres przed wyjściem.','AI suggestions — check opening hours and the address before you go.')}</small>`:''}</section>`;
+}
+async function trAskAi(f, c){
+  if(TRN.ai?.busy) return;
+  const p=trRef(c), cats=TRN.cats.map(k=>TR_CATS.find(x=>x[0]===k)).filter(Boolean).map(x=>L2(x[2],x[3]).toLowerCase());
+  const known=new Set((TRN.data?.places||[]).map(x=>String(x.name).toLowerCase()));
+  TRN.ai={busy:true, err:'', list:[]}; renderTripPage(); setTimeout(()=>document.querySelector('.tr-aisec')?.scrollIntoView({behavior:'smooth', block:'start'}),60);
+  const rad=TRN.radius<1?`${TRN.radius*1000} m`:`${TRN.radius} km`, city=xpCityName(c);
+  const q=L2(`Zaproponuj do 8 miejsc w promieniu ${rad} od punktu „${p.label}” (${p.lat.toFixed(4)}, ${p.lon.toFixed(4)}) w ${city}${cats.length?`, rodzaje: ${cats.join(', ')}`:''}. Podaj prawdziwe, istniejące miejsca z dokładną nazwą, każde z jednym zdaniem, dlaczego warto.`,
+    `Suggest up to 8 places within ${rad} of “${p.label}” (${p.lat.toFixed(4)}, ${p.lon.toFixed(4)}) in ${city}${cats.length?`, kinds: ${cats.join(', ')}`:''}. Real, existing places with their exact name, each with one sentence on why.`);
+  const T=f.trip, day=T?.out?.day||(T?.ground||T?.multi?groundDates(f)?.day:'')||'', back=T?.ret?.day||(T?.ground||T?.multi?groundDates(f)?.back:'')||'';
+  let next={busy:false, err:'', list:[]};
+  try{
+    const r=await fetch('/api/ai/ask',{method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({question:q, city, about:'', day, back, history:[], attractions:[], plan:[], totalKm:0})});
+    const body=await r.json().catch(()=>({})); if(!r.ok) throw new Error(body.error||'');
+    next.list=(body.places||[]).filter(x=>x?.name && !known.has(String(x.name).toLowerCase())).slice(0,8).map(x=>({name:String(x.name).slice(0,120), why:String(x.why||'').slice(0,200)}));
+    if(!next.list.length) next.err=L2('AI nie zaproponowało nowych miejsc. Spróbuj z innymi rodzajami albo większym promieniem.','The AI suggested no new places. Try other kinds or a larger radius.');
+  }catch(e){ next.err=e.message||L2('Brak połączenia.','No connection.'); }
+  TRN.ai=next; if(findTrip(TRIPV.id)===f) renderTripPage();
+}
+// „Ustaw jako cel”: przejście na zakładkę Komunikacja z celem wpisanym w wyszukiwarkę (start z noclegu, gdy pusty).
+function trSetDest(f, c, place){
+  XP.moreTab='transit'; TRIPV.city=true; renderTripPage();
+  const go=()=>{ const form=CITY.el?.querySelector('.cp-form'); if(!form) return false;
+    trPrefill(c);
+    if(place.lat!=null) setEnd('to', [+place.lat, +place.lon], place.name, true); else { CITY.ends.to=null; form.to.value=`${place.name}, ${xpCityName(c)}`; drawEnds(); }
+    form.scrollIntoView({behavior:'smooth', block:'start'}); toast(L2(`Cel: ${place.name} — wybierz godzinę i naciśnij „Szukaj połączeń”.`,`Destination: ${place.name} — pick a time and press “Search”.`)); return true; };
+  if(!go()) setTimeout(go, 200);
 }
 function trSaveTo(f, c, key, toDay){
   const p=TRN.data?.places?.find(x=>x.key===key), plan=expPlan(f,localKey(c)); if(!p||!plan) return;
@@ -8418,6 +8506,9 @@ function xpClick(e, f){
   if((b=g('[data-tr-tab]'))){ XP.moreTab=b.dataset.trTab; if(XP.moreTab==='near') TRIPV.city=false; renderTripPage(); return true; }
   if((b=g('[data-tr-to]'))){ const p=expPlan(f,localKey(c)).places.find(x=>x.id===b.dataset.trTo); if(p){ trPrefill(c); setEnd('to', [p.lat,p.lon], p.name); CITY.el?.querySelector('.cp-form [name=when]')?.focus(); } return true; }
   if(g('[data-trn-go]')||g('[data-trn-retry]')){ trSearch(f,c); return true; }
+  if(g('[data-trn-ai]')){ trAskAi(f,c); return true; }
+  if((b=g('[data-trn-dest]'))){ const p=TRN.data?.places?.find(x=>x.key===b.dataset.trnDest); if(p) trSetDest(f,c,p); return true; }
+  if((b=g('[data-trn-aidest]'))){ const p=TRN.ai?.list?.[+b.dataset.trnAidest]; if(p) trSetDest(f,c,{name:p.name}); return true; }
   if(g('[data-trn-refresh]')){ trSearch(f,c,true); return true; }
   if((b=g('[data-trn-cat]'))){ const k=b.dataset.trnCat; TRN.cats=TRN.cats.includes(k)?TRN.cats.filter(x=>x!==k):[...TRN.cats,k]; renderTripPage(); return true; }
   if((b=g('[data-trn-save]'))){ trSaveTo(f,c,b.dataset.trnSave,false); return true; }
@@ -9241,6 +9332,9 @@ document.getElementById('tripPage').addEventListener('click', e=>{
   const pt=e.target.closest('[data-prep-tab]'); if(pt){ DASH.prepTab=pt.dataset.prepTab; renderTripPage(); return; }
   const pd=e.target.closest('[data-prep-del]'); if(pd && f.trip && !f.shared){ const prep=JSON.parse(JSON.stringify(prepOf(f,f.trip))), k=pd.dataset.prepDel.split(':');
     if(k[0]==='d') prep.docs.splice(+k[1],1); else prep.pack[+k[1]]?.i.splice(+k[2],1); prepSave(f, prep); return; }
+  if(e.target.closest('[data-prepai-go]') && f.trip && !f.shared){ prepAiAsk(f); return; }
+  const pai=e.target.closest('[data-prepai-add]'); if(pai && !f.shared){ prepAiAdd(f, [+pai.dataset.prepaiAdd]); return; }
+  if(e.target.closest('[data-prepai-all]') && !f.shared){ prepAiAdd(f, PREPAI.items.map((_,i)=>i)); return; }
   if(e.target.closest('[data-prep-suggest]') && f.trip && !f.shared){ prepSave(f, PVD.prepMerge(prepOf(f,f.trip), PVD.prepDefaults(prepFacts(f,f.trip), L2))); toast(L2('Dołożono brakujące propozycje.','Missing suggestions added.')); return; }
   // Pulpit podróży
   const dx=e.target.closest('[data-dash-explore]');
