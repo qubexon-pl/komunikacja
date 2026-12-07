@@ -83,3 +83,9 @@ test("weather is a compact chip in the desktop top bar that opens the full card"
   assert.doesNotMatch(shell, /\.bottom-nav \.wx\b/, "the sidebar no longer holds the weather card");
   assert.match(shell, /\.wx-dock\{ display:none; \}/, "phones keep the weather card in the header");
 });
+
+test("Kierunki on desktop: the list/map switch shares the first row with search and airlines", () => {
+  assert.match(shell, /body\.explore-mode #explore\{ display:grid; grid-template-columns:auto minmax\(0,1fr\);/);
+  assert.match(shell, /body\.explore-mode #explore > \.disc-modes\{ grid-column:1; grid-row:1;/);
+  assert.match(shell, /body\.explore-mode #explore > \.explore-head\{ grid-column:2; grid-row:1; \}/);
+});

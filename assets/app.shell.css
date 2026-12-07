@@ -712,3 +712,12 @@ body.trip-mode .hero-right{display:none !important}
   .wx-dock .wx-pick button{ background:var(--navy); color:#fff; }
 }
 @media (min-width:1024px) and (prefers-reduced-motion:reduce){ .wx-chip i{ transition:none; } }
+
+/* Kierunki (desktop): the Lista z cenami / Mapa switch shares the first row with the search and airline buttons,
+   instead of a row of its own under an empty strip (the page title is visually hidden there). */
+@media (min-width:1024px){
+  body.explore-mode #explore{ display:grid; grid-template-columns:auto minmax(0,1fr); column-gap:16px; align-items:center; }
+  body.explore-mode #explore > *{ grid-column:1 / -1; min-width:0; }
+  body.explore-mode #explore > .disc-modes{ grid-column:1; grid-row:1; margin:0; align-self:center; }
+  body.explore-mode #explore > .explore-head{ grid-column:2; grid-row:1; }
+}
