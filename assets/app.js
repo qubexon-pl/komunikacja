@@ -1077,8 +1077,28 @@ function updateBanner(){
     const V=VIEWS.podroz, results=b==='search-results';
     setHeroTitle(results?'Wyniki wyszukiwania':V.title);
     document.getElementById('heroLead').textContent=results?'Porównaj możliwości i wybierz najlepszą podróż.':V.lead;
-  }
+  }  renderPlanSum();
 }
+// Po wyszukaniu (od 1024 px) formularz zwija się do jednego wiersza z trasą, datą, osobami i środkami transportu;
+// „Zmień wyszukiwanie” rozwija go z powrotem. Telefony i tablety zostają przy pełnym formularzu.
+function renderPlanSum(){
+  const box=document.getElementById('planSum'); if(!box) return;
+  const J=S.plan, on=!!J?.stages?.length && S.agency==='podroz' && !S.sub && !S.multi;
+  if(!on){ S.sumOpen=false; document.body.classList.remove('pv-sum-on'); box.hidden=true; box.innerHTML=''; return; }
+  document.body.classList.toggle('pv-sum-on', !S.sumOpen);
+  const st=J.stages, last=st[st.length-1], day=st[0].date||'', back=last.round?.back||'';
+  const people=+document.getElementById('plPeople')?.value||1;
+  const modes=[...document.querySelectorAll('#plModes .mode-check')].filter(l=>l.querySelector('input:checked')).map(l=>l.textContent.trim());
+  const route=[st[0].from, ...st.map(P=>P.to)].map(esc).join(' <span class="txt-red" aria-hidden="true">→</span> ');
+  const when=day?(fmtDay(day)+(back?' – '+fmtDay(back):'')):L2('dziś','today');
+  box.hidden=S.sumOpen;
+  box.innerHTML=`<div class="pv-sum-route"><i class="oi oi-pin" aria-hidden="true"></i> <b>${route}</b></div>
+    <span class="pv-sum-item"><i class="fa-regular fa-calendar" aria-hidden="true"></i> ${esc(when)}${back?'':' · '+L2('w jedną stronę','one way')}</span>
+    <span class="pv-sum-item"><i class="oi oi-users" aria-hidden="true"></i> ${people} ${people===1?L2('osoba','person'):people<5?L2('osoby','people'):L2('osób','people')}</span>
+    ${modes.length?`<span class="pv-sum-item pv-sum-modes">${modes.map(esc).join(' · ')}</span>`:''}
+    <button type="button" class="pv-sum-edit" data-sum-edit><i class="fa-solid fa-pen" aria-hidden="true"></i> ${L2('Zmień wyszukiwanie','Change search')}</button>`;
+}
+
 // Opis strony podróży: dokąd i czy to już moja podróż, czy plan z ulubionych.
 function tripLead(t){
   const route=`${t.from||''} → ${t.to||''}`;
@@ -4256,6 +4276,31 @@ function stageTime(P){
   if(P.by) return `na miejscu do ${fmtDay(dayOfTs(P.by))} ${fmtClock(P.by)}`;
   return `${P.date?fmtDay(P.date)+' · ':''}${P.at?'odjazd od '+fmtClock(P.at):'odjazdy od teraz'}`;
 }
+// Porównanie środków transportu (od 768 px): jedna karta na każdy środek, który ma wyniki, z najkrótszym czasem
+// i kosztem — tylko z tego, co już policzyliśmy (cena lotu z bazy, paliwo, szacunek biletu kolejowego). Kliknięcie
+// przewija do sekcji z wynikami tego środka. Telefony zostają przy samej liście.
+function compareModes(P, R){
+  const {transit,rail,flights,modes}=R, out=[];
+  const fastest=list=>list.length?Math.min(...list):null;
+  if(modes.includes('walk') && P.km!=null) out.push({sec:'person-walking', icon:'person-walking', name:L2('Pieszo','On foot'), min:walkMinutes(P.km)});
+  if(transit.length) out.push({sec:'bus', icon:'bus', name:L2('Autobus','Bus'), min:fastest(transit.map(o=>(o.arr+o.walkTo-(o.dep-o.walkFrom))/60))});
+  if(rail.length){ const fares=rail.map(r=>railFare(railParts(r))).filter(x=>x!=null); out.push({sec:'train', icon:'train', name:L2('Pociąg','Train'), min:fastest(rail.map(r=>(r.doorArr-r.leave)/60)), cost:fares.length?Math.min(...fares):null, costNote:L2('bilet, szacunkowo','ticket, estimate')}); }
+  if(wantsFlights(P) && flights.length){ const tot=flights.map(f=>f.totalPln).filter(x=>x>0), dur=flights.map(f=>f.durationMin).filter(x=>x>0); out.push({sec:'plane', icon:'plane', name:L2('Samolot','Plane'), min:fastest(dur), minNote:L2('sam lot','flight only'), cost:tot.length?Math.min(...tot):null, costNote:L2('z dojazdem na lotnisko','with the airport transfer')}); }
+  if(modes.includes('car')){ const d=P.driving, km=d?d.km:(P.km==null?null:P.km*ROAD_FACTOR); if(km!=null) out.push({sec:'car', icon:'car', name:L2('Samochód','Car'), min:d?d.minutes:km/CAR_KMH*60, cost:fuelCost(km), costNote:L2('paliwo','fuel')}); }
+  if(out.length<2) return '';
+  // „Najszybciej” tylko między czasami od drzwi do drzwi (czas samego lotu nie jest z nimi porównywalny).
+  const door=out.filter(x=>x.sec!=='plane' && x.min!=null), quick=door.length>1?fastest(door.map(x=>x.min)):null, cheap=fastest(out.map(x=>x.cost).filter(x=>x!=null));
+  const card=x=>{
+    const tags=[x.sec!=='plane'&&x.min!=null&&x.min===quick?`<span class="cmp-tag is-fast">${L2('Najszybciej','Fastest')}</span>`:'', x.cost!=null&&x.cost===cheap&&out.filter(y=>y.cost!=null).length>1?`<span class="cmp-tag is-cheap">${L2('Najtaniej','Cheapest')}</span>`:''].join('');
+    return `<li><button type="button" class="cmp-card" data-cmp-sec="${x.sec}">
+      <span class="cmp-head"><i class="fa-solid fa-${x.icon}" aria-hidden="true" style="color:${MODE_COLOR[x.icon==='plane'?'plane':x.icon==='person-walking'?'walk':x.icon]||MODE_COLOR.other}"></i><b>${esc(x.name)}</b>${tags}</span>
+      <span class="cmp-row"><span class="cmp-k">${L2('Czas','Time')}${x.minNote?` <small>(${esc(x.minNote)})</small>`:''}</span><span class="cmp-v">${x.min!=null?(x.sec==='plane'?'':'ok. ')+fmtDuration(x.min):'—'}</span></span>
+      <span class="cmp-row"><span class="cmp-k">${L2('Koszt','Cost')}${x.costNote?` <small>(${esc(x.costNote)})</small>`:''}</span><span class="cmp-v">${x.cost!=null?(x.sec==='plane'?L2('od ','from '):'ok. ')+Math.round(x.cost)+' zł':'—'}</span></span>
+      <span class="cmp-go">${L2('Pokaż wyniki','Show results')} <i class="fa-solid fa-arrow-down" aria-hidden="true"></i></span>
+    </button></li>`;
+  };
+  return `<section class="cmp-modes" aria-label="${L2('Porównanie środków transportu','Transport comparison')}"><ul class="cmp-list">${out.map(card).join('')}</ul></section>`;
+}
 function renderStage(P, R, paged){
   const {transit,rail,back,railBack,modes,best,flights,backAt}=R, home=P.home||P.origin, flightsNeeded=wantsFlights(P);
   if(modes.includes('car') && P.driving===undefined) loadDriving(P);
@@ -4273,7 +4318,7 @@ function renderStage(P, R, paged){
   if(!sections.length) sections.push(`<div class="empty-note">${stateIll(assetPaths.noResults)}${P.by?`Wybranymi środkami nie dojedziesz na ${fmtClock(P.by)}. Zmień godzinę albo zaznacz więcej środków transportu.`:'Brak połączeń wybranymi środkami transportu. Zaznacz więcej opcji.'}</div>`);
   if(flightsNeeded && (P.flightStep||1)>=2 && !(groundWizard(P)&&P.groundPick)){ const only=sections.filter(x=>x.includes('data-sec="plane"')); sections.length=0; sections.push(...only); }
   if(P.round && !flightsNeeded) sections.push(tripSection(`Powrót ${fmtDay(P.round.back)} od ${fmtClock(backAt)}`, (back.length||railBack.length?back.map(o=>transitCard(o,P,P.dest,home)).join('')+railBack.map(r=>trainCard(r,P,P.dest,home)).join(''):modes.includes('car')?'':'<div class="empty-note">Brak połączeń komunikacją w dniu powrotu. Wróć tą samą trasą.</div>')+backPager(P,back,railBack)+(modes.includes('car')?carCard(P,'back'):''), 'rotate-left'));
-  return `<div class="plan-head"><span>${esc(P.from)} <span class="txt-red">→</span> ${esc(P.to)}</span><span class="text-soft">${P.km==null?'':'<span>w linii prostej '+fmtKm(P.km)+'</span> · '}<span>${stageTime(P)}</span>${P.round?` · powrót od ${fmtDay(P.round.back)}`:''}</span></div>`+(groundWizard(P)&&P.single?groundStepBar(P):'')+`<div class="stage-top">${tripWeather(P)}${best?`<div class="trip-best">${esc(bestText(best,P,R))}</div>`:''}${stageEstimate(P,R)}</div>`+sections.join('')+(groundWizard(P)&&P.single?groundNext(P):'');
+  return `<div class="plan-head"><span>${esc(P.from)} <span class="txt-red">→</span> ${esc(P.to)}</span><span class="text-soft">${P.km==null?'':'<span>w linii prostej '+fmtKm(P.km)+'</span> · '}<span>${stageTime(P)}</span>${P.round?` · powrót od ${fmtDay(P.round.back)}`:''}</span></div>`+(groundWizard(P)&&P.single?groundStepBar(P):'')+((P.flightStep||1)<2?compareModes(P,R):'')+`<div class="stage-top">${tripWeather(P)}${best?`<div class="trip-best">${esc(bestText(best,P,R))}</div>`:''}${stageEstimate(P,R)}</div>`+sections.join('')+(groundWizard(P)&&P.single?groundNext(P):'');
 }
 // Ile pociągów zatrzymuje się na stacji (z rozkładu całego kraju) — żeby wybierać dworce, z których coś jeździ.
 function railStopCounts(){
@@ -11554,3 +11599,14 @@ weatherBoot();
   }
   show();
 })();
+// Zwinięte wyszukiwanie i porównanie środków transportu (Phase 2b).
+document.getElementById('planSum')?.addEventListener('click', e=>{
+  if(!e.target.closest('[data-sum-edit]')) return;
+  S.sumOpen=true; renderPlanSum(); document.getElementById('plFrom')?.focus();
+});
+document.getElementById('planForm')?.addEventListener('submit', ()=>{ S.sumOpen=false; }, true);
+document.getElementById('planResults')?.addEventListener('click', e=>{
+  const b=e.target.closest('[data-cmp-sec]'); if(!b) return;
+  const sec=b.closest('.trip-stage, #planResults')?.querySelector(`.trip-sec[data-sec="${b.dataset.cmpSec}"]`);
+  if(sec){ sec.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth', block:'start'}); }
+});
