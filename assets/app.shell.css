@@ -12,7 +12,7 @@
    ================================================================ */
 :root{
   --pv-side-w: 232px;
-  --pv-side-w-collapsed: 76px;
+  --pv-side-w-collapsed: 72px;
   --pv-topbar-h: 56px;
 }
 
@@ -132,7 +132,7 @@
   }
   .pv-sheet:not(.pv-sheet-wide),
   .tp-sheet:not(.tp-sheet-map):not(.tp-sheet-city){
-    width:min(480px,40vw); max-height:none; height:100%; border-radius:0; border-left:1px solid var(--line);
+    width:var(--pv-drawer-w,min(480px,40vw)); max-height:none; height:100%; border-radius:0; border-left:1px solid var(--line);
     transform:translateX(24px);
   }
   .tp-sheet-layer.show .tp-sheet:not(.tp-sheet-map):not(.tp-sheet-city){ transform:none; }
@@ -554,56 +554,7 @@ body.trip-mode .hero-right{display:none !important}
   body.side-collapsed .bottom-nav a .oi{ margin:0; }
   body.side-collapsed .bottom-nav a.active{ background:transparent; }
 
-  /* weather card in the sidebar: a light blue card with navy text (a softer slate blue in the dark theme) */
-  .bottom-nav .wx{
-    --wx-bg:linear-gradient(160deg,#F4F8FE 0%,#E2ECFA 100%); --wx-ink:var(--onward-navy,#173B70); --wx-soft:#3D5578;
-    --wx-line:rgba(23,59,112,.28); --wx-hover:rgba(23,59,112,.08); --wx-field:#fff; --wx-border:#D3E1F5;
-    flex:none; margin:auto 0 8px; width:100%; min-width:0 !important; max-width:none; transform:none !important;
-    padding:14px !important; border:1px solid var(--wx-border) !important; border-radius:16px; white-space:normal; font-size:.85rem;
-    background:var(--wx-bg) !important; color:var(--wx-ink);
-    box-shadow:0 12px 26px -20px rgba(23,59,112,.55);
-  }
-  :root[data-theme="dark"] .bottom-nav .wx{
-    --wx-bg:linear-gradient(160deg,#35588C 0%,#2A4A7A 100%); --wx-ink:#fff; --wx-soft:rgba(255,255,255,.86);
-    --wx-line:rgba(255,255,255,.45); --wx-hover:rgba(255,255,255,.12); --wx-field:rgba(255,255,255,.1); --wx-border:transparent;
-  }
-  @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) .bottom-nav .wx{
-    --wx-bg:linear-gradient(160deg,#35588C 0%,#2A4A7A 100%); --wx-ink:#fff; --wx-soft:rgba(255,255,255,.86);
-    --wx-line:rgba(255,255,255,.45); --wx-hover:rgba(255,255,255,.12); --wx-field:rgba(255,255,255,.1); --wx-border:transparent;
-  } }
-  .bottom-nav .wx ~ .side-toggle{ margin-top:0; }
-  .bottom-nav .wx .cd-label{ font-size:.74rem; font-weight:600; letter-spacing:.02em; line-height:1.3; color:var(--wx-soft); }
-  .bottom-nav .wx-now{ gap:8px; margin-top:8px; flex-wrap:wrap; }
-  .bottom-nav .wx-ico{ display:grid; place-items:center; width:44px; height:44px; border-radius:12px; background:#fff; box-shadow:0 4px 10px -6px rgba(23,59,112,.4); }
-  .bottom-nav .wx-ico img{ width:32px; height:32px; }
-  .bottom-nav .wx-temp{ font-size:1.9rem !important; font-weight:400; color:var(--wx-ink); }
-  .bottom-nav .wx-desc{ flex:1 1 100%; font-size:.86rem; color:var(--wx-ink); }
-  .bottom-nav .wx-desc small{ font-size:.72rem; color:var(--wx-soft); }
-  .bottom-nav .wx-hours{ display:none; }
-  .bottom-nav .wx-tip{ margin-top:8px; font-size:.66rem; line-height:1.35; color:var(--wx-soft); }
-  .bottom-nav .wx-tip.hard{ color:var(--wx-ink); }
-  .bottom-nav .wx-here{ display:flex; width:100%; justify-content:center; margin-top:10px; padding:6px 10px; font-size:.74rem; white-space:normal; text-align:center; color:var(--wx-ink); border-color:var(--wx-line); }
-  .bottom-nav .wx-here:hover,.bottom-nav .wx-here:focus-visible{ background:var(--wx-hover); }
-  .bottom-nav .wx-alert{ margin:10px 0 0; }
-  .bottom-nav .wx-alert + .wx-here{ display:inline-flex; width:calc(100% - 44px); margin-left:6px; vertical-align:middle; }
-  .bottom-nav .wx-pick{ max-width:none; }
-  .bottom-nav .wx-pick input{ font-size:.85rem; color:var(--wx-ink); background:var(--wx-field); border-color:var(--wx-line); }
-  .bottom-nav .wx-pick input::placeholder{ color:var(--wx-soft); }
-  .bottom-nav .wx-pick button{ padding:6px 12px; background:var(--wx-ink); color:#fff; }
-  :root[data-theme="dark"] .bottom-nav .wx-pick button{ color:var(--onward-navy,#173B70); }
-  @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) .bottom-nav .wx-pick button{ color:var(--onward-navy,#173B70); } }
-  .bottom-nav .wx-pick-msg,.bottom-nav .wx-err{ color:var(--wx-soft); }
-
-  /* collapsed panel: only the icon and the temperature */
-  body.side-collapsed .bottom-nav .wx{ padding:8px 4px !important; text-align:center; }
-  body.side-collapsed .bottom-nav .wx > :not(.wx-now){ display:none; }
-  body.side-collapsed .bottom-nav .wx-now{ flex-direction:column; gap:0; margin:0; }
-  body.side-collapsed .bottom-nav .wx-desc{ display:none; }
-  body.side-collapsed .bottom-nav .wx-ico{ width:36px; height:36px; margin:2px auto 4px; border-radius:10px; }
-  body.side-collapsed .bottom-nav .wx-ico img{ width:26px; height:26px; }
-  body.side-collapsed .bottom-nav .wx-temp{ font-size:1.05rem !important; font-weight:600; }
-
-  /* header only as tall as its text: the weather card is in the sidebar now */
+  /* header only as tall as its text: the weather is a chip in the top bar (Phase 1, below) */
   body[data-view="podroz"]:not(.tt-mode):not(.fav-mode):not(.explore-mode):not(.mytrips-mode):not(.trip-mode) .hero{ padding:30px 24px 104px; }
   body[data-view="podroz"]:not(.tt-mode):not(.fav-mode):not(.explore-mode):not(.mytrips-mode):not(.trip-mode) .hero h1{ font-size:clamp(2rem,3.2vw,2.9rem); }
   body[data-view="podroz"]:not(.tt-mode) main.shell > .search-box{ margin-top:-80px; }
@@ -618,7 +569,6 @@ body.trip-mode .hero-right{display:none !important}
   body[data-view="podroz"]:not(.tt-mode):not(.fav-mode):not(.explore-mode):not(.mytrips-mode):not(.trip-mode) #planResults:empty::before{ width:min(180px,50%); }
   body[data-view="podroz"]:not(.tt-mode):not(.fav-mode):not(.explore-mode):not(.mytrips-mode):not(.trip-mode) #planResults:empty::after{ padding-bottom:22px; }
   body[data-view="podroz"]:not(.tt-mode) main.shell{ padding-bottom:44px; }
-  .bottom-nav .wx-tip{ display:none; }
 }
 @media (min-width:1024px) and (prefers-reduced-motion:reduce){
   .bottom-nav a,.bottom-nav a::before{ transition:none; }
@@ -660,3 +610,105 @@ body.trip-mode .hero-right{display:none !important}
   .tp-tool-ic{width:36px; height:36px; border-radius:10px; font-size:1rem}
   .tp-tool-tx b{font-size:.86rem}
 }
+
+/* ================================================================
+   Desktop modernization, Phase 1 (docs/DESKTOP_MODERNIZATION.md): shell sizes, layout modes and shared pieces.
+   Everything here starts at 1024 px except the status label and the empty state, which look the same everywhere.
+
+   compact   1024-1439  top bar 60 px, sidebar 232 / 72 px, context panels open as drawers
+   standard  1440-1919  context panel docked next to the page, wider page padding
+   expanded  >= 1920    wider workspace (content limit 1600 px), wider context panel
+   ================================================================ */
+@media (min-width:1024px){
+  :root{ --pv-topbar-h: var(--pv-topbar-desktop,60px); }
+  .topbar-inner{ height:var(--pv-topbar-h); }
+  main.shell{ padding-left:var(--pv-page-pad,24px); padding-right:var(--pv-page-pad,24px); }
+
+}
+@media (min-width:1440px){
+  :root{ --pv-page-pad: 32px; }
+}
+@media (min-width:1920px){
+  :root{ --pv-content-max: 1600px; --pv-context-w: 360px; }
+  /* forms keep a readable width; the extra space is for side-by-side content (Phase 2 onwards) */
+  body[data-view="podroz"]:not(.tt-mode) main.shell > .search-box{ max-width:var(--pv-form-max,1360px); align-self:center; }
+  body[data-view="podroz"]:not(.tt-mode):not(.fav-mode):not(.explore-mode):not(.mytrips-mode):not(.trip-mode) .hero-inner{ max-width:var(--pv-form-max,1360px); }
+}
+
+/* ---- workspace grid: main column plus an optional context panel ----
+   <div class="pv-ws has-ctx"><div class="pv-ws-main">…</div><aside class="pv-ws-ctx" id="…" aria-label="…">…</aside></div>
+   phone and tablet: the panel follows the page; compact desktop: hidden, a [data-pv-ctx] button opens it as a drawer
+   (PVUI.context); from 1440 px: docked on the right and sticky under the top bar. */
+.pv-ws{ display:block; min-width:0; }
+.pv-ws-main{ min-width:0; }
+.pv-ws-ctx-btn{ display:none; }
+@media (min-width:1024px){
+  .pv-ws{ display:grid; grid-template-columns:minmax(0,1fr); gap:24px; align-items:start; }
+  .pv-ws-ctx{ display:none; }
+  .pv-ws.has-ctx .pv-ws-ctx-btn{ display:inline-flex; }
+}
+@media (min-width:1440px){
+  .pv-ws.has-ctx{ grid-template-columns:minmax(0,1fr) var(--pv-context-w,340px); }
+  .pv-ws-ctx{
+    display:flex; flex-direction:column; gap:16px; position:sticky; top:calc(var(--pv-topbar-h) + 16px);
+    max-height:calc(100dvh - var(--pv-topbar-h) - 32px); overflow:auto; overscroll-behavior:contain;
+  }
+  .pv-ws.has-ctx .pv-ws-ctx-btn{ display:none; }
+}
+.pv-ws-full{ max-width:none !important; }
+
+/* ---- status label: icon + words, colour only as a hint ---- */
+.pv-status{
+  display:inline-flex; align-items:center; gap:6px; min-height:24px; padding:2px 10px; border-radius:999px;
+  font-size:.8125rem; font-weight:700; line-height:1.2; white-space:nowrap;
+  color:var(--pv-st-ink); background:color-mix(in srgb,var(--pv-st) 12%,var(--bg-alt));
+  border:1px solid color-mix(in srgb,var(--pv-st) 30%,transparent);
+}
+.pv-status i{ color:var(--pv-st); font-size:.85em; }
+.pv-status-ok{ --pv-st:var(--success); --pv-st-ink:color-mix(in srgb,var(--success) 70%,var(--ink)); }
+.pv-status-warn{ --pv-st:var(--warning); --pv-st-ink:color-mix(in srgb,var(--warning) 55%,var(--ink)); }
+.pv-status-error{ --pv-st:var(--error); --pv-st-ink:color-mix(in srgb,var(--error) 70%,var(--ink)); }
+.pv-status-info{ --pv-st:var(--info); --pv-st-ink:color-mix(in srgb,var(--info) 70%,var(--ink)); }
+.pv-status-ai{ --pv-st:var(--gold); --pv-st-ink:var(--ink); }
+.pv-status-ai i{ color:color-mix(in srgb,var(--gold) 60%,var(--ink)); }
+.pv-status-muted{ --pv-st:var(--grey); --pv-st-ink:var(--ink-soft); }
+
+/* ---- empty state ---- */
+.pv-empty{ display:flex; flex-direction:column; align-items:center; gap:8px; padding:32px 16px; text-align:center; color:var(--ink-soft); }
+.pv-empty-art{ width:min(180px,50%); height:auto; }
+.pv-empty-ic{ display:grid; place-items:center; width:56px; height:56px; border-radius:16px; background:var(--soft); color:var(--red); font-size:1.4rem; }
+.pv-empty-title{ margin:4px 0 0; color:var(--ink); font-size:1rem; font-weight:800; }
+.pv-empty-text{ margin:0; max-width:52ch; font-size:.9rem; }
+.pv-empty-act{ margin-top:8px; }
+
+/* ---- weather in the top bar (desktop): a compact chip that opens the full card ---- */
+.wx-dock{ display:none; }
+@media (min-width:1024px){
+  .wx-dock{ position:relative; display:inline-flex; }
+  .wx-chip{
+    display:inline-flex; align-items:center; gap:6px; height:36px; padding:0 12px 0 6px; border-radius:999px;
+    border:1px solid rgba(255,255,255,.28); background:rgba(255,255,255,.08); color:#fff; font:inherit; font-size:.86rem; font-weight:700;
+  }
+  .wx-chip:hover{ background:rgba(255,255,255,.16); }
+  .wx-chip:focus-visible{ outline:2px solid var(--gold); outline-offset:2px; }
+  .wx-chip img{ width:26px; height:26px; }
+  .wx-chip .wx-chip-place{ max-width:140px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:500; opacity:.85; }
+  .wx-chip i{ font-size:.7rem; opacity:.8; transition:transform .15s; }
+  .wx-chip[aria-expanded="true"] i{ transform:rotate(180deg); }
+  .wx-dock .wx{
+    position:absolute; top:calc(100% + 10px); right:0; z-index:1030; width:300px; min-width:0 !important; max-width:none;
+    padding:16px !important; border:1px solid var(--line) !important; border-radius:16px; background:var(--bg-alt) !important;
+    color:var(--ink); box-shadow:var(--shadow-lift); backdrop-filter:none; -webkit-backdrop-filter:none; transform:none !important;
+  }
+  .wx-dock .wx[hidden]{ display:none !important; }
+  .wx-dock .wx .cd-label,.wx-dock .wx-desc small,.wx-dock .wx-hours small,.wx-dock .wx-err,.wx-dock .wx-pick-msg{ color:var(--ink-soft); }
+  .wx-dock .wx-temp{ font-size:2.2rem !important; color:var(--ink); }
+  .wx-dock .wx-desc{ color:var(--ink); }
+  .wx-dock .wx-hours{ display:flex; color:var(--ink); }
+  .wx-dock .wx-tip{ color:var(--ink-soft); }
+  .wx-dock .wx-here{ margin-top:10px; color:var(--ink); border-color:var(--line); }
+  .wx-dock .wx-pick input{ color:var(--ink); background:var(--bg-alt); border-color:var(--line); }
+  .wx-dock .wx-pick input::placeholder{ color:var(--ink-soft); opacity:1; }
+  .wx-dock .wx-pick button{ background:var(--navy); color:#fff; }
+}
+@media (min-width:1024px) and (prefers-reduced-motion:reduce){ .wx-chip i{ transition:none; } }

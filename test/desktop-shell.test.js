@@ -1,0 +1,85 @@
+"use strict";
+// Desktop modernization, Phase 1 (docs/DESKTOP_MODERNIZATION.md): palette, layout modes, shell sizes and the shared
+// status label, empty state and context panel. Layout itself is checked in a browser (scripts/check-layout.mjs).
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+
+const read = (file) => fs.readFileSync(path.join(__dirname, "..", file), "utf8");
+const tokens = read("assets/onward/css/tokens.css");
+const shell = read("assets/app.shell.css");
+function loadPVUI(lang = "pl") {
+  const context = { document: { documentElement: { lang } } };
+  vm.runInNewContext(read("assets/app.ui.js"), context);
+  return context.PVUI;
+}
+
+test("the Podavo palette stays as it was (the brief's hex values were not adopted)", () => {
+  for (const [name, hex] of [["navy", "#173B70"], ["blue", "#2878D0"], ["amber", "#F2B84B"], ["background", "#F4F7FB"], ["border", "#E2E9F2"]]) {
+    assert.match(tokens, new RegExp(`--onward-${name}: ${hex};`), name);
+  }
+  assert.match(read("assets/app.css"), /--success:#199B70; --warning:#E9A23B; --error:#DC5555;/);
+});
+
+test("shadows are two light steps instead of large soft ones", () => {
+  assert.match(tokens, /--pv-shadow-1: /);
+  assert.match(read("assets/app.css"), /--shadow-soft:var\(--pv-shadow-1,/);
+});
+
+test("five layout modes, with the expanded one from 1920 px", () => {
+  assert.match(tokens, /--pv-bp-expanded: 1920px;/);
+  assert.match(tokens, /expanded\s+>= 1920/);
+  assert.match(shell, /@media \(min-width:1440px\)\{\s*:root\{ --pv-page-pad: 32px; \}/);
+  assert.match(shell, /@media \(min-width:1920px\)\{\s*:root\{ --pv-content-max: 1600px;/);
+  assert.match(read("scripts/check-layout.mjs"), /WIDTHS = \[320, 390, 768, 1024, 1366, 1440, 1920, 2560\]/);
+});
+
+test("desktop shell sizes: top bar 60 px, sidebar 232 px, collapsed 72 px, drawer 380-480 px", () => {
+  assert.match(tokens, /--pv-topbar-desktop: 60px;/);
+  assert.match(shell, /--pv-side-w: 232px;/);
+  assert.match(shell, /--pv-side-w-collapsed: 72px;/);
+  assert.match(shell, /:root\{ --pv-topbar-h: var\(--pv-topbar-desktop,60px\); \}/);
+  assert.match(tokens, /--pv-drawer-w: clamp\(380px, 32vw, 480px\);/);
+  assert.match(shell, /width:var\(--pv-drawer-w,/);
+  // the phone keeps its 56 px top bar
+  assert.match(shell, /^\s*--pv-topbar-h: 56px;/m);
+});
+
+test("context panel: follows the page on phones, a drawer on compact desktop, docked from 1440 px", () => {
+  assert.match(shell, /@media \(min-width:1024px\)\{\s*\.pv-ws\{ display:grid;[\s\S]*?\.pv-ws-ctx\{ display:none; \}/);
+  assert.match(shell, /@media \(min-width:1440px\)\{\s*\.pv-ws\.has-ctx\{ grid-template-columns:minmax\(0,1fr\) var\(--pv-context-w,340px\); \}/);
+  const ui = read("assets/app.ui.js");
+  assert.match(ui, /data-pv-ctx/);
+  assert.match(ui, /onClose\(\)\{ nodes\.forEach\(n=>aside\.appendChild\(n\)\)/, "the panel's nodes go back when the drawer closes");
+});
+
+test("status label carries an icon and words, so state never depends on colour alone", () => {
+  const PVUI = loadPVUI();
+  const ok = PVUI.status("ok", "Potwierdzone");
+  assert.match(ok, /class="pv-status pv-status-ok"/);
+  assert.match(ok, /fa-circle-check/);
+  assert.match(ok, /<span>Potwierdzone<\/span>/);
+  assert.match(PVUI.status("nope", "<b>x</b>"), /pv-status-info[\s\S]*&lt;b&gt;x&lt;\/b&gt;/);
+  assert.match(PVUI.status("ai", "Propozycja AI"), /pv-status-ai[\s\S]*fa-wand-magic-sparkles/);
+  for (const k of ["ok", "warn", "error", "info", "ai", "muted"]) assert.match(shell, new RegExp(`\\.pv-status-${k}\\{`));
+});
+
+test("empty state: illustration or icon, title, text and an optional action", () => {
+  const PVUI = loadPVUI();
+  const html = PVUI.empty({ img: "/assets/onward/illustrations/x.svg", title: "Brak podróży", text: "Zaplanuj pierwszą.", action: '<a href="/plan">Planuj</a>' });
+  assert.match(html, /<img class="pv-empty-art" src="\/assets\/onward\/illustrations\/x.svg" alt="" aria-hidden="true" loading="lazy">/);
+  assert.match(html, /pv-empty-title">Brak podróży</);
+  assert.match(html, /pv-empty-act"><a href="\/plan">Planuj<\/a>/);
+  assert.doesNotMatch(PVUI.empty({ title: "x" }), /pv-empty-text|pv-empty-act|<img/);
+});
+
+test("weather is a compact chip in the desktop top bar that opens the full card", () => {
+  const js = read("assets/app.js");
+  assert.match(js, /dock\.className='wx-dock'/);
+  assert.match(js, /class="wx-chip" id="wxChip" aria-expanded="false" aria-controls="wx"/);
+  assert.match(js, /matchMedia\('\(min-width:1024px\)'\)/);
+  assert.doesNotMatch(shell, /\.bottom-nav \.wx\b/, "the sidebar no longer holds the weather card");
+  assert.match(shell, /\.wx-dock\{ display:none; \}/, "phones keep the weather card in the header");
+});

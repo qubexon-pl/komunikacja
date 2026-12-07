@@ -156,5 +156,37 @@
       + `</nav>`;
   }
 
-  root.PVUI={sheet:{open, html:sheetHtml}, layer:{enter, leave, isOpen}, stepper, nextFocus, sheetHtml, FOCUSABLE};
+  /* ---------- shared status and empty state (desktop modernization, Phase 1) ----------
+     status(kind, text): a small label with an icon and words, so state never depends on colour alone.
+       kinds: ok (green), warn (amber), error (red), info (blue), ai (gold, AI help only), muted (grey).
+     empty({icon, img, title, text, action}): one empty state for every page; action is ready HTML (a button or link). */
+  const STATUS_ICON={ok:'circle-check', warn:'triangle-exclamation', error:'circle-exclamation', info:'circle-info', ai:'wand-magic-sparkles', muted:'circle-minus'};
+  function status(kind, text, {icon}={}){
+    const k=STATUS_ICON[kind]?kind:'info';
+    return `<span class="pv-status pv-status-${k}"><i class="fa-solid fa-${esc(icon||STATUS_ICON[k])}" aria-hidden="true"></i><span>${esc(text)}</span></span>`;
+  }
+  function empty({icon, img, title, text, action}={}){
+    const art=img?`<img class="pv-empty-art" src="${esc(img)}" alt="" aria-hidden="true" loading="lazy">`
+      :icon?`<span class="pv-empty-ic" aria-hidden="true"><i class="fa-solid fa-${esc(icon)}"></i></span>`:'';
+    return `<div class="pv-empty">${art}${title?`<p class="pv-empty-title">${esc(title)}</p>`:''}${text?`<p class="pv-empty-text">${esc(text)}</p>`:''}${action?`<div class="pv-empty-act">${action}</div>`:''}</div>`;
+  }
+
+  /* ---------- context panel (Phase 1): <aside class="pv-ws-ctx"> inside <div class="pv-ws has-ctx"> ----------
+     From 1440 px the panel stands next to the page (CSS only). Below that, a button with data-pv-ctx="<aside id>"
+     opens the same nodes in a sheet (a right-hand drawer on desktop) and puts them back when it closes, so the
+     panel's listeners, scroll position and filters survive and nothing is rendered or fetched twice. */
+  function openContext(aside, title){
+    const d=doc(); if(typeof aside==='string') aside=d.getElementById(aside);
+    if(!aside) return null;
+    const mark=d.createComment('pv-ctx'), nodes=[...aside.childNodes];
+    const h=open({title:title||aside.getAttribute('aria-label')||'', html:'', onClose(){ nodes.forEach(n=>aside.appendChild(n)); mark.remove(); }});
+    aside.appendChild(mark); nodes.forEach(n=>h.body.appendChild(n));
+    return h;
+  }
+  root.document?.addEventListener?.('click', e=>{
+    const b=e.target.closest?.('[data-pv-ctx]'); if(!b) return;
+    e.preventDefault(); openContext(b.getAttribute('data-pv-ctx'), b.getAttribute('data-pv-ctx-title')||'');
+  });
+
+  root.PVUI={sheet:{open, html:sheetHtml}, layer:{enter, leave, isOpen}, context:{open:openContext}, stepper, status, empty, nextFocus, sheetHtml, FOCUSABLE};
 })(typeof window!=='undefined'?window:this);

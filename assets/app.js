@@ -11289,18 +11289,34 @@ document.addEventListener('keydown', e=>{ if(e.key==='Escape' && WX.whyOpen){ se
 addEventListener('scroll', ()=>{ if(WX.whyOpen) setWxAlert(false); }, {passive:true});
 addEventListener('resize', ()=>{ if(WX.whyOpen) setWxAlert(true); });
 document.getElementById('wx')?.addEventListener('submit', e=>{ if(e.target.id!=='wxPick') return; e.preventDefault(); weatherPick(e.target.q.value); });
-// Na komputerze (od 1024 px) karta pogody stoi na dole lewego panelu, pod linkami; nagłówek planera jest wtedy niższy.
-// Poniżej wraca do nagłówka. Ten sam element, więc obsługa kliknięć i renderWeather() działają w obu miejscach.
+// Na komputerze (od 1024 px) pogoda to mały przycisk w górnym pasku (ikona, temperatura, miejsce), który rozwija pełną
+// kartę pod sobą (docs/DESKTOP_MODERNIZATION.md, faza 1). Poniżej karta wraca do nagłówka. Ten sam element #wx,
+// więc obsługa kliknięć i renderWeather() działają w obu miejscach; przycisk czyta tylko to, co karta już pokazuje.
 (function weatherPlace(){
-  const wx=document.getElementById('wx'), nav=document.getElementById('sideNav'), toggle=document.getElementById('sideToggle'), home=wx?.parentElement;
-  if(!wx || !nav || !toggle || !home) return;
-  const mq=matchMedia('(min-width:1024px)');
+  const wx=document.getElementById('wx'), links=document.querySelector('.topbar .nav-links'), home=wx?.parentElement;
+  if(!wx || !links || !home) return;
+  const dock=document.createElement('div'); dock.className='wx-dock';
+  dock.innerHTML=`<button type="button" class="wx-chip" id="wxChip" aria-expanded="false" aria-controls="wx"></button>`;
+  links.insertBefore(dock, document.getElementById('tourHelp')||links.firstChild);
+  const chip=dock.firstElementChild, mq=matchMedia('(min-width:1024px)');
+  const sync=()=>{
+    const img=wx.querySelector('.wx-ico img'), temp=wx.querySelector('.wx-temp')?.textContent||'', place=weatherTitle().replace(/<[^>]*>/g,'').replace(/^(Pogoda: |Weather: )/,'');
+    chip.innerHTML=`${img?`<img src="${esc(img.getAttribute('src'))}" alt="" aria-hidden="true" width="26" height="26">`:'<i class="fa-solid fa-cloud-sun" aria-hidden="true"></i>'}`
+      +`${temp?`<span>${esc(temp)}</span>`:''}<span class="wx-chip-place">${place}</span><i class="fa-solid fa-chevron-down" aria-hidden="true"></i>`;
+    chip.setAttribute('aria-label', `${L2('Pogoda','Weather')}: ${chip.textContent.trim()}`);
+    dock.hidden=wx.classList.contains('d-none');
+  };
+  const setOpen=open=>{ chip.setAttribute('aria-expanded', String(open)); if(mq.matches) wx.hidden=!open; if(!open && WX.whyOpen) setWxAlert(false); };
+  chip.addEventListener('click', ()=>setOpen(chip.getAttribute('aria-expanded')!=='true'));
+  document.addEventListener('click', e=>{ if(chip.getAttribute('aria-expanded')==='true' && !e.target.closest('.wx-dock, #wxAlertPop')) setOpen(false); });
+  document.addEventListener('keydown', e=>{ if(e.key==='Escape' && chip.getAttribute('aria-expanded')==='true' && !WX.whyOpen){ setOpen(false); chip.focus(); } });
+  new MutationObserver(sync).observe(wx, {childList:true, subtree:true, attributes:true, attributeFilter:['class']});
   const place=()=>{
-    if(mq.matches){ if(wx.parentElement!==nav){ nav.insertBefore(wx, toggle); wx.setAttribute('role','region'); wx.setAttribute('aria-label', L2('Pogoda','Weather')); } }
-    else if(wx.parentElement!==home){ home.prepend(wx); wx.removeAttribute('role'); wx.removeAttribute('aria-label'); }
+    if(mq.matches){ if(wx.parentElement!==dock){ dock.appendChild(wx); wx.setAttribute('role','region'); wx.setAttribute('aria-label', L2('Pogoda','Weather')); } wx.hidden=chip.getAttribute('aria-expanded')!=='true'; }
+    else { if(wx.parentElement!==home){ home.prepend(wx); wx.removeAttribute('role'); wx.removeAttribute('aria-label'); } wx.hidden=false; setOpen(false); }
     if(WX.whyOpen) setWxAlert(true);
   };
-  mq.addEventListener?.('change', place); place();
+  mq.addEventListener?.('change', place); place(); sync();
 })();
 function weatherBoot(){ clearInterval(WX.timer); renderWeather(); if(CFG.weather===false) return; weatherTick(); WX.timer=setInterval(()=>{ if(!document.hidden) weatherTick(); }, 45*60*1000); }
 
