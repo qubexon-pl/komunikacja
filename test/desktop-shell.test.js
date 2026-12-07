@@ -126,3 +126,48 @@ test("cards do not change their border colour on hover", () => {
 test("Ulubione cards fill the row and the row is centred", () => {
   assert.match(shell, /\.fav-grid\{ display:flex; flex-wrap:wrap; justify-content:center; \}/);
 });
+
+// Phase 2b: search results.
+function loadCompare() {
+  const app = read("assets/app.js");
+  const src = app.slice(app.indexOf("function compareModes("), app.indexOf("function renderStage("));
+  const context = {
+    L2: (pl) => pl, esc: (s) => String(s), fmtDuration: (m) => `${Math.round(m)} min`, walkMinutes: (km) => km * 12,
+    wantsFlights: (P) => P.km >= 300, railFare: () => 40, railParts: (r) => [r], fuelCost: (km) => Math.round(km * 0.42),
+    ROAD_FACTOR: 1.25, CAR_KMH: 70, MODE_COLOR: { bus: "#E11D48", train: "#7C3AED", plane: "#0284C7", car: "#EA580C", walk: "#16A34A", other: "#64748B" },
+  };
+  vm.runInNewContext(`${src}; this.compareModes = compareModes;`, context);
+  return context.compareModes;
+}
+
+test("search results compare the transport modes that have results, from the figures already known", () => {
+  const compare = loadCompare();
+  const none = { transit: [], rail: [], flights: [], modes: [] };
+  // one mode alone: nothing to compare
+  assert.equal(compare({ km: 150, driving: { km: 180, minutes: 150 } }, { ...none, modes: ["car"] }), "");
+  const html = compare({ km: 150, driving: { km: 180, minutes: 150 } }, { ...none, modes: ["car", "rail"], rail: [{ leave: 0, doorArr: 120 * 60 }] });
+  assert.match(html, /data-cmp-sec="train"[\s\S]*ok\. 120 min[\s\S]*ok\. 40 zł/);
+  assert.match(html, /data-cmp-sec="car"[\s\S]*ok\. 150 min[\s\S]*ok\. 76 zł/);
+  assert.match(html, /data-cmp-sec="train">[\s\S]*?Najszybciej[\s\S]*?Najtaniej/);
+  // flights: the price includes the airport transfer, and flight time alone is never called the fastest
+  const fly = compare({ km: 1800, driving: { km: 2260, minutes: 1900 } }, { ...none, modes: ["car"], flights: [{ totalPln: 305, durationMin: 165 }, { totalPln: 420, durationMin: 160 }] });
+  assert.match(fly, /data-cmp-sec="plane"[\s\S]*sam lot[\s\S]*z dojazdem na lotnisko[\s\S]*od 305 zł/);
+  assert.doesNotMatch(fly, /Najszybciej/);
+  // a missing figure shows a dash, never an invented one
+  assert.match(compare({ km: 1800, driving: null }, { ...none, modes: ["car"], flights: [{ totalPln: 0 }] }), /data-cmp-sec="plane"[\s\S]*?—[\s\S]*?—/);
+  // shown from 768 px; phones keep the list
+  assert.match(shell, /\.cmp-modes\{ display:none; \}/);
+  assert.match(shell, /@media \(min-width:768px\)\{\s*\.cmp-modes\{ display:block;/);
+});
+
+test("after a search the planner folds into a one-line summary on desktop, with a button to change it", () => {
+  const app = read("assets/app.js");
+  const html = read("index.html");
+  assert.match(html, /<div class="search-box only-plan">\s*<div class="pv-sum" id="planSum"[^>]*hidden><\/div>/);
+  assert.match(app, /function updateBanner\(\)\{[\s\S]*?renderPlanSum\(\);\n\}/, "the summary follows the results header");
+  assert.match(app, /data-sum-edit[\s\S]*S\.sumOpen=true; renderPlanSum\(\)/);
+  assert.match(app, /getElementById\('planForm'\)\?\.addEventListener\('submit', \(\)=>\{ S\.sumOpen=false; \}, true\)/, "a new search folds the form again");
+  const desktop = shell.slice(shell.indexOf("Search results (Phase 2b)"));
+  assert.match(desktop, /@media \(min-width:1024px\)\{\s*body\.pv-sum-on\[data-view="podroz"\] \.search-box > \.trip-tabs/);
+  assert.match(desktop, /\.search-box > #planForm,[\s\S]*\.search-box > \.trip-options\{ display:none !important; \}/);
+});

@@ -799,3 +799,47 @@ body.trip-mode .hero-right{display:none !important}
   .fav-grid{ display:flex; flex-wrap:wrap; justify-content:center; }
   .fav-grid > *{ flex:1 1 320px; min-width:0; max-width:460px; }
 }
+
+/* ================================================================
+   Search results (Phase 2b): compact search summary and transport comparison.
+   The summary replaces the full form after a search from 1024 px; "Zmień wyszukiwanie" opens the form again.
+   The comparison row shows from 768 px; phones keep the plain list of results.
+   ================================================================ */
+.pv-sum{ display:none; }
+.cmp-modes{ display:none; }
+.trip-sec{ scroll-margin-top:calc(var(--pv-topbar-h,56px) + 16px); }
+@media (min-width:1024px){
+  body.pv-sum-on[data-view="podroz"] .search-box > .trip-tabs,
+  body.pv-sum-on[data-view="podroz"] .search-box > #planForm,
+  body.pv-sum-on[data-view="podroz"] .search-box > #plStops,
+  body.pv-sum-on[data-view="podroz"] .search-box > .trip-options{ display:none !important; }
+  body.pv-sum-on[data-view="podroz"] .search-box > .pv-sum:not([hidden]){ display:flex; }
+  .pv-sum{ flex-wrap:wrap; align-items:center; gap:8px 18px; padding:2px 2px; }
+  .pv-sum-route{ flex:1 1 auto; min-width:0; font-size:1.125rem; color:var(--ink); }
+  .pv-sum-route i{ margin-right:4px; color:var(--red); }
+  .pv-sum-item{ display:inline-flex; align-items:center; gap:6px; font-size:.9rem; color:var(--ink-soft); white-space:nowrap; }
+  .pv-sum-item i{ color:var(--ink-soft); }
+  .pv-sum-edit{ display:inline-flex; align-items:center; gap:8px; margin-left:auto; padding:9px 16px; border:1px solid var(--line); border-radius:999px;
+    background:var(--bg-alt); color:var(--red); font:inherit; font-size:.9rem; font-weight:700; }
+  .pv-sum-edit:hover{ background:var(--soft); }
+  .pv-sum-edit:focus-visible{ outline:2px solid var(--red); outline-offset:2px; }
+}
+@media (min-width:768px){
+  .cmp-modes{ display:block; margin:14px 0 18px; }
+  .cmp-list{ list-style:none; margin:0; padding:0; display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:12px; }
+  .cmp-card{ display:flex; flex-direction:column; gap:6px; width:100%; height:100%; padding:14px 16px 12px; text-align:left; font:inherit; color:var(--ink);
+    border:1px solid var(--line); border-radius:var(--pv-radius-md,16px); background:var(--bg-alt); box-shadow:var(--shadow-soft); transition:box-shadow .15s; }
+  .cmp-card:hover{ box-shadow:var(--shadow-lift); }
+  .cmp-card:focus-visible{ outline:2px solid var(--red); outline-offset:2px; }
+  .cmp-head{ display:flex; flex-wrap:wrap; align-items:center; gap:6px 8px; margin-bottom:2px; }
+  .cmp-head b{ font-size:1rem; }
+  .cmp-tag{ padding:2px 8px; border-radius:999px; font-size:.7rem; font-weight:700; }
+  .cmp-tag.is-fast{ background:color-mix(in srgb,var(--blue,#2878D0) 14%,transparent); color:var(--blue,#2878D0); }
+  .cmp-tag.is-cheap{ background:color-mix(in srgb,#16A34A 14%,transparent); color:#15803D; }
+  .cmp-row{ display:flex; justify-content:space-between; align-items:baseline; gap:8px; font-size:.85rem; }
+  .cmp-k{ color:var(--ink-soft); }
+  .cmp-k small{ font-size:.72rem; }
+  .cmp-v{ font-weight:800; color:var(--ink); white-space:nowrap; }
+  .cmp-go{ margin-top:auto; padding-top:6px; font-size:.78rem; font-weight:700; color:var(--red); }
+}
+@media (prefers-reduced-motion:reduce){ .cmp-card{ transition:none; } }
