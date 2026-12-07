@@ -765,7 +765,7 @@ body.trip-mode .hero-right{display:none !important}
   .ph-cards{ list-style:none; margin:0; padding:0; display:grid; grid-template-columns:repeat(auto-fill,minmax(210px,1fr)); gap:12px; }
   .ph-card-btn{ display:flex; flex-direction:column; width:100%; height:100%; padding:0; overflow:hidden; text-align:left; font:inherit; color:inherit;
     border:1px solid var(--line); border-radius:14px; background:var(--bg-alt); transition:border-color .15s, box-shadow .15s; }
-  .ph-card-btn:hover{ border-color:color-mix(in srgb,var(--red) 45%,var(--line)); box-shadow:var(--shadow-lift); }
+  .ph-card-btn:hover{ box-shadow:var(--shadow-lift); }
   .ph-card-btn:focus-visible{ outline:2px solid var(--red); outline-offset:2px; }
   .ph-art{ display:grid; place-items:center; height:96px; background:linear-gradient(180deg,#F8E2BE,#F2D2A2) center bottom / cover no-repeat; color:var(--navy); font-size:1.4rem; }
   .ph-body{ display:flex; flex-direction:column; gap:3px; padding:10px 12px 12px; flex:1 1 auto; }
