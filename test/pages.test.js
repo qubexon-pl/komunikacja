@@ -22,7 +22,7 @@ function loadSubpage({ city = null } = {}) {
     FAV_TITLES: { all: "Ulubione" }, EXPLORE: { summary: "" },
     document: { getElementById: el, body: { classList: { toggle() {} } }, title: "" },
     location: { pathname: "/destinations", search: "", hash: "" }, history: { replaceState: (a, b, url) => { page.url = url; } },
-    setHeroTitle: (t) => { page.title = t; }, updateBanner: () => { page.banner = context.S.sub; },
+    setHeroTitle: (t) => { page.title = t; }, updateBanner: () => { page.banner = context.S.sub; }, renderPlanHome: () => {},
     pageUrl: (view, sub) => `${view}/${sub}`, findTrip: () => null, tripLead: () => "",
     syncNav() {}, renumberSections() {}, renderBoard() {}, renderTimetable() {}, renderFavorites() {}, renderMyTrips() {},
     renderTripPage() {}, stopVehicles() {}, setTimeout() {}, renderEditBadge() {},
