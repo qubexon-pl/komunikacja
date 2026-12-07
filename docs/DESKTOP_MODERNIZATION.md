@@ -67,3 +67,14 @@ Each price card says one way or return and per person, and each row of cards say
 - **Compact search summary** (from 1024 px). After a search, the planner folds into one line: route, date, one way or return, people, transport modes, and **Zmień wyszukiwanie**, which opens the full form again. A new search folds it again. `renderPlanSum()` runs from `updateBanner()`, so the summary follows the "Wyniki wyszukiwania" header and clears with Resetuj. Multi-stop trips and phones keep the full form.
 - **Transport comparison** (from 768 px). `compareModes(P,R)` adds one card per mode that has results: walk, bus, train, plane and car. Each card shows the time and cost already computed: train ticket estimate, flight price including the airport transfer, and car fuel. A missing figure shows "—". "Najszybciej" compares door-to-door times only, so flight time alone never wins it. Clicking a card scrolls to that mode's results. The row hides when only one mode has results, and at flight steps 2 and later.
 - The flight cost panel ("Lotniska", "Koszt lotów") already sat to the right of the flight list, so the flight step kept it.
+
+## Phase 2c: Kierunki map workspace
+
+The workspace was already in place: the toolbar (search, airlines, departure airports), the list on the left, the map, and the destination card. Selecting on the map or in the list already marked both. This phase adds:
+
+- **Price limit** ("Cena do": any, 100, 200, 300, 500 or 800 zł) in the list header. It filters the list and the map markers and is remembered between visits. A destination with no stored fare never passes a limit, so nothing is shown at a price we don't have.
+- **List and map in sync, both ways:** a destination picked on the map scrolls the list (only the list) to its row, and pointing at a row, or focusing it with the keyboard, highlights its marker.
+- **Fits the screen** (from 992 px): the list and the map share one height, `clamp(460px, 100vh − 380px, 860px)`, so the workspace and the map controls are visible without scrolling the page.
+- **Destination card:** while it is open, the map style switch and the hint step aside. On a long card, "Zaplanuj podróż" stays in view at the bottom.
+
+Not done here: filters for temperature and trip length. The map's route data has no weather or stay length; the "Lista z cenami" view already filters by stay length. Airport alias normalisation is a server change and gets its own PR.

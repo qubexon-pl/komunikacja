@@ -4845,7 +4845,9 @@ const ASK_RESULTS={
 /* ---------- Sprawdź kierunki: mapa świata z liniami lotów ---------- */
 // Łuki z lotnisk w pobliżu do wszystkich kierunków z listy połączeń linii: Ryanair na żółto, Wizz Air na fioletowo.
 // Kliknięcie kierunku wpisuje go w „Dokąd?”.
-const EXPLORE={markers:new Map(), map:null, layer:null, from:null, airlines:new Set(['RYANAIR','WIZZ']), hidden:new Set(), removed:new Set(), open:store('rzbus.explore.open')!==false, drawn:'', style:store('podavo.explore.style')||'podavo', tiles:null, dests:new Map(), bounds:[], sel:null, summary:''};
+const EXPLORE={markers:new Map(), map:null, layer:null, from:null, airlines:new Set(['RYANAIR','WIZZ']), hidden:new Set(), removed:new Set(), open:store('rzbus.explore.open')!==false, drawn:'', style:store('podavo.explore.style')||'podavo', tiles:null, dests:new Map(), bounds:[], sel:null, summary:'', max:+store('podavo.explore.max')||0};
+// Górna granica ceny na mapie kierunków (0 = dowolna). Kierunek bez zapisanej ceny nie spełnia żadnej granicy.
+const EXPLORE_MAX=[0,100,200,300,500,800];
 const EXPLORE_COLORS={RYANAIR:'#F7C948', WIZZ:'#B04AE0'};
 function exploreAirports(){ return new Map((FL.data?.airports||[]).filter(a=>a.lat!=null&&a.lon!=null).map(a=>[a.code,a])); }
 // Punkt startu: miejsce z „Skąd?” zaplanowanej podróży, a bez niego Rzeszów.
@@ -4952,7 +4954,15 @@ function closeExploreCard(){
   exploreRoutes(null);
 }
 function exploreMark(code){ EXPLORE.markers.forEach((el,codes)=>el.classList.toggle('is-selected', !!code && codes.includes(code))); }
-function exploreListMark(){ document.querySelectorAll('#exploreList [data-explore-dest]').forEach(b=>b.classList.toggle('on', b.dataset.exploreDest===EXPLORE.sel)); }
+function exploreListMark(){
+  document.querySelectorAll('#exploreList [data-explore-dest]').forEach(b=>b.classList.toggle('on', b.dataset.exploreDest===EXPLORE.sel));
+  // Kierunek wybrany na mapie przewija listę do siebie (tylko samą listę, nie stronę).
+  const box=document.getElementById('exploreList'), el=box?.querySelector('[data-explore-dest].on'); if(!el || box.scrollHeight<=box.clientHeight) return;
+  const r=el.getBoundingClientRect(), b=box.getBoundingClientRect();
+  if(r.top<b.top+48 || r.bottom>b.bottom) box.scrollTop+=r.top-b.top-(b.height-r.height)/2;
+}
+// Najechanie na kierunek z listy (albo fokus klawiatury) podświetla jego znacznik na mapie.
+function exploreHover(code){ EXPLORE.markers.forEach((el,codes)=>el.classList.toggle('is-hover', !!code && codes.includes(code))); }
 // Trasy rysujemy tylko dla wybranego kierunku albo lotniska wylotu, bez animacji, a nie całą sieć naraz.
 function exploreRoutes(focus){
   const g=EXPLORE.routes; EXPLORE.focus=focus||null; if(!g) return; g.clearLayers(); if(!focus) return;
@@ -5000,6 +5010,7 @@ function exploreViewport(){
   const m=EXPLORE.map; if(!m || !EXPLORE.dots) return;
   const seen=m.getBounds(), near=seen.pad(0.25), shown=[], cells=new Map(), z=m.getZoom();
   for(const d of EXPLORE.dests.values()){
+    if(EXPLORE.max && !(d.price!=null && d.price<=EXPLORE.max)) continue;
     const at=L.latLng(d.airport.lat,d.airport.lon); if(!near.contains(at)) continue;
     if(seen.contains(at)) shown.push(d);
     const p=m.project(at, z), k=Math.floor(p.x/EXPLORE_CELL)+':'+Math.floor(p.y/EXPLORE_CELL);
@@ -5015,13 +5026,13 @@ function renderExploreList(shown){
   const n=shown.length, list=shown.sort((x,y)=>(x.price??1e9)-(y.price??1e9) || natSort(x.airport.city||'',y.airport.city||'')).slice(0,EXPLORE_LIST_MAX);
   box.classList.toggle('open', !!EXPLORE.sheet);
   box.innerHTML=`<button type="button" class="el-head" data-explore-sheet aria-expanded="${!!EXPLORE.sheet}"><span class="el-grip" aria-hidden="true"></span><span><b>${n}</b> ${esc(L2(plural(n,'kierunek','kierunki','kierunków'), n===1?'destination':'destinations'))} <small>${esc(L2('w widoku mapy','in the map view'))}</small></span><i class="fa-solid fa-chevron-up el-chev" aria-hidden="true"></i></button>
-    <div class="el-legend">${[...EXPLORE.airlines].map(x=>`<span><i style="background:${EXPLORE_COLORS[x]}" aria-hidden="true"></i>${esc(AIRLINES[x]?.name||x)}</span>`).join('')}<span><i style="background:#24a690" aria-hidden="true"></i>${esc(L2('lotnisko wylotu','departure airport'))}</span></div>
+    <div class="el-legend">${[...EXPLORE.airlines].map(x=>`<span><i style="background:${EXPLORE_COLORS[x]}" aria-hidden="true"></i>${esc(AIRLINES[x]?.name||x)}</span>`).join('')}<span><i style="background:#24a690" aria-hidden="true"></i>${esc(L2('lotnisko wylotu','departure airport'))}</span><label class="el-max"><span>${esc(L2('Cena do','Price up to'))}</span><select data-explore-max aria-label="${esc(L2('Cena do','Price up to'))}">${EXPLORE_MAX.map(v=>`<option value="${v}" ${v===EXPLORE.max?'selected':''}>${v?v+' zł':esc(L2('dowolna','any'))}</option>`).join('')}</select></label></div>
     <ol class="el-items">${list.map(d=>`<li><button type="button" class="el-item ${EXPLORE.sel===d.airport.code?'on':''}" data-explore-dest="${esc(d.airport.code)}">
       <span class="el-dots" aria-hidden="true">${[...d.airlines].map(x=>`<i style="background:${EXPLORE_COLORS[x]}"></i>`).join('')}</span>
       <span class="el-name"><b>${esc(d.airport.city)}</b><small>${esc(d.airport.country||'')} · ${esc(L2('z','from'))} ${esc([...d.from].join(', '))}</small></span>
       ${d.price!=null?`<span class="el-price"><small>${esc(L2('od','from'))}</small> <b>${d.price} zł</b></span>`:''}</button></li>`).join('')}</ol>
     ${n>EXPLORE_LIST_MAX?`<p class="el-more">${esc(L2(`i ${n-EXPLORE_LIST_MAX} więcej. Przybliż mapę, aby je zobaczyć.`,`and ${n-EXPLORE_LIST_MAX} more. Zoom in to see them.`))}</p>`:''}
-    ${!n?`<p class="el-more">${esc(L2('Brak kierunków w tym obszarze. Oddal mapę.','No destinations in this area. Zoom out.'))}</p>`:''}`;
+    ${!n?`<p class="el-more">${esc(EXPLORE.max?L2(`Brak kierunków do ${EXPLORE.max} zł w tym obszarze. Oddal mapę albo podnieś cenę.`,`No destinations up to ${EXPLORE.max} zł in this area. Zoom out or raise the price.`):L2('Brak kierunków w tym obszarze. Oddal mapę.','No destinations in this area. Zoom out.'))}</p>`:''}`;
 }
 function ensureExploreMap(){
   if(EXPLORE.map) return EXPLORE.map;
@@ -11610,3 +11621,12 @@ document.getElementById('planResults')?.addEventListener('click', e=>{
   const sec=b.closest('.trip-stage, #planResults')?.querySelector(`.trip-sec[data-sec="${b.dataset.cmpSec}"]`);
   if(sec){ sec.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth', block:'start'}); }
 });
+// Kierunki (Phase 2c): granica ceny, podświetlenie znacznika z listy.
+document.getElementById('exploreList')?.addEventListener('change', e=>{
+  const sel=e.target.closest('[data-explore-max]'); if(!sel) return;
+  EXPLORE.max=+sel.value||0; store('podavo.explore.max', EXPLORE.max);
+  if(EXPLORE.sel && EXPLORE.max && !(EXPLORE.dests.get(EXPLORE.sel)?.price<=EXPLORE.max)) closeExploreCard();
+  exploreViewport(); document.querySelector('#exploreList [data-explore-max]')?.focus();
+});
+for(const [ev,on] of [['mouseover',true],['focusin',true],['mouseout',false],['focusout',false]])
+  document.getElementById('exploreList')?.addEventListener(ev, e=>{ const b=e.target.closest('[data-explore-dest]'); if(b) exploreHover(on?b.dataset.exploreDest:null); });
