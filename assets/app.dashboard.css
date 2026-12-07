@@ -223,6 +223,7 @@ body.pv-trip-dash > .hero{display:none}
 .dash-readiness li+li{border-top:1px solid var(--card-border, #e9eef5)}
 .dash-readiness button{width:100%; display:grid; grid-template-columns:22px 1fr auto; align-items:center; gap:10px; min-height:44px; padding:6px 12px; border:0; background:none; color:var(--ink); font-size:.86rem; text-align:left; cursor:pointer}
 .dash-readiness button>i{color:var(--pv-accent); text-align:center} .dash-readiness small{color:var(--ink-soft)}
-@media (min-width:700px){ .mt-grid{grid-template-columns:repeat(auto-fill, minmax(300px, 380px))} }
+/* trip cards: as many columns as fit, the row centred (no blank strip on the right of wide screens) */
+@media (min-width:700px){ .mt-grid{display:flex; flex-wrap:wrap; justify-content:center} .mt-grid > *{flex:1 1 300px; min-width:0; max-width:420px} }
 @media (max-width:420px){ .mt-row{grid-template-columns:44px 1fr auto auto} .mt-row img{width:44px; height:44px} .mt-rowcd{display:none} }
 .dash-chip.is-static{cursor:default}

@@ -721,3 +721,18 @@ body.trip-mode .hero-right{display:none !important}
   body.explore-mode #explore > .disc-modes{ grid-column:1; grid-row:1; margin:0; align-self:center; }
   body.explore-mode #explore > .explore-head{ grid-column:2; grid-row:1; }
 }
+
+/* Kierunki (tablet and desktop): the destination card scrolls inside the map and stays above the map's
+   attribution and controls, so its last button is always reachable. */
+@media (min-width:768px){
+  .explore-stage .explore-card{
+    z-index:1001; max-height:calc(100% - 28px - 26px); overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin;
+  }
+}
+
+
+/* Ulubione and Moje podróże (desktop): the trip timeline is a centred column, its cards use the column's width */
+@media (min-width:1024px){
+  #favPage .trip-timeline,#myTripsPage .trip-timeline{ max-width:920px; margin-left:auto; margin-right:auto; }
+  #favPage .tl-card,#myTripsPage .tl-card{ max-width:none; }
+}
