@@ -7205,6 +7205,10 @@ function cityExploreBox(f, T){
    dodane ręcznie) w wybranej kolejności z odległościami, i pytania do AI. HTML w app.explore.js (PVX). Trasa jest
    zapisana w podróży jako lista {city, items} pod „explore”, tak jak przejazdy po mieście pod „local”. ---------- */
 const XP={days:new Map(), routes:new Map(), mapFull:false, mapView:null, tab:'', info:new Map(), data:new Map(), err:new Map(), busy:new Set(), kind:'', sort:'popular', limit:20, open:new Set(), adding:false, chats:new Map(), aiMore:new Map(), asking:'', askErr:'', draft:'', addDraft:'', focus:'', fromEdit:'', sugg:null, scope:'city', country:new Map(), countryBusy:new Set(), countryErr:new Map(), maxKm:0, countryLimit:30, tripForm:false};
+// Zwiedzanie w trzech kolumnach (miejsca · plan dnia · mapa) od 1360 px; przy zmianie szerokości rysujemy stronę na nowo.
+var XP_WIDE=window.matchMedia?.('(min-width:1360px)');
+function xpWide(){ return !!XP_WIDE?.matches; }
+XP_WIDE?.addEventListener?.('change', ()=>{ if(S.sub==='trip' && XP.tab==='plan' && document.querySelector('#tripPage .xa-v2')) renderTripPage(); });
 const XP_MAX=20; // punktów trasy w jednym mieście (limit długości list przy zapisie)
 const xpLang=()=>isEn()?'en':'pl';
 const xpKey=c=>`${(+c.centre.lat).toFixed(2)},${(+c.centre.lon).toFixed(2)}|${xpLang()}`;
@@ -7826,7 +7830,15 @@ function exploreBox(f, c, more){
   // Agent AI: przycisk „Wygeneruj cały plan z AI”, formularz i propozycja (widoczne na każdej zakładce planu).
   const agentOn=doc&&edit&&FAV.user&&AIP.agent, agentProp=agentOn&&AGENT.prop?.tid===f.tid&&AGENT.prop?.key===localKey(c);
   const agent=agentOn?(agentProp&&XP.tab==='plan'?agentPropHtml(f):'')+(AGENT.open?agentFormHtml(f,c):''):'';
-  return `<div class="xa${doc||c.dayTrip?' xa-v2':''}${XP.tab==='mine'?' xa-mine':''}">${trip}${agent}${tabs}<div class="xa-panel" role="tabpanel">${tripBack}${panel}${dayForm}</div></div>`;
+  // Szeroki ekran: Plan dni z lewą kolumną (wybrane bez dnia + Okolica) — bez przełączania kroków. Telefon bez zmian.
+  let side='';
+  if(doc && XP.tab==='plan' && xpWide() && PVP.wsSideHtml){
+    const day=xpActiveDay(f.trip,localKey(c)), di=days.findIndex(d=>d.value===day);
+    side=PVP.wsSideHtml(plan, {day:di>=0?day:'', dayLabel:di>=0?L2(`Dzień ${di+1}`,`Day ${di+1}`):'', edit, t:L2,
+      attr:PVX.attrListHtml({data, kind:XP.kind, limit:XP.limit, inPlan, edit, err:XP.err.get(key)||'', t:L2, pick:true, badges:true})});
+  }
+  const body=`<div class="xa-panel" role="tabpanel">${tripBack}${panel}${dayForm}</div>`;
+  return `<div class="xa${doc||c.dayTrip?' xa-v2':''}${XP.tab==='mine'?' xa-mine':''}${side?' xa-ws-on':''}">${trip}${agent}${tabs}${side?`<div class="xa-ws">${side}${body}</div>`:body}</div>`;
 }
 // Moje miejsca: własne miejsce (nazwa, adres albo link z mapy) i wycieczka jednodniowa do innego miasta.
 function mpAddHtml(){
@@ -8171,10 +8183,11 @@ document.addEventListener('keydown', e=>{ if(e.key==='Escape' && XP.mapFull && d
 document.addEventListener('input', e=>{ if(e.target.id==='xpAskQ') XP.draft=e.target.value; if(e.target.id==='xpAddName'){ XP.addDraft=e.target.value; XP.pick=null; } });
 document.addEventListener('focusin', e=>{ XP.focus=['xpAskQ','xpAddName','xpFromName','xpTripName','xpStartName'].includes(e.target.id)?e.target.id:''; });
 function xpAttraction(f, id){ const c=aiCity(f); return c&&(XP.data.get(xpKey(c))?.attractions?.find(a=>a.id===id)||XP.country.get(xpCountryKey(c))?.attractions?.find(a=>a.id===id)); }
-function xpAddAttraction(f, a){
+function xpAddAttraction(f, a, opt={}){
   const c=aiCity(f), key=localKey(c), items=xpItems(f.trip,key);
   // Odkrywaj zapisuje do „Moich miejsc” — bez dnia; dzień przypiszesz w „Moich miejscach” albo w „Planie dni”.
-  if(window.PVP && XP.tab!=='plan'){
+  // Lewa kolumna zwiedzania (szeroki ekran) działa tak samo, choć widać ją na zakładce Plan dni.
+  if(window.PVP && (XP.tab!=='plan' || opt.side)){
     const plan=expPlan(f,key); if(plan.places.some(p=>p.wiki===a.id)) return;
     if(plan.places.length>=120){ toast(L2('W planie mieści się 120 miejsc.','A plan holds up to 120 places.')); return; }
     plan.places.push({id:xpId(), wiki:a.id, name:a.title, desc:String(a.description||'').slice(0,300), note:'', lat:a.lat, lon:a.lon, url:a.url, img:/^https:/.test(a.image||'')?a.image:undefined, kind:a.kind, area:a.area, min:PVX.visitMin(a), priority:'pref', day:'', added:Date.now()});
@@ -8527,7 +8540,10 @@ function xpClick(e, f){
   const c=aiCity(f); if(!c) return false;
   const g=s=>e.target.closest(s);
   let b;
-  if((b=g('[data-xp-add]'))){ const a=xpAttraction(f,b.dataset.xpAdd); if(a) xpAddAttraction(f,a); return true; }
+  if((b=g('[data-xp-add]'))){ const a=xpAttraction(f,b.dataset.xpAdd); if(a) xpAddAttraction(f,a,{side:!!b.closest('.xa-ws-side')}); return true; }
+  // Lewa kolumna zwiedzania: miejsce bez dnia → do wybranego dnia (ten sam zapis co „Dodaj miejsce”).
+  if((b=g('[data-ws-assign]')) && window.PVP && !f.shared){ const pid=b.dataset.wsAssign, day=xpActiveDay(f.trip,localKey(c)), p=expPlan(f,localKey(c)).places.find(x=>x.id===pid); if(!p||!day) return true;
+    expChange(f,c,pl=>PVP.assignMany(pl,[pid],day)); toast(L2(`Dodano do dnia: ${p.name}`,`Added to the day: ${p.name}`)); return true; }
   // „Wybierz wszystkie”: widoczne atrakcje (rodzaj, „Pokaż więcej”) do „Moich miejsc” naraz.
   if(g('[data-xp-addall]') && window.PVP && !f.shared){ const plan=expPlan(f,localKey(c)), have=new Set(plan.places.map(p=>p.wiki).filter(Boolean));
     const list=(XP.data.get(xpKey(c))?.attractions||[]).filter(a=>!XP.kind||a.kind===XP.kind).slice(0,XP.limit).filter(a=>!have.has(a.id)), room=Math.max(0,120-plan.places.length), take=list.slice(0,room);

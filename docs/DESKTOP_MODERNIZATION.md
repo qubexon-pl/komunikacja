@@ -100,3 +100,19 @@ The trip overview already had most of what the brief asks for: the illustrated h
 - **Days fold.** Each day is a `<details>` showing its number of items and how many need filling in. A folded day stays folded while the page is open.
 - **Statuses.** Items from past days are marked **Zakończone** during and after the trip (unless something is still missing). The other statuses stay: Szacunek, Według rozkładu, Zaplanowane, Wymaga uzupełnienia and Opcjonalne.
 - **Split view** (from 1200 px). A sticky column beside the timeline (`PVW.journeyAsideHtml`) shows the count of each status in words, a list of items to fill in (same actions as the timeline) and Mapa podróży. Event details already open in the right-hand drawer.
+
+## Phase 4b: sightseeing workspace
+
+From 1360 px, the **Plan dni** tab of a city shows three columns instead of the two-step flow (choose places, then plan the days). Phones, tablets and laptops narrower than 1360 px keep the two steps.
+- **Left: places** (`PVP.wsSideHtml`). The left column has two parts:
+  - **Wybrane bez dnia** lists the chosen places that have no day yet, each with its visit time. Pressing + adds a place to the open day. This is the same save as "Dodaj miejsce" (`PVP.assignMany`).
+  - **Okolica** is today's attraction list (`PVX.attrListHtml`) in a compact form. It keeps its category chips, its Obowiązkowe/Polecane badges, the Wikipedia/Wikidata attribution and "Wybierz wszystkie". Choosing a place saves it to My places, as in step 1.
+  - The column stays in view while you scroll.
+- **Centre and right:** the day selector, the day summary and the timeline, with the map beside them. These are unchanged.
+- From 1680 px the page widens to 1480 px so that all three columns have room.
+- "Wróć do szukania miejsc" is hidden because the list is already on screen. The Okolica tab still opens the full list.
+
+Not done here:
+- **Drag and drop between the columns.** Editing the day already reorders places by dragging, and the keyboard alternative is "Edytuj plan".
+- **An attraction drawer.** Attraction details still open in today's dialog.
+- **AI plans as proposals.** "Planuj z AI" already shows a proposal that changes nothing until it is applied.

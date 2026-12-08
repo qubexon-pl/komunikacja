@@ -670,3 +670,39 @@ a.xa-mapbtn{display:grid; place-items:center; text-decoration:none}
 
 .tr-go-row{align-items:stretch} .tr-go-row>.tr-askai{margin:0}
 .cp-drive{margin-top:8px}
+/* Zwiedzanie na szerokim ekranie (od 1360 px): trzy kolumny — miejsca · plan dnia · mapa. Telefon i tablet bez zmian. */
+.xa-ws-side{display:none}
+@media (min-width:1360px){
+  .xa-ws{display:grid; grid-template-columns:minmax(260px, 300px) minmax(0,1fr); gap:20px; align-items:start}
+  .xa-ws-side{display:grid; gap:14px; position:sticky; top:calc(var(--tw-top,56px) + var(--tw-bar,48px) + 12px); max-height:calc(100vh - var(--tw-top,56px) - var(--tw-bar,48px) - 28px); overflow:auto; padding:2px 6px 12px 2px; overscroll-behavior:contain; scrollbar-width:thin}
+  .ws-sec{display:grid; gap:6px; padding:12px; border:1px solid var(--card-border, #dbe3ee); border-radius:14px; background:var(--bg, #fff)}
+  .ws-sec h5{display:flex; align-items:center; gap:8px; margin:0; font-size:.9rem; font-weight:800}
+  .ws-sec h5 i{color:var(--btn, #2878D0)}
+  .ws-n{margin-left:auto; min-width:22px; padding:0 7px; border-radius:999px; background:var(--soft, #eef2f7); font-size:.75rem; line-height:22px; text-align:center}
+  .ws-list{list-style:none; margin:0; padding:0; display:grid; gap:4px}
+  .ws-row{display:flex; align-items:center; gap:8px; padding:6px 8px; border-radius:10px; background:var(--soft, #eef2f7)}
+  .ws-tx{flex:1 1 auto; min-width:0; display:grid}
+  .ws-tx b{font-size:.84rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+  .ws-tx small{color:var(--ink-soft); font-size:.74rem}
+  .ws-add{flex:none; width:32px; height:32px; display:grid; place-items:center; border:0; border-radius:50%; background:var(--btn, #2878D0); color:#fff; cursor:pointer}
+  .ws-add:focus-visible{outline:2px solid var(--btn, #2878D0); outline-offset:2px}
+  .ws-free .xa-note{margin:0; font-size:.8rem}
+  /* Okolica w wąskiej kolumnie: mniejsze zdjęcia, bez opisu pod wyborem wszystkich. */
+  .ws-attr .xa-kinds{flex-wrap:wrap; overflow:visible}
+  .ws-attr .xa-kind{min-height:30px; padding:2px 10px; font-size:.74rem}
+  .ws-attr .xa-pickall>span{display:none}
+  .ws-attr .xa-open{gap:8px}
+  .ws-attr .xa-open img,.ws-attr .xa-ic{width:40px; height:40px; border-radius:8px}
+  .ws-attr .xa-tx b{font-size:.84rem}
+  .ws-attr .xa-tx small{-webkit-line-clamp:1; font-size:.74rem}
+  .ws-attr .xa-add{width:32px; height:32px; min-height:32px; padding:0; display:grid; place-items:center; font-size:.8rem}
+  .ws-attr .xa-add span{display:none}
+  .ws-attr .xa-badge{font-size:.66rem}
+  /* Krok „Wróć do szukania miejsc” jest zbędny, gdy lista stoi obok. */
+  .xa-ws-on .ps-back{display:none}
+}
+/* Bardzo szeroki ekran: trzy kolumny dostają więcej miejsca niż zwykła strona podróży (1180 px). */
+@media (min-width:1680px){
+  .shell:has(.xa-ws-on), .tp-dash:has(.xa-ws-on), .tw:has(.xa-ws-on){max-width:1480px}
+  .xa-ws{grid-template-columns:minmax(300px, 340px) minmax(0,1fr)}
+}
