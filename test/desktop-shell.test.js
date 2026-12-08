@@ -271,3 +271,37 @@ test("journey timeline: days fold, statuses are counted in words, gaps are liste
   const css = read("assets/app.tripdash.css");
   assert.match(css, /@media \(min-width:1200px\)\{\s*\.tw-jsplit\{ display:grid; grid-template-columns:minmax\(0,1fr\) 300px;/);
 });
+
+// Phase 4b: sightseeing workspace — places, day plan and map side by side from 1360 px; phones keep the two steps.
+function loadPlaces() { const ctx = { URLSearchParams, encodeURIComponent }; for (const f of ["assets/app.explore.js", "assets/app.places.js"]) vm.runInNewContext(read(f), ctx); return ctx; }
+test("the sightseeing side column lists chosen places without a day, with one-click add to the open day", () => {
+  const { PVP } = loadPlaces();
+  const plan = { city: "rzym", days: {}, places: [
+    { id: "a", name: "Koloseum", day: "", min: 90 }, { id: "b", name: "Panteon <b>", day: "2027-04-07" },
+    { id: "c", name: "Trevi", day: "", skipped: true }, { id: "d", name: "Forum", day: "", min: 30 }] };
+  const html = PVP.wsSideHtml(plan, { day: "2027-04-07", dayLabel: "Dzień 1", attr: "<ol class=\"xa-list\"></ol>" });
+  assert.match(html, /class="xa-ws-side"/);
+  assert.match(html, /data-ws-assign="a"/);
+  assert.match(html, /data-ws-assign="d"/);
+  assert.doesNotMatch(html, /data-ws-assign="b"|data-ws-assign="c"/, "planned and skipped places stay out");
+  assert.match(html, /1\.5 godz\./);
+  assert.match(html, /<span class="ws-n">2<\/span>/);
+  assert.match(html, /Dodaj do: Dzień 1 — Koloseum/);
+  assert.match(html, /<ol class="xa-list"><\/ol>/, "the Okolica list is passed through");
+  const ro = PVP.wsSideHtml(plan, { day: "2027-04-07", edit: false });
+  assert.doesNotMatch(ro, /data-ws-assign/, "a shared plan has no add buttons");
+  const done = PVP.wsSideHtml({ places: [{ id: "x", name: "X", day: "d1" }] }, { day: "d1" });
+  assert.match(done, /Wszystkie wybrane miejsca mają już dzień/);
+});
+
+test("the sightseeing workspace shows only on the Plan dni tab of a wide screen and keeps the phone steps", () => {
+  const app = read("assets/app.js"), css = read("assets/app.explore.css");
+  assert.match(app, /var XP_WIDE=window\.matchMedia\?\.\('\(min-width:1360px\)'\)/);
+  assert.match(app, /if\(doc && XP\.tab==='plan' && xpWide\(\) && PVP\.wsSideHtml\)/);
+  assert.match(app, /xpAddAttraction\(f,a,\{side:!!b\.closest\('\.xa-ws-side'\)\}\)/, "choosing from the side column saves to My places");
+  assert.match(app, /if\(window\.PVP && \(XP\.tab!=='plan' \|\| opt\.side\)\)/);
+  assert.match(app, /\[data-ws-assign\][\s\S]{0,400}PVP\.assignMany\(pl,\[pid\],day\)/);
+  assert.match(css, /\.xa-ws-side\{display:none\}/);
+  assert.match(css, /@media \(min-width:1360px\)\{\n  \.xa-ws\{display:grid; grid-template-columns:minmax\(260px, 300px\) minmax\(0,1fr\)/);
+  assert.match(css, /\.xa-ws-on \.ps-back\{display:none\}/);
+});
