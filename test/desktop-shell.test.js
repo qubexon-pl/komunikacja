@@ -194,3 +194,38 @@ test("Kierunki: the list and the map stay in sync, and the workspace fits the sc
   assert.match(shell, /\.explore-map-wrap:has\(\.explore-stage\.card-on\) \.explore-style/);
   assert.match(shell, /\.explore-card \.ec-plan\{ position:sticky;/);
 });
+
+// Phase 3: Moje podróże.
+test("Moje podróże: trips come first on desktop, with a New trip button and the new groups", () => {
+  const app = read("assets/app.js");
+  const html = read("index.html");
+  assert.match(html, /id="myphotos-sec"><span class="sec-num" data-num-desktop="02">01<\/span>/);
+  assert.match(html, /id="mytrips-sec"><span class="sec-num" data-num-desktop="01">02<\/span>/);
+  const desk = shell.slice(shell.indexOf("Moje podróże (Phase 3)"));
+  assert.match(desk, /@media \(min-width:1024px\)\{\s*body\.mytrips-mode main\.shell\{ display:flex; flex-direction:column; \}/);
+  assert.match(desk, /#mytrips-sec\{ order:1; \}[\s\S]*#myTripsPage\{ order:2;[\s\S]*#myphotos-sec\{ order:3; \}[\s\S]*#myPhotosPage\{ order:4;/);
+  assert.match(app, /data-mt-new><i class="fa-solid fa-plus" aria-hidden="true"><\/i> \$\{L2\('Nowa podróż','New trip'\)\}/);
+  assert.match(app, /sec\('upcoming', L2\('Nadchodzące','Upcoming'\), G\.ready\)\+sec\('prep', L2\('W przygotowaniu','In preparation'\), G\.prep, lead\)/);
+  assert.match(app, /fold\('mtDone', L2\('Zakończone','Completed'\), G\.completed, MTV\.doneOpen, 'data-mt-done'\)\+fold\('mtArchive', L2\('Archiwum','Archive'\), G\.archived/);
+});
+test("phones keep the trip view tabs uncrowded: the New trip button shows from 768 px", () => {
+  assert.match(shell, /@media \(max-width:767\.98px\)\{ \.mt-new\{ display:none !important; \} \}/);
+});
+
+test("trip overview: an At a glance card beside the tasks shows only what is known (desktop)", () => {
+  const ctx = { root: {} };
+  vm.runInNewContext(read("assets/app.tripdash.js").replace(/\(function\s*\(root\)/, "(function(root)"), Object.assign(ctx, { window: ctx.root, globalThis: ctx.root }));
+  const PVW = ctx.root.PVW || ctx.PVW || ctx.window?.PVW;
+  assert.ok(PVW?.contextHtml, "PVW.contextHtml is exported");
+  assert.equal(PVW.contextHtml([{ icon: "wallet", label: "Budżet", html: "" }, null, false]), "", "no rows, no card");
+  const html = PVW.contextHtml([{ icon: "user-group", label: "Uczestnicy", html: "2 osoby", attrs: "data-tp-share" }, { icon: "cloud-sun", label: "Pogoda: <Rzym>", html: "<span class=\"wx-chip\"></span>" }]);
+  assert.match(html, /<button type="button" class="tw-ctx-row" data-tp-share>[\s\S]*Uczestnicy[\s\S]*2 osoby/);
+  assert.match(html, /<div class="tw-ctx-row">[\s\S]*Pogoda: &lt;Rzym&gt;/, "a row without an action is not a button; labels are escaped");
+  const app = read("assets/app.js");
+  assert.match(app, /cost&&\{icon:'wallet', label:L2\('Budżet','Budget'\)/, "budget only when the trip has costs");
+  assert.match(app, /alertOk&&\{icon:'bell'/);
+  assert.match(app, /tw-ctx-slot/);
+  const css = read("assets/app.tripdash.css");
+  assert.match(css, /\.tw-ctx-slot\{ display:none; \}\n@media \(min-width:1024px\)\{\s*\.tw-ctx-slot\{ display:block; \}/);
+  assert.match(css, /li:has\(\.wx-chip:empty\)\{ display:none; \}/, "no forecast, no weather row");
+});

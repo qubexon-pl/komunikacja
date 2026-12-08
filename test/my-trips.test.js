@@ -103,3 +103,15 @@ test("the app: three views remembered, one summary request, shared artwork cache
   const { PVD } = load();
   assert.equal(PVD.artKey("Dubrownik", 42.6403, 18.1083), "dubrownik|42.64|18.11");
 });
+
+test("upcoming trips split into ready and in preparation; completed trips apart from the ones archived by hand", () => {
+  const { PVT } = load();
+  const v = (key, day, state, readiness, archived = false) => ({ key, day, back: day, life: { state }, readiness, archived });
+  const G = PVT.group([v("ready", "2027-02-01", "PRE_DEPARTURE", { done: true }), v("prep", "2027-01-10", "PRE_DEPARTURE", { done: false }), v("shared", "2027-03-01", "PRE_DEPARTURE", null),
+    v("done", "2026-05-01", "COMPLETED", null), v("arch", "2027-04-01", "PRE_DEPARTURE", { done: false }, true)]);
+  assert.deepEqual(j(G.ready.map((x) => x.key)), ["ready", "shared"], "a shared trip has no readiness and counts as upcoming");
+  assert.deepEqual(j(G.prep.map((x) => x.key)), ["prep"]);
+  assert.deepEqual(j(G.completed.map((x) => x.key)), ["done"]);
+  assert.deepEqual(j(G.archived.map((x) => x.key)), ["arch"]);
+  assert.deepEqual(j(G.upcoming.map((x) => x.key)), ["prep", "ready", "shared"], "the old groups stay as they were");
+});

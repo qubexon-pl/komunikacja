@@ -177,5 +177,15 @@
     return out;
   }
 
-  root.PVW={TABS, TAB_IDS, tabOf, dateRange, nightsText, peopleText, headerHtml, menuHtml, stickyHtml, tabsHtml, readinessHtml, tasksHtml, primaryAction, primaryHtml, journeySummaryHtml, sightsSummaryHtml, toolCardHtml, toolsHtml, moreHtml, timelineItemHtml, timelineHtml, groupByDay};
+  /* „W skrócie” (Phase 3, desktop): uczestnicy, budżet, alert cenowy i pogoda w celu, w jednej karcie obok zadań.
+     Wiersz bez danych nie powstaje; html wiersza składa wywołujący (wartości już escapowane). */
+  function contextHtml(rows, t=PL){
+    const list=(rows||[]).filter(r=>r && r.html);
+    if(!list.length) return '';
+    const row=r=>{ const inner=`<i class="fa-solid fa-${esc(r.icon)} tw-ctx-ic" aria-hidden="true"></i><span class="tw-ctx-k">${esc(r.label)}</span><span class="tw-ctx-v">${r.html}</span>`;
+      return `<li>${r.attrs?`<button type="button" class="tw-ctx-row" ${r.attrs}>${inner}<i class="fa-solid fa-chevron-right tw-ctx-go" aria-hidden="true"></i></button>`:`<div class="tw-ctx-row">${inner}</div>`}</li>`; };
+    return `<section class="tw-card tw-ctx" aria-label="${esc(t('W skrócie','At a glance'))}"><h4 class="tw-h">${esc(t('W skrócie','At a glance'))}</h4><ul class="tw-ctx-list">${list.map(row).join('')}</ul></section>`;
+  }
+
+  root.PVW={TABS, contextHtml, TAB_IDS, tabOf, dateRange, nightsText, peopleText, headerHtml, menuHtml, stickyHtml, tabsHtml, readinessHtml, tasksHtml, primaryAction, primaryHtml, journeySummaryHtml, sightsSummaryHtml, toolCardHtml, toolsHtml, moreHtml, timelineItemHtml, timelineHtml, groupByDay};
 })(typeof window!=='undefined'?window:globalThis);

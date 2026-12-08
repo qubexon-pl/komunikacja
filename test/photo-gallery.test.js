@@ -7,9 +7,9 @@ const path = require("node:path");
 const read = (f) => fs.readFileSync(path.join(__dirname, "..", f), "utf8");
 const gallery = read("assets/app.gallery.js"), photos = read("assets/app.photos.js"), app = read("assets/app.js");
 
-test("Podróże starts with 01 Moje zdjęcia above 02 Moje podróże; the gallery opens at /my-trips#photos", () => {
+test("Podróże on phones starts with 01 Moje zdjęcia above 02 Moje podróże (desktop swaps them); the gallery opens at /my-trips#photos", () => {
   const html = read("index.html");
-  assert.match(html, /<span class="sec-num">01<\/span><h2>Moje zdjęcia<\/h2>[\s\S]*id="myPhotosPage"[\s\S]*<span class="sec-num">02<\/span><h2>Moje podróże<\/h2>/);
+  assert.match(html, /<span class="sec-num" data-num-desktop="02">01<\/span><h2>Moje zdjęcia<\/h2>[\s\S]*id="myPhotosPage"[\s\S]*<span class="sec-num" data-num-desktop="01">02<\/span><h2>Moje podróże<\/h2>/);
   assert.doesNotMatch(app, /btn\('photos'/, "Zdjęcia is no longer one of the trip views");
   assert.match(app, /pageHash\(\)==='#photos'\?'photos'/);
   assert.match(app, /window\.PVGallery\?\.section\(document\.getElementById\('myPhotosPage'\), ctx\)/);

@@ -863,3 +863,22 @@ body.trip-mode .hero-right{display:none !important}
 }
 /* A long card scrolls, and its "Zaplanuj podróż" button stays in view at the bottom. */
 @media (min-width:768px){ .explore-stage .explore-card .ec-plan{ position:sticky; bottom:8px; z-index:1; box-shadow:0 6px 18px -6px rgba(0,0,0,.55); } }
+
+/* ================================================================
+   Moje podróże (Phase 3). From 1024 px the saved trips come first and the photo tile follows them
+   (phones keep today's order). Groups: W trakcie, Nadchodzące, W przygotowaniu, then Zakończone and Archiwum folded.
+   ================================================================ */
+@media (min-width:1024px){
+  body.mytrips-mode main.shell{ display:flex; flex-direction:column; }
+  body.mytrips-mode main.shell > #mytrips-sec{ order:1; }
+  body.mytrips-mode main.shell > #myTripsPage{ order:2; margin-bottom:24px; }
+  body.mytrips-mode main.shell > #myphotos-sec{ order:3; }
+  body.mytrips-mode main.shell > #myPhotosPage{ order:4; padding-bottom:28px; border-radius:0 0 24px 24px; box-shadow:0 40px 60px -48px rgba(23,59,112,.5); }
+  body.mytrips-mode main.shell > :not(.mytrips-part){ order:5; }
+  body.mytrips-mode .sec-num[data-num-desktop]{ font-size:0; }
+  body.mytrips-mode .sec-num[data-num-desktop]::before{ content:attr(data-num-desktop); font-size:.9rem; }
+}
+.mt-views{ align-items:center; }
+@media (max-width:767.98px){ .mt-new{ display:none !important; } }
+.mt-new{ margin-left:auto; display:inline-flex; align-items:center; gap:8px; padding:9px 18px; border:0; border-radius:999px; font-weight:700; }
+.mt-lead{ margin:-4px 0 12px; font-size:.86rem; color:var(--ink-soft); }
