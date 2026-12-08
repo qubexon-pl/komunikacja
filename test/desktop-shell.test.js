@@ -229,3 +229,45 @@ test("trip overview: an At a glance card beside the tasks shows only what is kno
   assert.match(css, /\.tw-ctx-slot\{ display:none; \}\n@media \(min-width:1024px\)\{\s*\.tw-ctx-slot\{ display:block; \}/);
   assert.match(css, /li:has\(\.wx-chip:empty\)\{ display:none; \}/, "no forecast, no weather row");
 });
+
+// Phase 4: journey timeline.
+function loadPVW() {
+  const ctx = { root: {} };
+  vm.runInNewContext(read("assets/app.tripdash.js"), Object.assign(ctx, { window: ctx.root, globalThis: ctx.root }));
+  return ctx.root.PVW;
+}
+test("dates: a missing or broken date reads Termin do ustalenia, never Invalid Date", () => {
+  const PVW = loadPVW();
+  assert.equal(PVW.dateRange("", ""), "Termin do ustalenia");
+  assert.equal(PVW.dateRange("1807000000", ""), "Termin do ustalenia");
+  assert.equal(PVW.dateRange(undefined, undefined, "en"), "Date to be set");
+  assert.equal(PVW.dateRange("2027-04-07T10:40", "nonsense"), "7 kwietnia 2027", "a time on the day is fine; a broken return is dropped");
+  const app = read("assets/app.js");
+  const src = app.slice(app.indexOf("const validDay="), app.indexOf("// Daty podróży bez samolotu"));
+  const ctx = { document: { documentElement: { lang: "pl" } }, L2: (pl) => pl };
+  vm.runInNewContext(`${src}; this.longDay = longDay; this.validDay = validDay;`, ctx);
+  assert.equal(ctx.longDay(undefined, { day: "numeric" }), "Termin do ustalenia");
+  assert.equal(ctx.longDay("1807000000", { day: "numeric" }), "Termin do ustalenia");
+  assert.equal(ctx.longDay("2027-04-07T10:40", { day: "numeric", month: "long" }), "7 kwietnia");
+  assert.equal(ctx.validDay("2027-02-30"), "", "an impossible day is not a day");
+  // the leave-home time is stored in seconds: it gives the day and the clock instead of slicing digits as a date
+  assert.match(app, /const dayOfLeave=v=>isTs\(v\)\?dayOfTs\(\+v\):validDay\(v\);/);
+  assert.match(app, /if\(A\) add\(\{day:A\.leave\?dayOfLeave\(A\.leave\)\|\|T\.out\.day:T\.out\.day,/);
+  assert.doesNotMatch(app, /String\(A\.leave\)\.slice\(0,10\)/);
+});
+test("journey timeline: days fold, statuses are counted in words, gaps are listed beside it from 1200 px", () => {
+  const PVW = loadPVW();
+  const items = [{ day: "2027-04-07", title: "Lot", status: "scheduled", statusText: "Według rozkładu", attrs: 'data-tp-step="out"' }, { day: "2027-04-07", title: "Nocleg", place: "Dodaj hotel", status: "missing", statusText: "Wymaga uzupełnienia", attrs: 'data-tp-sheet="hotel"', icon: "bed" }];
+  const html = PVW.timelineHtml([{ day: "2027-04-07", label: "Środa, 7 kwietnia", items }], (pl) => pl, { fold: true, closed: new Set(["2027-04-07"]) });
+  assert.match(html, /<details class="tw-tl-day tw-tl-fold" data-tw-day="2027-04-07"><summary/, "a day the traveller folded stays folded");
+  assert.match(html, /2 pozycje · <b class="tw-tl-gaps">1 do uzupełnienia<\/b>/);
+  assert.match(PVW.timelineHtml([{ day: "x", label: "L", items }], (pl) => pl), /<section class="tw-tl-day"/, "without fold the old markup stays");
+  const aside = PVW.journeyAsideHtml(items, (pl) => pl);
+  assert.match(aside, /st-missing[\s\S]*Wymaga uzupełnienia<\/span><b>1<\/b>/);
+  assert.match(aside, /<button type="button" class="tw-jgap" data-tp-sheet="hotel">/);
+  assert.match(aside, /data-tp-sheet="map"/);
+  const app = read("assets/app.js");
+  assert.match(app, /x\.status='done'; x\.statusText=L2\('Zakończone','Completed'\)/, "past days during and after the trip read Completed");
+  const css = read("assets/app.tripdash.css");
+  assert.match(css, /@media \(min-width:1200px\)\{\s*\.tw-jsplit\{ display:grid; grid-template-columns:minmax\(0,1fr\) 300px;/);
+});

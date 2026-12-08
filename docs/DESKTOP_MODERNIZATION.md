@@ -93,3 +93,10 @@ The trip overview already had most of what the brief asks for: the illustrated h
 - **Budget:** the trip's cost total. Shown only when the trip has costs. It opens the cost sheet.
 - **Price alert:** on or off, with the last price checked. It opens the alert.
 - **Weather at the destination:** today during the trip, otherwise the departure day. Within the forecast horizon `wxChip` shows the forecast; further out it says when the forecast becomes available, and with no data the row hides.
+
+## Phase 4a: journey timeline
+
+- **Invalid Date fix.** The "leave home" time is stored in seconds, but the Podróż timeline sliced its digits as if they were a date, which showed "Invalid Date". It now reads both seconds and "YYYY-MM-DDTHH:MM". `fmtTs` (journey stages) handles both forms as well. `validDay` accepts only real calendar days, so 30 February is rejected. `longDay` and `PVW.dateRange` show **Termin do ustalenia** / "Date to be set" for a missing or broken date. A broken return date is dropped, leaving the departure day alone.
+- **Days fold.** Each day is a `<details>` showing its number of items and how many need filling in. A folded day stays folded while the page is open.
+- **Statuses.** Items from past days are marked **Zakończone** during and after the trip (unless something is still missing). The other statuses stay: Szacunek, Według rozkładu, Zaplanowane, Wymaga uzupełnienia and Opcjonalne.
+- **Split view** (from 1200 px). A sticky column beside the timeline (`PVW.journeyAsideHtml`) shows the count of each status in words, a list of items to fill in (same actions as the timeline) and Mapa podróży. Event details already open in the right-hand drawer.

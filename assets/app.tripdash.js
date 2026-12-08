@@ -18,7 +18,10 @@
   // ---------- daty ----------
   // „12–15 czerwca 2027”, „28 czerwca – 3 lipca 2027”, „30 grudnia 2026 – 2 stycznia 2027”; en: „12–15 June 2027”.
   function dateRange(day, back, lang='pl'){
-    if(!day) return '';
+    // Brak albo zła data: „Termin do ustalenia” (nigdy „Invalid Date”); zły dzień powrotu — sam dzień wyjazdu.
+    const ok=x=>{ const m=/^(\d{4}-\d{2}-\d{2})/.exec(String(x??'')); const v=m?Date.parse(m[1]+'T12:00:00Z'):NaN; return Number.isFinite(v)&&new Date(v).toISOString().slice(0,10)===m[1]?m[1]:''; };
+    day=ok(day); back=ok(back);
+    if(!day) return lang==='en'?'Date to be set':'Termin do ustalenia';
     const loc=lang==='en'?'en-GB':'pl-PL', d=new Date(day+'T12:00:00Z'), b=back&&back!==day?new Date(back+'T12:00:00Z'):null;
     const f=(x,o)=>new Intl.DateTimeFormat(loc,{timeZone:'UTC', ...o}).format(x);
     if(!b) return f(d,{day:'numeric', month:'long', year:'numeric'});
@@ -167,8 +170,28 @@
     const tag=x.attrs?'button':'div';
     return `<li class="tw-ti-item${x.soft?' soft':''}${x.status==='missing'?' gap':''}"><${tag} class="tw-tl-row"${x.attrs?` type="button" ${x.attrs}`:''}><span class="tw-tl-time">${esc(x.time||'')}</span><span class="tw-tl-mark tone-${esc(x.tone||'stay')}">${ic(x.icon||'circle')}</span><span class="tw-tl-tx"><b>${esc(x.title)}</b>${x.place?`<small>${esc(x.place)}</small>`:''}${x.statusText?`<span class="tw-st st-${esc(x.status||'planned')}">${ic(ST_IC[x.status]||'clock')} ${esc(x.statusText)}</span>`:''}</span>${x.attrs?ic('chevron-right','tw-chev'):''}</${tag}></li>`;
   }
-  function timelineHtml(groups, t=PL){
-    return `<div class="tw-timeline">${groups.map(g=>`<section class="tw-tl-day" aria-label="${esc(g.label)}"><h4 class="tw-tl-date">${esc(g.label)}${g.sub?` <small>${esc(g.sub)}</small>`:''}</h4><ol class="tw-tl">${g.items.map(timelineItemHtml).join('')}</ol></section>`).join('')}</div>`;
+  function timelineHtml(groups, t=PL, {fold=false, closed=null}={}){
+    // fold: każdy dzień da się zwinąć (<details>); closed: dni zwinięte (zbiór kluczy dnia).
+    const day=g=>{
+      const head=`${esc(g.label)}${g.sub?` <small>${esc(g.sub)}</small>`:''}`, list=`<ol class="tw-tl">${g.items.map(timelineItemHtml).join('')}</ol>`;
+      if(!fold) return `<section class="tw-tl-day" aria-label="${esc(g.label)}"><h4 class="tw-tl-date">${head}</h4>${list}</section>`;
+      const n=g.items.length, gaps=g.items.filter(x=>x.status==='missing').length;
+      return `<details class="tw-tl-day tw-tl-fold" data-tw-day="${esc(g.day||'')}"${closed?.has(g.day||'')?'':' open'}><summary class="tw-tl-date">${head}<span class="tw-tl-count">${esc(t(`${n} ${n===1?'pozycja':n%10>=2&&n%10<=4&&(n%100<10||n%100>=20)?'pozycje':'pozycji'}`,`${n} item${n===1?'':'s'}`))}${gaps?` · <b class="tw-tl-gaps">${esc(t(`${gaps} do uzupełnienia`,`${gaps} to fill in`))}</b>`:''}</span>${ic('chevron-down','tw-tl-chev')}</summary>${list}</details>`;
+    };
+    return `<div class="tw-timeline">${groups.map(day).join('')}</div>`;
+  }
+  /* Obok osi czasu (od 1200 px): ile pozycji ma który status, lista tego, co wymaga uzupełnienia (te same akcje co na
+     osi), i mapa podróży. Statusy słowne, nie tylko kolorem. */
+  function journeyAsideHtml(items, t=PL){
+    const order=['missing','estimated','scheduled','planned','confirmed','done','optional'];
+    const count=new Map(); for(const x of items||[]) if(x.status&&x.statusText){ const c=count.get(x.status)||{n:0, text:x.statusText}; c.n++; count.set(x.status,c); }
+    const stats=order.filter(k=>count.has(k)).map(k=>`<li><span class="tw-st st-${k}">${ic(ST_IC[k]||'clock')} ${esc(count.get(k).text)}</span><b>${count.get(k).n}</b></li>`).join('');
+    const gaps=(items||[]).filter(x=>x.status==='missing' && x.attrs);
+    return `<aside class="tw-jaside" aria-label="${esc(t('Podsumowanie przebiegu','Journey summary'))}">
+      ${stats?`<section class="tw-card"><h4 class="tw-h">${esc(t('Statusy','Statuses'))}</h4><ul class="tw-jstats">${stats}</ul></section>`:''}
+      ${gaps.length?`<section class="tw-card"><h4 class="tw-h">${esc(t('Do uzupełnienia','To fill in'))}</h4><ul class="tw-jgaps">${gaps.map(x=>`<li><button type="button" class="tw-jgap" ${x.attrs}>${ic(x.icon||'circle')}<span><b>${esc(x.title)}</b>${x.place?`<small>${esc(x.place)}</small>`:''}</span>${ic('chevron-right','tw-chev')}</button></li>`).join('')}</ul></section>`:''}
+      <button type="button" class="tw-jmap" data-tp-sheet="map">${ic('map')} ${esc(t('Mapa podróży','Trip map'))}</button>
+    </aside>`;
   }
   // Pozycje przebiegu (z dniem) → grupy po dniach, w kolejności; pozycja bez dnia trafia do poprzedniej grupy.
   function groupByDay(items, labelOf){
@@ -187,5 +210,5 @@
     return `<section class="tw-card tw-ctx" aria-label="${esc(t('W skrócie','At a glance'))}"><h4 class="tw-h">${esc(t('W skrócie','At a glance'))}</h4><ul class="tw-ctx-list">${list.map(row).join('')}</ul></section>`;
   }
 
-  root.PVW={TABS, contextHtml, TAB_IDS, tabOf, dateRange, nightsText, peopleText, headerHtml, menuHtml, stickyHtml, tabsHtml, readinessHtml, tasksHtml, primaryAction, primaryHtml, journeySummaryHtml, sightsSummaryHtml, toolCardHtml, toolsHtml, moreHtml, timelineItemHtml, timelineHtml, groupByDay};
+  root.PVW={TABS, contextHtml, journeyAsideHtml, TAB_IDS, tabOf, dateRange, nightsText, peopleText, headerHtml, menuHtml, stickyHtml, tabsHtml, readinessHtml, tasksHtml, primaryAction, primaryHtml, journeySummaryHtml, sightsSummaryHtml, toolCardHtml, toolsHtml, moreHtml, timelineItemHtml, timelineHtml, groupByDay};
 })(typeof window!=='undefined'?window:globalThis);
