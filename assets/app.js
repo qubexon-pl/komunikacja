@@ -5672,7 +5672,10 @@ function favCard(f){
     <button class="fav-card-remove" type="button" data-fav-remove="${key}" title="Usuń z ulubionych" aria-label="Usuń z ulubionych"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>${fl?savedPriceHtml(favKey(f),fl,f.flight?.price):''}</div>`;
 }
 // Zapisane podróże z datami na osi czasu: miesiące, a w nich podróże od najbliższej; minione na końcu, przygaszone.
-const longDay=(d, opts)=>new Date(d+'T12:00:00Z').toLocaleDateString(document.documentElement.lang==='en'?'en-GB':'pl-PL',{timeZone:'UTC', ...opts});
+// Dzień jako „RRRR-MM-DD” (także z doklejoną godziną, np. „2027-04-07T10:40”); cokolwiek innego — pusty tekst.
+// Brak albo zła data nigdy nie pokazuje „Invalid Date”: zamiast niej „Termin do ustalenia”.
+const validDay=d=>{ const m=/^(\d{4}-\d{2}-\d{2})/.exec(String(d??'')); const t=m?Date.parse(m[1]+'T12:00:00Z'):NaN; return Number.isFinite(t)&&new Date(t).toISOString().slice(0,10)===m[1]?m[1]:''; };
+const longDay=(d, opts)=>{ const v=validDay(d); return v?new Date(v+'T12:00:00Z').toLocaleDateString(document.documentElement.lang==='en'?'en-GB':'pl-PL',{timeZone:'UTC', ...opts}):L2('Termin do ustalenia','Date to be set'); };
 // Daty podróży bez samolotu: dzień wyjazdu i (jeśli jest) powrotu.
 function groundDates(f){ const m=f.trip?.multi?f.trip.legs:null; if(m?.length){ const last=m[m.length-1].arrDay||m[m.length-1].day; return {day:m[0].day, back:last>m[0].day?last:'', ground:true}; }
   const g=f.trip?.ground; if(!g?.out) return null; const last=(g.legs||[g.out]).at(-1)?.day||''; return {day:g.out.day, back:g.back?.day||g.roundBack||(last>g.out.day?last:''), ground:true, ...(g.roundBack&&!g.back?{noReturn:true}:{})}; }
@@ -6074,7 +6077,9 @@ document.getElementById('myTripsPage')?.addEventListener('submit', e=>{
   CAL.form=null; CAL.selected=v.from; CAL.month=v.from.slice(0,7);
   saveCalendar([...CAL.blocks.filter(x=>x.id!==block.id), block]).then(ok=>{ if(ok) toast(edited?L2('Zapisano zmiany.','Changes saved.'):block.kind==='off'?L2('Dodano dni wolne.','Days off added.'):L2('Zablokowano dni.','Days blocked.')); });
 });
-const fmtTs=ts=>ts?`${fmtDay(dayOfTs(ts))} ${fmtClock(ts)}`:'';
+// Sekundy albo tekst „RRRR-MM-DDTGG:MM” (starsze zapisy): nigdy „Invalid Date” ani „Da.id”.
+const fmtTs=ts=>{ if(!ts) return ''; if(typeof ts==='number'||/^\d{9,}$/.test(String(ts))) return `${fmtDay(dayOfTs(+ts))} ${fmtClock(+ts)}`;
+  const d=validDay(ts), m=/T(\d\d:\d\d)/.exec(String(ts)); return d?`${fmtDay(d)}${m?' '+m[1]:''}`:''; };
 /* ---------- Pogoda jako mała plakietka przy miejscu (start, lotniska, centrum) ---------- */
 function wxChipHtml(w){
   if(!w || w.loading) return '<span class="spin sm" aria-hidden="true"></span>';
@@ -6773,6 +6778,7 @@ function tripDashboard(f, T, flow, costs, cityBox, day, back){
    narzędzia), Podróż (oś od wyjścia z domu do powrotu), Zwiedzanie (plan zwiedzania na miejscu) i Więcej.
    Wybrana zakładka i rozwinięta gotowość zostają dla podróży (sesja przeglądarki). Dane — te same co dotąd. */
 const TW={tab:new Map(), ready:new Map(), menu:false};
+const TW_DAYS=new Map();
 try{ for(const [k,v] of Object.entries(JSON.parse(sessionStorage.getItem('pv-tw-tab')||'{}'))) TW.tab.set(k,v); }catch(e){}
 // Po zmianie zakładki: strona wraca do początku zakładek (pod nagłówek), a nie zostaje w połowie poprzedniego widoku.
 function twScrollTop(){ const el=document.querySelector('#tripPage [data-tw-sticky]'); if(!el) return; const top=el.getBoundingClientRect().top+window.scrollY-(parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--tw-top'))||0); if(window.scrollY>top) window.scrollTo({top, behavior:'instant'}); }
@@ -6818,10 +6824,14 @@ const TW_READY_TX={missing:['Wymaga uzupełnienia','Needs details'], estimated:[
 function twJourneyItems(f, T, ex){
   const items=[], add=x=>items.push(x), plane=!!T.out, h=T.hotel;
   const st=(k)=>({planned:L2('Zaplanowane','Planned'), scheduled:L2('Według rozkładu','Scheduled'), estimated:L2('Szacunek','Estimate'), missing:L2('Wymaga uzupełnienia','Needs details'), optional:L2('Opcjonalne','Optional')})[k]||'';
-  const clockOfTs=v=>{ const m=/T?(\d\d:\d\d)/.exec(String(v||'').slice(10)); return m?m[1]:''; };
+  // Godzina wyjścia bywa sekundami (zapis z planera) albo tekstem „RRRR-MM-DDTGG:MM”: oba dają dzień i godzinę.
+  // Dawniej liczba szła przez slice(0,10) jako dzień i oś czasu pokazywała „Invalid Date”.
+  const isTs=v=>typeof v==='number'||/^\d{9,}$/.test(String(v??''));
+  const clockOfTs=v=>{ if(isTs(v)) return fmtClock(+v); const m=/T?(\d\d:\d\d)/.exec(String(v||'').slice(10)); return m?m[1]:''; };
+  const dayOfLeave=v=>isTs(v)?dayOfTs(+v):validDay(v);
   if(plane){
     const A=T.access;
-    if(A) add({day:A.leave?String(A.leave).slice(0,10):T.out.day, time:clockOfTs(A.leave), icon:'house', title:L2('Wyjście z domu','Leave home'), place:[String(T.home?.label||'').split(',')[0], A.title?String(A.title).replace(/ \+ samolot$/,''):''].filter(Boolean).join(' · '), status:'estimated', statusText:st('estimated'), attrs:'data-tp-step="go" aria-haspopup="dialog"', tone:'explore'});
+    if(A) add({day:A.leave?dayOfLeave(A.leave)||T.out.day:T.out.day, time:clockOfTs(A.leave), icon:'house', title:L2('Wyjście z domu','Leave home'), place:[String(T.home?.label||'').split(',')[0], A.title?String(A.title).replace(/ \+ samolot$/,''):''].filter(Boolean).join(' · '), status:'estimated', statusText:st('estimated'), attrs:'data-tp-step="go" aria-haspopup="dialog"', tone:'explore'});
     else add({day:T.out.day, time:'', icon:'house', title:L2('Dojazd na lotnisko','Getting to the airport'), place:L2('Nie zaplanowano — opcjonalne','Not planned — optional'), status:'optional', statusText:st('optional'), attrs:'data-tp-step="go" aria-haspopup="dialog"', tone:'plain', soft:true});
     add({day:T.out.day, time:T.out.dep, icon:'plane-departure', title:L2(`Lot ${T.out.from} → ${T.out.to}`,`Flight ${T.out.from} → ${T.out.to}`), place:[T.out.airlineName||T.out.airline, T.out.arr?L2(`przylot ${T.out.arr}`,`lands ${T.out.arr}`):''].filter(Boolean).join(' · '), status:'scheduled', statusText:st('scheduled'), attrs:'data-tp-step="out" aria-haspopup="dialog"', tone:'stay'});
     add({day:T.out.arrDay||T.out.day, time:T.out.arr, icon:'plane-arrival', title:L2('Przylot','Arrival'), place:T.out.toLabel, attrs:'data-tp-step="arr" aria-haspopup="dialog"', tone:'stay'});
@@ -6902,12 +6912,15 @@ function twWorkspace(v){
       <div class="tw-side">${readyShown?`<div class="tw-slot"${o('ready')}>${PVW.readinessHtml(R, {open:!!TW.ready.get(tid), labels:TW_READY_TX}, L2)}</div>`:''}<div class="tw-slot"${o('tasks')}>${PVW.tasksHtml(locked||st==='COMPLETED'?[]:tasks.filter(a=>!(prim&&a.attrs===prim.attrs&&prim.id!=='prep')), {done:readyShown&&R.done, during:!['PLANNING','PRE_DEPARTURE'].includes(st)}, L2)}</div>${ctx?`<div class="tw-slot tw-ctx-slot" style="order:3">${ctx}</div>`:''}<div class="tw-slot"${o('tools')}>${PVW.toolsHtml(tools, L2)}</div></div></div>`;
   } else if(tab==='journey'){
     const items=twJourneyItems(f, T, ex);
-    const groups=PVW.groupByDay(items, d=>{ const x=d?longDay(d,{weekday:'long', day:'numeric', month:'long'}):L2('Bez daty','No date'); return x.charAt(0).toUpperCase()+x.slice(1); });
+    // W trakcie i po podróży pozycje z minionych dni są „Zakończone” (poza tym, czego wciąż brakuje).
+    if(['IN_PROGRESS','RETURN_DAY','COMPLETED'].includes(st)||locked){ const today=ymdOf(0); for(const x of items) if(validDay(x.day) && x.day<today && x.status!=='missing'){ x.status='done'; x.statusText=L2('Zakończone','Completed'); } }
+    const groups=PVW.groupByDay(items, d=>{ const x=validDay(d)?longDay(d,{weekday:'long', day:'numeric', month:'long'}):L2('Termin do ustalenia','Date to be set'); return x.charAt(0).toUpperCase()+x.slice(1); });
     const total=xpTripDays(f).length;
     groups.forEach(g=>{ const i=xpTripDays(f).findIndex(x=>x.value===g.day); if(i>=0) g.sub=L2(`dzień ${i+1} z ${total}`,`day ${i+1} of ${total}`); });
     body=`<div class="tw-journey"><div class="tw-tbar"><h4 class="tw-ttl">${L2('Cała podróż','The whole journey')}</h4><button type="button" class="tw-icon light" data-tp-sheet="map" aria-label="${esc(L2('Mapa podróży','Trip map'))}" title="${esc(L2('Mapa podróży','Trip map'))}"><i class="fa-solid fa-map" aria-hidden="true"></i></button></div>
       <p class="tw-muted tw-note">${L2('Godziny lotów są według rozkładu przewoźnika, a dojazdy to szacunek — nie potwierdzone rezerwacje.','Flight times follow the airline timetable; rides are estimates, not confirmed bookings.')}</p>
-      ${items.length?PVW.timelineHtml(groups, L2):`<p class="tw-muted">${L2('Ta podróż nie ma jeszcze zapisanego przebiegu.','This trip has no saved journey yet.')}</p>`}</div>`;
+      ${items.length?PVW.timelineHtml(groups, L2, {fold:true, closed:TW_DAYS.get(TRIPV.id||'')}):`<p class="tw-muted">${L2('Ta podróż nie ma jeszcze zapisanego przebiegu.','This trip has no saved journey yet.')}</p>`}</div>`;
+    if(items.length) body=`<div class="tw-jsplit">${body}${PVW.journeyAsideHtml(items, L2)}</div>`;
   } else if(tab==='sights' && locked){
     // Archiwum: plan zwiedzania tylko do obejrzenia — odwiedzone miejsca (zaznaczone w trybie zwiedzania) i reszta planu.
     const c2=dashCity(f,T), plan=c2&&window.PVP&&!f.shared?expPlan(f, localKey(c2)):null, all=plan?plan.places:[];
@@ -11643,3 +11656,9 @@ document.getElementById('exploreList')?.addEventListener('change', e=>{
 });
 for(const [ev,on] of [['mouseover',true],['focusin',true],['mouseout',false],['focusout',false]])
   document.getElementById('exploreList')?.addEventListener(ev, e=>{ const b=e.target.closest('[data-explore-dest]'); if(b) exploreHover(on?b.dataset.exploreDest:null); });
+// Zwinięte dni na osi „Podróż” (Phase 4): pamiętane dla podróży, dopóki strona jest otwarta (TW_DAYS przy TW).
+document.addEventListener('toggle', e=>{
+  const d=e.target; if(!d.matches?.('details[data-tw-day]')) return;
+  const tid=TRIPV?.id||''; if(!TW_DAYS.has(tid)) TW_DAYS.set(tid, new Set());
+  const set=TW_DAYS.get(tid); if(d.open) set.delete(d.dataset.twDay); else set.add(d.dataset.twDay);
+}, true);

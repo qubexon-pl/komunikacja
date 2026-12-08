@@ -643,3 +643,27 @@ button.ds-m{cursor:pointer}
   .tw-ctx-go{ flex:none; font-size:.7rem; color:var(--ink-soft); }
   .tw-ctx-list > li:has(.wx-chip:empty){ display:none; }
 }
+
+/* Podróż (Phase 4): days fold, and from 1200 px a summary column beside the timeline. */
+.tw-tl-fold > summary{ display:flex; align-items:baseline; flex-wrap:wrap; gap:4px 8px; cursor:pointer; list-style:none; }
+.tw-tl-fold > summary::-webkit-details-marker{ display:none; }
+.tw-tl-count{ margin-left:auto; font-size:.76rem; font-weight:500; color:var(--ink-soft); }
+.tw-tl-gaps{ color:#B42318; font-weight:700; }
+.tw-tl-chev{ font-size:.75rem; color:var(--ink-soft); transition:transform .15s; }
+.tw-tl-fold:not([open]) .tw-tl-chev{ transform:rotate(-90deg); }
+.tw-tl-fold > summary:focus-visible{ outline:2px solid var(--red); outline-offset:2px; border-radius:8px; }
+.tw-jaside{ display:none; }
+@media (min-width:1200px){
+  .tw-jsplit{ display:grid; grid-template-columns:minmax(0,1fr) 300px; gap:20px; align-items:start; }
+  .tw-jaside{ display:flex; flex-direction:column; gap:14px; position:sticky; top:calc(var(--pv-topbar-h,60px) + 120px); }
+  .tw-jstats,.tw-jgaps{ list-style:none; margin:8px 0 0; padding:0; display:flex; flex-direction:column; gap:6px; }
+  .tw-jstats li{ display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:.85rem; }
+  .tw-jgap{ display:flex; align-items:center; gap:10px; width:100%; padding:8px; border:1px solid var(--line); border-radius:12px; background:var(--bg-alt); color:var(--ink); font:inherit; text-align:left; }
+  .tw-jgap:hover{ background:var(--soft); }
+  .tw-jgap span{ display:flex; flex-direction:column; flex:1 1 auto; min-width:0; }
+  .tw-jgap small{ color:var(--ink-soft); font-size:.78rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .tw-jmap{ display:inline-flex; align-items:center; justify-content:center; gap:8px; padding:10px 14px; border:1px solid var(--line); border-radius:999px; background:var(--bg-alt); color:var(--red); font:inherit; font-weight:700; }
+  .tw-jmap:hover{ background:var(--soft); }
+  .tw-jgap:focus-visible,.tw-jmap:focus-visible{ outline:2px solid var(--red); outline-offset:2px; }
+}
+@media (prefers-reduced-motion:reduce){ .tw-tl-chev{ transition:none; } }
