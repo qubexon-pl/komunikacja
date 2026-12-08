@@ -4549,7 +4549,7 @@ const STRIP_DAYS=56;
 const STRIPFILL={plan:false, back:false}, FILLED=new Map(), FILL_AGAIN_MS=30*60*1000;
 // Dni bez lotów, o które przewoźnicy już odpowiedzieli, nie są sprawdzane znowu przy przewijaniu przez 12 godzin
 // (także po odświeżeniu strony); „Aktualizuj” pyta o nie od razu.
-const EMPTY_AGAIN_MS=12*60*60*1000, CHECKED_STORE='rzbus.flights.checked';
+const EMPTY_AGAIN_MS=12*60*60*1000, CHECKED_STORE='rzbus.flights.checked2'; // v2: wcześniejsze wpisy mogły oznaczać dni, na które Ryanair nie odpowiedział
 // Dni, o których ceny API przewoźników zapytaliśmy (przy przewijaniu paska albo przy wyszukiwaniu), z chwilą pytania.
 const CHECKED=(()=>{ try{ const now=Date.now(); return new Map(Object.entries(JSON.parse(localStorage.getItem(CHECKED_STORE)||'{}')).filter(([,t])=>now-t<EMPTY_AGAIN_MS)); }catch{ return new Map(); } })();
 const checkKey=(dir,P,day)=>[dir,pointParam(P.origin.points[0]),pointParam(P.dest.points[0]),flightRadius(),preferredAirport(),day].join('|');
@@ -4558,6 +4558,13 @@ function markChecked(dir,P,start,end){
   if(CHECKED.size>5000) CHECKED.clear();
   try{ localStorage.setItem(CHECKED_STORE, JSON.stringify(Object.fromEntries(CHECKED))); }catch{}
 }
+/* Dzień liczy się jako „sprawdzony” tylko wtedy, gdy odpowiedział każdy przewoźnik, który lata na tej trasie. Gdy Ryanair
+   albo Wizz Air nie odpowiedział (przerwa po HTTP 429, błąd, wyłączone API), dni zostają do sprawdzenia: przewinięcie
+   paska albo „Aktualizuj” zapyta znowu, zamiast przez 12 godzin pokazywać „—” przy locie, który istnieje. */
+const missedSource=b=>Object.values(b?.sources||{}).includes('unavailable');
+const sourceFailed=(st,since)=>['ryanair','wizz'].some(k=>st?.[k]?.ok===false && Date.parse(st[k].at||0)>=since-1000);
+const missedNames=(b,st,since)=>[['RYANAIR','ryanair','Ryanair'],['WIZZ','wizz','Wizz Air']].filter(([k,s])=>b?.sources?.[k]==='unavailable'||(st?.[s]?.ok===false && Date.parse(st[s].at||0)>=since-1000)).map(x=>x[2]);
+function missedNote(names){ if(names.length) toast(L2(`${names.join(' i ')} chwilowo nie odpowiada — ceny tych dni sprawdzimy ponownie (albo kliknij „Aktualizuj” za chwilę).`,`${names.join(' and ')} is not answering right now — these days will be checked again (or press “Update” in a moment).`)); }
 const dayChecked=(dir,P,day,within=FILL_AGAIN_MS)=>Date.now()-(CHECKED.get(checkKey(dir,P,day))||0)<within;
 const TRIP_RANGE_DAYS=14; // serwer przy wyszukiwaniu sprawdza dwa tygodnie wokół wybranych dni
 function markTripChecked(P){
@@ -4608,14 +4615,15 @@ async function fillStrip(strip, at=null, force=false){
   STRIPFILL[kind]=true; STRIPFILL[kind+'Range']={start, end}; strip.classList.add('filling'); strip.insertAdjacentHTML('afterbegin', stripNote(kind));
   freezeStrips(true);
   box.querySelectorAll('.ds-day').forEach(b=>{ if(b.dataset.day>=start && b.dataset.day<=end) b.classList.add('ds-updating'); });
-  let started=false, answered=false;
+  let started=false, answered=false, body=null, st=null; const since=Date.now();
   try{
     const r=await fetch('/api/flights/fill',{method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({origin:pointParam(P.origin.points[0]), dest:pointParam(P.dest.points[0]), start, end, dir, prefer:preferredAirport(), radius:flightRadius()})});
-    started=r.status===202; answered=r.ok;
+    started=r.status===202; answered=r.ok; body=await r.json().catch(()=>null);
   }catch(e){ console.warn('Ceny dni', e); }
-  let failed=!answered;
-  if(started){ for(let i=0;i<90;i++){ await new Promise(res=>setTimeout(res,2000)); const st=await fetch('/api/flights/status').then(x=>x.json()).catch(()=>null); if(!st?.running){ failed=!!st?.error; break; } } }
+  let failed=!answered || missedSource(body);
+  if(started){ for(let i=0;i<90;i++){ await new Promise(res=>setTimeout(res,2000)); st=await fetch('/api/flights/status').then(x=>x.json()).catch(()=>null); if(!st?.running){ failed=failed||!!st?.error||sourceFailed(st,since); break; } } }
   if(!failed) markChecked(dir, P, start, end);
+  else { FILLED.delete(key); if(force) missedNote(missedNames(body,st,since)); }
   STRIPFILL[kind]=false; STRIPFILL[kind+'Range']=null; STRIPFILL[kind+'Done']=Date.now();
   freezeStrips(stripsFrozen());
   if(inPlan(P)) loadTripFlights(P); else document.querySelectorAll('.ds-filling').forEach(x=>x.remove());
@@ -4768,7 +4776,8 @@ async function askAirlines(P){
     const r=await fetch('/api/flights/trip',{method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({origin:pointParam(P.origin.points[0]), dest:pointParam(P.dest.points[0]), date:P.date||ymdOf(0), back:P.round?.back||'', prefer:preferredAirport(), radius:flightRadius()})});
     const body=await r.json().catch(()=>({}));
     P.fetch=r.status===202?'running':r.status===409?'busy':r.status===503?'unavailable':r.ok?(body.reason||'fresh'):'error';
-    if(P.fetch==='fresh') markTripChecked(P);
+    P.askAt=Date.now(); P.srcMiss=missedSource(body);
+    if(P.fetch==='fresh' && !P.srcMiss) markTripChecked(P);
   }catch(e){ console.warn('Pytanie o loty', e); P.fetch='error'; }
   if(!inPlan(P)) return;
   if(P.fetch!=='running' && P.fetch!=='busy' && scanYear(P)) return;
@@ -4805,7 +4814,7 @@ async function watchTripFetch(P){
   if(st?.running){ watchTripFetch(P); return; }
   busyProgress(st?.progress?.total?{done:st.progress.total, total:st.progress.total}:null);
   if(P.fetch==='busy'){ P.asked=false; P.fetch=null; } // inne pobieranie się skończyło: sprawdzamy bazę i dopiero wtedy pytamy o swoje dni
-  else { P.fetch=st?.error?'failed':'done'; if(P.fetch==='done') markTripChecked(P); }
+  else { P.fetch=st?.error?'failed':'done'; if(P.fetch==='done' && !P.srcMiss && !sourceFailed(st, P.askAt||0)) markTripChecked(P); }
   FL.updating.clear();
   loadTripFlights(P);
 }

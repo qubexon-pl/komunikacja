@@ -411,11 +411,12 @@ async function fetchTripFlights(req, res, collector, flights, asked, wizz = null
   const viaDuffel = duffel ? duffel.searchRoutes(flights.apiPairs({ origin: from, dest: to, prefer: preferred, radius: Number(radius) || undefined }), date, back) : "unavailable";
   const sources = [viaWizz, viaRyanair, viaDuffel];
   const apis = sources.find((r) => r === "started") || sources.find((r) => r === "busy") || (sources.includes("fresh") ? "fresh" : "unavailable");
+  const reported = { sources: { WIZZ: wizzPairs.length ? viaWizz : "none", RYANAIR: ryanairPairs.length ? viaRyanair : "none" } };
   const out = collector && !ryanair ? withoutWizz(flights.tripPairs({ origin: from, dest: to, prefer: preferred, radius: Number(radius) || undefined })) : [];
   if (!out.length) {
-    if (apis === "started" || apis === "busy") respondToRun(res, apis);
-    else if (apis === "fresh") json(res, 200, { started: false, reason: "fresh" });
-    else json(res, 200, { started: false, reason: "no-routes" });
+    if (apis === "started" || apis === "busy") respondToRun(res, apis, reported);
+    else if (apis === "fresh") json(res, 200, { started: false, reason: "fresh", ...reported });
+    else json(res, 200, { started: false, reason: "no-routes", ...reported });
     return;
   }
   const now = Date.now();
@@ -430,8 +431,8 @@ async function fetchTripFlights(req, res, collector, flights, asked, wizz = null
   if (result === "started") for (const job of jobs) for (const pair of job.pairs) asked.set(key(pair, job.start), now);
   // Either source working is enough; the planner then waits for both.
   const best = [result, apis].find((r) => r === "started") || [result, apis].find((r) => r === "busy") || (result === "fresh" || apis === "fresh" ? "fresh" : "unavailable");
-  if (best === "fresh") json(res, 200, { started: false, reason: "fresh" });
-  else respondToRun(res, best);
+  if (best === "fresh") json(res, 200, { started: false, reason: "fresh", ...reported });
+  else respondToRun(res, best, reported);
 }
 
 // "Update the price" of one flight: the flight-tracker asks the airline about that route and day only.
@@ -454,8 +455,9 @@ async function fillStripDays(req, res, flights, wizz, ryanair) {
   // Every scrolled day is asked of the airlines' APIs again (each source skips only what it answered lately), so a
   // day with an old stored price or with only one airline's price gets the other airline's current fare too.
   const results = [wizz ? wizz.fillRange(legsOf("WIZZ")) : "unavailable", ryanair ? ryanair.fillRange(legsOf("RYANAIR")) : "unavailable"];
-  if (results.includes("started")) json(res, 202, { started: true });
-  else json(res, 200, { started: false, reason: results.includes("fresh") ? "fresh" : "unavailable" });
+  const sources = { WIZZ: legsOf("WIZZ").length ? results[0] : "none", RYANAIR: legsOf("RYANAIR").length ? results[1] : "none" };
+  if (results.includes("started")) json(res, 202, { started: true, sources });
+  else json(res, 200, { started: false, reason: results.includes("fresh") ? "fresh" : "unavailable", sources });
 }
 
 // No flight on the chosen day (nor in the two weeks around it): scan each route up to a year ahead and store the
@@ -812,10 +814,12 @@ async function servePreferences(req, res, auth) {
   json(res, 405, { error: "Method not allowed." });
 }
 
-function respondToRun(res, result) {
-  if (result === "unavailable") json(res, 503, { error: "Na tym serwerze nie działa pobieranie lotów." });
-  else if (result === "busy") json(res, 409, { error: "Loty są już pobierane." });
-  else json(res, 202, { started: true });
+// extra: e.g. { sources: { RYANAIR: "started", WIZZ: "unavailable" } }, so the app knows which airline was really asked
+// and does not count days as checked when one of them did not answer (paused after HTTP 429, switched off).
+function respondToRun(res, result, extra = {}) {
+  if (result === "unavailable") json(res, 503, { error: "Na tym serwerze nie działa pobieranie lotów.", ...extra });
+  else if (result === "busy") json(res, 409, { error: "Loty są już pobierane.", ...extra });
+  else json(res, 202, { started: true, ...extra });
 }
 
 async function serveDriving(res, url, drive) {
