@@ -722,7 +722,7 @@ test("a signed-in trip search asks the airlines only about its own routes and da
   assert.deepEqual(run.jobs, [{ pairs: out, start: day(7), end: day(7) }, { pairs: [{ from: "BGY", to: "KRK", airlines: ["RYANAIR"] }], start: day(14), end: day(14) }]);
   assert.equal(run.target.scope, "trip");
   // the same days again are already fresh
-  assert.deepEqual(await (await post(trip)).json(), { started: false, reason: "fresh" });
+  assert.deepEqual(await (await post(trip)).json(), { started: false, reason: "fresh", sources: { WIZZ: "none", RYANAIR: "none" } });
   // another day only asks about that day
   assert.equal((await post({ ...trip, back: "" , date: day(8) })).status, 202);
   assert.deepEqual(requests.pop().jobs, [{ pairs: out, start: day(8), end: day(8) }]);
