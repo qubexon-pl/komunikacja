@@ -8,56 +8,109 @@ const vm = require("node:vm");
 
 const read = (file) => fs.readFileSync(path.resolve(__dirname, "..", file), "utf8");
 
-function runEmbed({ top, href = "https://voyage.podavo.pl/start" } = {}) {
-  const sent = [], listeners = {}, docListeners = {};
+function runEmbed({ framed = false, href = "https://voyage.podavo.pl/start", config = { groupUrl: "https://podavo.pl" } } = {}) {
+  const sent = [], listeners = {}, docListeners = {}, timers = [], classes = new Set();
   const loc = new URL(href);
-  const win = { postMessage: (m, o) => sent.push([m, o]) };
+  const parent = { postMessage: (m, o) => sent.push([JSON.parse(JSON.stringify(m)), o]) };
+  let resolveConfig;
+  const configLoaded = new Promise((r) => { resolveConfig = r; });
   const ctx = {
-    URL, setTimeout: (f) => f(), sent,
+    URL, sent,
+    setTimeout: (f, ms) => { if (!ms) f(); else timers.push(f); },
+    fetch: async (url) => { assert.equal(url, "/api/auth/config"); await configLoaded; return { ok: true, json: async () => config }; },
     location: { get pathname() { return loc.pathname; }, get search() { return loc.search; }, href: loc.href },
-    history: { pushState(_s, _t, u) { const n = new URL(u, loc.href); loc.pathname = n.pathname; loc.search = n.search; }, replaceState() {} },
-    document: { readyState: "complete", documentElement: { classList: { add() {} } }, addEventListener: (t, f) => { docListeners[t] = f; } },
+    history: { pushState(_s, _t, u) { const n = new URL(u, loc.href); loc.pathname = n.pathname; loc.search = n.search; }, replaceState(_s, _t, u) { const n = new URL(u, loc.href); loc.pathname = n.pathname; loc.search = n.search; } },
+    document: { readyState: "complete", documentElement: { classList: { add: (...c) => c.forEach((x) => classes.add(x)), remove: (c) => classes.delete(c) } }, addEventListener: (t, f) => { docListeners[t] = f; } },
     addEventListener: (t, f) => { listeners[t] = f; },
   };
-  ctx.window = ctx; ctx.window.top = top || ctx.window; ctx.window.self = ctx.window; ctx.window.parent = win;
+  ctx.window = ctx;
+  ctx.window.parent = framed ? parent : ctx.window;
   vm.runInNewContext(read("assets/app.embed.js"), ctx);
-  return { ctx, sent, docListeners };
+  const flush = async () => { resolveConfig(); for (let i = 0; i < 5; i++) await Promise.resolve(); await new Promise((r) => setImmediate(r)); };
+  return { ctx, sent, docListeners, timers, classes, flush, loc };
 }
 
-test("standalone Voyage is not embedded and posts nothing", () => {
-  const { ctx, sent } = runEmbed();
+test("standalone Voyage is not framed, posts nothing and keeps its loaders", () => {
+  const { ctx, sent, classes } = runEmbed();
   assert.equal(ctx.PVEMBED.embedded, false);
   assert.equal(ctx.PVEMBED.post({ type: "x" }), false);
+  ctx.PVEMBED.ready();
   assert.equal(sent.length, 0);
+  assert.equal(classes.size, 0, "no pv-embedded / pv-booting outside the frame");
 });
 
-test("inside Podavo: page changes go only to the configured Podavo origin, after it is known", () => {
-  const { ctx, sent } = runEmbed({ top: {} });
-  assert.equal(ctx.PVEMBED.embedded, true);
-  // only the data-free "hello" goes out before the group address is known
-  assert.deepEqual(JSON.parse(JSON.stringify(sent)), [[{ type: "podavo:hello" }, "*"]]);
-  ctx.PVEMBED.setParent("https://podavo.pl");
-  assert.deepEqual(JSON.parse(JSON.stringify(sent.at(-1))), [{ type: "podavo:path", path: "/start" }, "https://podavo.pl"]);
-  ctx.history.pushState(null, "", "/my-trips");
-  assert.deepEqual(JSON.parse(JSON.stringify(sent.at(-1))), [{ type: "podavo:path", path: "/my-trips" }, "https://podavo.pl"]);
+test("every message goes to Podavo's exact origin (never '*'), and hello waits for it instead of going to anyone", async () => {
+  const { sent, flush } = runEmbed({ framed: true });
+  assert.equal(sent.length, 0, "nothing before the origin is known");
+  await flush();
+  assert.deepEqual(sent, [[{ type: "podavo:hello" }, "https://podavo.pl"]]);
+  assert.ok(sent.every(([, origin]) => origin === "https://podavo.pl"));
 });
 
-test("inside Podavo: links to Podavo Clean switch the outer app instead of navigating the frame", () => {
-  const { ctx, sent, docListeners } = runEmbed({ top: {} });
-  ctx.PVEMBED.setParent("https://podavo.pl");
+test("no podavo:path before the first page is ready; then the page, then every route change", async () => {
+  const { ctx, sent, flush, classes } = runEmbed({ framed: true, href: "https://voyage.podavo.pl/my-trips?x=1" });
+  await flush();
+  assert.ok(classes.has("pv-booting"), "an empty #f3f6fa screen while Podavo's loader covers the frame");
+  ctx.history.pushState(null, "", "/trip?id=a1");
+  assert.deepEqual(sent.map(([m]) => m.type), ["podavo:hello"], "no path while the first page is loading");
+  ctx.PVEMBED.ready();
+  assert.equal(classes.has("pv-booting"), false);
+  assert.deepEqual(sent.at(-1), [{ type: "podavo:path", path: "/trip?id=a1" }, "https://podavo.pl"]);
+  ctx.history.pushState(null, "", "/favourites");
+  assert.deepEqual(sent.at(-1), [{ type: "podavo:path", path: "/favourites" }, "https://podavo.pl"]);
+  ctx.PVEMBED.ready();
+  ctx.history.replaceState(null, "", "/favourites");
+  assert.equal(sent.filter(([m]) => m.type === "podavo:path").length, 2, "ready twice or the same path does not repeat it");
+});
+
+test("/sso never sends podavo:path, even when marked ready or after the fallback timer; no Voyage loader in the frame", async () => {
+  const { ctx, sent, flush, timers } = runEmbed({ framed: true, href: "https://voyage.podavo.pl/sso" });
+  await flush();
+  timers.forEach((f) => f());
+  ctx.PVEMBED.ready();
+  assert.deepEqual(sent.map(([m]) => m.type), ["podavo:hello"]);
+  const loader = read("assets/app.loader.js");
+  assert.match(loader, /if\(!\(window\.PVEMBED && window\.PVEMBED\.embedded\)\)\{ if\(document\.body\) start\(\);/);
+  const css = read("assets/app.loader.css");
+  assert.match(css, /html\.pv-embedded\.pv-booting, html\.pv-embedded\.pv-booting body\{background:#f3f6fa !important\}/);
+  assert.match(css, /html\.pv-embedded\.pv-booting \.pvl\{display:none !important\}/);
+});
+
+test("a page that never finishes loading still reports itself after the fallback, so Podavo's loader goes", async () => {
+  const { sent, flush, timers } = runEmbed({ framed: true, href: "https://voyage.podavo.pl/start" });
+  await flush();
+  assert.equal(sent.some(([m]) => m.type === "podavo:path"), false);
+  timers.forEach((f) => f());
+  assert.deepEqual(sent.at(-1), [{ type: "podavo:path", path: "/start" }, "https://podavo.pl"]);
+});
+
+test("links to Podavo Clean switch the outer app instead of navigating the frame", async () => {
+  const { sent, docListeners, flush } = runEmbed({ framed: true });
+  await flush();
   let prevented = false;
   const a = { id: "cleanBtn", getAttribute: () => "/api/auth/sso/clean?dalej=%2Fclean", hasAttribute: () => false };
   docListeners.click({ target: { closest: () => a }, preventDefault() { prevented = true; }, stopPropagation() {}, button: 0 });
   assert.equal(prevented, true);
-  assert.deepEqual(JSON.parse(JSON.stringify(sent.at(-1))), [{ type: "podavo:switch", app: "clean", path: "/clean" }, "https://podavo.pl"]);
+  assert.deepEqual(sent.at(-1), [{ type: "podavo:switch", app: "clean", path: "/clean" }, "https://podavo.pl"]);
 });
 
-test("inside Podavo the sign-in page says so, instead of loading the group page into the frame", () => {
-  const { sent } = runEmbed({ top: {}, href: "https://voyage.podavo.pl/login" });
-  assert.deepEqual(JSON.parse(JSON.stringify(sent)), [[{ type: "podavo:hello" }, "*"], [{ type: "podavo:signin-needed" }, "*"]]);
+test("the sign-in page and a failed ticket say podavo:signin-needed, to Podavo's origin only", async () => {
+  const { sent, flush } = runEmbed({ framed: true, href: "https://voyage.podavo.pl/login" });
+  await flush();
+  assert.deepEqual(sent, [[{ type: "podavo:hello" }, "https://podavo.pl"], [{ type: "podavo:signin-needed" }, "https://podavo.pl"]]);
+  const login = read("assets/login.js");
+  assert.match(login, /window\.PVEMBED\.post\(\{ type: "podavo:signin-needed" \}\)/);
+  assert.doesNotMatch(login, /postMessage\([^)]*"\*"\)/);
+  assert.match(login, /location\.replace\(safeReturnTo\(next\)\)/, "after the ticket: replace, so /sso is not in the history");
   const server = read("src/server.js");
   assert.match(server, /if \(!user && group && inFrame\(req\)\) \{\n\s+serveStatic\(res, "\/login"/);
-  assert.match(server, /!url\.searchParams\.has\("error"\) && !inFrame\(req\)/);
+});
+
+test("app.js marks the first page ready only after the session, favourites and (Komunikacja) live data, drawn", () => {
+  const app = read("assets/app.js");
+  assert.match(app, /const pageData=\[sessionUser, favsReady, S\.agency==='podroz'\?null:liveFirst\]\.filter\(Boolean\);/);
+  assert.match(app, /requestAnimationFrame\(\(\)=>requestAnimationFrame\(r\)\)\)\)\s*\.then\(\(\)=>window\.PVEMBED\.ready\(\)\);/);
+  assert.match(app, /catch\(e\)\{ console\.warn\('RT niedostępny', e\); \}\n  liveFirstDone\(\);/);
 });
 
 test("Voyage may be framed only by the Podavo group page; pages load the embed script first", () => {
