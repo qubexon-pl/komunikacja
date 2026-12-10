@@ -165,7 +165,7 @@ test("the app shows the starting price, the change and a small chart of price ch
   assert.match(app, /function alertDelta\(a, price\)/);
   assert.match(app, /L2\('Cena początkowa','Starting price'\)/);
   assert.match(app, /function alertSpark\(a\)/);
-  assert.match(app, /od \$\{dl\.first\} zł → /);
+  assert.match(app, /L2\(`od ustawienia \$\{signed\(F\.sinceStart\)\}`,`since set \$\{signed\(F\.sinceStart\)\}`\)/, "the alert card shows the change since the alert was set");
   const schema = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "database/schema.sql"), "utf8");
   assert.match(schema, /ALTER TABLE dbo\.PriceAlert ADD first_price_pln DECIMAL\(10,2\) NULL, first_price_at DATETIME2\(0\) NULL;/);
   assert.match(schema, /CREATE TABLE dbo\.PriceAlertPrice/);

@@ -131,3 +131,18 @@ Not done here:
 - **Photo map.** Photos have no saved coordinates, only a place name, so a map would have to guess positions.
 - **Visited places.** These stay in the trip's sightseeing plan.
 - **The photo book editor.** It needs a decision about printing and gets its own PR.
+## Phase 5b: Ulubione price alerts
+
+Each price alert card now shows the following. The numbers come from `PVT.alertFacts`, using only what the server sent with the alert.
+- **Header:** the trip name, the route, the dates, one way or return, and the airline.
+- **Status chip:** Cena osiągnięta, Obserwujemy, Brak ceny or Termin minął. Each has an icon as well as a colour.
+- **Teraz:** today's cheapest price.
+- **Poprzednio:** the price before the last change, taken from the alert's price history.
+- **Twój limit:** the limit you set.
+- **Do limitu:** how far the price is above or below the limit.
+- **Chart:** only when the price has changed at least once. No price points are invented.
+- **When it was checked and the next check:** the next check is the last check plus how often the alert runs. It is not shown after the travel day, because the server stops checking then.
+- **Change since the alert was set**, and whether a notification was sent.
+- **Kup bilet:** the carrier's booking link, as before.
+
+The pencil still opens the alert window for editing. From 1024 px the cards sit in an even grid with at least 400 px per card. On phones the four numbers wrap 2×2.
