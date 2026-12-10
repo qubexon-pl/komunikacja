@@ -305,3 +305,33 @@ test("the sightseeing workspace shows only on the Plan dni tab of a wide screen 
   assert.match(css, /@media \(min-width:1360px\)\{\n  \.xa-ws\{display:grid; grid-template-columns:minmax\(260px, 300px\) minmax\(0,1fr\)/);
   assert.match(css, /\.xa-ws-on \.ps-back\{display:none\}/);
 });
+
+// Phase 5b: Ulubione price alert cards — real numbers only (no made-up history), status and the next check.
+function loadPVT() { const ctx = {}; vm.runInNewContext(read("assets/app.trips.js"), ctx); return ctx.PVT; }
+test("price alert facts come from the alert the server sent", () => {
+  const { alertFacts } = loadPVT(), now = Date.parse("2026-12-10T10:00:00Z");
+  const a = { day: "2027-04-07", currentPrice: 368.4, maxPrice: 400, firstPrice: 517, everyHours: 6, lastScanAt: "2026-12-10T09:10:00Z",
+    priceCheckedAt: "2026-12-10T09:10:00Z", history: [{ price: 517 }, { price: 402 }, { price: 368 }] };
+  const f = alertFacts(a, { today: "2026-12-10", now });
+  assert.equal(f.status, "reached"); assert.equal(f.current, 368); assert.equal(f.previous, 402);
+  assert.equal(f.toTarget, -32); assert.equal(f.sinceStart, -149);
+  assert.equal(f.next, Date.parse("2026-12-10T15:10:00Z"), "last scan + every 6 hours");
+  const over = alertFacts({ ...a, currentPrice: 712, maxPrice: 600, history: [{ price: 700 }] }, { today: "2026-12-10", now });
+  assert.equal(over.status, "watching"); assert.equal(over.previous, null, "one price point has no previous price"); assert.equal(over.toTarget, 112);
+  const none = alertFacts({ day: "2027-06-12", maxPrice: 250, everyHours: 72, currentPrice: null }, { today: "2026-12-10", now });
+  assert.equal(none.status, "noprice"); assert.equal(none.toTarget, null); assert.equal(none.next, now, "never scanned: checked on the next run");
+  const past = alertFacts({ ...a, day: "2026-12-01" }, { today: "2026-12-10", now });
+  assert.equal(past.status, "past"); assert.equal(past.next, null, "the server stops checking after the travel day");
+  assert.equal(alertFacts({ ...a, lastScanAt: "2026-12-01T00:00:00Z" }, { today: "2026-12-10", now }).next, now, "an overdue check is due now");
+});
+
+test("the alert card shows status, now / before / limit / to the limit, the chart only with real history, and when it is checked", () => {
+  const app = read("assets/app.js"), css = read("assets/app.shell.css");
+  assert.match(app, /const F=window\.PVT\?\.alertFacts\?\.\(a, \{today:ymdOf\(0\)\}\)/);
+  assert.match(app, /stat\(L2\('Teraz','Now'\)[\s\S]{0,120}stat\(L2\('Poprzednio','Before'\)[\s\S]{0,120}stat\(L2\('Twój limit','Your limit'\)[\s\S]{0,120}stat\(L2\('Do limitu','To the limit'\)/);
+  assert.match(app, /\$\{stats\}\$\{alertSpark\(a\)\}/, "the chart comes from alertSpark, which needs two real price points");
+  assert.match(app, /const pts=\(a\.history\|\|\[\]\)\.filter\(x=>x\.price!=null\); if\(pts\.length<2\) return '';/);
+  assert.match(app, /L2\(`następne sprawdzenie \$\{next\}`,`next check \$\{next\}`\)/);
+  assert.match(app, /data-alert-edit="\$\{esc\(a\.id\)\}"/, "editing still opens the alert window");
+  assert.match(css, /#favPage \.fav-grid:has\(> \.al-card\)\{ display:grid; grid-template-columns:repeat\(auto-fill,minmax\(400px,1fr\)\); \}/);
+});
