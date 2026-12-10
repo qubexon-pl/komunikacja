@@ -3,6 +3,9 @@
 const SEARCH_URL = "https://nominatim.openstreetmap.org/search";
 const REVERSE_URL = "https://nominatim.openstreetmap.org/reverse";
 const SUGGEST_URL = "https://photon.komoot.io/api/";
+const PHOTON_REVERSE_URL = "https://photon.komoot.io/reverse";
+// "Locate me": a house number found by Photon counts when it is this close to the person (GPS on a phone is ~5–30 m).
+const NEAR_HOUSE_M = 80;
 const USER_AGENT = "komunikacja-rzeszow/1.0 (https://github.com/qubexon-pl/komunikacja)";
 const VIEWBOX = "21.45,50.30,22.55,49.75";
 const SUGGEST_GAP_MS = 250;
@@ -139,7 +142,17 @@ function createGeocoder({ fetchSource = fetch, minGapMs = MIN_REQUEST_GAP_MS } =
         signal: AbortSignal.timeout(8000),
       });
       if (!response.ok) throw new Error(`Nominatim returned HTTP ${response.status}.`);
-      return toAddress(await response.json(), [Number(lat.toFixed(5)), Number(lon.toFixed(5))]);
+      const point = [Number(lat.toFixed(5)), Number(lon.toFixed(5))];
+      const found = toAddress(await response.json(), point);
+      if (found?.exact) return found;
+      // Nominatim often answers with only the town (a point in a yard, a car park, a building without an address) or a
+      // street without a number. Photon's reverse search returns the nearest addressed buildings: take the closest
+      // house number within NEAR_HOUSE_M, so "Locate me" gives "Promykowa 32, Rzeszów" rather than just "Rzeszów".
+      try {
+        const near = await nearestHouse(lat, lon, point);
+        if (near) return near;
+      } catch (error) { console.warn("Photon reverse failed:", error.message); }
+      return found;
     });
     queue = run.catch(() => {});
     return run.then((result) => {
@@ -149,6 +162,25 @@ function createGeocoder({ fetchSource = fetch, minGapMs = MIN_REQUEST_GAP_MS } =
       }
       return result;
     });
+  }
+
+  async function nearestHouse(lat, lon, point) {
+    const url = new URL(PHOTON_REVERSE_URL);
+    url.search = new URLSearchParams({ lat: lat.toFixed(5), lon: lon.toFixed(5), limit: "10", radius: String(NEAR_HOUSE_M / 1000), lang: "default" }).toString();
+    const response = await fetchSource(url, { headers: { "User-Agent": USER_AGENT }, signal: AbortSignal.timeout(6000) });
+    if (!response.ok) throw new Error(`Photon returned HTTP ${response.status}.`);
+    const features = (await response.json())?.features;
+    const best = (Array.isArray(features) ? features : [])
+      .map((f) => ({ p: f?.properties || {}, c: f?.geometry?.coordinates }))
+      .filter(({ p, c }) => p.housenumber && (p.street || p.name || p.locality || p.district) && Array.isArray(c) && Number.isFinite(c[0]) && Number.isFinite(c[1]))
+      .map((x) => ({ ...x, m: metres(lat, lon, x.c[1], x.c[0]) }))
+      .filter((x) => x.m <= NEAR_HOUSE_M)
+      .sort((a, b) => a.m - b.m)[0];
+    if (!best) return null;
+    const road = best.p.street || best.p.locality || best.p.district || best.p.name;
+    const locality = best.p.city || best.p.town || best.p.village || best.p.county || "";
+    const street = `${road} ${best.p.housenumber}`;
+    return { label: locality && locality !== road ? `${street}, ${locality}` : street, locality, exact: true, points: [point] };
   }
 
   async function geocode(value, { world = false } = {}) {
@@ -183,10 +215,17 @@ function createGeocoder({ fetchSource = fetch, minGapMs = MIN_REQUEST_GAP_MS } =
 }
 
 // "Promykowa 32, Rzeszów" from a reverse answer; the point stays where the person is, not on the building's outline.
+function metres(lat1, lon1, lat2, lon2) {
+  const rad = Math.PI / 180, dLat = (lat2 - lat1) * rad, dLon = (lon2 - lon1) * rad;
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin(dLon / 2) ** 2;
+  return 2 * 6371000 * Math.asin(Math.sqrt(a));
+}
+
 function toAddress(item, point) {
   const address = item?.address || {};
   const locality = localityOf(address);
-  const road = address.road || address.pedestrian || address.footway || address.square || "";
+  // addr:place ("Osiedle Słocina 12") and small streets Nominatim files under other keys still name the address.
+  const road = address.road || address.pedestrian || address.footway || address.path || address.cycleway || address.service || address.residential || address.square || (address.house_number ? address.place || address.neighbourhood || address.quarter || address.suburb : "") || "";
   const street = road ? (address.house_number ? `${road} ${address.house_number}` : road) : "";
   const label = street ? (locality && locality !== road ? `${street}, ${locality}` : street) : locality;
   if (!label) return null;

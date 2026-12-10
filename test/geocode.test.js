@@ -377,3 +377,31 @@ test("a point outside a street still names the town, and bad coordinates are ref
   assert.equal((await geocode.reverse(49.96, 22.03)).label, "Tyczyn");
   await assert.rejects(geocode.reverse(120, 22), /położenie/);
 });
+
+test("locate me: when Nominatim names only the town, the nearest house number from Photon is used", async () => {
+  const urls = [];
+  const geocode = createGeocoder({
+    minGapMs: 0,
+    fetchSource: async (url) => {
+      urls.push(String(url));
+      if (String(url).includes("photon.komoot.io/reverse")) return response({ features: [
+        { geometry: { coordinates: [21.9705, 50.0235] }, properties: { street: "Far", housenumber: "1", city: "Rzeszów" } },
+        { geometry: { coordinates: [21.97015, 50.02313] }, properties: { street: "Promykowa", housenumber: "32", city: "Rzeszów" } },
+        { geometry: { coordinates: [21.9702, 50.0231] }, properties: { street: "Promykowa", city: "Rzeszów" } },
+      ] });
+      return response({ address: { city: "Rzeszów" } });
+    },
+  });
+  const place = await geocode.reverse(50.02311, 21.97012);
+  assert.equal(place.label, "Promykowa 32, Rzeszów");
+  assert.equal(place.exact, true);
+  assert.deepEqual(place.points, [[50.02311, 21.97012]], "the person's own position, not the building's");
+  assert.match(urls[1], /photon\.komoot\.io\/reverse\?lat=50\.02311&lon=21\.97012/);
+});
+
+test("locate me: a house number filed under addr:place is an address; nothing near keeps the town", async () => {
+  const placeOnly = createGeocoder({ minGapMs: 0, fetchSource: async () => response({ address: { place: "Osiedle Słocina", house_number: "12", city: "Rzeszów" } }) });
+  assert.equal((await placeOnly.reverse(50.05, 22.05)).label, "Osiedle Słocina 12, Rzeszów");
+  const far = createGeocoder({ minGapMs: 0, fetchSource: async (url) => String(url).includes("photon") ? response({ features: [{ geometry: { coordinates: [21.99, 50.03] }, properties: { street: "Daleka", housenumber: "5" } }] }) : response({ address: { city: "Rzeszów" } }) });
+  assert.equal((await far.reverse(50.02311, 21.97012)).label, "Rzeszów");
+});
