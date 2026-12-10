@@ -167,3 +167,37 @@ html.pg-open{overflow:hidden}
 .tp-photo .tp-photo-gone{position:absolute; left:0; right:0; bottom:0; padding:5px 6px; background:rgba(10,26,52,.82); color:#fff; font-size:.68rem; line-height:1.2; pointer-events:none}
 .tp-photos.compact .tp-photo .tp-photo-gone{font-size:.58rem; padding:3px 4px}
 .pv-why{position:absolute; left:16px; right:16px; bottom:20px; margin:0 auto; max-width:520px; padding:10px 14px; border-radius:12px; background:rgba(0,0,0,.6); color:rgba(255,255,255,.9); font-size:.88rem; line-height:1.35; text-align:center}
+
+/* Wspomnienia on a computer (from 1024 px): a column with the views (all photos, places in photos), the trip albums
+   and the free cloud space, beside the photos. Below 1024 px the column is not shown and the list stays as it was. */
+.pg-rail{display:none}
+@media (min-width: 1024px){
+  .pg-work{display:grid; grid-template-columns:260px minmax(0,1fr); gap:28px; max-width:1600px; margin:0 auto; align-items:start}
+  .pg-work > .pg-main:only-child{grid-column:1 / -1}
+  .pg-rail{display:grid; gap:14px; position:sticky; top:0; max-height:calc(100vh - 100px); overflow:auto; padding:4px 2px 12px; scrollbar-width:thin}
+  .pg-rail-sec{display:grid; gap:2px; padding:10px; border:1px solid var(--line, #E2E9F2); border-radius:14px; background:var(--bg-alt, #fff)}
+  .pg-rail-h{margin:2px 6px 6px; font-size:.74rem; font-weight:800; letter-spacing:.04em; text-transform:uppercase; color:var(--ink-soft)}
+  .pg-rail-i{display:flex; align-items:center; gap:10px; width:100%; min-height:44px; padding:6px 8px; border:0; border-radius:10px; background:none; color:var(--ink); text-align:left; cursor:pointer}
+  .pg-rail-i:hover{background:var(--soft, #EEF2F7)}
+  .pg-rail-i.on{background:var(--navy, #173B70); color:#fff}
+  .pg-rail-i:focus-visible{outline:3px solid var(--focus, #2563eb); outline-offset:1px}
+  .pg-rail-i > i{flex:none; width:18px; text-align:center; color:var(--btn, #2878D0)}
+  .pg-rail-i.on > i{color:var(--pv-gold, #F4C75E)}
+  .pg-rail-tx{flex:1 1 auto; min-width:0; display:grid}
+  .pg-rail-tx b{font-size:.88rem; font-weight:700; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+  .pg-rail-tx small{font-size:.74rem; opacity:.75; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+  .pg-rail-n{flex:none; min-width:26px; padding:0 7px; border-radius:999px; background:var(--soft, #EEF2F7); color:var(--ink); font-size:.74rem; font-weight:700; line-height:22px; text-align:center}
+  .pg-rail-i.on .pg-rail-n{background:rgba(255,255,255,.18); color:#fff}
+  .pg-rail-space{gap:8px; padding:12px 14px}
+  .pg-rail-space .pg-rail-h{margin:0}
+  .pg-rail-space p{margin:0; font-size:.8rem; color:var(--ink-soft)}
+  .pg-rail-space.is-warn p, .pg-rail-space.is-full p{color:#9a3412}
+  .pg-work .pg-body{max-width:none}
+  .pg-layer .pg-trip-head{top:-12px}
+  .pg-place .pg-grid{display:flex; flex-wrap:wrap; gap:3px}
+  .pg-place .pg-grid .tp-photo{width:160px; height:160px; flex:none}
+}
+@media (min-width: 1920px){
+  .pg-work{grid-template-columns:300px minmax(0,1fr); max-width:2200px}
+  .pg-days .pg-grid .tp-photo, .pg-place .pg-grid .tp-photo{width:190px; height:190px}
+}

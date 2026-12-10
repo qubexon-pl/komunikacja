@@ -116,3 +116,18 @@ Not done here:
 - **Drag and drop between the columns.** Editing the day already reorders places by dragging, and the keyboard alternative is "Edytuj plan".
 - **An attraction drawer.** Attraction details still open in today's dialog.
 - **AI plans as proposals.** "Planuj z AI" already shows a proposal that changes nothing until it is applied.
+
+## Phase 5a: Wspomnienia (photos)
+
+From 1024 px, the gallery (Moje zdjęcia, `/my-trips#photos`) gets a column beside the photos:
+- **Wszystkie zdjęcia** shows every photo, grouped by trip and then by day, as before.
+- **Miejsca na zdjęciach** groups photos by the place name saved with each one. Places with the most photos come first, and photos without a place name come last. It appears only when at least one photo has a place name.
+- **Albumy podróży** has one entry per trip, with its dates and photo count. An entry shows only that trip's photos.
+- **Miejsce w chmurze** shows the free cloud space (the same calculation as the tile on Moje podróże).
+
+Selecting, saving, deleting and the full-screen viewer work as before. "Zaznacz wszystkie" and the viewer follow the view that is open. Phones and tablets keep the single list.
+
+Not done here:
+- **Photo map.** Photos have no saved coordinates, only a place name, so a map would have to guess positions.
+- **Visited places.** These stay in the trip's sightseeing plan.
+- **The photo book editor.** It needs a decision about printing and gets its own PR.
