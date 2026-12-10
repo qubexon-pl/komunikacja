@@ -199,8 +199,8 @@ if (ssoTicket) {
     .then(() => afterSsoSignIn(ssoTicket.next))
     .catch((error) => {
       window.PVLOADER?.hide(); // back to the sign-in form, with the reason
-      // Inside Podavo (podavo.pl/voyage): let Podavo sign in again or open Voyage on its own.
-      if (window.PVEMBED?.embedded) try { window.parent.postMessage({ type: "podavo:signin-needed" }, "*"); } catch {}
+      // Inside Podavo (podavo.pl/voyage): let Podavo sign in again or open Voyage on its own (Podavo's origin only).
+      if (window.PVEMBED?.embedded) { window.PVEMBED.post({ type: "podavo:signin-needed" }); document.documentElement.classList.remove("pv-booting"); }
       showMessage(error.message || "Nie udało się zalogować kontem Podavo. Zaloguj się tutaj.");
     });
 } else {

@@ -52,3 +52,9 @@ html.pv-sso .login-layout{visibility:hidden}
 
 /* Inside Podavo (assets/app.embed.js): the outer app has the install button and the switch to the other apps. */
 html.pv-embedded #installBtn, html.pv-embedded .install-item, html.pv-embedded #groupBtn{display:none !important}
+
+/* Inside Podavo's frame (app.embed.js): until the first page is ready (/sso and the first data load) Voyage shows an empty
+   screen in Podavo's background colour — Podavo's own loader covers the frame, so there is never a second loader. */
+html.pv-embedded.pv-booting, html.pv-embedded.pv-booting body{background:#f3f6fa !important}
+html.pv-embedded.pv-booting body{visibility:hidden}
+html.pv-embedded.pv-booting .pvl{display:none !important}

@@ -54,10 +54,11 @@
   window.PVLOADER={show:show, hide:hide};
 
   // Arriving with a sign-in ticket: no sign-in form, the loader straight away (login.js hides it on an error).
+  // Inside Podavo's frame Podavo shows the one loader: here only the empty #f3f6fa screen (html.pv-booting, app.embed.js).
   if(location.pathname==='/sso'){
     document.documentElement.classList.add('pv-sso');
     var start=function(){ show({title:T('Logujemy Cię kontem Podavo…','Signing you in with your Podavo account…')}); };
-    if(document.body) start(); else document.addEventListener('DOMContentLoaded', start, {once:true});
+    if(!(window.PVEMBED && window.PVEMBED.embedded)){ if(document.body) start(); else document.addEventListener('DOMContentLoaded', start, {once:true}); }
   }
   // Leaving for Podavo Clean or the group page from the account menu.
   // Inside Podavo (app.embed.js) the outer app switches instead: no loader here.

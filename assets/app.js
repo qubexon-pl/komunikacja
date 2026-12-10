@@ -9756,7 +9756,7 @@ document.addEventListener('click', e=>{
   if(open){ const f=FAV.items.find(x=>favKey(x)===open.dataset.favOpen); if(f) openFavorite(f); }
 });
 // Po zalogowaniu ulubione z tej przeglądarki dołączają do tych z konta.
-sessionUser.then(async user=>{
+const favsReady=sessionUser.then(async user=>{
   if(!user) return;
   FAV.user=user;
   loadShared(); startSending(); loadInbox();
@@ -11581,6 +11581,8 @@ async function tick(manual){
     if(failCount>=3 && S.mode==='live' && S.vehicles.size===0){ S.mode='demo'; demoRefresh(); renderAll(); setKicker('demo','Demo — źródło niedostępne'); }
   }finally{ busy=false; setTimeout(()=>rb.classList.remove('spinning'), 400); }
 }
+// Pierwsza odpowiedź danych na żywo (albo jej brak): wtedy strona komunikacji ma co pokazać (PVEMBED.ready niżej).
+let liveFirstDone=()=>{}; const liveFirst=new Promise(r=>{ liveFirstDone=r; });
 let bootId=0;
 async function boot(){
   const my=++bootId;
@@ -11588,7 +11590,7 @@ async function boot(){
   for(const m of markers.values()) map.removeLayer(m); markers.clear();
   S.vehicles=new Map(); S.tripUpdates=new Map(); S.alerts=[]; renderStats(); renderLateList();
   document.querySelectorAll('.thrLbl').forEach(x=>x.textContent=CFG.threshold);
-  if(CFG.demo){ S.mode='demo'; hideOverlay(); await tick(true); drawVectorBase(); restartTimer(); return; }
+  if(CFG.demo){ S.mode='demo'; hideOverlay(); await tick(true); drawVectorBase(); restartTimer(); liveFirstDone(); return; }
   S.mode='loading'; setKicker('loading','Łączenie…');
   showOverlay('Łączenie z ZTM Rzeszów…');
   const loadTimetable = () => loadStatic(t=>{ if(my===bootId) showOverlay(t); },()=>{
@@ -11610,6 +11612,7 @@ async function boot(){
   let rtOk=false;
   try{ S.mode='live'; await refreshLive(); rtOk=true; S.lastOk=nowSec(); renderAll(); hideOverlay(); setKicker('live','Na żywo · '+fmtClockS(S.feedTs)); }
   catch(e){ console.warn('RT niedostępny', e); }
+  liveFirstDone();
   if(my!==bootId) return;
   if(!rtOk){
     S.mode='demo'; hideOverlay(); demoRefresh(); renderAll(); drawVectorBase(); setKicker('demo','Demo — brak dostępu do danych na żywo');
@@ -11628,6 +11631,15 @@ async function boot(){
 document.addEventListener('visibilitychange', ()=>{ if(!document.hidden) tick(false); });
 openPage(pageFromLocation(), false);
 boot();
+/* Inside Podavo's frame (app.embed.js): Podavo hides its single loader on the first podavo:path, so that goes out only
+   when the page opened after /sso has its data and is drawn — the session and the account's favourites/trips, plus the
+   first live vehicles on the Komunikacja pages — and after two frames, so it is on screen. */
+if(window.PVEMBED?.embedded){
+  const pageData=[sessionUser, favsReady, S.agency==='podroz'?null:liveFirst].filter(Boolean);
+  Promise.allSettled(pageData)
+    .then(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))))
+    .then(()=>window.PVEMBED.ready());
+}
 trainsBoot();
 weatherBoot();
 /* „Zainstaluj aplikację”: na telefonie z Androidem przycisk daje prawdziwą aplikację: stronę w Google Play, gdy jest
