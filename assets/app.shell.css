@@ -882,3 +882,42 @@ body.trip-mode .hero-right{display:none !important}
 @media (max-width:767.98px){ .mt-new{ display:none !important; } }
 .mt-new{ margin-left:auto; display:inline-flex; align-items:center; gap:8px; padding:9px 18px; border:0; border-radius:999px; font-weight:700; }
 .mt-lead{ margin:-4px 0 12px; font-size:.86rem; color:var(--ink-soft); }
+
+/* ================================================================
+   Ulubione → price alert cards (Phase 5b): status, the price now / before / limit / to the limit, the price chart
+   (only when the price changed at least once) and when it was and will be checked. All widths; stats wrap 2×2 on phones.
+   ================================================================ */
+.al-card{ display:flex; flex-direction:column; flex-wrap:nowrap; align-items:stretch; gap:10px; }
+.al-head{ display:flex; align-items:flex-start; gap:10px; min-width:0; }
+.al-head .fav-ico{ flex:none; }
+.al-title{ flex:1 1 auto; min-width:0; display:grid; gap:2px; }
+.al-title b{ font-size:1rem; font-weight:800; overflow-wrap:anywhere; }
+.al-title small{ color:var(--ink-soft); font-size:.8rem; overflow-wrap:anywhere; }
+.al-status{ flex:none; display:inline-flex; align-items:center; gap:5px; padding:3px 9px; border-radius:999px; font-size:.72rem; font-weight:700; white-space:nowrap; }
+.al-status.st-ok{ background:#E3F4EC; color:#17663F; }
+.al-status.st-watch{ background:#E8F0FB; color:#1D4F8C; }
+.al-status.st-none{ background:var(--soft,#EEF2F7); color:var(--ink-soft); }
+.al-status.st-past{ background:#F4ECE4; color:#7A4B1F; }
+.al-card .fav-card-edit, .al-card .fav-card-remove{ flex:none; position:static; }
+.al-stats{ display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px; }
+.al-stat{ display:grid; gap:2px; padding:8px 10px; border-radius:10px; background:var(--soft,#EEF2F7); min-width:0; }
+.al-stat > span{ font-size:.7rem; color:var(--ink-soft); font-weight:600; }
+.al-stat b{ font-size:.95rem; font-weight:800; overflow-wrap:anywhere; }
+.al-stat.now b{ font-size:1.1rem; color:var(--navy,#173B70); }
+.al-ok{ color:#17663F; } .al-up{ color:#B42318; }
+.al-card .at-spark{ margin:0; }
+.al-card .at-spark svg{ width:100%; height:56px; display:block; }
+.al-meta{ display:flex; flex-wrap:wrap; gap:2px 0; margin:0; font-size:.76rem; color:var(--ink-soft); }
+.al-meta span:not(:last-child)::after{ content:"·"; margin:0 6px; }
+.al-card .fav-alert-tools{ padding-top:8px; }
+.al-card.is-past{ opacity:.8; }
+@media (max-width:520px){
+  .al-stats{ grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .al-head{ display:grid; grid-template-columns:auto minmax(0,1fr) auto auto; grid-template-areas:"ico title edit rm" ". status status status"; column-gap:8px; row-gap:6px; }
+  .al-head .fav-ico{ grid-area:ico; } .al-title{ grid-area:title; } .al-head .fav-card-edit{ grid-area:edit; } .al-head .fav-card-remove{ grid-area:rm; }
+  .al-status{ grid-area:status; justify-self:start; }
+}
+@media (min-width:1024px){
+  #favPage .fav-grid:has(> .al-card){ display:grid; grid-template-columns:repeat(auto-fill,minmax(400px,1fr)); }
+  #favPage .fav-grid:has(> .al-card) > *{ max-width:none; }
+}

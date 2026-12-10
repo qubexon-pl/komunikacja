@@ -105,6 +105,22 @@
     return `<li class="mt-row${v.nearest?' nearest':''}" data-mt-open="${esc(v.key)}" tabindex="0"><img src="${esc(v.art||v.scene)}" alt="" loading="lazy" class="${v.art?'painted':''}" referrerpolicy="no-referrer">
       <span class="mt-rowtx"><b>${esc(v.title)}</b><small>${esc([v.dates, v.nights?t(`${v.nights} n.`,`${v.nights} n.`):'', v.dest].filter(Boolean).join(' · '))}</small></span>${v.countdown?`<span class="mt-rowcd">${esc(v.countdown)}</span>`:''}${st}${menuHtml(v, menu, t)}</li>`;
   }
+  /* Ulubione → price alert card (Phase 5b): the numbers the card shows, all from the alert the server sent.
+     current: today's cheapest price; previous: the price before the last change (from the alert's price history);
+     target: the user's limit; toTarget: current − limit (below 0 means under the limit); sinceStart: current − the
+     price on the day the alert was set; next: when the server checks again (last check + how often), null when the
+     travel day has passed (the server stops checking then). status: reached | watching | noprice | past. */
+  function alertFacts(a, {today='', now=Date.now()}={}){
+    const num=v=>v==null||v===''||!Number.isFinite(Number(v))?null:Math.round(Number(v));
+    const pts=(a?.history||[]).filter(x=>x&&x.price!=null), current=num(a?.currentPrice), target=num(a?.maxPrice);
+    const previous=pts.length>=2?num(pts[pts.length-2].price):null, first=num(a?.firstPrice);
+    const past=!!(a?.day && today && a.day<today);
+    const scan=Date.parse(a?.lastScanAt||''), every=Number(a?.everyHours)||0;
+    const next=past||!every?null:Number.isFinite(scan)?Math.max(scan+every*3600000, now):now;
+    const status=past?'past':current==null?'noprice':target!=null&&current<=target?'reached':'watching';
+    return {status, current, previous, target, toTarget:current!=null&&target!=null?current-target:null,
+      sinceStart:current!=null&&first!=null&&first!==current?current-first:null, first, checked:a?.priceCheckedAt||a?.lastCheckedAt||null, next, points:pts.length};
+  }
   // app.transport.js also publishes PVT (route cards, timelines): add to it instead of replacing it.
-  root.PVT=Object.assign(root.PVT||{}, {readiness, group, exploreAgg, exploreText, cardHtml, rowHtml, menuHtml, isArchived, readyChip, STATUS_TX});
+  root.PVT=Object.assign(root.PVT||{}, {readiness, alertFacts, group, exploreAgg, exploreText, cardHtml, rowHtml, menuHtml, isArchived, readyChip, STATUS_TX});
 })(typeof window!=='undefined'?window:globalThis);

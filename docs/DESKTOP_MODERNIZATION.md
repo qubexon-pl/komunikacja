@@ -116,3 +116,19 @@ Not done here:
 - **Drag and drop between the columns.** Editing the day already reorders places by dragging, and the keyboard alternative is "Edytuj plan".
 - **An attraction drawer.** Attraction details still open in today's dialog.
 - **AI plans as proposals.** "Planuj z AI" already shows a proposal that changes nothing until it is applied.
+
+## Phase 5b: Ulubione price alerts
+
+Each price alert card now shows the following. The numbers come from `PVT.alertFacts`, using only what the server sent with the alert.
+- **Header:** the trip name, the route, the dates, one way or return, and the airline.
+- **Status chip:** Cena osiągnięta, Obserwujemy, Brak ceny or Termin minął. Each has an icon as well as a colour.
+- **Teraz:** today's cheapest price.
+- **Poprzednio:** the price before the last change, taken from the alert's price history.
+- **Twój limit:** the limit you set.
+- **Do limitu:** how far the price is above or below the limit.
+- **Chart:** only when the price has changed at least once. No price points are invented.
+- **When it was checked and the next check:** the next check is the last check plus how often the alert runs. It is not shown after the travel day, because the server stops checking then.
+- **Change since the alert was set**, and whether a notification was sent.
+- **Kup bilet:** the carrier's booking link, as before.
+
+The pencil still opens the alert window for editing. From 1024 px the cards sit in an even grid with at least 400 px per card. On phones the four numbers wrap 2×2.

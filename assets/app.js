@@ -5635,15 +5635,33 @@ function placeShort(s){ const parts=String(s||'').split(',').map(x=>x.trim()).fi
 function tripName(f){ return f?.title || `${placeShort(f?.from)} → ${placeShort(f?.to)}`; }
 function alertTrip(a){ return FAV.items.find(f=>{ if(f.type!=='trip') return false; const fl=savedFlight(f); return fl && fl.from===a.from && fl.to===a.to && fl.day===a.day; }); }
 function alertName(a){ const t=alertTrip(a); return t ? tripName(t) : String(a.label||a.from+' → '+a.to).split(' → ').map(placeShort).join(' → '); }
+// Karta alertu cenowego (Ulubione): trasa i dni, stan, cena teraz / poprzednio / limit / do limitu, wykres zmian ceny
+// (tylko gdy cena zmieniała się co najmniej raz), kiedy sprawdzono i kiedy sprawdzimy znowu. Liczby: PVT.alertFacts.
+function alertNextText(ms){
+  if(ms==null) return '';
+  const t=new Date(ms), day=d=>d.toLocaleDateString('sv-SE'), now=new Date(), tm=new Date(now); tm.setDate(now.getDate()+1);
+  if(ms-Date.now()<15*60000) return L2('wkrótce','soon');
+  const hm=t.toLocaleTimeString('pl-PL',{hour:'2-digit', minute:'2-digit'});
+  return day(t)===day(now)?L2(`dziś ok. ${hm}`,`today around ${hm}`):day(t)===day(tm)?L2(`jutro ok. ${hm}`,`tomorrow around ${hm}`):`${t.toLocaleDateString(document.documentElement.lang==='en'?'en-GB':'pl-PL',{day:'numeric', month:'short'})} ${hm}`;
+}
 function alertCard(a){
-  const when=a.currentPrice!=null?alertCheckedText(a.priceCheckedAt||a.lastCheckedAt):'';
-  const dl=alertDelta(a, a.currentPrice);
-  const price=a.currentPrice!=null?`${dl?`od ${dl.first} zł → `:''}teraz ${Math.round(a.currentPrice)} zł${dl&&dl.d?` <span class="at-delta ${dl.cls}">${esc(dl.txt)}</span>`:''}${when?` (${esc(when)})`:''}`:'brak ceny';
-  return `<div class="fav-card fav-alert ${a.reached?'reached':''}"><span class="fav-ico"><i class="fa-solid fa-bell" aria-hidden="true"></i></span>
-    <div class="fav-card-open"><b>${esc(alertName(a))}</b><small>${esc(a.from)} → ${esc(a.to)} · ${fmtDay(a.day)}${a.back?' – '+fmtDay(a.back):''} · do ${a.maxPrice} zł · ${ALERT_EVERY[a.everyHours]||''}</small>
-      <small>${price}${a.reached?' · <span class="chip ok">Cena osiągnięta</span>':''}${a.notifiedAt?' · wysłano e-mail':''}</small></div>
-    <button class="fav-card-edit" type="button" data-alert-edit="${esc(a.id)}" title="Zmień alert" aria-label="Zmień alert ${esc(alertName(a))}"><i class="fa-solid fa-pen" aria-hidden="true"></i></button>
-    <button class="fav-card-remove" type="button" data-alert-remove="${esc(a.id)}" title="Usuń alert" aria-label="Usuń alert"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>${alertBuyHtml(a)}</div>`;
+  const F=window.PVT?.alertFacts?.(a, {today:ymdOf(0)})||{status:a.currentPrice==null?'noprice':a.reached?'reached':'watching', current:a.currentPrice!=null?Math.round(a.currentPrice):null, target:a.maxPrice, previous:null, toTarget:null, sinceStart:null, checked:a.priceCheckedAt||a.lastCheckedAt, next:null, points:0};
+  const zl=v=>`${Math.round(v)} zł`, signed=v=>`${v>0?'+':'−'}${Math.abs(Math.round(v))} zł`;
+  const ST={reached:['ok','circle-check',L2('Cena osiągnięta','Price reached')], watching:['watch','eye',L2('Obserwujemy','Watching')], noprice:['none','circle-question',L2('Brak ceny','No price yet')], past:['past','calendar-xmark',L2('Termin minął','Date passed')]}[F.status];
+  const air=a.airline||a.priceAirline||'', line=[`${a.from} → ${a.to}`, `${fmtDay(a.day)}${a.back?' – '+fmtDay(a.back):''}`, a.back?L2('w obie strony','return'):L2('w jedną stronę','one way'), air?(AIRLINES?.[air]?.name||air):''].filter(Boolean).join(' · ');
+  const stat=(lbl,val,cls='')=>`<div class="al-stat${cls?' '+cls:''}"><span>${esc(lbl)}</span><b>${val}</b></div>`;
+  const stats=`<div class="al-stats">${stat(L2('Teraz','Now'), F.current!=null?zl(F.current):'—', 'now')}${stat(L2('Poprzednio','Before'), F.previous!=null?zl(F.previous):'—')}${stat(L2('Twój limit','Your limit'), F.target!=null?zl(F.target):'—')}${stat(L2('Do limitu','To the limit'), F.toTarget==null?'—':F.toTarget<=0?`<span class="al-ok">${esc(L2(`${Math.abs(F.toTarget)} zł poniżej`,`${Math.abs(F.toTarget)} zł below`))}</span>`:`<span class="al-up">${esc(L2(`${F.toTarget} zł powyżej`,`${F.toTarget} zł above`))}</span>`)}</div>`;
+  const checked=F.checked?alertCheckedText(F.checked):'', next=alertNextText(F.next);
+  const meta=[checked?L2(`Sprawdzono ${checked}`,`Checked ${checked}`):L2('Jeszcze nie sprawdzono','Not checked yet'), next?L2(`następne sprawdzenie ${next}`,`next check ${next}`):'', ALERT_EVERY[a.everyHours]||'',
+    F.sinceStart!=null?L2(`od ustawienia ${signed(F.sinceStart)}`,`since set ${signed(F.sinceStart)}`):'', a.notifiedAt?L2('wysłano powiadomienie','notification sent'):''].filter(Boolean);
+  return `<div class="fav-card fav-alert al-card is-${F.status} ${a.reached?'reached':''}">
+    <div class="al-head"><span class="fav-ico"><i class="fa-solid fa-bell" aria-hidden="true"></i></span>
+      <div class="al-title"><b>${esc(alertName(a))}</b><small>${esc(line)}</small></div>
+      <span class="al-status st-${ST[0]}"><i class="fa-solid fa-${ST[1]}" aria-hidden="true"></i> ${esc(ST[2])}</span>
+      <button class="fav-card-edit" type="button" data-alert-edit="${esc(a.id)}" title="${esc(L2('Zmień alert','Edit alert'))}" aria-label="${esc(L2(`Zmień alert ${alertName(a)}`,`Edit alert ${alertName(a)}`))}"><i class="fa-solid fa-pen" aria-hidden="true"></i></button>
+      <button class="fav-card-remove" type="button" data-alert-remove="${esc(a.id)}" title="${esc(L2('Usuń alert','Delete alert'))}" aria-label="${esc(L2(`Usuń alert ${alertName(a)}`,`Delete alert ${alertName(a)}`))}"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>
+    ${stats}${alertSpark(a)}
+    <p class="al-meta">${meta.map(x=>`<span>${esc(x)}</span>`).join('')}</p>${alertBuyHtml(a)}</div>`;
 }
 // „Kup bilet” pod alertem: strona przewoźnika z trasą i dniami alertu (ten sam link co w oknie alertu). Alert bez linii
 // lotniczej: przewoźnik z dzisiejszą najniższą ceną, a gdy jej nie znamy — oba (Ryanair i Wizz Air).
