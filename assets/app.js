@@ -7282,6 +7282,15 @@ const expStoreKey=f=>`onward.explore.${tidOf(f)}`;
 function expLocalRead(f){ try{ return JSON.parse(localStorage.getItem(expStoreKey(f))||'[]').filter(p=>p&&p.city&&Array.isArray(p.places)); }catch(e){ return []; } }
 function expLocalWrite(f){ try{ localStorage.setItem(expStoreKey(f), JSON.stringify([...EXP.plans.entries()].filter(([k])=>k.startsWith(tidOf(f)+'|')).map(([,p])=>p))); }catch(e){} }
 // Plan miasta: wczytany, z tego urządzenia albo utworzony z dawnych dni (trip.explore) — dane użytkownika zostają.
+// Fotoksiążka: nazwa i daty podróży, ilustracja miejsca, dom i cel na mapie oraz miejsca z planu zwiedzania (odwiedzone
+// albo zaplanowane na dzień), z krótkim opisem z Wikipedii, jeśli go mają.
+function photoBookCtx(f){
+  const v=mtVM(f), dest=f.trip?.dest||null, home=f.trip?.home||null, places=[];
+  try{ for(const c of (f.trip&&window.PVP?tripCities(f.trip,f):[])){ const plan=expPlan(f, localKey(c)); for(const p of plan.places.filter(x=>x.visited||x.day).sort((a,b)=>String(a.day).localeCompare(String(b.day))||(a.order??0)-(b.order??0))) places.push({name:p.name, desc:String(p.desc||'').slice(0,200), lat:p.lat, lon:p.lon}); } }catch(e){ console.warn('fotoksiążka: plan', e); }
+  const name=String(dest?.label||f.to||'').split(',')[0];
+  return {tid:f.tid, title:tripName(f), dates:v.dates||'', dest:dest?{label:name, lat:dest.lat, lon:dest.lon}:{label:name}, home:home?{label:String(home.label||'').split(',')[0], lat:home.lat, lon:home.lon}:null,
+    art:globalThis.PVCA?.url(name)||'', places, t:L2};
+}
 function expPlan(f, city){
   const k=expKey(f,city); if(EXP.plans.has(k)) return EXP.plans.get(k);
   const local=expLocalRead(f).find(p=>p.city===city);
@@ -9561,6 +9570,8 @@ document.getElementById('tripPage').addEventListener('click', e=>{
   if(e.target.closest('[data-tw-menu]')){ TW.menu=!TW.menu; DASH.menu=false; renderTripPage(); return; }
   const tr=e.target.closest('[data-tw-ready]'); if(tr){ TW.ready.set(tidOf(f), !TW.ready.get(tidOf(f))); renderTripPage(); return; }
   const twd=e.target.closest('[data-tw-day]'); if(twd && f.trip){ const c=aiCity(f); if(c) XP.days.set(`${TRIPV.id}|${localKey(c)}`, twd.dataset.twDay); XP.tab='plan'; twSetTab(f,'sights'); renderTripPage(); twScrollTop(); return; }
+  // Fotoksiążka: na komputerze (od 1024 px) edytor stron z eksportem PDF do druku; na telefonie jak dotąd galeria zdjęć.
+  if(e.target.closest('[data-tw-photobook]') && window.PVBook && matchMedia('(min-width:1024px)').matches && f.tid && !f.shared){ PVBook.open(photoBookCtx(f)); return; }
   if(e.target.closest('[data-tw-photobook]')){ openTripSheet('photos'); toast(L2('Fotoksiążka: zaznacz w galerii zdjęcia do albumu. Druk dodamy wkrótce.','Photo book: pick the photos for the album in the gallery. Printing is coming soon.')); return; }
   if(TW.menu && !e.target.closest('.tw-menu')){ TW.menu=false; renderTripPage(); }
   if(e.target.closest('[data-dash-journey]')){ if(f) DASH.flow.set(tidOf(f), true); renderTripPage(); setTimeout(()=>document.querySelector('#tripPage [data-dash-flow]')?.scrollIntoView({behavior:'smooth', block:'start'}),60); return; }

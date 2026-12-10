@@ -146,3 +146,21 @@ Each price alert card now shows the following. The numbers come from `PVT.alertF
 - **Kup bilet:** the carrier's booking link, as before.
 
 The pencil still opens the alert window for editing. From 1024 px the cards sit in an even grid with at least 400 px per card. On phones the four numbers wrap 2×2.
+## Phase 5c: Fotoksiążka (photo book editor)
+
+On a computer (from 1024 px), "Fotoksiążka" on a trip opens the editor (`assets/app.photobook.js`, `PVBook`). On phones the button still opens the trip's photos, as before.
+- **Left:** page thumbnails. You can add a page, move it up or down, or delete it. Buttons do the moving, so no drag and drop is needed there.
+- **Centre:** a two-page spread, with the cover shown on its own. The dashed line is the safe margin. The trip's photos sit in a strip below.
+  - To place a photo, drag it into a frame.
+  - With the keyboard, choose a frame and then press a photo.
+  - Pressing a photo with no frame chosen fills the next empty frame.
+- **Right:** settings for the page and for printing.
+  - Page kind: photos, destination illustration, visited places or journey map.
+  - Layout: 1, 2, 3 or 4 photos, or a photo with text.
+  - Caption or title.
+  - Format: A4 landscape, A4 portrait, 21 × 21 cm, 30 × 30 cm, or a custom size taken from the printer's requirements.
+  - Bleed, safe margin, export resolution (150, 200 or 300 dpi) and a minimum resolution for warnings.
+- **New book:** the cover (title and first photo), the illustration (when the city has one), then the photos four to a page in the order they were taken. Next come the visited places, which are the places in the sightseeing plan that were visited or planned for a day, with their Wikipedia descriptions. Last is the journey map.
+- **Journey map:** schematic. It shows home, the destination and the sightseeing places with their positions on a plain background. No map tiles are printed.
+- **PDF export:** every page is drawn at the chosen resolution, with the bleed around it. The PDF sets MediaBox = BleedBox (trim plus bleed) and TrimBox (the trim). Photos are cropped to fill their frames. Whole photos come from this device or the cloud. After the export, the panel lists every frame below the minimum resolution. If only a preview of a photo is available, the list says so. No new dependencies: the PDF is written in `pdfParts`.
+- **Saving:** the book is kept on this device, one per trip, in `podavo.book.<trip id>`. No server change.
