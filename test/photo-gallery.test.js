@@ -69,3 +69,27 @@ test("a photo on the trip page opens the same full-screen viewer, walking throug
   assert.match(gallery, /PVUI\.layer\.enter\('photo-viewer'/, "Back and Escape close the photo, not the sheet under it");
   assert.match(app, /TripPhotos\.mount\(box, f\.tid, \{title:tripName\(f\)\}\)/);
 });
+
+// Desktop modernization, Phase 5a: Wspomnienia on a computer — a column with views, trip albums and the free cloud space.
+test("from 1024 px the gallery has a column with all photos, places in photos, trip albums and the cloud space", () => {
+  assert.match(gallery, /const wide = \(\) => !!\(window\.matchMedia && window\.matchMedia\('\(min-width:1024px\)'\)\.matches\);/);
+  assert.match(gallery, /const curView = \(\) => \(wide\(\) \? G\.view : 'all'\);/, "phones always show every photo");
+  assert.match(gallery, /data-pg-view="\$\{esc\(key\)\}" aria-pressed="\$\{v === key\}"/);
+  assert.match(gallery, /item\('places', 'solid fa-location-dot', t\('Miejsca na zdjęciach', 'Places in photos'\)/);
+  assert.match(gallery, /t\('Albumy podróży', 'Trip albums'\)/);
+  assert.match(gallery, /t\('Miejsce w chmurze', 'Cloud space'\)/);
+  assert.match(gallery, /const \{ space, bar, tone, aria \} = storage\(\);/, "the tile and the column share one space calculation");
+  assert.match(gallery, /function ordered\(\)\{ return curView\(\) === 'places'/, "the viewer walks through what the view shows");
+  const css = read("assets/app.gallery.css");
+  assert.match(css, /\.pg-rail\{display:none\}\n@media \(min-width: 1024px\)\{\n  \.pg-work\{display:grid; grid-template-columns:260px minmax\(0,1fr\)/);
+});
+
+test("places in photos group by the saved place name, most photos first, unnamed last", () => {
+  const src = gallery.match(/  function places\(list\)\{[\s\S]*?\n  \}\n/)[0];
+  const places = new Function(`${src}; return places;`)();
+  const ps = [{ placeName: "Panteon", takenAt: "2027-04-08" }, { placeName: "", takenAt: "2027-04-07" }, { placeName: "Koloseum", takenAt: "2027-04-07" },
+    { placeName: "Koloseum ", takenAt: "2027-04-09" }, { placeName: "Arena", takenAt: "2027-04-09" }];
+  const g = places(ps);
+  assert.deepEqual(g.map(x => [x.name, x.list.length]), [["Koloseum", 2], ["Arena", 1], ["Panteon", 1], ["", 1]]);
+  assert.equal(g[0].list[0].takenAt, "2027-04-09", "newest first inside a place");
+});
