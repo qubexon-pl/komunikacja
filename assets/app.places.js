@@ -218,7 +218,7 @@
        Polecane), obok „Zapytaj AI”, a zamiast „Moich miejsc” wyraźny przycisk przejścia do „Planu dni”. */
     const head=`<div class="ps-prog ps-one"><span class="ps-progtx"><span class="ps-n" aria-hidden="true">1</span> <b>${esc(t('Miejsca do zwiedzania','Places to visit'))}</b> <small>${esc(t('krok 1 z 2','step 1 of 2'))}</small></span>${saved?`<button type="button" class="ps-chosen" data-xp-chosen aria-haspopup="dialog" title="${esc(t('Pokaż wybrane miejsca i usuń niepotrzebne','Show chosen places and remove the ones you don’t need'))}"><i class="fa-solid fa-bookmark" aria-hidden="true"></i> ${esc(t(`${placesWord(saved,t)} wybrano`,`${placesWord(saved,t)} chosen`))}</button>`:''}</div>`;
     const subs=[['attr',t('Okolica','Nearby'),0,'location-dot']];
-    // „Zapytaj” nie jest już zakładką: robi to okrągły przycisk w lewym dolnym rogu (pełnoekranowe okno z filtrami).
+    // „Zapytaj” nie jest już zakładką: robi to okrągły przycisk w prawym dolnym rogu (pełnoekranowe okno z filtrami).
     const next=`<button type="button" class="xa-tab ps-next" data-xa-tab="plan"><span class="mp-ti"><i class="fa-solid fa-calendar-days" aria-hidden="true"></i></span><span class="mp-tl">${esc(t('Plan dni','Day plans'))}${days?` <small>${ready}/${days}</small>`:''} <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></span></button>`;
     return `${head}<div class="xa-tabs xp-tabs mp-tabs ps-subs" role="tablist" style="--n:${subs.length+1}">${subs.map(([k,l,n,i])=>`<button type="button" role="tab" class="xa-tab${k===tab?' on':''}" aria-selected="${k===tab}" data-xa-tab="${k}"><span class="mp-ti"><i class="fa-solid fa-${i}" aria-hidden="true"></i>${n?`<span class="xa-count">${n}</span>`:''}</span><span class="mp-tl">${esc(l)}</span></button>`).join('')}${next}</div>`;
   }
@@ -265,7 +265,7 @@
   }
   /* Okno „Dodaj miejsca do dnia” (AddPlaceSheet): wybrane miejsca z kroku 1 (Miejsca do zwiedzania) — bez dnia od
      najbliższego punktu odniesienia (ostatnie miejsce dnia albo start), potem te z innych dni; więcej miejsc — przycisk do
-     Miejsc do zwiedzania. Planowanie (dawniej zakładka „Planuj z AI”) jest pod okrągłym przyciskiem w lewym dolnym rogu. */
+     Miejsc do zwiedzania. Planowanie (dawniej zakładka „Planuj z AI”) jest pod okrągłym przyciskiem w prawym dolnym rogu. */
   function addPlaceSheetHtml(plan, day, {from=null, fromLabel='', mode='walk', tab='mine', ai=false, t=PL, days=[]}={}){
     const di=days.findIndex(d=>d.value===day), dayNo=di>=0?di+1:0;
     tab='mine';

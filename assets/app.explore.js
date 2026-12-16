@@ -163,7 +163,7 @@
       <small class="cs-src xa-src">${esc(t('Atrakcje z artykułu o mieście i okolicznych artykułów Wikipedii (CC BY-SA 4.0); rodzaje: Wikidata (CC0).','Attractions from the city article and nearby Wikipedia articles (CC BY-SA 4.0); kinds: Wikidata (CC0).'))}</small>`;
   }
 
-  /* Okolica + propozycje: okno „Zapytaj” (okrągły przycisk w lewym dolnym rogu) dopisuje do listy miejsca spoza
+  /* Okolica + propozycje: okno „Zapytaj” (okrągły przycisk w prawym dolnym rogu) dopisuje do listy miejsca spoza
      Wikipedii (lokalne jedzenie, widoki, mniej znane). Każde można wybrać i odznaczyć tak jak atrakcję z Wikipedii. */
   function aiMoreHtml({state=null, chosen=new Set(), edit=true, ask=false, t=PL}={}){
     if(!state?.busy && !state?.list?.length && !state?.err) return '';

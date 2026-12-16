@@ -7873,7 +7873,7 @@ function exploreBox(f, c, more){
       attr:PVX.attrListHtml({data, kind:XP.kind, limit:XP.limit, inPlan, edit, err:XP.err.get(key)||'', t:L2, pick:true, badges:true})});
   }
   const body=`<div class="xa-panel" role="tabpanel">${tripBack}${panel}${dayForm}</div>`;
-  /* Okrągły przycisk w lewym dolnym rogu (jak asystent): w kroku 1 „Zapytaj” o więcej miejsc, w Planie dni „Planuj”.
+  /* Okrągły przycisk w prawym dolnym rogu (jak asystent): w kroku 1 „Zapytaj” o więcej miejsc, w Planie dni „Planuj”.
      Oba otwierają okno na cały ekran telefonu. Ukryty, gdy już trwa szukanie albo planowanie. */
   let fab='';
   if(doc && edit && FAV.user && !XP.aiMoreOpen && !AGENT.open && !EXP.mp.sheet){

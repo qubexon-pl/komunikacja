@@ -28,7 +28,7 @@ test("two steps: Miejsca do zwiedzania with Okolica and a Plan dni button (Zapyt
   const one = PVP.tabsHtml("attr", { saved: 4, planned: 2, ask: true, days: 2, ready: 1 }, t);
   assert.match(one, /ps-prog ps-one[\s\S]*Miejsca do zwiedzania[\s\S]*ps-chosen" data-xp-chosen[^>]*>[\s\S]*4 miejsca wybrano/, "the chosen count opens the list to remove places");
   assert.match(one, /data-xa-tab="attr"[\s\S]*Okolica[\s\S]*ps-next" data-xa-tab="plan"[\s\S]*Plan dni <small>1\/2<\/small>/, "Okolica · Plan dni →");
-  assert.doesNotMatch(one, /data-xp-ai-more|Zapytaj AI/, "no Zapytaj tab: the round button bottom-left does it");
+  assert.doesNotMatch(one, /data-xp-ai-more|Zapytaj AI/, "no Zapytaj tab: the round button bottom-right does it");
   assert.doesNotMatch(one, /Moje miejsca|Odkrywaj|Najciekawsze|W całym kraju|data-xa-tab="ask"|data-xa-tab="mine"/);
   assert.doesNotMatch(PVP.tabsHtml("mine", { saved: 4 }, t), /Moje miejsca/, "no My places tab at all");
   const two = PVP.tabsHtml("plan", { saved: 4, ask: true, days: 2, ready: 1, unassigned: 3, ai: true }, t);
@@ -104,7 +104,7 @@ test("day summary: three metrics, one primary action that follows the day's stat
   assert.match(html, /ds-primary" data-jr-next="2026-12-11"[\s\S]*Dokończ plan dnia/);
   for (const a of ["data-xp-mapfull", "data-ed-open", "data-xp-settings", "data-xp-day-clear"]) assert.match(html, new RegExp(`ds-tool[^"]*" ${a}`));
   assert.doesNotMatch(html, /data-xp-transit|Asystent AI|>Komunikacja</, "no Komunikacja in day planning");
-  assert.doesNotMatch(html, /data-agent-day|Planuj z AI/, "Planuj is the round button bottom-left, not a toolbar icon");
+  assert.doesNotMatch(html, /data-agent-day|Planuj z AI/, "Planuj is the round button bottom-right, not a toolbar icon");
   assert.match(html, /ds-clear" data-xp-day-clear="1"[\s\S]*?Wyczyść dzień/, "each day can be cleared");
   p.days = { [D1]: { ready: true } };
   assert.match(PVP.dayPanelHtml(p, D1, PVP.dayStats(p, D1, {}), { days, t }), /ds-primary" data-run-start[\s\S]*Rozpocznij zwiedzanie/);
