@@ -23,11 +23,12 @@ function plan(PVP) {
   return p;
 }
 
-test("two steps: Miejsca do zwiedzania with Okolica, Zapytaj AI and a Plan dni button; then Plan dni with a clear way back", () => {
+test("two steps: Miejsca do zwiedzania with Okolica and a Plan dni button (Zapytaj is the round button); then Plan dni with a clear way back", () => {
   const { PVP } = load();
   const one = PVP.tabsHtml("attr", { saved: 4, planned: 2, ask: true, days: 2, ready: 1 }, t);
-  assert.match(one, /ps-prog ps-one[\s\S]*Miejsca do zwiedzania[\s\S]*4 miejsca wybrano/);
-  assert.match(one, /data-xa-tab="attr"[\s\S]*Okolica[\s\S]*ps-ai-more" data-xp-ai-more[\s\S]*Zapytaj AI[\s\S]*ps-next" data-xa-tab="plan"[\s\S]*Plan dni <small>1\/2<\/small>/, "Okolica · Zapytaj AI · Plan dni →");
+  assert.match(one, /ps-prog ps-one[\s\S]*Miejsca do zwiedzania[\s\S]*ps-chosen" data-xp-chosen[^>]*>[\s\S]*4 miejsca wybrano/, "the chosen count opens the list to remove places");
+  assert.match(one, /data-xa-tab="attr"[\s\S]*Okolica[\s\S]*ps-next" data-xa-tab="plan"[\s\S]*Plan dni <small>1\/2<\/small>/, "Okolica · Plan dni →");
+  assert.doesNotMatch(one, /data-xp-ai-more|Zapytaj AI/, "no Zapytaj tab: the round button bottom-left does it");
   assert.doesNotMatch(one, /Moje miejsca|Odkrywaj|Najciekawsze|W całym kraju|data-xa-tab="ask"|data-xa-tab="mine"/);
   assert.doesNotMatch(PVP.tabsHtml("mine", { saved: 4 }, t), /Moje miejsca/, "no My places tab at all");
   const two = PVP.tabsHtml("plan", { saved: 4, ask: true, days: 2, ready: 1, unassigned: 3, ai: true }, t);
@@ -64,13 +65,13 @@ test("a day is a journey: from where, then where to with the travel time; planne
   assert.equal(PVP.nextStopHtml(p, D2, { days, t, edit: false }), "");
 });
 
-test("each day offers Start exploring and Generate plan with AI (transport moved to Więcej)", () => {
+test("each day offers Start exploring and Generate a plan (transport moved to Więcej)", () => {
   const { PVP } = load();
   const p = plan(PVP);
   const head = PVP.journeyHeadHtml(p, D1, PVP.dayStats(p, D1, { mins: [5] }), { days, t, ai: true });
   assert.match(head, /data-run-start[\s\S]*Rozpocznij zwiedzanie/);
   assert.doesNotMatch(head, /data-xp-transit|Komunikacja lokalna/, "Transport i okolica lives in Więcej now");
-  assert.match(head, /data-agent-day="2026-12-10"[\s\S]*Wygeneruj plan z AI/);
+  assert.match(head, /data-agent-day="2026-12-10"[\s\S]*Wygeneruj plan</);
   assert.match(head, /data-xp-settings/);
   assert.doesNotMatch(head, /data-xp-fill|data-xp-distribute|Nieprzypisane/);
   const empty = PVP.journeyHeadHtml(PVP.newPlan("X"), D1, PVP.dayStats(PVP.newPlan("X"), D1), { days, t });
@@ -101,28 +102,25 @@ test("day summary: three metrics, one primary action that follows the day's stat
   assert.match(html, /ds-m ds-free" type="button" data-xp-fill="\d+"/, "free time is a button that plans it");
   assert.equal((html.match(/class="ds-primary"/g) || []).length, 1, "exactly one primary action");
   assert.match(html, /ds-primary" data-jr-next="2026-12-11"[\s\S]*Dokończ plan dnia/);
-  for (const a of ["data-xp-mapfull", "data-agent-day", "data-ed-open", "data-xp-settings", "data-xp-day-clear"]) assert.match(html, new RegExp(`ds-tool[^"]*" ${a}`));
+  for (const a of ["data-xp-mapfull", "data-ed-open", "data-xp-settings", "data-xp-day-clear"]) assert.match(html, new RegExp(`ds-tool[^"]*" ${a}`));
   assert.doesNotMatch(html, /data-xp-transit|Asystent AI|>Komunikacja</, "no Komunikacja in day planning");
-  assert.match(html, /ds-ai" data-agent-day[^>]*>[\s\S]*?<span>Planuj z AI<\/span>/);
+  assert.doesNotMatch(html, /data-agent-day|Planuj z AI/, "Planuj is the round button bottom-left, not a toolbar icon");
   assert.match(html, /ds-clear" data-xp-day-clear="1"[\s\S]*?Wyczyść dzień/, "each day can be cleared");
   p.days = { [D1]: { ready: true } };
   assert.match(PVP.dayPanelHtml(p, D1, PVP.dayStats(p, D1, {}), { days, t }), /ds-primary" data-run-start[\s\S]*Rozpocznij zwiedzanie/);
-  assert.doesNotMatch(PVP.dayPanelHtml(p, D1, st, { days, t }), /data-agent-day/, "no AI button without the assistant");
   assert.match(PVP.dayPanelHtml(p, "2026-12-12", PVP.dayStats(p, "2026-12-12", {}), { days, t }), /ds-primary" data-jr-add/, "an empty day starts with adding a place");
   assert.doesNotMatch(PVP.dayPanelHtml(p, D1, st, { days, t, edit: false }), /ds-primary|ds-tools/, "read-only trips get no actions");
 });
 
-test("add-place sheet: chosen places and Planuj z AI, places without a day sorted by distance, far ones flagged", () => {
+test("add-place sheet: chosen places only (Planuj is the round button), places without a day sorted by distance, far ones flagged", () => {
   const { PVP } = load();
   const p = plan(PVP);
   const html = PVP.addPlaceSheetHtml(p, D1, { from: { lat: 50.054, lon: 19.9354 }, fromLabel: "Wawel", t, ai: true });
   assert.match(html, /Odległość od: Wawel/);
-  for (const k of ["mine", "ai"]) assert.match(html, new RegExp(`data-ap-tab="${k}"`));
+  assert.doesNotMatch(html, /data-ap-tab|Planuj z AI|data-agent-src/, "no second tab with a folded plan form");
+  assert.match(html, /data-xp-chosen>Usuń miejsca/, "a way to remove chosen places");
   assert.doesNotMatch(html, /data-ap-tab="near"|W pobliżu|Polecane AI/);
-  assert.match(html, /Wybrane miejsca[\s\S]*Planuj z AI/);
   assert.match(html, /To wszystkie wybrane miejsca\. Więcej znajdziesz w Miejscach do zwiedzania\.[\s\S]*data-ap-step1>Miejsca do zwiedzania/, "a way to find more places");
-  const ai = PVP.addPlaceSheetHtml(p, D1, { t, ai: true, tab: "ai" });
-  assert.match(ai, /data-agent-day="2026-12-10" data-agent-src="mine"[\s\S]*Tylko z wybranych miejsc[\s\S]*data-agent-src="mix"[\s\S]*Wybrane miejsca i propozycje AI/);
   assert.ok(html.indexOf("Kazimierz") < html.indexOf("Rynek Główny"), "nearest first");
   assert.ok(html.indexOf("Na innych dniach") < html.indexOf("Muzeum"), "places from other days come after, in their own group");
   assert.match(html, /<input type="checkbox" name="pid" value="k">/, "a checkbox per place, no jump to Discover");
@@ -210,7 +208,7 @@ test("start of the day: a one-line notice instead of a form over the plan; choos
   assert.doesNotMatch(app.slice(app.indexOf("async function xpDayStart"), app.indexOf("async function xpFromCustom")), /toast\(L2\(`Nie znaleźliśmy/);
 });
 
-test("Okolica: the most popular places are marked Obowiązkowe (5) and Polecane (next 10); Zapytaj AI adds more places to the same list", () => {
+test("Okolica: the most popular places are marked Obowiązkowe (5) and Polecane (next 10); Zapytaj adds more places to the same list", () => {
   const { PVX } = load();
   const attractions = Array.from({ length: 18 }, (_, i) => ({ id: `Q${i}`, title: `Miejsce ${i}`, kind: "square" }));
   const html = PVX.attrListHtml({ data: { attractions }, t, pick: true, badges: true, limit: 20 });
@@ -220,11 +218,12 @@ test("Okolica: the most popular places are marked Obowiązkowe (5) and Polecane 
   assert.match(html, /<span class="xa-tx"><b>Miejsce 15<\/b>/, "the rest has no badge");
   assert.doesNotMatch(PVX.attrListHtml({ data: { attractions }, t }), /xa-badge/, "other lists are unchanged");
   const ai = PVX.aiMoreHtml({ state: { list: [{ name: "Konoba X", why: "lokalna kuchnia" }, { name: "Punkt widokowy" }] }, chosen: new Set(["punkt widokowy"]), ask: true, t });
-  assert.match(ai, /Propozycja AI<\/span><b>Konoba X<\/b><small>lokalna kuchnia/);
+  assert.match(ai, /Propozycja<\/span><b>Konoba X<\/b><small>lokalna kuchnia/);
   assert.match(ai, /data-xp-ai-pick="0"/); assert.doesNotMatch(ai, /data-xp-ai-pick="1"/, "already chosen");
-  assert.match(ai, /data-xp-ai-more[^>]*>[\s\S]*Zaproponuj jeszcze więcej/);
-  assert.match(PVX.aiMoreHtml({ ask: true, t }), /Zapytaj AI o więcej miejsc/);
-  assert.equal(PVX.aiMoreHtml({ ask: false, t }), "", "no AI, nothing extra");
+  assert.match(ai, /data-xp-ai-unpick="1"[^>]*>[\s\S]*Wybrane/, "a chosen suggestion can be removed again");
+  assert.doesNotMatch(ai, /data-xp-ai-more/, "asking again is the round button");
+  assert.match(PVX.aiMoreHtml({ state: { list: [], busy: true }, ask: true, t }), /role="status"[\s\S]*Szukam kolejnych miejsc/);
+  assert.equal(PVX.aiMoreHtml({ ask: true, t }), "", "nothing until asked");
   const app = read("assets/app.js");
   assert.match(app, /:doc\?`\$\{PVX\.attrListHtml\(\{[^}]*badges:true\}\)\}\$\{PVX\.aiMoreHtml\(/);
   assert.doesNotMatch(app.slice(app.indexOf(":doc?`${PVX.attrListHtml"), app.indexOf(":doc?`${PVX.attrListHtml")+400), /discPanel|Więcej w okolicy/, "no Więcej w okolicy section");
@@ -317,5 +316,29 @@ test("an AI day never runs past the day's hours: the last places come off, booki
   assert.match(app, /agentApply\(pl,P\); fit=P\.days\.map\(d=>\(\{day:d\.day, \.\.\.PVP\.fitDay\(pl, d\.day, \{start\}\)\}\)\)/);
   assert.match(app, /if\(g\('\[data-xp-fill\]'\) && !c\.dayTrip\)\{ EXP\.mp\.sheet=\{kind:'add', tab:'mine'\}/, "free time offers only chosen places");
   assert.match(app, /class="ag-status" role="status"/, "the planning status is at the top of the window");
-  assert.match(app, /data-aim-form[\s\S]*Co lubisz\?[\s\S]*Jak się poruszasz\?[\s\S]*Tempo[\s\S]*Budżet/, "Zapytaj AI has the same filters");
+  assert.match(app, /data-aim-form[\s\S]*Co lubisz\?[\s\S]*Jak się poruszasz\?[\s\S]*Tempo[\s\S]*Budżet/, "Zapytaj has the same filters");
+  assert.match(app, /xp-modal ag-modal xa-aimodal" role="dialog" aria-modal="true"/, "Zapytaj opens a full-screen window");
+  assert.match(app, /class="xa-fab" data-agent-day[\s\S]*class="xa-fab" data-xp-ai-more/, "one round button: Planuj in Plan dni, Zapytaj in step 1");
+});
+
+test("chosen places: remove one (×) or all of them, with a second tap to confirm all", () => {
+  const { PVP } = load();
+  const p = plan(PVP);
+  const html = PVP.chosenSheetHtml(p, { days, t });
+  assert.match(html, /mp-full ch-sheet/, "full screen on a phone");
+  assert.equal((html.match(/data-ch-del="/g) || []).length, p.places.length, "one × per chosen place");
+  assert.match(html, new RegExp(`data-ch-all>[\\s\\S]*Usuń wszystkie \\(${p.places.length}\\)`));
+  assert.match(PVP.chosenSheetHtml(p, { days, t, armed: true }), /ch-all armed" data-ch-all>[\s\S]*Na pewno\?/);
+  assert.match(PVP.chosenSheetHtml(PVP.newPlan("X"), { days, t }), /Nie masz już wybranych miejsc/);
+  const app = read("assets/app.js");
+  assert.match(app, /if\(S\.kind==='chosen'\) return PVP\.chosenSheetHtml/);
+  assert.match(app, /mpChange\(f, c, pl=>\{ pl\.places=\[\]; \}/, "remove all can be undone");
+});
+
+test("trip stage window: no 'Dalej: … Zobacz' inside, the arrows under the window already go to the next stage", () => {
+  const app = read("assets/app.js");
+  const panel = app.slice(app.indexOf("function tripStepPanel("), app.indexOf("/* ---------- Udostępnione podróże"));
+  assert.doesNotMatch(panel, /tp-next|Dalej/);
+  assert.match(app, /const next=\(\)=>'';/);
+  assert.match(app, /class="tp-sheet-nav"/);
 });

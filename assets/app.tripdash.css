@@ -667,3 +667,35 @@ button.ds-m{cursor:pointer}
   .tw-jgap:focus-visible,.tw-jmap:focus-visible{ outline:2px solid var(--red); outline-offset:2px; }
 }
 @media (prefers-reduced-motion:reduce){ .tw-tl-chev{ transition:none; } }
+
+/* Okrągły przycisk „Zapytaj” / „Planuj” w lewym dolnym rogu (jak asystent): otwiera okno na cały ekran telefonu.
+   Na telefonie nad dolnym paskiem, na komputerze obok bocznego menu. */
+.xa-fab{position:fixed; z-index:1030; left:calc(var(--pv-side-current,0px) + 20px); bottom:calc(20px + env(safe-area-inset-bottom,0px)); display:grid; place-items:center; align-content:center; gap:1px; width:62px; height:62px; padding:0; border:0; border-radius:50%;
+  background:linear-gradient(135deg,#2878D0 0%,#6D4CD6 55%,#C2489A 100%); color:#fff; box-shadow:0 6px 18px rgba(40,60,140,.35), 0 2px 4px rgba(0,0,0,.15); cursor:pointer; transition:transform .15s ease, box-shadow .15s ease}
+.xa-fab i{font-size:1.2rem; line-height:1}
+.xa-fab span{font-size:.62rem; font-weight:800; letter-spacing:.01em; line-height:1}
+.xa-fab:hover{transform:translateY(-2px); box-shadow:0 10px 24px rgba(40,60,140,.4)}
+.xa-fab:focus-visible{outline:3px solid var(--pv-accent,#2878D0); outline-offset:3px}
+.xa-fab:disabled{cursor:progress; opacity:.85; transform:none}
+@media (max-width:767px){ .xa-fab{left:14px; bottom:calc(var(--app-bottom,62px) + 14px)} }
+body.xa-map-full .xa-fab{display:none}
+@media (prefers-reduced-motion:reduce){ .xa-fab{transition:none} .xa-fab:hover{transform:none} }
+/* miejsce na przycisk pod ostatnim wierszem listy, żeby niczego nie zasłaniał */
+.xa-v2 .xa-panel:has(~ .xa-fab), .xa-v2 .xa-ws:has(~ .xa-fab){padding-bottom:84px}
+
+/* Krok 1: „N miejsc wybrano” otwiera listę wybranych miejsc z usuwaniem */
+.ps-chosen{display:inline-flex; align-items:center; gap:6px; min-height:36px; padding:0 12px; border:1px solid var(--line); border-radius:999px; background:var(--bg); color:var(--red,#2878D0); font-size:.84rem; font-weight:700; cursor:pointer}
+.ps-chosen:hover{border-color:var(--red,#2878D0)}
+.ch-list{list-style:none; margin:6px 0 0; padding:0; display:grid; gap:6px}
+.ch-row{display:flex; align-items:center; gap:10px; padding:8px 8px 8px 10px; border:1px solid var(--line); border-radius:12px; background:var(--bg)}
+.ch-row .jr-ctx{flex:1 1 auto; min-width:0}
+.ch-row .jr-ctx b{display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.ch-del{flex:0 0 auto; display:grid; place-items:center; width:40px; height:40px; border:1px solid var(--line); border-radius:50%; background:var(--bg); color:var(--ink-soft); cursor:pointer}
+.ch-del:hover{border-color:#E5484D; color:#E5484D}
+.ch-foot{grid-template-columns:auto 1fr}
+.ch-all{min-height:48px; color:#C2353A !important; border-color:#F2C2C4 !important; font-weight:700}
+.ch-all.armed{background:#E5484D !important; border-color:#E5484D !important; color:#fff !important}
+.ap-more-b{display:inline-flex; gap:4px 14px; flex-wrap:wrap}
+.xa-aibusy{display:flex; align-items:center; gap:8px; margin:8px 0; color:var(--ink-soft); font-weight:600}
+.xa-aimodal .ag-form{margin-top:4px}
+#tripPage:has(.run.act) .xa-fab{display:none}

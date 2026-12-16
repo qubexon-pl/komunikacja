@@ -6309,10 +6309,9 @@ function tripStepPanel(T, f, price){
       <span class="tp-icons">${home&&T.out?.fromPoint?iconMap('access','Trasa na mapie'):''}${iconLink(gDir(home,T.out?.fromPoint,mode),'diamond-turn-right','Wskazówki dojazdu (Google Maps)')}</span></div>${a.steps?.length?stepsHtml(a.steps):''}`:`<p class="lp-lead">${flowTag('noaccess')} ${L2('Dojazd z domu na lotnisko nie jest zapisany. Wybierz go w planerze — policzymy też godzinę wyjścia z domu.','The ride from home to the airport isn’t saved. Choose it in the planner — we’ll also work out when to leave home.')}</p>${f.shared?'':`<button type="button" class="btn-grad" data-tp-plan><i class="fa-solid fa-pen" aria-hidden="true"></i> ${L2('Zaplanuj w planerze','Plan it in the planner')}</button>`}`);
   if(step==='out' && T.out) return box('plane-departure','Wylot', flightBox(T.out,'Wylot','out')+price);
   if(step==='arr' && T.out) return box('plane-arrival',`Przylot: ${esc(T.out.toLabel)}`, `<div class="tp-line"><div><b>${esc(T.out.arr)} · ${longDay(T.out.arrDay||T.out.day,{weekday:'short', day:'numeric', month:'long'})}</b><small>${esc(T.out.toLabel)}</small></div><span class="tp-icons">${T.out.toPoint?iconMap('out-to','Lotnisko na mapie'):''}${iconLink(gPlace(T.out.toPoint,T.out.toLabel+' airport'),'diamond-turn-right','Lotnisko w Google Maps')}</span></div>
-      <div class="tp-where">${wxChip(T.out.toPoint||centre,T.out.arrDay||T.out.day)} <small>pogoda w dniu przylotu</small></div>
-      <div class="tp-where"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> Dalej: ${T.xfer?.skip?'odbiór z lotniska':T.xfer?`${esc(T.xfer.name)}${T.xfer.board?` — odjazd: ${esc(T.xfer.board)}`:''}`:'wybierz dojazd do centrum w planerze'} <button type="button" class="btn-ghost tp-next" data-tp-step="xfer">Zobacz <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></button></div>`);
-  if(step==='xfer') return box('map-location-dot',T.xfer?.toHotel?L2(`Z lotniska ${esc(T.airport?.code||'')} do noclegu`,`From ${esc(T.airport?.code||'the airport')} to your stay`):`Z lotniska ${esc(T.airport?.code||'')} do centrum`, T.xfer?tripXferCard(T)+(T.xfer.self&&!f.shared?`<div class="tp-where"><button type="button" class="btn-ghost" data-lp-change="air"><i class="fa-solid fa-pen" aria-hidden="true"></i> ${L2('Zmień dojazd','Change the ride')}</button></div>`:'')+(tripStayLeg(T).needed?`<div class="tp-where"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> ${L2('Dalej: dojazd do noclegu','Next: the ride to your stay')} <button type="button" class="btn-ghost tp-next" data-tp-step="stay">${L2('Zobacz','See')} <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></button></div>`:''):airLegBody(T,f));
-  if(step==='stay') return box('route', L2('Dojazd do noclegu','Ride to your stay'), stayLegBody(T,f)+`<div class="tp-where"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> ${L2('Dalej: nocleg','Next: your stay')} <button type="button" class="btn-ghost tp-next" data-tp-step="hotel">${L2('Zobacz','See')} <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></button></div>`);
+      <div class="tp-where">${wxChip(T.out.toPoint||centre,T.out.arrDay||T.out.day)} <small>pogoda w dniu przylotu</small></div>`);
+  if(step==='xfer') return box('map-location-dot',T.xfer?.toHotel?L2(`Z lotniska ${esc(T.airport?.code||'')} do noclegu`,`From ${esc(T.airport?.code||'the airport')} to your stay`):`Z lotniska ${esc(T.airport?.code||'')} do centrum`, T.xfer?tripXferCard(T)+(T.xfer.self&&!f.shared?`<div class="tp-where"><button type="button" class="btn-ghost" data-lp-change="air"><i class="fa-solid fa-pen" aria-hidden="true"></i> ${L2('Zmień dojazd','Change the ride')}</button></div>`:''):airLegBody(T,f));
+  if(step==='stay') return box('route', L2('Dojazd do noclegu','Ride to your stay'), stayLegBody(T,f));
   if(step==='hotel') return box('hotel','Nocleg', hotelSection(f,T));
   if(step==='ret' && T.ret) return box('plane-departure','Powrót', flightBox(T.ret,'Powrót','ret')+price);
   if(step==='home') return box('house','Powrót do domu', a?.backSteps?.length?`<div class="tp-line"><div><b>${esc(T.ret?.toLabel||'')} → ${esc(T.home?.label||'')}</b><small>po lądowaniu ${esc(T.ret?.arr||'')}</small></div><span class="tp-icons">${iconLink(gDir(T.ret?.toPoint,home,mode),'diamond-turn-right','Wskazówki powrotu (Google Maps)')}</span></div>${stepsHtml(a.backSteps)}`
@@ -6685,7 +6684,7 @@ function prepAiHtml(f){
   return `<section class="pa" aria-label="${esc(L2('Propozycje AI','AI suggestions'))}"><div class="pa-top"><h5><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> ${L2('Propozycje AI','AI suggestions')}</h5><p>${L2('Na podstawie prognozy pogody na dni podróży, miejsca, sposobu podróży i planu zwiedzania.','Based on the forecast for your travel days, the place, how you travel and your sightseeing plan.')}</p></div>
     ${head}${A?.busy&&!rows?`<ul class="xp-cards tr-skel" aria-busy="true">${'<li class="xp-card sk"><span></span><span></span></li>'.repeat(3)}</ul>`:''}${rows}
     ${A?.err?`<p class="tr-msg err" role="alert"><i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i> ${esc(A.err)}</p>`:''}
-    <div class="pa-acts">${left>1?`<button type="button" class="btn-grad" data-prepai-all><i class="fa-solid fa-check-double" aria-hidden="true"></i> ${L2(`Dodaj wszystkie (${left})`,`Add all (${left})`)}</button>`:''}<button type="button" class="btn-ghost" data-prepai-go ${A?.busy?'disabled aria-busy="true"':''}><i class="fa-solid fa-${A?.busy?'spinner fa-spin':'wand-magic-sparkles'}" aria-hidden="true"></i> ${A?.busy?L2('AI sprawdza pogodę…','AI is checking the weather…'):A?.items.length?L2('Zaproponuj ponownie','Suggest again'):L2('Zapytaj AI, co jeszcze zabrać','Ask AI what else to take')}</button></div>
+    <div class="pa-acts">${left>1?`<button type="button" class="btn-grad" data-prepai-all><i class="fa-solid fa-check-double" aria-hidden="true"></i> ${L2(`Dodaj wszystkie (${left})`,`Add all (${left})`)}</button>`:''}<button type="button" class="btn-ghost" data-prepai-go ${A?.busy?'disabled aria-busy="true"':''}><i class="fa-solid fa-${A?.busy?'spinner fa-spin':'wand-magic-sparkles'}" aria-hidden="true"></i> ${A?.busy?L2('AI sprawdza pogodę…','AI is checking the weather…'):A?.items.length?L2('Zaproponuj ponownie','Suggest again'):L2('Zapytaj, co jeszcze zabrać','Ask what else to take')}</button></div>
     ${rows?`<small class="ai-foot">${L2('Propozycje AI — sprawdź je przed wyjazdem. Prognoza: Open-Meteo.','AI suggestions — check them before you go. Forecast: Open-Meteo.')}</small>`:''}</section>`;
 }
 async function prepAiAsk(f){
@@ -7547,7 +7546,7 @@ function expAiProposal(f, c, ai, cand, scope){
   const dur=new Map((ai.durations||[]).map(x=>[x.id,x]));
   const lines=days.filter(d=>d.order.length||d.keep.length).map(d=>`${label(d.day)}${d.title?` — ${d.title}`:''}: ${d.order.map(p=>`${p.name}${d.added.includes(p)?L2(' (nowe)',' (new)'):''}${dur.has(p.id)?` (${dur.get(p.id).minutes} min)`:''}`).join(' → ')||L2('bez zmian','no change')}${d.why?`. ${d.why}`:''}`);
   const left=(ai.unassigned||[]).map(id=>byId.get(id)?.name).filter(Boolean);
-  return {title:L2('Propozycja planu z AI','AI plan proposal'), intro:ai.summary||'', lines,
+  return {title:L2('Propozycja planu','Plan proposal'), intro:ai.summary||'', lines,
     note:[left.length?L2(`Bez dnia zostaje: ${left.join(', ')}.`,`Left without a day: ${left.join(', ')}.`):'', L2('AI pogrupowało miejsca; kolejność, dojścia i godziny liczy aplikacja (oś dnia pokaże, czy wszystko się mieści). Odwiedzone i rezerwacje zostają na swoich miejscach.','AI grouped the places; the app works out the order, travel and times (the timeline shows whether it all fits). Visited places and bookings stay as they are.')].filter(Boolean).join(' '),
     apply:pl=>{
       for(const d of days){
@@ -7596,13 +7595,13 @@ function agentFormHtml(f, c){
   const chk=(name,v,on,label,icon='')=>`<label class="ai-chip"><input type="checkbox" name="${name}" value="${esc(v)}" ${on?'checked':''}><span>${icon?`<i class="fa-solid fa-${icon}" aria-hidden="true"></i> `:''}${esc(label)}</span></label>`;
   const busy=AGENT.busy;
   return `<div class="xp-modal ag-modal" role="dialog" aria-modal="true" aria-labelledby="agTitle"><div class="xp-modal-box">
-    <div class="ag-head"><h4 id="agTitle"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> ${esc(L2(`Planuj z AI — ${xpCityName(c)}`,`Plan with AI — ${xpCityName(c)}`))}</h4><button type="button" class="btn-ghost ag-x" data-agent-close aria-label="${esc(L2('Zamknij','Close'))}"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>
+    <div class="ag-head"><h4 id="agTitle"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> ${esc(L2(`Planuj — ${xpCityName(c)}`,`Plan — ${xpCityName(c)}`))}</h4><button type="button" class="btn-ghost ag-x" data-agent-close aria-label="${esc(L2('Zamknij','Close'))}"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>
     <p class="ag-lead">${esc(L2('Powiedz, jak lubisz zwiedzać. AI ułoży dni z wybranych miejsc (albo także z własnych propozycji), sprawdzi pogodę, odległości i godziny otwarcia, a potem pokaże propozycję do zatwierdzenia.','Tell us how you like to explore. AI plans the days from your chosen places (or also its own ideas), checks the weather, distances and opening hours, then shows a proposal to approve.'))}</p>
     ${busy?`<div class="ag-status" role="status" aria-live="polite"><i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i><span><b>${esc(L2('AI układa plan…','AI is planning…'))}</b><small>${esc(L2('To może potrwać do minuty. Propozycja pojawi się w Planie dni — nic nie zmieni się bez Twojej zgody.','This can take up to a minute. The proposal appears in Day plans — nothing changes without your OK.'))}</small></span></div>`:''}
     <form class="ai-form ag-form" data-agent-form autocomplete="off" onsubmit="return false">
       <fieldset class="ag-src"><legend>${esc(L2('Z jakich miejsc?','From which places?'))}</legend>
         <label><input type="radio" name="source" value="mine" ${F.source!=='mix'?'checked':''}> <span><b>${esc(L2('Tylko z wybranych miejsc','Only from chosen places'))}</b><small>${esc(L2('Tylko to, co wybrano w Miejscach do zwiedzania (Odkrywaj, własne miejsca).','Only what you chose in Places to visit (Discover, your own places).'))}</small></span></label>
-        <label><input type="radio" name="source" value="mix" ${F.source==='mix'?'checked':''}> <span><b>${esc(L2('Wybrane miejsca i propozycje AI','Chosen places and AI ideas'))}</b><small>${esc(L2('AI może dodać atrakcje, restauracje i kawiarnie z okolicy.','AI may add sights, restaurants and cafés nearby.'))}</small></span></label>
+        <label><input type="radio" name="source" value="mix" ${F.source==='mix'?'checked':''}> <span><b>${esc(L2('Wybrane miejsca i nowe propozycje','Chosen places and new ideas'))}</b><small>${esc(L2('AI może dodać atrakcje, restauracje i kawiarnie z okolicy.','AI may add sights, restaurants and cafés nearby.'))}</small></span></label>
       </fieldset>
       <fieldset class="ai-chips"><legend>${esc(L2('Dni zwiedzania','Days'))}</legend>${days.length?days.map((d,i)=>chk('days',d.value,F.days.includes(d.value),L2(`Dzień ${i+1} · ${d.label}`,`Day ${i+1} · ${d.label}`))).join(''):`<small>${esc(L2('Podróż nie ma jeszcze dat — dodaj daty, aby zaplanować dni.','The trip has no dates yet — add them to plan days.'))}</small>`}</fieldset>
       <fieldset class="ai-chips"><legend>${esc(L2('Co lubisz?','What do you like?'))}</legend>${AI_INTERESTS.map(([k,l,i])=>chk('interests',k,F.interests.includes(k),l,i)).join('')}</fieldset>
@@ -7851,7 +7850,7 @@ function exploreBox(f, c, more){
     :XP.tab==='more'?more()
     // Plan podróży (dokument): jedna lista „Okolica” — najciekawsze z oznaczeniami Obowiązkowe/Polecane, a pod nimi
     // „Więcej w okolicy” (restauracje, kawiarnie, atrakcje wokół). Bez osobnych zakładek i bez „W całym kraju”.
-    :doc?`${PVX.attrListHtml({data, kind:XP.kind, limit:XP.limit, inPlan, edit, err:XP.err.get(key)||'', t:L2, pick:true, badges:true})}${PVX.aiMoreHtml({state:XP.aiMore.get(`${f.tid}|${localKey(c)}`), chosen:new Set(plan.places.map(p=>String(p.name).toLowerCase())), edit, ask, t:L2})}${edit&&ask&&XP.aiMoreOpen?aiMoreFormHtml(f):''}${ownBoxHtml(plan, edit)}`
+    :doc?`${PVX.attrListHtml({data, kind:XP.kind, limit:XP.limit, inPlan, edit, err:XP.err.get(key)||'', t:L2, pick:true, badges:true})}${PVX.aiMoreHtml({state:XP.aiMore.get(`${f.tid}|${localKey(c)}`), chosen:new Set(plan.places.map(p=>String(p.name).toLowerCase())), edit, ask, t:L2})}${edit&&ask&&XP.aiMoreOpen?aiMoreFormHtml(f):''}${ownBoxHtml(plan, edit)}${mpSheet(f,c,plan,days)}`
     :PVX.scopeHtml(XP.scope, XP.country.get(xpCountryKey(c))?.country||XP.info.get(key)?.facts?.country||'', L2)+(XP.scope==='near'?discPanel(f,c,plan,edit):XP.scope==='country'?xpCountryList(f,c,inPlan,edit)
       :PVX.attrListHtml({data, kind:XP.kind, limit:XP.limit, inPlan, edit, err:XP.err.get(key)||'', t:L2, pick:!!doc})+(edit&&!doc&&data?.attractions?.length?`<button type="button" class="btn-grad xa-suggbtn" data-xp-sugg-open><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> ${esc(L2('Zaproponuj trasę na mój czas','Suggest a route for my time'))}</button>`:''));
   const g=xpGroups(f.trip).find(x=>x.city===localKey(c)), base=c.dayTrip?tripCities(f.trip,f).find(x=>!x.dayTrip):null;
@@ -7874,7 +7873,16 @@ function exploreBox(f, c, more){
       attr:PVX.attrListHtml({data, kind:XP.kind, limit:XP.limit, inPlan, edit, err:XP.err.get(key)||'', t:L2, pick:true, badges:true})});
   }
   const body=`<div class="xa-panel" role="tabpanel">${tripBack}${panel}${dayForm}</div>`;
-  return `<div class="xa${doc||c.dayTrip?' xa-v2':''}${XP.tab==='mine'?' xa-mine':''}${side?' xa-ws-on':''}">${trip}${agent}${tabs}${side?`<div class="xa-ws">${side}${body}</div>`:body}</div>`;
+  /* Okrągły przycisk w lewym dolnym rogu (jak asystent): w kroku 1 „Zapytaj” o więcej miejsc, w Planie dni „Planuj”.
+     Oba otwierają okno na cały ekran telefonu. Ukryty, gdy już trwa szukanie albo planowanie. */
+  let fab='';
+  if(doc && edit && FAV.user && !XP.aiMoreOpen && !AGENT.open && !EXP.mp.sheet){
+    if(XP.tab==='plan' && (AIP.agent||AIP.ask)){ const day=xpActiveDay(f.trip,localKey(c)), busy=!!(EXP.aiBusy||AGENT.busy);
+      fab=`<button type="button" class="xa-fab" data-agent-day="${esc(day)}" ${busy?'disabled aria-busy="true"':''} aria-label="${esc(busy?L2('Układam plan…','Planning…'):L2('Planuj','Plan'))}" title="${esc(L2('Planuj dni','Plan the days'))}"><i class="fa-solid fa-${busy?'spinner fa-spin':'wand-magic-sparkles'}" aria-hidden="true"></i><span>${esc(L2('Planuj','Plan'))}</span></button>`; }
+    else if(XP.tab==='attr' && ask){ const busy=!!XP.aiMore.get(`${f.tid}|${localKey(c)}`)?.busy;
+      fab=`<button type="button" class="xa-fab" data-xp-ai-more ${busy?'disabled aria-busy="true"':''} aria-label="${esc(busy?L2('Szukam miejsc…','Looking for places…'):L2('Zapytaj o więcej miejsc','Ask for more places'))}" title="${esc(L2('Zapytaj o więcej miejsc','Ask for more places'))}"><i class="fa-solid fa-${busy?'spinner fa-spin':'wand-magic-sparkles'}" aria-hidden="true"></i><span>${esc(L2('Zapytaj','Ask'))}</span></button>`; }
+  }
+  return `<div class="xa${doc||c.dayTrip?' xa-v2':''}${XP.tab==='mine'?' xa-mine':''}${side?' xa-ws-on':''}">${trip}${agent}${tabs}${side?`<div class="xa-ws">${side}${body}</div>`:body}${fab}</div>`;
 }
 // Moje miejsca: własne miejsce (nazwa, adres albo link z mapy) i wycieczka jednodniowa do innego miasta.
 function mpAddHtml(){
@@ -8031,6 +8039,7 @@ function mpSheet(f, c, plan, days){
   if(S.kind==='day'){ const ids=S.ids||[]; const cur=ids.length===1?plan.places.find(x=>x.id===ids[0])?.day||'':''; return PVP.daySheetHtml(plan, {days, current:cur, count:ids.length, t:L2}); }
   if(S.kind==='min' && p) return PVP.minSheetHtml(p, L2);
   if(S.kind==='confirm') return PVP.confirmSheetHtml((S.ids||[]).length, L2);
+  if(S.kind==='chosen') return PVP.chosenSheetHtml(plan, {days, t:L2, armed:!!S.armed});
   if(S.kind==='sub' && p && p.sub) return subSheet(f, c, plan, p, days);
   // Plan dni: „Dodaj miejsce” i szczegóły miejsca z osi dnia.
   if(S.kind==='add' && XP.tab==='plan'){ const A=XP.addCtx||{}; return PVP.addPlaceSheetHtml(plan, A.day||xpActiveDay(f.trip,localKey(c)), {from:A.from, fromLabel:A.fromLabel, mode:A.mode, tab:S.tab||'mine', ai:!!(FAV.user&&(AIP.agent||AIP.ask)), t:L2, days}); }
@@ -8413,7 +8422,7 @@ function trNearHtml(f, c){
   const refs=[...(x.home?[['home',L2('Nocleg','Stay')]]:[]),['centre',L2('Centrum','Centre')],['me',L2('Moja lokalizacja','My location')],...(plan?plan.places.filter(p=>p.lat!=null).slice(0,20).map(p=>[`p:${p.id}`,p.name]):[])];
   const ctl=`<div class="tr-ctl"><label class="xa-field"><span>${L2('Wokół','Around')}</span><select data-trn-ref>${refs.map(([v,l])=>`<option value="${esc(v)}" ${TRN.ref===v?'selected':''}>${esc(l)}</option>`).join('')}</select></label>
     <label class="xa-field"><span>${L2('Promień','Radius')}</span><select data-trn-radius>${[0.5,1,2,3,5].map(r=>`<option value="${r}" ${TRN.radius===r?'selected':''}>${r<1?`${r*1000} m`:`${r} km`}</option>`).join('')}</select></label>
-    <span class="tr-go-row"><button type="button" class="btn-grad tr-go" data-trn-go ${TRN.busy?'disabled aria-busy="true"':''}><i class="fa-solid fa-${TRN.busy?'spinner fa-spin':'magnifying-glass'}" aria-hidden="true"></i> ${TRN.busy?L2('Szukam…','Searching…'):L2('Szukaj','Search')}</button>${FAV.user&&AIP.ask?`<button type="button" class="btn-ghost tr-askai" data-trn-ai ${TRN.ai?.busy?'disabled aria-busy="true"':''}><i class="fa-solid fa-${TRN.ai?.busy?'spinner fa-spin':'wand-magic-sparkles'}" aria-hidden="true"></i> ${TRN.ai?.busy?L2('AI szuka…','AI is looking…'):L2('Zapytaj AI','Ask AI')}</button>`:''}</span></div>
+    <span class="tr-go-row"><button type="button" class="btn-grad tr-go" data-trn-go ${TRN.busy?'disabled aria-busy="true"':''}><i class="fa-solid fa-${TRN.busy?'spinner fa-spin':'magnifying-glass'}" aria-hidden="true"></i> ${TRN.busy?L2('Szukam…','Searching…'):L2('Szukaj','Search')}</button>${FAV.user&&AIP.ask?`<button type="button" class="btn-ghost tr-askai" data-trn-ai ${TRN.ai?.busy?'disabled aria-busy="true"':''}><i class="fa-solid fa-${TRN.ai?.busy?'spinner fa-spin':'wand-magic-sparkles'}" aria-hidden="true"></i> ${TRN.ai?.busy?L2('AI szuka…','AI is looking…'):L2('Zapytaj','Ask')}</button>`:''}</span></div>
     <div class="xp-filter" role="group" aria-label="${L2('Rodzaje','Kinds')}">${TR_CATS.map(([k,i,pl,en])=>`<button type="button" class="xa-kind${TRN.cats.includes(k)?' on':''}" data-trn-cat="${k}" aria-pressed="${TRN.cats.includes(k)}"><i class="fa-solid fa-${i}" aria-hidden="true"></i> ${esc(L2(pl,en))}</button>`).join('')}</div>`;
   const d=TRN.data, f2=d?.freshness||{};
   const msg=TRN.err?`<p class="tr-msg err" role="alert"><i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i> ${esc(TRN.err)} <button type="button" class="xa-linkbtn" data-trn-retry>${L2('Spróbuj ponownie','Try again')}</button></p>`
@@ -8426,7 +8435,7 @@ function trNearHtml(f, c){
       ${trActsHtml(p.name, `${(+p.lat).toFixed(6)},${(+p.lon).toFixed(6)}`, `data-trn-dest="${esc(p.key)}"`)}
       ${edit&&plan&&!['stop','pharmacy'].includes(p.category)?(saved.has(p.key)?`<span class="xp-saved"><i class="fa-solid fa-bookmark" aria-hidden="true"></i></span>`:`<span class="tr-acts"><button type="button" class="btn-ghost xp-save" data-trn-save="${esc(p.key)}" aria-label="${esc(L2(`Do Moich miejsc: ${p.name}`,`To My places: ${p.name}`))}"><i class="fa-regular fa-bookmark" aria-hidden="true"></i></button><button type="button" class="btn-ghost xp-save" data-trn-day="${esc(p.key)}"><i class="fa-solid fa-calendar-plus" aria-hidden="true"></i> ${L2('Do dnia','To day')}</button></span>`):''}</div></li>`).join('')}</ul><small class="xa-note">${esc(d.attribution||'')}</small>`
     :d&&!TRN.busy?`<p class="xa-note">${L2('Nic tu nie znaleźliśmy w tym promieniu — zwiększ promień albo wybierz inne rodzaje.','Nothing found within this radius — widen it or pick other kinds.')}</p>`:'';
-  const hint=!d&&!TRN.busy&&!TRN.err&&!TRN.ai?`<p class="tr-hint"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> ${L2('Wybierz punkt, promień i rodzaje miejsc, a potem naciśnij „Szukaj”'+(FAV.user&&AIP.ask?' albo „Zapytaj AI”':'')+'.','Pick a point, a radius and kinds of places, then press “Search”'+(FAV.user&&AIP.ask?' or “Ask AI”':'')+'.')}</p>`:'';
+  const hint=!d&&!TRN.busy&&!TRN.err&&!TRN.ai?`<p class="tr-hint"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> ${L2('Wybierz punkt, promień i rodzaje miejsc, a potem naciśnij „Szukaj”'+(FAV.user&&AIP.ask?' albo „Zapytaj”':'')+'.','Pick a point, a radius and kinds of places, then press “Search”'+(FAV.user&&AIP.ask?' or “Ask”':'')+'.')}</p>`:'';
   return ctl+hint+msg+skel+rows+trAiHtml(c);
 }
 // Akcje przy miejscu z okolicy: punkt w Google Maps i „Ustaw jako cel” w zakładce Komunikacja.
@@ -8511,15 +8520,17 @@ function xpRouteTo(f, from, to){
 function aiMoreFormHtml(f){
   const F=agentForm(f), chk=(name,v,on,label,icon='')=>`<label class="ai-chip"><input type="checkbox" name="${name}" value="${esc(v)}" ${on?'checked':''}><span>${icon?`<i class="fa-solid fa-${icon}" aria-hidden="true"></i> `:''}${esc(label)}</span></label>`;
   const opt=(list,v)=>list.map(([k,pl,en])=>`<option value="${k}" ${k===v?'selected':''}>${esc(L2(pl,en))}</option>`).join('');
-  return `<section class="xa-aiform" id="xpAiMoreForm" aria-label="${esc(L2('Zapytaj AI o miejsca','Ask AI for places'))}"><div class="ag-head"><h5><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> ${esc(L2('Zapytaj AI o miejsca','Ask AI for places'))}</h5><button type="button" class="btn-ghost ag-x" data-xp-ai-more-close aria-label="${esc(L2('Zamknij','Close'))}"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>
+  return `<div class="xp-modal ag-modal xa-aimodal" role="dialog" aria-modal="true" aria-labelledby="aimTitle" id="xpAiMoreForm"><div class="xp-modal-box">
+    <div class="ag-head"><h4 id="aimTitle"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> ${esc(L2('Zapytaj o miejsca','Ask for places'))}</h4><button type="button" class="btn-ghost ag-x" data-xp-ai-more-close aria-label="${esc(L2('Zamknij','Close'))}"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>
+    <p class="ag-lead">${esc(L2('Powiedz, co lubisz — dopiszemy do listy miejsca spoza przewodnika, które możesz wybrać.','Tell us what you like — we add places beyond the guide to the list for you to choose.'))}</p>
     <form class="ai-form ag-form" data-aim-form autocomplete="off" onsubmit="return false">
       <fieldset class="ai-chips"><legend>${esc(L2('Co lubisz?','What do you like?'))}</legend>${AI_INTERESTS.map(([k,l,i])=>chk('interests',k,F.interests.includes(k),l,i)).join('')}</fieldset>
       <fieldset class="ai-chips"><legend>${esc(L2('Jak się poruszasz?','How do you get around?'))}</legend>${AG_MODES.map(([k,pl,en,i])=>chk('modes',k,F.modes.includes(k),L2(pl,en),i)).join('')}</fieldset>
       <div class="ai-selects"><label>${esc(L2('Tempo','Pace'))}<select name="pace">${opt(AG_PACE,F.pace)}</select></label><label>${esc(L2('Budżet','Budget'))}<select name="budget">${opt(AG_BUDGET,F.budget)}</select></label></div>
       <div class="ag-flags"><label><input type="checkbox" name="kids" ${F.kids?'checked':''}> ${esc(L2('Z dziećmi','With children'))}</label><label><input type="checkbox" name="stepFree" ${F.stepFree?'checked':''}> ${esc(L2('Bez schodów i stromych podejść','Step-free'))}</label></div>
       <label class="ai-notes">${esc(L2('Coś jeszcze?','Anything else?'))}<input name="note" maxlength="300" value="${esc(F.note)}" placeholder="${esc(L2('np. plaże, widok na zachód słońca, owoce morza','e.g. beaches, a sunset view, seafood'))}"></label>
-      <div class="xa-addform-btns"><button type="button" class="btn-grad" data-xp-ai-more-go><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> ${esc(L2('Szukaj miejsc z AI','Find places with AI'))}</button><button type="button" class="btn-ghost" data-xp-ai-more-close>${esc(L2('Anuluj','Cancel'))}</button></div>
-    </form></section>`;
+      <div class="xa-addform-btns"><button type="button" class="btn-grad" data-xp-ai-more-go><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> ${esc(L2('Szukaj miejsc','Find places'))}</button><button type="button" class="btn-ghost" data-xp-ai-more-close>${esc(L2('Anuluj','Cancel'))}</button></div>
+    </form></div></div>`;
 }
 function aiMoreRead(f){
   const F=agentForm(f), form=document.querySelector('#tripPage [data-aim-form]'); if(!form) return F;
@@ -8605,6 +8616,16 @@ function xpClick(e, f){
     xpSave(f, key, xpItems(f.trip,key).filter(x=>x.wiki!==b.dataset.xpUnadd)); return true; }
   // Moje miejsca i Plan dni (dokument planu)
   if(window.PVP && !f.shared){
+    // Wybrane miejsca: lista z „×” przy każdym i „Usuń wszystkie” (drugie dotknięcie potwierdza); zawsze z „Cofnij”.
+    if(g('[data-xp-chosen]')){ EXP.mp.sheet={kind:'chosen'}; renderTripPage(); setTimeout(()=>document.querySelector('#tripPage .ch-sheet .tp-sheet-x')?.focus({preventScroll:true}),60); return true; }
+    if(EXP.mp.sheet?.kind==='chosen'){
+      if((b=g('[data-ch-del]'))){ const id=b.dataset.chDel, p=expPlan(f,localKey(c)).places.find(x=>x.id===id); if(p){ EXP.mp.sheet.armed=false; mpChange(f, c, pl=>{ pl.places=pl.places.filter(x=>x.id!==id); }, L2(`Usunięto: ${p.name}.`,`Removed: ${p.name}.`)); } return true; }
+      if(g('[data-ch-all]')){ const n=expPlan(f,localKey(c)).places.length; if(!n) return true;
+        if(!EXP.mp.sheet.armed){ EXP.mp.sheet.armed=true; renderTripPage(); return true; }
+        EXP.mp.sheet.armed=false; mpChange(f, c, pl=>{ pl.places=[]; }, L2(`Usunięto wszystkie wybrane miejsca (${n}).`,`Removed all chosen places (${n}).`)); return true; }
+      if(g('[data-ap-step1]')){ EXP.mp.sheet=null; XP.tab='attr'; renderTripPage(); return true; }
+      if(g('[data-mp-close]') || e.target.matches?.('[data-mp-sheet]')){ EXP.mp.sheet=null; renderTripPage(); return true; }
+    }
     // Plan dni: okno „Dodaj miejsce” i szczegóły miejsca z osi dnia.
     if(XP.tab==='plan'){
       if(subClick(g, f, c)) return true;
@@ -8759,9 +8780,10 @@ function xpClick(e, f){
   if(g('[data-xp-retry]')){ XP.err.delete(xpKey(c)); renderTripPage(); return true; }
   if(g('[data-xp-about]')){ openAbout({name:String(c.label).split(',')[0], lat:c.centre.lat, lon:c.centre.lon}); return true; }
   if((b=g('[data-xp-ask-ex]'))){ xpAsk(f, b.dataset.xpAskEx); return true; }
-  if(g('[data-xp-ai-more]')){ XP.tab='attr'; XP.tabAuto=false; XP.aiMoreOpen=true; if(!AIP.style) aiLoadStyle(); renderTripPage(); setTimeout(()=>document.getElementById('xpAiMoreForm')?.scrollIntoView({behavior:'smooth', block:'start'}),60); return true; }
+  if(g('[data-xp-ai-more]')){ XP.tab='attr'; XP.tabAuto=false; XP.aiMoreOpen=true; if(!AIP.style) aiLoadStyle(); renderTripPage(); setTimeout(()=>document.querySelector('#xpAiMoreForm .ag-x')?.focus({preventScroll:true}),60); return true; }
   if(g('[data-xp-ai-more-close]')){ aiMoreRead(f); XP.aiMoreOpen=false; renderTripPage(); return true; }
   if(g('[data-xp-ai-more-go]')){ const F=aiMoreRead(f); XP.aiMoreOpen=false; xpAiMore(f, F); return true; }
+  if((b=g('[data-xp-ai-unpick]'))){ const p=XP.aiMore.get(`${f.tid}|${localKey(c)}`)?.list?.[+b.dataset.xpAiUnpick], n=String(p?.name||'').toLowerCase(); if(p && window.PVP){ const q=expPlan(f,localKey(c)).places.find(x=>String(x.name).toLowerCase()===n); if(q) mpChange(f, c, pl=>{ pl.places=pl.places.filter(x=>x.id!==q.id); }, L2(`Usunięto z wybranych: ${q.name}.`,`Removed from chosen: ${q.name}.`)); } return true; }
   if((b=g('[data-xp-ai-pick]'))){ const p=XP.aiMore.get(`${f.tid}|${localKey(c)}`)?.list?.[+b.dataset.xpAiPick]; if(p){ const a=p.id&&xpAttraction(f,p.id); if(a) xpAddAttraction(f,a); else { XP.pick=null; xpAddManual(f,{name:{value:p.name}, note:{value:p.why||''}}); } } return true; }
   if((b=g('[data-xp-ask-add]'))){ const [hi,pi]=b.dataset.xpAskAdd.split(':').map(Number); xpAskAdd(f,hi,pi); return true; }
   if(g('[data-xp-ask-clear]')){ XP.chats.delete(`${f.tid}|${localKey(c)}`); XP.askErr=''; renderTripPage(); return true; }
@@ -9004,7 +9026,8 @@ function groundStepPanel(T, f){
   const V=groundView(T), step=TRIPV.step||'go', home=ptOf(T.home), dest=ptOf(T.dest), h=T.hotel, hp=ptOf(h);
   const box=(icon,title,body)=>`<section class="tp-sec tp-panel"><h4><i class="fa-solid fa-${icon}" aria-hidden="true"></i> ${title}</h4><div class="tp-sec-body">${body}</div></section>`;
   const mode=k=>k==='car'?'driving':k==='walk'?'walking':'transit';
-  const next=(key,text)=>`<div class="tp-where"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> Dalej: <span>${text}</span> <button type="button" class="btn-ghost tp-next" data-tp-step="${key}">Zobacz <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></button></div>`;
+  // Bez „Dalej: … Zobacz” w treści: następny etap jest w strzałkach pod oknem (to samo dwa razy).
+  const next=()=>'';
   const legBody=(g,a,b)=>`<div class="tp-line"><div><b>${esc(g.title)}</b><small>${esc(g.from)} → ${esc(g.to)} · ${longDay(g.day,{weekday:'short', day:'numeric', month:'long'})}${g.leave!=null?` · wyjście ${fmtClock(g.leave)}`:''}${g.arrive!=null?` · na miejscu ${fmtClock(g.arrive)}`:''}${g.minutes?` · ${fmtDuration(g.minutes)}`:''}${g.km?` · ${fmtKm(g.km)}`:''}</small></div>
       <span class="tp-icons">${home&&dest?iconMap('ground','Trasa na mapie'):''}${iconLink(gDir(a,b,mode(g.kind)),'diamond-turn-right','Wskazówki (Google Maps)')}</span></div>${stepsHtml(g.steps||[])}`;
   if(step==='go'){
