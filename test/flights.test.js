@@ -607,3 +607,27 @@ test("without a direct flight to the destination's airports the nearest airports
   // The trip search then asks about the nearest such airport within reach.
   assert.deepEqual(store.tripPairs({ origin: rzeszow, dest: inverness }).map((p) => `${p.from}-${p.to}`), ["RZE-EDI"]);
 });
+
+test("Rzeszów to London: every airport within the radius is asked about, and stored flights from one airport do not stop the others", async () => {
+  const saved = {};
+  const store = createFlightStore({ database: { readFares: async () => [], replaceFares: async () => {}, saveNetwork: async (value) => { saved.value = value; }, readNetwork: async () => saved.value }, now: () => new Date(`${TODAY}T10:00:00Z`) });
+  await store.saveNetwork({ airports: [], updatedAt: new Date().toISOString(), routes: [
+    { from: "RZE", to: "STN", airlines: ["RYANAIR"] },
+    { from: "RZE", to: "LTN", airlines: ["WIZZ"] },
+    { from: "RZE", to: "LGW", airlines: ["RYANAIR"] },
+    { from: "KRK", to: "STN", airlines: ["RYANAIR"] },
+    { from: "KRK", to: "LTN", airlines: ["WIZZ"] },
+    { from: "KTW", to: "LTN", airlines: ["WIZZ"] },
+    { from: "LUZ", to: "STN", airlines: ["RYANAIR"] },
+  ] });
+  const rzeszow = { lat: 50.04, lon: 22.0 }, london = { lat: 51.5074, lon: -0.1278 };
+  const pairs = store.tripPairs({ origin: rzeszow, dest: london, prefer: "RZE", radius: 300 }).map((p) => `${p.from}-${p.to}`);
+  // One route of each airport first, so the airlines' per-search limit reaches Kraków, Katowice and Lublin too.
+  assert.deepEqual(new Set(pairs.slice(0, 4).map((p) => p.slice(0, 3))), new Set(["RZE", "KRK", "KTW", "LUZ"]));
+  assert.equal(pairs.length, 7);
+  const day = "2026-11-15";
+  await store.importRows([fare({ airline: "RYANAIR", from: "RZE", to: "STN", day, departure: `${day}T06:00`, arrival: `${day}T08:00`, flightNumber: "FR 1", price: 199, pricePln: 199 })]);
+  const result = store.options({ origin: rzeszow, dest: london, date: day, radius: 300, prefer: "RZE" });
+  assert.equal(result.options.length, 1);
+  assert.deepEqual(new Set(result.unchecked), new Set(["RZE", "KRK", "KTW", "LUZ"]));
+});

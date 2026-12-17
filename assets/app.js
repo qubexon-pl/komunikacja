@@ -4756,7 +4756,10 @@ async function loadTripFlights(P){
   // pokazujemy je („Zapisane · z dnia …”) bez pytania przewoźników — także po kliknięciu dnia na pasku. Przewoźników
   // pytamy tylko o dni bez zapisanych lotów; aktualne ceny pobiera przycisk „Aktualizuj” albo „Sprawdź aktualne ceny”.
   if(P.flights && !P.asked && inPlan(P)){
-    if(P.flights.options.length){ P.asked=true; P.fetch='saved'; }
+    // Zapisane loty tylko z części lotnisk w promieniu (np. z Rzeszowa, a z Krakowa i Katowic jeszcze nic): pokazujemy
+    // zapisane i dopytujemy przewoźników o pozostałe lotniska, żeby lista objęła wszystkie lotniska z wybranego promienia.
+    if(P.flights.options.length && !P.flights.unchecked?.length){ P.asked=true; P.fetch='saved'; }
+    else if(P.flights.options.length && dayChecked('out',P,P.date||ymdOf(0)) && (!P.round?.back || dayChecked('back',P,P.round.back))){ P.asked=true; P.fetch='saved'; }
     // Dzień, o który przewoźnicy już odpowiedzieli (np. „brak lotów”) w ostatnich 30 minutach: nie pytamy znowu.
     else if(dayChecked('out',P,P.date||ymdOf(0)) && (!P.round?.back || dayChecked('back',P,P.round.back))){ P.asked=true; P.fetch='fresh'; }
     else if(!document.body.classList.contains('guest')){ askAirlines(P); return; }
