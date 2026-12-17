@@ -35,13 +35,19 @@ async function initializeUserMenu(){
     .catch(error=>console.error('Błąd konfiguracji usuwania konta',error));
   return user;
 }
+// Signing out never stays silent: the push clean-up has a time limit, and when the sign-out call fails (a network
+// error, or a 403 when the app is opened at another address than APP_BASE_URL) /wyloguj still signs out with a top-level GET.
+let signingOut=false;
 document.getElementById('logoutBtn').addEventListener('click',async()=>{
-  try{ await window.PVPUSH?.disable(false); }catch(e){}
-  const response=await fetch('/api/auth/logout',{method:'POST'});
-  if(response.ok){ forgetActivity(); store('rzbus.favs', []); store('onward.user', null); store('onward.favsPending', false); try{ await caches?.delete('onward-api'); }catch(e){}
-    // Inside Podavo: the outer app signs out (and Voyage with it), so nothing more opens inside the frame.
-    if(window.PVEMBED?.embedded && window.PODAVO_GROUP && window.PVEMBED.post({type:'podavo:logout'})) return;
-    location.assign(ONW.native?ONW.loginUrl():'/wyloguj'); }
+  if(signingOut) return; signingOut=true;
+  try{ await Promise.race([window.PVPUSH?.disable(false), new Promise(res=>setTimeout(res,3000))]); }catch(e){}
+  let ok=false;
+  try{ ok=(await fetch('/api/auth/logout',{method:'POST'})).ok; }catch(e){}
+  forgetActivity(); store('rzbus.favs', []); store('onward.user', null); store('onward.favsPending', false); try{ await caches?.delete('onward-api'); }catch(e){}
+  // Inside Podavo: the outer app signs out (and Voyage with it), so nothing more opens inside the frame.
+  // If the outer app does not answer, sign out here after all.
+  if(ok && window.PVEMBED?.embedded && window.PODAVO_GROUP && window.PVEMBED.post({type:'podavo:logout'})){ setTimeout(()=>location.assign('/wyloguj'),2500); return; }
+  location.assign(ONW.native?ONW.loginUrl():'/wyloguj');
 });
 const deleteAccountModalElement=document.getElementById('deleteAccountModal');
 const deleteAccountModal=bootstrap.Modal.getOrCreateInstance(deleteAccountModalElement);

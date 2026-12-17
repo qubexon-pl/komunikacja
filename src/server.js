@@ -263,6 +263,9 @@ function requireSameOrigin(req) {
   const origin = req.headers.origin;
   const configuredOrigin = process.env.APP_BASE_URL ? new URL(process.env.APP_BASE_URL).origin : `http://${req.headers.host}`;
   if (isNativeTokenRequest(req)) return;
+  // The app may be opened at an address other than APP_BASE_URL (its azurewebsites.net address, which Podavo shows
+  // in a frame at podavo.pl/voyage): a request from the page this server itself served is same-origin too.
+  if (isOwnOrigin(req)) return;
   if (!origin || origin !== configuredOrigin) {
     throw new AuthError("Nie udało się zweryfikować źródła żądania.", 403);
   }
