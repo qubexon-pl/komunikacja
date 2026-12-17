@@ -1745,7 +1745,7 @@ body.explore-mode #exploreMap{height:clamp(420px,calc(100vh - 340px),760px)}
 .cs-walk{display:inline-flex; align-items:center; gap:5px; margin-top:3px; font-size:.78rem; font-weight:600}
 /* Koszt podróży i pogoda po drodze (krok 4 i strona podróży) */
 .plan-extra{display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.6fr); gap:14px; margin:14px 0}
-@media (max-width: 1000px){ .plan-extra{grid-template-columns:1fr} }
+@media (max-width: 1000px){ .plan-extra{grid-template-columns:minmax(0,1fr)} }
 .cost-card,.wtl{padding:14px 16px; border:1px solid var(--line); border-radius:14px; background:var(--bg-alt); box-shadow:var(--shadow-soft)}
 .cost-card h4,.wtl h4{margin:0 0 10px; font-size:1rem} .cost-card h4 i,.wtl h4 i{color:var(--gold)}
 .cost-group{margin-top:8px} .cost-group > small{display:block; font-weight:700; color:var(--ink-soft); text-transform:uppercase; letter-spacing:.03em; font-size:.68rem; margin-bottom:2px}
@@ -1754,7 +1754,9 @@ body.explore-mode #exploreMap{height:clamp(420px,calc(100vh - 340px),760px)}
 .cost-row b{white-space:nowrap}
 .cost-total{display:flex; justify-content:space-between; margin-top:10px; font-size:1.05rem; font-weight:800}
 .cost-note{display:block; margin-top:6px; color:var(--ink-soft); font-size:.74rem}
-.wtl-line{display:flex; gap:8px; overflow-x:auto; padding-bottom:4px}
+.wtl{min-width:0}
+.wtl-line{display:flex; gap:8px; overflow-x:auto; padding-bottom:4px; -webkit-overflow-scrolling:touch; overscroll-behavior-x:contain; scroll-snap-type:x proximity; touch-action:pan-x pan-y}
+.wtl-item{scroll-snap-align:start}
 .wtl-item{position:relative; flex:0 0 132px; display:flex; flex-direction:column; gap:2px; padding:10px; border-radius:12px; background:var(--soft); font-size:.78rem}
 .wtl-item:not(:last-child)::after{content:''; position:absolute; top:24px; right:-8px; width:8px; border-top:2px dotted var(--line)}
 .wtl-item > i{color:var(--gold)} .wtl-item small{color:var(--ink-soft)} .wtl-item b{font-size:.84rem; line-height:1.2}
@@ -3319,3 +3321,35 @@ button.ctx-dep-open:focus-visible{outline:2px solid var(--btn, #2472C8); outline
 .ds-refresh:hover{border-color:var(--btn,#2472C8)}
 .ds-refresh:disabled{opacity:.5; cursor:progress}
 .ds-label + .ds-saved{margin-top:0}
+
+/* Dojazd na lotnisko na telefonie: każdy sposób to karta z odstępem od lewej krawędzi (i od paska wybranego sposobu). */
+@media(max-width:700px){
+  .acc-compare tbody tr.acc-row{padding:10px 12px 10px 14px; border-radius:10px}
+  .acc-compare tbody tr.acc-row th,.acc-compare tbody tr.acc-row td,
+  .journey-top .acc-compare tbody tr.acc-row th,.journey-top .acc-compare tbody tr.acc-row td{padding:3px 0}
+}
+
+/* Nocleg w planerze: czytelniej — wyraźny nagłówek, karta miasta z datami i nocami, przyciski jeden pod drugim na telefonie. */
+.plan-stay{gap:12px; padding-top:16px}
+.plan-stay .stay-title h4{font-size:1.06rem; display:flex; align-items:center; gap:8px; color:var(--ink)}
+.plan-stay .stay-title h4 > i{color:#1D4E89}
+.plan-stay .stay-intro{font-size:.84rem; line-height:1.45}
+.stay-slot{gap:12px; padding:14px; border-radius:14px; background:var(--bg-alt)}
+.stay-head{display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:2px 12px; padding-bottom:10px; border-bottom:1px solid var(--line)}
+.stay-head > b{grid-column:1; font-size:1rem; line-height:1.25; display:flex; align-items:center; gap:6px}
+.stay-head > b > i{color:var(--red,#2878D0)}
+.stay-head > small{grid-column:1; font-size:.84rem}
+.stay-head > .stay-nights{grid-column:2; grid-row:1 / span 2; margin:0; color:var(--ink-soft); font-weight:600}
+.stay-nights input{text-align:center; font-weight:700; min-height:40px}
+.hotel-bar{gap:10px}
+.stay-or{flex-basis:100%; display:flex; align-items:center; gap:10px; color:var(--ink-soft); font-size:.78rem; font-weight:600}
+.stay-or::before,.stay-or::after{content:''; flex:1; border-top:1px solid var(--line)}
+.stay-slot .hotel-manual{flex-basis:100%; padding-top:10px; border-top:1px dashed var(--line)}
+.stay-slot .hotel-manual summary{color:var(--ink-soft)}
+@media (max-width:767px){
+  .stay-slot .hotel-bar{flex-direction:column; align-items:stretch}
+  .stay-slot .stay-search{display:inline-flex; align-items:center; gap:6px; justify-content:center; min-height:44px; background:var(--red,#2878D0); border-color:transparent; color:#fff; font-weight:700}
+  .stay-slot .book-opts{display:grid; grid-template-columns:minmax(0,1fr) 88px; gap:8px}
+  .stay-slot .book-opts .btn-ghost{grid-column:1 / -1; justify-content:center}
+  .stay-slot .book-opt input{width:100%}
+}

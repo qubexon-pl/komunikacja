@@ -259,7 +259,7 @@ test("journey timeline: days fold, statuses are counted in words, gaps are liste
   const PVW = loadPVW();
   const items = [{ day: "2027-04-07", title: "Lot", status: "scheduled", statusText: "Według rozkładu", attrs: 'data-tp-step="out"' }, { day: "2027-04-07", title: "Nocleg", place: "Dodaj hotel", status: "missing", statusText: "Wymaga uzupełnienia", attrs: 'data-tp-sheet="hotel"', icon: "bed" }];
   const html = PVW.timelineHtml([{ day: "2027-04-07", label: "Środa, 7 kwietnia", items }], (pl) => pl, { fold: true, closed: new Set(["2027-04-07"]) });
-  assert.match(html, /<details class="tw-tl-day tw-tl-fold" data-tw-day="2027-04-07"><summary/, "a day the traveller folded stays folded");
+  assert.match(html, /<details class="tw-tl-day tw-tl-fold" data-tw-fold="2027-04-07"><summary/, "a day the traveller folded stays folded");
   assert.match(html, /2 pozycje · <b class="tw-tl-gaps">1 do uzupełnienia<\/b>/);
   assert.match(PVW.timelineHtml([{ day: "x", label: "L", items }], (pl) => pl), /<section class="tw-tl-day"/, "without fold the old markup stays");
   const aside = PVW.journeyAsideHtml(items, (pl) => pl);

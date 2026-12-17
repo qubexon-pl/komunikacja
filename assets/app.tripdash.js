@@ -176,7 +176,7 @@
       const head=`${esc(g.label)}${g.sub?` <small>${esc(g.sub)}</small>`:''}`, list=`<ol class="tw-tl">${g.items.map(timelineItemHtml).join('')}</ol>`;
       if(!fold) return `<section class="tw-tl-day" aria-label="${esc(g.label)}"><h4 class="tw-tl-date">${head}</h4>${list}</section>`;
       const n=g.items.length, gaps=g.items.filter(x=>x.status==='missing').length;
-      return `<details class="tw-tl-day tw-tl-fold" data-tw-day="${esc(g.day||'')}"${closed?.has(g.day||'')?'':' open'}><summary class="tw-tl-date">${head}<span class="tw-tl-count">${esc(t(`${n} ${n===1?'pozycja':n%10>=2&&n%10<=4&&(n%100<10||n%100>=20)?'pozycje':'pozycji'}`,`${n} item${n===1?'':'s'}`))}${gaps?` · <b class="tw-tl-gaps">${esc(t(`${gaps} do uzupełnienia`,`${gaps} to fill in`))}</b>`:''}</span>${ic('chevron-down','tw-tl-chev')}</summary>${list}</details>`;
+      return `<details class="tw-tl-day tw-tl-fold" data-tw-fold="${esc(g.day||'')}"${closed?.has(g.day||'')?'':' open'}><summary class="tw-tl-date">${head}<span class="tw-tl-count">${esc(t(`${n} ${n===1?'pozycja':n%10>=2&&n%10<=4&&(n%100<10||n%100>=20)?'pozycje':'pozycji'}`,`${n} item${n===1?'':'s'}`))}${gaps?` · <b class="tw-tl-gaps">${esc(t(`${gaps} do uzupełnienia`,`${gaps} to fill in`))}</b>`:''}</span>${ic('chevron-down','tw-tl-chev')}</summary>${list}</details>`;
     };
     return `<div class="tw-timeline">${groups.map(day).join('')}</div>`;
   }
