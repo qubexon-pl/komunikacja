@@ -1286,7 +1286,11 @@ body.fav-mode .hero h1{font-size:clamp(1.7rem,3.2vw,2.6rem) !important}
 .fl-airports i{color:#0284C7; margin-top:3px}
 @media(max-width:900px){
   .fl-row{grid-template-columns:22px minmax(0,1fr) auto; gap:4px 10px}
-  .fl-row .fl-airline{grid-column:2} .fl-route,.fl-when,.fl-marks{grid-column:2} .fl-price{grid-column:3; grid-row:1 / span 3}
+  .fl-row .fl-airline{grid-column:2} .fl-route,.fl-when,.fl-marks{grid-column:2} .fl-price{grid-column:3; grid-row:1 / span 3; max-width:44vw}
+  /* Lot bez ceny albo z notatką: cena, notatka i „Pobierz cenę” pod trasą na całą szerokość, lewa kolumna nie jest ściskana. */
+  .fl-row.fl-long .fl-price{grid-column:2 / -1; grid-row:auto; max-width:none; display:flex; flex-wrap:wrap; align-items:center; gap:4px 8px; text-align:left}
+  .fl-row.fl-long .fl-price b{display:inline}
+  .fl-row.fl-long .fl-price .fl-refresh{margin-top:0}
 }
 .mode-chip{min-width:30px !important}
 .pref-sep{width:1px; height:20px; background:var(--line); margin:0 4px}
