@@ -3319,3 +3319,16 @@ button.ctx-dep-open:focus-visible{outline:2px solid var(--btn, #2472C8); outline
 .ds-refresh:hover{border-color:var(--btn,#2472C8)}
 .ds-refresh:disabled{opacity:.5; cursor:progress}
 .ds-label + .ds-saved{margin-top:0}
+
+/* Cała trasa na mapie (planer): mapa z punktami wsiadania i wysiadania, pod nią lista punktów */
+.jl-map-btn{font-size:.85rem}
+.journey-line .jl-soft .jl-btn{opacity:.75}
+.jm-map{height:min(58vh,520px); min-height:300px; border-radius:14px; overflow:hidden; background:var(--soft)}
+.jm-legend{list-style:none; margin:12px 0 8px; padding:0; display:grid; gap:4px}
+.jm-item{display:flex; align-items:flex-start; gap:10px; width:100%; padding:6px 8px; border:0; border-radius:10px; background:none; color:var(--ink); text-align:left}
+.jm-item:hover,.jm-item:focus-visible{background:var(--soft)}
+.jm-item b{display:block; font-weight:600}
+.jm-item small{display:block; color:var(--ink-soft); font-size:.78rem}
+.jm-pin{display:grid; place-items:center; flex:0 0 26px; width:26px; height:26px; border-radius:50%; background:var(--c,#173B65); color:#fff; font-weight:800; font-size:.78rem; border:2px solid #fff; box-shadow:0 1px 4px rgba(0,0,0,.35)}
+.jm-mark{background:none; border:0}
+.jm-all{margin-top:4px}

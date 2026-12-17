@@ -3076,6 +3076,47 @@ function openInfo(k){
   const d=INFO.get(k); if(!d || !window.PVUI) return;
   wireSheet(PVUI.sheet.open({title:d.title, html:`<div class="jl-sheet pv-info">${d.html}</div>`}));
 }
+/* ---------- Cała trasa do noclegu (planer): z miejsca, w którym kończy się dojazd z lotniska, do wybranego hotelu ----------
+   Np. KRK → STN lotem, Stansted Express do Liverpool Street, dalej metro pod hotel. Odcinek do hotelu liczy Transitous
+   (/api/transit/plan) na godzinę po dojeździe do centrum; przy każdym przejeździe widać, gdzie wsiąść i gdzie wysiąść. */
+const JL_MAP=new Map();
+function planStayHotel(P){ const h=P?.stayHotels?.dest; return h&&h.lat!=null&&h.lon!=null&&Number.isFinite(+h.lat)&&Number.isFinite(+h.lon)?h:null; }
+const isRide=s=>s&&s.kind!=='walk';
+// Gdzie kończy się dojazd z lotniska: ostatni punkt ostatniego przejazdu (stacja, na której wysiadasz), inaczej centrum.
+function xferEndPoint(xo, d){
+  const last=(xo?.shape||[]).filter(s=>isRide(s)&&s.points?.length).at(-1)?.points?.at(-1);
+  if(last) return last;
+  return d?.target?.lat!=null?[+d.target.lat,+d.target.lon]:null;
+}
+function hotelLegOf(P, f, xo, d){
+  const h=planStayHotel(P); if(!h || !xo || xo==='skip') return null;
+  const b=[+h.lat,+h.lon], checkin=(f.arrival||'').slice(0,10)||f.day;
+  if(xo.kind==='taxi') return {hotel:h, checkin, door:true};
+  const a=xferEndPoint(xo, d); if(!a) return {hotel:h, checkin};
+  const from={label:xo.alight||d?.target?.label||L2('centrum','the centre'), at:a}, m=hav(a,b);
+  if(m<800) return {hotel:h, checkin, from, walk:Math.max(2, Math.round(m*1.3/75))};
+  const rides=(xo.steps||[]).filter(isRide), day=(f.arrival||'').slice(0,10), arr=rides.at(-1)?.arr;
+  const time=arr&&day?`${day}T${arr}`:day?addClock(day, (f.arrival||'').slice(11,16), 30+(xo.minutes||0)):'';
+  if(!time || !d?.zone) return {hotel:h, checkin, from};
+  const st=legPlanLoad(a, b, time, d.zone, ()=>{ if(inPlan(P)) runPlan(false); });
+  return {hotel:h, checkin, from, loading:!!st.loading, trip:st.trips?.[0]||null, proxy:st.proxy||'', error:!!st.error};
+}
+// Każdy przejazd osobno: czym jedziesz, gdzie wsiadasz i gdzie wysiadasz (z godzinami, gdy są w rozkładzie).
+function rideSteps(steps){
+  return (steps||[]).filter(isRide).map(s=>{ const [ic,name]=XMODE[s.kind]||XMODE.bus;
+    return {icon:ic, text:`${name}${s.line?' '+s.line:''}${s.headsign?' → '+s.headsign:''}`,
+      sub:[`${L2('Wsiadasz','Get on')}: ${s.from||'—'}${s.dep?' · '+s.dep:''}`, `${L2('wysiadasz','get off')}: ${s.to||'—'}${s.arr?' · '+s.arr:''}`].join(' — ')}; });
+}
+const rideName=steps=>(steps||[]).filter(isRide).map(s=>[(XMODE[s.kind]||XMODE.bus)[1], s.line].filter(Boolean).join(' ')).join(' + ');
+// Zapis odcinka do noclegu w podróży (ten sam kształt co wybór na stronie podróży: T.stayXfer).
+function hotelLegSave(hl){
+  if(!hl || hl.door) return null;
+  if(hl.walk) return {kind:'walk', minutes:hl.walk};
+  const t=hl.trip; if(!t) return null;
+  const rides=(t.steps||[]).filter(isRide);
+  return {kind:'transit', mode:rides[0]?.kind||'bus', name:rideName(t.steps)||L2('Komunikacja','Public transport'), minutes:t.minutes, transfers:t.transfers, dep:t.dep?.clock||'', arr:t.arr?.clock||'',
+    steps:(t.steps||[]).slice(0,8).map(s=>({kind:s.kind, line:s.line||'', from:s.from||'', to:s.to||'', dep:s.dep||'', arr:s.arr||'', minutes:s.minutes||0}))};
+}
 function journeyLine(P, f, o, {only=''}={}){
   if(JL_DETAIL.size>300) JL_DETAIL.clear();
   const key=offerKey(f), clock=v=>v?v.slice(11,16):'';
@@ -3103,8 +3144,25 @@ function journeyLine(P, f, o, {only=''}={}){
   const xMode={rail:'train', metro:'train', tram:'train', bus:'bus', taxi:'car', ferry:'car'};
   if(xo==='skip') items.push(item('onward','jl-leg',legIco(['car']),'Odbiór z lotniska','ktoś odbiera', ''));
   else if(xo) items.push(item('onward','jl-leg',legIco([xMode[xo.kind]||'bus']),`Do centrum: ${xo.name||xo.line}`, [xo.minutes!=null?'ok. '+fmtDuration(xo.minutes):'', xo.fare?.pln!=null?`ok. ${xo.fare.pln} zł`:'', xo.departures?.length?`odjazdy ${xo.departures.slice(0,3).join(', ')}`:''].filter(Boolean).join(' · '),
-    (xo.board?.name?stepsHtml([step('location-dot',`Gdzie iść: ${xo.board.name}`, xo.alight?`wysiadasz: ${xo.alight}`:'')]):'')+(xo.steps?.length?csSteps(xo.steps):xo.fare?.text?`<p class="text-soft small">${esc(xo.fare.text)}</p>`:'')));
+    (xo.board?.name?stepsHtml([step('location-dot',`Gdzie iść: ${xo.board.name}`, xo.alight?`wysiadasz: ${xo.alight}`:'')]):'')+(xo.steps?.length?stepsHtml(rideSteps(xo.steps))+csSteps(xo.steps):xo.fare?.text?`<p class="text-soft small">${esc(xo.fare.text)}</p>`:'')));
   else if(onwardStep.length) items.push(item('onward','jl-leg',legIco(['car']),`Do celu: ${P.to}`,`ok. ${fmtKm(f.fromAirportKm)}`, stepsHtml(onwardStep)));
+  // Dalej do noclegu: metro, autobus albo pieszo — z miejscem, gdzie wsiąść i wysiąść; bez noclegu podpowiedź, by go dodać.
+  const d=airportOptions(P,f), hl=hotelLegOf(P,f,xo,d);
+  if(hl){
+    const h=hl.hotel, gUrl=hl.from?.at?gDir(hl.from.at,[+h.lat,+h.lon],'transit'):'', gLink=gUrl?`<a class="btn-ghost mt-2" href="${esc(gUrl)}" target="_blank" rel="noopener"><i class="fa-solid fa-diamond-turn-right" aria-hidden="true"></i> Google Maps</a>`:'';
+    const t=hl.trip, rides=(t?.steps||[]).filter(isRide);
+    if(hl.walk) items.push(item('to-hotel','jl-leg',ico('person-walking'),L2('Do noclegu pieszo','Walk to your stay'),`ok. ${fmtDuration(hl.walk)} · ${L2('z','from')} ${hl.from.label}`, stepsHtml([step('person-walking',L2(`Z ${hl.from.label} dojdź do: ${h.name}`,`From ${hl.from.label} walk to: ${h.name}`),`ok. ${fmtDuration(hl.walk)}`)])+gLink));
+    else if(t) items.push(item('to-hotel','jl-leg',legIco(rides.map(s=>xMode[s.kind]||'bus')),`${L2('Do noclegu','To your stay')}: ${rideName(t.steps)||L2('pieszo','on foot')}`,
+      [t.dep?.clock&&t.arr?.clock?`${t.dep.clock}–${t.arr.clock}`:'', t.minutes?fmtDuration(t.minutes):'', rides.at(-1)?.to?`${L2('wysiadasz','get off')}: ${rides.at(-1).to}`:''].filter(Boolean).join(' · '),
+      stepsHtml(rideSteps(t.steps))+csSteps(t.steps)+(hl.proxy?`<p class="text-soft small">${esc(L2(`Rozkład na ten dzień nie jest jeszcze opublikowany — połączenie z ${fmtDay(hl.proxy)} (ten sam dzień tygodnia).`,`The timetable for that day isn’t out yet — a connection from ${fmtDay(hl.proxy)} (same weekday).`))}</p>`:'')+gLink));
+    else if(hl.loading) items.push(item('to-hotel','jl-leg',ico('route'),L2('Do noclegu','To your stay'),L2('szukam połączenia…','finding a connection…'),''));
+    else if(hl.from) items.push(item('to-hotel','jl-leg',ico('route'),L2('Do noclegu','To your stay'),`${hl.from.label} → ${h.name}`, `<p class="text-soft small">${esc(L2('Brak połączeń w otwartych rozkładach o tej porze — sprawdź trasę w Google Maps.','No connections in open timetables at this time — check the route in Google Maps.'))}</p>${gLink}`));
+    const gPlaceUrl=`https://www.google.com/maps/search/?api=1&query=${(+h.lat).toFixed(6)},${(+h.lon).toFixed(6)}`;
+    items.push(item('hotel','jl-node',dot,h.name,[`${L2('zameldowanie','check-in')} ${fmtDay(hl.checkin)}`, hl.door?L2('taksówką pod drzwi','by taxi to the door'):''].filter(Boolean).join(' · '),
+      stepsHtml([step('hotel',h.name,h.address||'')])+`<a class="btn-ghost mt-2" href="${esc(gPlaceUrl)}" target="_blank" rel="noopener"><i class="fa-solid fa-location-dot" aria-hidden="true"></i> ${L2('Nocleg w Google Maps','Stay in Google Maps')}</a>`));
+  } else if(xo && xo!=='skip') items.push(item('to-hotel','jl-leg jl-soft',ico('bed'),L2('Do noclegu','To your stay'),L2('dodaj nocleg niżej — pokażemy, gdzie wsiąść i wysiąść','add your stay below to see where to get on and off'),''));
+  JL_MAP.set(key,{P,f,o,xo,hl,d});
+  while(JL_MAP.size>40) JL_MAP.delete(JL_MAP.keys().next().value);
   if(f.ret){
     const r=f.ret, retFlight=home.filter(x=>x.icon==='plane-arrival'), homeSteps=home.filter(x=>x.icon!=='plane-arrival');
     items.push(item('stay','jl-leg',ico('bed'),`Pobyt do ${fmtDay(r.day)}`,'', ''));
@@ -3114,9 +3172,66 @@ function journeyLine(P, f, o, {only=''}={}){
     items.push(item('home','jl-leg',legIco(mainModes(o?.back?.steps)),'Powrót do domu','', homeSteps.length?stepsHtml(homeSteps):''));
     items.push(item('end','jl-node',dot,P.from,'', ''));
   }
-  const save='';
+  const save=`<button type="button" class="btn-ghost jl-map-btn" data-jl-map="${esc(key)}" aria-haspopup="dialog"><i class="fa-solid fa-map-location-dot" aria-hidden="true"></i> ${L2('Cała trasa na mapie','Whole route on the map')}</button>`;
   if(only==='go') return `<div class="journey-box"><div class="jl-head"><h4 class="trip-title"><i class="fa-solid fa-route" aria-hidden="true"></i> Dojazd na lotnisko krok po kroku</h4></div><div class="jl-steps">${o?.steps?.length?stepsHtml(o.steps):''}</div></div>`;
   return `<div class="journey-box"><div class="jl-head"><h4 class="trip-title"><i class="fa-solid fa-route" aria-hidden="true"></i> Przebieg podróży</h4>${save}</div><small class="text-soft">Kliknij punkt podróży, aby zobaczyć szczegóły.</small><ol class="journey-line">${items.join('')}</ol></div>`;
+}
+// Cała trasa na mapie: dom → lotnisko, lot, dojazd z lotniska (np. Stansted Express) i dalej do noclegu (np. metro).
+// Numerowane punkty to miejsca, gdzie wsiadasz i wysiadasz; lista pod mapą mówi, co jest czym, i przybliża punkt.
+function openJourneyMap(k){
+  const c=JL_MAP.get(k); if(!c || !window.PVUI || !window.L) return;
+  const {P,f,o,xo,hl,d}=c, ride=xo&&xo!=='skip'?xo:null;
+  const home=P.origin?.points?.[0]||null, dep=airportPoint(P,f.from)||(f.airport?[f.airport.lat,f.airport.lon]:null);
+  const t=XFER.get(f.to), arr=airportPoint(P,f.to)||(t?[t.airportLat,t.airportLon]:d?.airport?.lat!=null?[d.airport.lat,d.airport.lon]:null);
+  const hotel=hl?.hotel?[+hl.hotel.lat,+hl.hotel.lon]:null, centre=d?.target?.lat!=null?[+d.target.lat,+d.target.lon]:null;
+  const pins=[]; // {at, icon|n, color, title, sub}
+  const pin=(at, title, sub, {icon='', color='#173B65'}={})=>{ if(!at||at[0]==null) return; pins.push({at:[+at[0],+at[1]], title, sub, icon, color}); };
+  const segs=[]; // {pts, mode, color, road}
+  pin(home, P.from, L2('start','start'), {icon:'house', color:'#FF6B5B'});
+  if(home&&dep) segs.push({pts:[home,dep], mode:o?.id==='car'?'car':'transit', road:o?.id==='car'?'car':''});
+  pin(dep, f.fromLabel, `${L2('wylot','departure')} ${clockOf(f.departure)||''}`, {icon:'plane-departure', color:'#0284C7'});
+  if(dep&&arr) segs.push({pts:exploreArc(dep,arr,1), mode:'flight'});
+  pin(arr, f.toLabel, `${L2('przylot','arrival')} ${arrivalOf(f)||''}`, {icon:'plane-arrival', color:'#0284C7'});
+  // Przejazdy z kształtem z rozkładu: każdy odcinek w kolorze linii; punkt wsiadania i wysiadania z nazwą przystanku.
+  const rides=(shape, steps)=>{
+    const sh=(shape||[]).filter(x=>x.points?.length>1), rs=(steps||[]).filter(isRide); let r=0;
+    for(const x of sh){
+      const isWalk=x.kind==='walk';
+      segs.push({pts:x.points, mode:isWalk?'walk':'transit', color:isWalk?null:(x.color||VCOLORS[x.kind]||null)});
+      if(isWalk) continue;
+      const s=rs[r++]||{}, [ic,name]=XMODE[s.kind||x.kind]||XMODE.bus, lineName=[name, s.line].filter(Boolean).join(' ');
+      pin(x.points[0], `${L2('Wsiadasz','Get on')}: ${s.from||lineName}`, [lineName, s.dep, s.headsign?'→ '+s.headsign:''].filter(Boolean).join(' · '), {color:x.color||VCOLORS[x.kind]||'#7048e8'});
+      pin(x.points.at(-1), `${L2('Wysiadasz','Get off')}: ${s.to||''}`, [lineName, s.arr].filter(Boolean).join(' · '), {color:x.color||VCOLORS[x.kind]||'#7048e8'});
+    }
+    return sh.length;
+  };
+  let drawn=ride?rides(ride.shape, ride.steps):0;
+  if(ride && !drawn){ const b=ride.board?.at; if(b) pin(b, `${L2('Wsiadasz','Get on')}: ${ride.board.name||ride.name||''}`, ride.name||'', {color:'#7048e8'}); const end=hotel&&!hl?.from?hotel:centre; if((b||arr)&&end) segs.push({pts:[b||arr,end], mode:ride.kind==='taxi'?'car':'transit', road:'car'}); }
+  if(hl?.trip) rides(hl.trip.shape, hl.trip.steps);
+  else if(hl?.from?.at && hotel) segs.push({pts:[hl.from.at,hotel], mode:hl.walk?'walk':'transit', road:hl.walk?'walk':'car'});
+  else if(hl?.door && hotel && centre) segs.push({pts:[centre,hotel], mode:'car', road:'car'});
+  if(hotel) pin(hotel, hl.hotel.name, `${L2('zameldowanie','check-in')} ${fmtDay(hl.checkin)}`, {icon:'hotel', color:'#b26b00'});
+  else if(centre) pin(centre, d?.target?.label||P.to, L2('centrum','centre'), {icon:'city', color:'#F5A524'});
+  let n=0; for(const p of pins) if(!p.icon) p.n=++n;
+  const legend=pins.map((p,i)=>`<li><button type="button" class="jm-item" data-jm="${i}"><span class="jm-pin" style="--c:${esc(p.color)}">${p.icon?`<i class="fa-solid fa-${esc(p.icon)}" aria-hidden="true"></i>`:p.n}</span><span><b>${esc(p.title)}</b>${p.sub?`<small>${esc(p.sub)}</small>`:''}</span></button></li>`).join('');
+  const note=!hotel?`<p class="text-soft small">${esc(L2('Dodaj nocleg w sekcji „Nocleg”, a dorysujemy dojazd pod hotel.','Add your stay in the “Stay” section and we’ll draw the ride to the hotel.'))}</p>`:'';
+  const h=PVUI.sheet.open({title:L2('Cała trasa na mapie','Whole route on the map'), size:'wide', html:`<div class="jm-map" role="region" aria-label="${esc(L2('Mapa trasy','Route map'))}"></div>${note}<ol class="jm-legend">${legend}</ol>`});
+  const el=h.body.querySelector('.jm-map'), m=PVMap.create(el,{name:'journey', wheel:true, maxZoom:18}), B={base:[], baseKey:null}, layer=L.layerGroup().addTo(m), marks=[];
+  pickBaseLayer(m, B);
+  for(const sgm of segs){
+    const st=PVMap.routeStyle(sgm.mode, !sgm.road); if(sgm.color) st.color=sgm.color;
+    const pl=L.polyline(sgm.pts, st).addTo(layer);
+    if(sgm.road){ const [a,b]=[sgm.pts[0], sgm.pts.at(-1)]; fetch(`/api/path?mode=${sgm.road}&from=${a[0]},${a[1]}&to=${b[0]},${b[1]}`).then(r=>r.ok?r.json():null).then(x=>{ if(Array.isArray(x?.points)&&x.points.length>1){ pl.setLatLngs(x.points); pl.setStyle({dashArray:PVMap.routeStyle(sgm.mode,true).dashArray}); } }).catch(()=>{}); }
+  }
+  pins.forEach(p=>{ marks.push(L.marker(p.at,{icon:L.divIcon({className:'jm-mark', html:`<span class="jm-pin" style="--c:${esc(p.color)}">${p.icon?`<i class="fa-solid fa-${esc(p.icon)}" aria-hidden="true"></i>`:p.n}</span>`, iconSize:[28,28], iconAnchor:[14,14]}), zIndexOffset:p.icon?500:1000}).bindPopup(`<b>${esc(p.title)}</b>${p.sub?`<br><small>${esc(p.sub)}</small>`:''}`).addTo(layer)); });
+  const all=[...pins.map(p=>p.at), ...segs.flatMap(x=>[x.pts[0], x.pts.at(-1)])];
+  // Na start: cała podróż; gdy znamy nocleg albo dojazd z lotniska, od razu miasto docelowe (tam jest najwięcej przesiadek).
+  const local=pins.filter(p=>arr&&hav(p.at,arr)<80000).map(p=>p.at);
+  const fit=()=>{ m.invalidateSize(); const pts=local.length>1?local:all; if(pts.length>1) m.fitBounds(L.latLngBounds(pts),{padding:[28,28], maxZoom:15}); else if(pts.length) m.setView(pts[0],13); else m.setView([50,15],4); };
+  setTimeout(fit, 60); setTimeout(fit, 320);
+  h.body.querySelector('.jm-legend').addEventListener('click', e=>{ const b=e.target.closest('[data-jm]'); if(!b) return; const mk=marks[+b.dataset.jm]; if(mk){ m.setView(mk.getLatLng(), Math.max(m.getZoom(), 15)); mk.openPopup(); el.scrollIntoView({block:'nearest', behavior:'smooth'}); } });
+  h.body.insertAdjacentHTML('beforeend', `<button type="button" class="btn-ghost jm-all"><i class="fa-solid fa-expand" aria-hidden="true"></i> ${L2('Pokaż całą podróż','Show the whole trip')}</button>`);
+  h.body.querySelector('.jm-all').addEventListener('click', ()=>{ if(all.length>1) m.fitBounds(L.latLngBounds(all),{padding:[28,28]}); el.scrollIntoView({block:'nearest', behavior:'smooth'}); });
 }
 function compareHtml(P, f, options, picked){
   const list=options.filter(o=>o.minutes!=null||o.cost!=null); if(!list.length) return '';
@@ -5846,10 +5961,10 @@ function saveMyTrip(P, status, title){
   const C=flightChoice(P); if(!C?.out) return;
   const f={...C.out, ret:C.ret||null, returns:[]}, o=pickedAccess(P,f), d=airportOptions(P,f);
   if(!P.xferPick) return;
-  const id=`f:${fareKey(f)}:${o?.id||''}`, before=FAV.items.find(x=>x.type==='trip' && x.id===id);
+  const id=`f:${fareKey(f)}:${o?.id||''}`, before=FAV.items.find(x=>x.type==='trip' && x.id===id), sx=hotelLegSave(hotelLegOf(P,f,chosenXfer(P,f),d));
   const item={type:'trip', view:'podroz', id, tid:before?.tid||newTid(), status, from:P.from, to:P.to, title:(title ?? before?.title ?? '').trim().slice(0,80),
     name:o?`${o.title} · ${airlineOf(f).name}`:airlineOf(f).name, detail:f.ret?`${flightDetail(f)} · powrót ${fmtDay(f.ret.day)}`:flightDetail(f),
-    flight:tripFlight(f), plan:{out:fareKey(f), ret:f.ret?fareKey(f.ret):'', access:o?.id||'', xfer:P.xferPick}, trip:{...tripSnapshot(P,f,o,d), ...stayForTrip('flight',P,{f,d},before)}};
+    flight:tripFlight(f), plan:{out:fareKey(f), ret:f.ret?fareKey(f.ret):'', access:o?.id||'', xfer:P.xferPick}, trip:{...tripSnapshot(P,f,o,d), ...stayForTrip('flight',P,{f,d},before), ...(sx?{stayXfer:sx}:{})}};
   FAV.items=[...FAV.items.filter(x=>!(x.type==='trip' && x.id===id)), item].slice(-50);
   P.savedOk=null;
   saveFavorites().then(ok=>{ if(ok!==false && P.saved===item.tid){ P.savedOk=item.tid; runPlan(false); } }).catch(e=>console.warn('Nie zapisano podróży', e));
@@ -6228,7 +6343,7 @@ function addClock(day, clock, min){
   const d=new Date(`${day}T${clock.slice(0,5)}:00Z`); d.setUTCMinutes(d.getUTCMinutes()+(min||0));
   return d.toISOString().slice(0,16);
 }
-function legPlanLoad(a, b, time, zone){
+function legPlanLoad(a, b, time, zone, onDone=null){
   const k=`${a.map(v=>(+v).toFixed(4))}|${b.map(v=>(+v).toFixed(4))}|${time}|${zone}`;
   if(LEGP.has(k)) return {k, ...LEGP.get(k)};
   LEGP.set(k, {loading:true});
@@ -6244,7 +6359,7 @@ function legPlanLoad(a, b, time, zone){
       if(day<want){ const d2=await get({...q, time:day+time.slice(10)}); if(d2?.trips?.length){ d=d2; proxy=day; } }
     }
     LEGP.set(k, {trips:(d?.trips||[]).slice(0,3), proxy, error:!d||!!d.error});
-    if(S.sub==='trip') renderTripPage();
+    if(onDone) onDone(); else if(S.sub==='trip') renderTripPage();
   })();
   return {k, loading:true};
 }
@@ -9340,7 +9455,8 @@ function staySlot(key){ return planStaySlots(STAY.kind, STAY.holder, STAY.ctx).f
 function setStayHotel(key, hotel){
   const H=STAY.holder; if(!H) return;
   H.stayHotels={...(H.stayHotels||{}), [key]:hotel};
-  rerenderStay();
+  // W planie z lotem nocleg dopisuje się też do przebiegu podróży (dojazd pod hotel), więc rysujemy cały plan.
+  if(STAY.kind==='flight' && key==='dest' && inPlan(H)) runPlan(false); else rerenderStay();
 }
 async function searchStay(key){
   const s=staySlot(key); if(!s) return;
@@ -10544,6 +10660,7 @@ document.getElementById('planResults').addEventListener('click', e=>{
   const ad=e.target.closest('[data-alt-dest]'); if(ad){ const a=(stageOf(ad)?.flights?.alternatives||[]).find(x=>x.code===ad.dataset.altDest); if(a){ plTo.value=`${a.city} (${a.code})`; delete S.placeChoice.to; document.getElementById('planForm').requestSubmit(); } return; }
   const rd=e.target.closest('[data-radius]'); if(rd){ const sel=document.getElementById('plRadius'); sel.value=rd.dataset.radius; store('rzbus.plan.radius', rd.dataset.radius); document.getElementById('planForm').requestSubmit(); return; }
   const ap=e.target.closest('[data-acc-pick]'); if(ap){ const P=stageOf(ap); (P.accessPick||(P.accessPick=new Map())).set(ap.dataset.accPick, ap.dataset.accId); runPlan(false); return; }
+  const jm=e.target.closest('[data-jl-map]'); if(jm){ openJourneyMap(jm.dataset.jlMap); return; }
   const jl=e.target.closest('[data-jl]'); if(jl){ openJourneyDetail(jl.dataset.jl); return; }
   const inf=e.target.closest('[data-pv-info]'); if(inf){ openInfo(inf.dataset.pvInfo); return; }
   const fp=e.target.closest('[data-page]'); if(fp){ stageOf(fp).flightPage=+fp.dataset.page; runPlan(false); return; }
