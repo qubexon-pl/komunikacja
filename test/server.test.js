@@ -1015,3 +1015,14 @@ test("sign-out works at this server's own address even when APP_BASE_URL names a
   const other = await fetch(`${base}/api/auth/logout`, { method: "POST", headers: { Origin: "https://evil.example.org", Cookie: "rzbus_session=test-session" } });
   assert.equal(other.status, 403);
 });
+
+test("other requests from this server's own address pass the origin check too (Voyage inside podavo.pl/voyage)", async (t) => {
+  const previous = process.env.APP_BASE_URL;
+  process.env.APP_BASE_URL = "https://voyage.example.com";
+  t.after(() => { if (previous === undefined) delete process.env.APP_BASE_URL; else process.env.APP_BASE_URL = previous; });
+  const base = await startServer(t, {});
+  const own = await fetch(`${base}/api/flights/trip`, { method: "POST", headers: { "Content-Type": "application/json", Origin: base, Cookie: "rzbus_session=test-session" }, body: "{}" });
+  const other = await fetch(`${base}/api/flights/trip`, { method: "POST", headers: { "Content-Type": "application/json", Origin: "https://evil.example.org", Cookie: "rzbus_session=test-session" }, body: "{}" });
+  assert.equal(other.status, 403);
+  assert.notEqual(own.status, 403);
+});
