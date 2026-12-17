@@ -635,7 +635,8 @@ test("saved day prices stay put: scrolling and clicking a day use them, „Aktua
   assert.match(source, /force\?shown:shown\.filter\(b=>b\.dataset\.priced==='0'/);
   assert.match(source, /fillStrip\(document\.querySelector\(`#planResults \.date-strip\[data-strip="\$\{refresh\.dataset\.stripRefresh\}"\]`\), null, true\)/);
   // A search (also a click on a day) with saved flights on the chosen days does not ask the airlines.
-  assert.match(source, /if\(P\.flights\.options\.length\)\{ P\.asked=true; P\.fetch='saved'; \}/);
+  // …unless some airports within the radius have nothing saved yet: then the airlines are asked about those too.
+  assert.match(source, /if\(P\.flights\.options\.length && !P\.flights\.unchecked\?\.length\)\{ P\.asked=true; P\.fetch='saved'; \}/);
   assert.doesNotMatch(source, /Każdy widoczny dzień idzie do API/);
 });
 

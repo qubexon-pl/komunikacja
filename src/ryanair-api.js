@@ -20,7 +20,7 @@ const PAUSE_MS = 60 * 60 * 1000;
 const FRESH_MS = 30 * 60 * 1000;
 const TIME_FRESH_MS = 30 * 60 * 1000;
 const RANGE_DAYS = 14;
-const MAX_ROUTES = 3;
+const MAX_ROUTES = 8; // every airport within the planner's radius (flights.js tripPairs takes them in turns)
 const IATA = /^[A-Z]{3}$/;
 const TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
 

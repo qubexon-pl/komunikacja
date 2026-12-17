@@ -23,8 +23,10 @@ const CHECK_INTERVAL_MS = 60 * 60 * 1000;
 const ORIGIN_AIRPORT_KM = 600;
 // "Any distance" in the planner: every airport the app knows, nearest first.
 const ANY_RADIUS_KM = 5000;
-const TRIP_ORIGINS = 3;
-const TRIP_MAX_PAIRS = 8;
+// Every airport within the chosen radius that flies to the destination is asked about (Rzeszów, Kraków, Katowice,
+// Lublin… for London), not only the nearest one or two.
+const TRIP_ORIGINS = 8;
+const TRIP_MAX_PAIRS = 16;
 const DEST_AIRPORT_KM = 200;
 // Airports asked about at the destination: every airport of a city with several (airport-cities.js), plus the
 // nearest few. When none of them has a direct flight from the start, the nearest airports that do (up to this far).
@@ -521,7 +523,14 @@ function createFlightStore({ database, file = process.env.FLIGHT_FARES_FILE || "
     const serve = (from, to) => { if (originCodes.has(from) && !originCodes.has(to)) (servedDest.get(to) || servedDest.set(to, new Set()).get(to)).add(from); };
     for (const route of network.routes) serve(route.from, route.to);
     for (const fare of all) serve(fare.from, fare.to);
+    // Airports within the radius with a known route to the destination but nothing stored for the chosen day (or the
+    // return day): the planner then asks the airlines even when another airport's flights are already stored.
+    const asked = tripPairs({ origin, dest, prefer, radius });
+    const hasOut = new Set(onDay.map((fare) => `${fare.from}|${fare.to}`));
+    const hasBack = new Set(returns.filter((fare) => fare.day === back).map((fare) => `${fare.from}|${fare.to}`));
+    const unchecked = [...new Set(asked.filter((pair) => !hasOut.has(`${pair.from}|${pair.to}`) || (back && !hasBack.has(`${pair.to}|${pair.from}`))).map((pair) => pair.from))];
     return {
+      unchecked,
       suggested: suggested?.from && suggested?.to ? suggested : null,
       options: (back ? pairReturns(onDay, returns, back) : onDay).slice(0, MAX_RESULTS).map(timedTrip),
       // Every flight on the chosen days, so the traveller can pick the way out and the way home separately.
@@ -627,8 +636,12 @@ function createFlightStore({ database, file = process.env.FLIGHT_FARES_FILE || "
     const pairsTo = (destList) => {
       const rank = new Map(destList.map((airport, i) => [airport.code, i]));
       const served = ordered.filter((airport) => network.routes.some((route) => route.from === airport.code && rank.has(route.to))).slice(0, TRIP_ORIGINS);
-      return served
-        .flatMap((airport) => network.routes.filter((route) => route.from === airport.code && rank.has(route.to)).sort((a, b) => rank.get(a.to) - rank.get(b.to)))
+      const lists = served.map((airport) => network.routes.filter((route) => route.from === airport.code && rank.has(route.to)).sort((a, b) => rank.get(a.to) - rank.get(b.to)));
+      // Taken in turns (the first route of each airport, then the second…), so the airlines' per-search limit covers
+      // every airport within the radius instead of all of the nearest airport's routes to one city.
+      const turns = [];
+      for (let i = 0; lists.some((list) => i < list.length); i += 1) for (const list of lists) if (i < list.length) turns.push(list[i]);
+      return turns
         .slice(0, TRIP_MAX_PAIRS)
         .map((route) => ({ from: route.from, to: route.to, airlines: [...route.airlines] }));
     };
