@@ -1001,3 +1001,17 @@ test("without PODAVO_GROUP_URL Voyage keeps its own welcome page and has no way 
   assert.equal((await fetch(`${baseUrl}/login`)).status, 200);
   assert.equal((await fetch(`${baseUrl}/wyloguj`, { redirect: "manual" })).headers.get("location"), "/login");
 });
+
+test("sign-out works at this server's own address even when APP_BASE_URL names another one", async (t) => {
+  const previous = process.env.APP_BASE_URL;
+  process.env.APP_BASE_URL = "https://voyage.example.com";
+  t.after(() => { if (previous === undefined) delete process.env.APP_BASE_URL; else process.env.APP_BASE_URL = previous; });
+  const revoked = [];
+  const base = await startServer(t, {}, { revokeSession: async (token) => { revoked.push(token); } });
+  const own = await fetch(`${base}/api/auth/logout`, { method: "POST", headers: { Origin: base, Cookie: "rzbus_session=test-session" } });
+  assert.equal(own.status, 200);
+  assert.deepEqual(revoked, ["test-session"]);
+  assert.match(own.headers.get("set-cookie") || "", /rzbus_session=;|Max-Age=0|Expires=Thu, 01 Jan 1970/i);
+  const other = await fetch(`${base}/api/auth/logout`, { method: "POST", headers: { Origin: "https://evil.example.org", Cookie: "rzbus_session=test-session" } });
+  assert.equal(other.status, 403);
+});

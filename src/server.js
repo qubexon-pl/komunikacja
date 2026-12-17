@@ -1139,7 +1139,8 @@ async function handleAuth(req, res, url, auth) {
     return true;
   }
   if (route === "/api/auth/logout" && req.method === "POST") {
-    requireSameOrigin(req);
+    // Like /api/auth/sso: the app may be opened at its custom domain or at azurewebsites.net, so this server's own host counts too.
+    if (!isOwnOrigin(req)) requireSameOrigin(req);
     await auth.revokeSession(readCookie(req, SESSION_COOKIE));
     clearSessionCookie(res);
     json(res, 200, { signedOut: true });
