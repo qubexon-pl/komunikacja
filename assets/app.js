@@ -3456,7 +3456,8 @@ async function wizzTimePrice(P, f){
     const r=await fetch(f.airline==='RYANAIR'?'/api/flights/ryanair-time':'/api/flights/wizz-time',{method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({from:f.from, to:f.to, time:f.departure})});
     const body=await r.json().catch(()=>({}));
     if(!r.ok) note=body.error||`Nie udało się zapytać ${name}.`;
-    else if(body.fresh) note='Tę godzinę sprawdzaliśmy w ciągu ostatnich 30 minut.';
+    // Świeża odpowiedź bez ceny: mówimy, że przewoźnik nie podał ceny (a nie tylko, że już pytaliśmy).
+    else if(body.fresh) note=f.priceUnknown?`${name} nie podał ceny tej godziny.`:'Tę godzinę sprawdzaliśmy w ciągu ostatnich 30 minut.';
     else if(body.unsold) note=`${name} nie sprzedaje już biletów na ten lot (wyprzedany albo sprzedaż zamknięta).`;
     else if(!body.stored) note=`${name} nie podał ceny tej godziny.`;
   }catch(e){ console.warn(name, e); note=`Nie udało się zapytać ${name}.`; }
@@ -3526,7 +3527,8 @@ function flightPickRows(P, list, kind, picked, C){
     const marks=[f===best?'<span class="pc-badge">Najlepszy</span>':'', !f.priceUnknown&&f.pricePln===cheap?'<span class="pc-badge cheap">Najtańszy</span>':'', P.prefer&&f[home]===P.prefer?'<span class="pc-badge alt">Preferowane lotnisko</span>':'', f[home]===C.closest?'<span class="pc-badge near">Najbliższe lotnisko</span>':''].join('');
     const busy=FL.updating.has(key), age=priceAgeMin(f), note=FL.wizzNote?.get(key);
     const refresh=busy?'':(f.priceUnknown||age==null||age>=45)&&['WIZZ','RYANAIR'].includes(f.airline)?`<span class="fl-refresh" role="button" tabindex="0" data-row-refresh="${esc(key)}" title="Sprawdź aktualną cenę u przewoźnika"><i class="fa-solid fa-rotate" aria-hidden="true"></i> ${f.priceUnknown?'Pobierz cenę':'Odśwież cenę'}</span>`:'';
-    return `<button type="button" class="fl-row ${on?'on':''} ${busy?'updating':''}" role="radio" aria-checked="${on}" ${busy?'aria-busy="true"':''} data-pick-flight="${kind}" data-key="${esc(key)}">
+    // Bez ceny albo z notatką kolumna ceny jest długa: na telefonie idzie pod trasę, żeby nie ściskać lewej kolumny.
+    return `<button type="button" class="fl-row ${on?'on':''} ${busy?'updating':''} ${f.priceUnknown||note?'fl-long':''}" role="radio" aria-checked="${on}" ${busy?'aria-busy="true"':''} data-pick-flight="${kind}" data-key="${esc(key)}">
       <span class="fl-radio" aria-hidden="true"></span>
       <span class="fl-airline" style="--a:${x.color}">${AIRLINE_PLANE[f.airline]?`<i class="fa-solid fa-plane" style="color:${AIRLINE_PLANE[f.airline]}" aria-hidden="true"></i> `:''}${esc(x.name)}</span>
       <span class="fl-route"><b>${esc(f.from)} → ${esc(f.to)}</b><small>${esc(kind==='out'?f.fromLabel:f.toLabel)}${Number.isFinite(km)?` · ${km} km od startu`:''}</small></span>
@@ -3773,10 +3775,11 @@ function planSummaryCard(f, P){
       <div class="fl-incl"><i class="fa-solid fa-suitcase-rolling" aria-hidden="true"></i> W cenie: mała torba pod siedzenie</div>
       ${o?journeyLine(P,f,o):searching('Liczę dojazd na lotnisko…')}
     </div>`:'';
+  // Rozwinięty plan pokazuje szczegółowy przebieg podróży, więc skrót (ikony „Cała podróż” i lista godzin) by go powtarzał.
   return `<div class="fl-card plan-fl plan-short ${open?'open':''}">
     <div class="fl-legs">
-      ${journeyRow(P,f)}
-      <div class="ps-points">${points.join('<i class="fa-solid fa-chevron-right ps-sep" aria-hidden="true"></i>')}</div>
+      ${open&&o?'':`${journeyRow(P,f)}
+      <div class="ps-points">${points.join('<i class="fa-solid fa-chevron-right ps-sep" aria-hidden="true"></i>')}</div>`}
       ${airportMismatch(f,f.ret)}
       ${details}
     </div>
@@ -9433,7 +9436,7 @@ function staySlotHtml(H, s, people, many){
   else if(live?.configured===false){ body='<div class="empty-note">Wyszukiwarka noclegów w aplikacji czeka na klucz Booking.com. Szukaj na Booking.com przyciskiem obok i dodaj wybrany hotel ręcznie.</div>'; search=''; }
   else if(live && !live.hotels?.length){ body='<div class="empty-note">Booking.com nie znalazł wolnych pokoi w okolicy w tych dniach.</div>'; search=''; }
   else if(live){ search=''; body=`${live.sandbox?'<small class="text-soft">Dane z piaskownicy Booking.com (sandbox) — testowe.</small>':''}<div class="hotel-list">${live.hotels.slice(0,many?4:6).map(x=>hotelCard(x, `<button type="button" class="btn-grad" data-stay-add="${esc(s.key)}" data-stay-id="${esc(x.id)}"><i class="fa-solid fa-plus" aria-hidden="true"></i> Wybierz</button>${x.url?linkBtn(x.url,'arrow-up-right-from-square','Booking.com'):''}`)).join('')}</div>`; }
-  return `<div class="stay-slot" data-stay-slot="${esc(s.key)}">${head}${body}<div class="hotel-bar">${search}${bookingSearchLink(link)}
+  return `<div class="stay-slot" data-stay-slot="${esc(s.key)}">${head}${body}<div class="hotel-bar">${search}${search&&link?'<span class="stay-or">albo szukaj na Booking.com</span>':''}${bookingSearchLink(link)}
     ${hotelManualHtml('stay:'+s.key, 'Mam już nocleg — dodaj ręcznie', 'Dodaj nocleg', `data-stay-form="${esc(s.key)}"`)}</div></div>`;
 }
 // Sekcja „Nocleg” na ostatnim kroku planera: kind 'flight' (H = etap z lotem), 'ground' (H = pierwszy etap) albo 'multi' (H = S.multi).
@@ -11873,7 +11876,7 @@ for(const [ev,on] of [['mouseover',true],['focusin',true],['mouseout',false],['f
   document.getElementById('exploreList')?.addEventListener(ev, e=>{ const b=e.target.closest('[data-explore-dest]'); if(b) exploreHover(on?b.dataset.exploreDest:null); });
 // Zwinięte dni na osi „Podróż” (Phase 4): pamiętane dla podróży, dopóki strona jest otwarta (TW_DAYS przy TW).
 document.addEventListener('toggle', e=>{
-  const d=e.target; if(!d.matches?.('details[data-tw-day]')) return;
+  const d=e.target; if(!d.matches?.('details[data-tw-fold]')) return;
   const tid=TRIPV?.id||''; if(!TW_DAYS.has(tid)) TW_DAYS.set(tid, new Set());
-  const set=TW_DAYS.get(tid); if(d.open) set.delete(d.dataset.twDay); else set.add(d.dataset.twDay);
+  const set=TW_DAYS.get(tid); if(d.open) set.delete(d.dataset.twFold); else set.add(d.dataset.twFold);
 }, true);
