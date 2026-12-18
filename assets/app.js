@@ -3341,7 +3341,8 @@ async function wizzTimePrice(P, f){
     const r=await fetch(f.airline==='RYANAIR'?'/api/flights/ryanair-time':'/api/flights/wizz-time',{method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({from:f.from, to:f.to, time:f.departure})});
     const body=await r.json().catch(()=>({}));
     if(!r.ok) note=body.error||`Nie udało się zapytać ${name}.`;
-    else if(body.fresh) note='Tę godzinę sprawdzaliśmy w ciągu ostatnich 30 minut.';
+    // Świeża odpowiedź bez ceny: mówimy, że przewoźnik nie podał ceny (a nie tylko, że już pytaliśmy).
+    else if(body.fresh) note=f.priceUnknown?`${name} nie podał ceny tej godziny.`:'Tę godzinę sprawdzaliśmy w ciągu ostatnich 30 minut.';
     else if(body.unsold) note=`${name} nie sprzedaje już biletów na ten lot (wyprzedany albo sprzedaż zamknięta).`;
     else if(!body.stored) note=`${name} nie podał ceny tej godziny.`;
   }catch(e){ console.warn(name, e); note=`Nie udało się zapytać ${name}.`; }
@@ -3411,7 +3412,8 @@ function flightPickRows(P, list, kind, picked, C){
     const marks=[f===best?'<span class="pc-badge">Najlepszy</span>':'', !f.priceUnknown&&f.pricePln===cheap?'<span class="pc-badge cheap">Najtańszy</span>':'', P.prefer&&f[home]===P.prefer?'<span class="pc-badge alt">Preferowane lotnisko</span>':'', f[home]===C.closest?'<span class="pc-badge near">Najbliższe lotnisko</span>':''].join('');
     const busy=FL.updating.has(key), age=priceAgeMin(f), note=FL.wizzNote?.get(key);
     const refresh=busy?'':(f.priceUnknown||age==null||age>=45)&&['WIZZ','RYANAIR'].includes(f.airline)?`<span class="fl-refresh" role="button" tabindex="0" data-row-refresh="${esc(key)}" title="Sprawdź aktualną cenę u przewoźnika"><i class="fa-solid fa-rotate" aria-hidden="true"></i> ${f.priceUnknown?'Pobierz cenę':'Odśwież cenę'}</span>`:'';
-    return `<button type="button" class="fl-row ${on?'on':''} ${busy?'updating':''}" role="radio" aria-checked="${on}" ${busy?'aria-busy="true"':''} data-pick-flight="${kind}" data-key="${esc(key)}">
+    // Bez ceny albo z notatką kolumna ceny jest długa: na telefonie idzie pod trasę, żeby nie ściskać lewej kolumny.
+    return `<button type="button" class="fl-row ${on?'on':''} ${busy?'updating':''} ${f.priceUnknown||note?'fl-long':''}" role="radio" aria-checked="${on}" ${busy?'aria-busy="true"':''} data-pick-flight="${kind}" data-key="${esc(key)}">
       <span class="fl-radio" aria-hidden="true"></span>
       <span class="fl-airline" style="--a:${x.color}">${AIRLINE_PLANE[f.airline]?`<i class="fa-solid fa-plane" style="color:${AIRLINE_PLANE[f.airline]}" aria-hidden="true"></i> `:''}${esc(x.name)}</span>
       <span class="fl-route"><b>${esc(f.from)} → ${esc(f.to)}</b><small>${esc(kind==='out'?f.fromLabel:f.toLabel)}${Number.isFinite(km)?` · ${km} km od startu`:''}</small></span>
