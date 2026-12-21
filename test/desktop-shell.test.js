@@ -202,7 +202,8 @@ test("Moje podróże: trips come first on desktop, with a New trip button and th
   assert.match(desk, /@media \(min-width:1024px\)\{\s*body\.mytrips-mode main\.shell\{ display:flex; flex-direction:column; \}/);
   assert.match(desk, /#mytrips-sec\{ order:1; \}[\s\S]*#myTripsPage\{ order:2;[\s\S]*#myphotos-sec\{ order:3; \}[\s\S]*#myPhotosPage\{ order:4;/);
   assert.match(app, /data-mt-new><i class="fa-solid fa-plus" aria-hidden="true"><\/i> \$\{L2\('Nowa podróż','New trip'\)\}/);
-  assert.match(app, /sec\('upcoming', L2\('Nadchodzące','Upcoming'\), G\.ready\)\+sec\('prep', L2\('W przygotowaniu','In preparation'\), G\.prep, lead\)/);
+  assert.match(app, /const next=\[\.\.\.G\.ready, \.\.\.G\.prep\]\.sort/, "upcoming and in preparation are one Nadchodzące list (reference layout)");
+  assert.match(app, /sec2\('upcoming', L2\('Nadchodzące','Upcoming'\), next\)/);
   assert.match(app, /fold\('mtDone', L2\('Zakończone','Completed'\), G\.completed, MTV\.doneOpen, 'data-mt-done'\)\+fold\('mtArchive', L2\('Archiwum','Archive'\), G\.archived/);
 });
 test("phones keep the trip view tabs uncrowded: the New trip button shows from 768 px", () => {
@@ -320,7 +321,8 @@ test("the alert card shows status, now / before / limit / to the limit, the char
   const app = read("assets/app.js"), css = read("assets/app.shell.css");
   assert.match(app, /const F=window\.PVT\?\.alertFacts\?\.\(a, \{today:ymdOf\(0\)\}\)/);
   assert.match(app, /stat\(L2\('Teraz','Now'\)[\s\S]{0,120}stat\(L2\('Poprzednio','Before'\)[\s\S]{0,120}stat\(L2\('Twój limit','Your limit'\)[\s\S]{0,120}stat\(L2\('Do limitu','To the limit'\)/);
-  assert.match(app, /\$\{stats\}\$\{alertSpark\(a\)\}/, "the chart comes from alertSpark, which needs two real price points");
+  assert.match(app, /\$\{alertSpark\(a\)\}\$\{note\}\$\{details\}/, "the chart comes from alertSpark, which needs two real price points");
+  assert.match(app, /<details class="al-details"><summary>\$\{esc\(L2\('Szczegóły','Details'\)\)\}<\/summary>\$\{stats\}/, "check details folded under Szczegóły");
   assert.match(app, /const pts=\(a\.history\|\|\[\]\)\.filter\(x=>x\.price!=null\); if\(pts\.length<2\) return '';/);
   assert.match(app, /L2\(`następne sprawdzenie \$\{next\}`,`next check \$\{next\}`\)/);
   assert.match(app, /data-alert-edit="\$\{esc\(a\.id\)\}"/, "editing still opens the alert window");

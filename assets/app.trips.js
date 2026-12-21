@@ -85,19 +85,24 @@
       :[it('edit','pen',t('Edytuj podróż','Edit trip')), ...(v.tid?[it('share','user-group',t('Udostępnij','Share'))]:[]), it('duplicate','copy',t('Duplikuj podróż','Duplicate trip')), v.archived?it('unarchive','box-open',t('Przywróć z archiwum','Restore from archive')):it('archive','box-archive',t('Archiwizuj','Archive')), it('delete','trash-can',t('Usuń podróż','Delete trip'),true)];
     return `<div class="mt-menuwrap"><button type="button" class="mt-dots" data-mt-menu="${esc(v.key)}" aria-haspopup="menu" aria-expanded="${open}" aria-label="${esc(t(`Więcej dla: ${v.title}`,`More for: ${v.title}`))}"><i class="fa-solid fa-ellipsis-vertical" aria-hidden="true"></i></button>${open?`<div class="mt-menu" role="menu">${items.join('')}</div>`:''}</div>`;
   }
+  /* Karta podróży jak we wzorze (pages/Podroze): jedna budowa dla wszystkich - obraz z odliczaniem, nazwa, miasto
+     i kraj, daty i noce, lot (trasa, godzina) i osoby, jedna linia stanu: pierwszy brak po lewej, „4 z 5 gotowe”
+     po prawej. Bez dodatkowych przycisków na pojedynczych kartach (np. „Zaplanuj zwiedzanie”); cała karta otwiera
+     podróż, menu ⋮ zostaje. */
   function cardHtml(v, {menu=false, t=PL}={}){
-    const facts=[v.dates?`<span><i class="fa-regular fa-calendar" aria-hidden="true"></i> ${esc(v.dates)}</span>`:'', v.nights?`<span>${esc(t(`${v.nights} ${v.nights===1?'noc':v.nights<5?'noce':'nocy'}`,`${v.nights} night${v.nights===1?'':'s'}`))}</span>`:'', v.people>1?`<span><i class="fa-solid fa-user-group" aria-hidden="true"></i> ${v.people}</span>`:''].filter(Boolean).join('');
-    const ex=exploreText(v.explore,t);
+    const nights=v.nights?t(`${v.nights} ${v.nights===1?'noc':v.nights<5?'noce':'nocy'}`,`${v.nights} night${v.nights===1?'':'s'}`):'';
+    const people=t(`${v.people||1} ${(v.people||1)===1?'osoba':(v.people%10>=2&&v.people%10<=4&&(v.people%100<10||v.people%100>=20))?'osoby':'osób'}`,`${v.people||1} ${(v.people||1)===1?'person':'people'}`);
+    const r=v.readiness, x=r?.top;
+    const status=r?(r.done?`<span class="mt-ready ok">${esc(t('Gotowe do drogi','Ready to go'))}</span>`:x?`<button type="button" class="mt-ready st-${esc(x.status)}" data-mt-act="${esc(x.attrs)}">${esc(x.status==='missing'?t(`Brakuje: ${x.label.toLowerCase()}`,`Missing: ${x.label.toLowerCase()}`):t(`Do sprawdzenia: ${x.label.toLowerCase()}`,`To check: ${x.label.toLowerCase()}`))}</button>`:''):'';
+    const count=r?`<span class="mt-of">${esc(t(`${r.ready} z ${r.of} gotowe`,`${r.ready} of ${r.of} ready`))}</span>`:'';
     return `<article class="mt-card${v.nearest?' nearest':''}${v.life?.state==='IN_PROGRESS'||v.life?.state==='DEPARTURE_DAY'||v.life?.state==='RETURN_DAY'?' active':''}${isArchived(v)?' past':''}" data-mt-open="${esc(v.key)}" tabindex="0" aria-label="${esc(v.title)}">
       <div class="mt-art"><img src="${esc(v.art||v.scene)}" alt="" loading="lazy" decoding="async" class="${v.art?'painted':''}" referrerpolicy="no-referrer">${v.countdown?`<span class="mt-count">${esc(v.countdown)}</span>`:''}${v.shared?`<span class="mt-shared"><i class="fa-solid fa-user-group" aria-hidden="true"></i> ${esc(v.shared)}</span>`:''}</div>
       <div class="mt-body">
         <div class="mt-head"><h3>${esc(v.title)}</h3>${menuHtml(v, menu, t)}</div>
-        <p class="mt-dest"><i class="fa-solid fa-location-dot" aria-hidden="true"></i> ${esc([v.dest, v.country].filter(Boolean).join(', '))}</p>
-        <div class="mt-facts">${facts}</div>
-        ${v.transport?`<p class="mt-transport"><i class="fa-solid fa-${esc(v.transport.icon)}" aria-hidden="true"></i> ${esc(v.transport.text)}</p>`:''}
-        ${ex&&!isArchived(v)?`<button type="button" class="mt-explore" data-mt-explore="${esc(v.key)}"><i class="fa-solid fa-landmark" aria-hidden="true"></i> ${esc(ex)}</button>`:''}
-        ${v.today?`<p class="mt-today"><i class="fa-solid fa-flag" aria-hidden="true"></i> ${esc(v.today)}</p>`:''}
-        <div class="mt-foot">${readyChip(v.readiness,t)}${v.action?`<button type="button" class="btn-grad mt-action" data-mt-act="${esc(v.action.attrs)}" data-mt-key="${esc(v.key)}"><i class="fa-solid fa-${esc(v.action.icon)}" aria-hidden="true"></i> ${esc(v.action.label)}</button>`:''}</div>
+        ${v.dest?`<p class="mt-dest">${esc([v.dest, v.country].filter(Boolean).join(', '))}</p>`:''}
+        <p class="mt-when">${esc([v.dates, nights].filter(Boolean).join(' · '))}</p>
+        <p class="mt-transport">${esc([v.transport?.text, people].filter(Boolean).join(' · '))}</p>
+        ${status||count?`<div class="mt-foot">${status}${count}</div>`:''}
       </div></article>`;
   }
   function rowHtml(v, {menu=false, t=PL}={}){

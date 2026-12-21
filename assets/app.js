@@ -1456,7 +1456,7 @@ function setView(view, push, sub='', kind=FAVF.kind){
   map.invalidateSize(); fitView();
 }
 // Rozkład jazdy i ulubione otwierają się z menu kategorii w miejscu wyszukiwarki.
-const FAV_TITLES={all:'Ulubione', alerts:'Alerty cenowe', podroz:'Ulubione podróże', ztm:'Ulubione autobusy', pks:'Ulubione podmiejskie', kolej:'Ulubione pociągi'};
+const FAV_TITLES={all:'Alerty i ulubione', alerts:'Alerty cenowe', podroz:'Ulubione podróże', ztm:'Ulubione autobusy', pks:'Ulubione podmiejskie', kolej:'Ulubione pociągi'};
 /* ---------- Komunikacja: autobusy miejskie, podmiejskie i pociągi pod jedną pozycją menu, z zakładkami na stronie ---------- */
 /* Wybór miasta: miasta to miejscowości ze stacjami z rozkładu PKP PLK (z bazy) i z krajowej listy stacji.
    Autobusy miejskie i podmiejskie mamy na razie dla Rzeszowa; pociągi dla każdego miasta. */
@@ -1667,7 +1667,7 @@ function setSubpage(sub){
   const tx=S.agency==='ztm'&&['','rozklad','linie'].includes(sub)?txCity():null;
   // Strony komunikacji zawsze w nagłówku podają wybrane miasto (ostatnie słowo tytułu jest złote).
   if(TRANSIT.includes(S.agency) && ['','rozklad','linie'].includes(sub)) [title,lead]=transitHead(S.agency, sub, TCITY.name, tx);
-  if(sub==='ulubione'){ title=FAV_TITLES[FAVF.kind]||FAV_TITLES.all; lead='Zapisane trasy, przystanki, stacje i podróże.'; }
+  if(sub==='ulubione'){ title=FAV_TITLES[FAVF.kind]||FAV_TITLES.all; lead=L2('Ceny, które obserwujesz, i zapisane trasy.','Prices you watch and saved routes.'); }
   if(sub==='kierunki'){ title='Kierunki'; lead=EXPLORE.summary||'Sprawdź, dokąd polecisz z lotnisk w okolicy.'; }
   if(sub==='moje'){ title='Moje podróże'; lead=MYT.tab==='archive'?'Archiwum: Twoje minione podróże, ich plany i zdjęcia.':MYT.tab==='calendar'?L2('Kalendarz: podróże, plany z ulubionych i Twoje wolne dni.','Calendar: trips, saved plans and your days off.'):MYT.tab==='photos'?L2('Zdjęcia: wszystkie zdjęcia z Twoich podróży w jednym miejscu.','Photos: every photo from your trips in one place.'):'Twoje zaplanowane podróże w jednym miejscu.'; }
   if(sub==='trip'){ const t=findTrip(TRIPV.id); title='Szczegóły podróży'; lead=t?tripLead(t):'Twoja podróż krok po kroku.'; }
@@ -5810,23 +5810,33 @@ function alertCard(a){
   const checked=F.checked?alertCheckedText(F.checked):'', next=alertNextText(F.next);
   const meta=[F.status==='stale'&&checked?L2(`Ostatnia cena z ${checked}`,`Last price from ${checked}`):checked?L2(`Sprawdzono ${checked}`,`Checked ${checked}`):L2('Jeszcze nie sprawdzono','Not checked yet'), next?L2(`następne sprawdzenie ${next}`,`next check ${next}`):'', ALERT_EVERY[a.everyHours]||'',
     F.sinceStart!=null?L2(`od ustawienia ${signed(F.sinceStart)}`,`since set ${signed(F.sinceStart)}`):'', a.notifiedAt?L2('wysłano powiadomienie','notification sent'):''].filter(Boolean);
-  return `<div class="fav-card fav-alert al-card is-${F.status} ${a.reached?'reached':''}">
-    <div class="al-head"><span class="fav-ico"><i class="fa-solid fa-bell" aria-hidden="true"></i></span>
-      <div class="al-title"><b>${esc(alertName(a))}</b><small>${esc(line)}</small></div>
-      <span class="al-status st-${ST[0]}"><i class="fa-solid fa-${ST[1]}" aria-hidden="true"></i> ${esc(ST[2])}</span>
-      <button class="fav-card-edit" type="button" data-alert-edit="${esc(a.id)}" title="${esc(L2('Zmień alert','Edit alert'))}" aria-label="${esc(L2(`Zmień alert ${alertName(a)}`,`Edit alert ${alertName(a)}`))}"><i class="fa-solid fa-pen" aria-hidden="true"></i></button>
-      <button class="fav-card-remove" type="button" data-alert-remove="${esc(a.id)}" title="${esc(L2('Usuń alert','Delete alert'))}" aria-label="${esc(L2(`Usuń alert ${alertName(a)}`,`Delete alert ${alertName(a)}`))}"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>
-    ${stats}${alertSpark(a)}
-    <p class="al-meta">${meta.map(x=>`<span>${esc(x)}</span>`).join('')}</p>${alertBuyHtml(a)}</div>`;
+  /* Układ z wzoru (pages/Alerty): nazwa, trasa, stan; duża cena teraz i limit; wykres; jedna linia o odległości od
+     limitu (albo ostrzeżenie o starej cenie); szczegóły sprawdzania zwinięte; „Kup bilet” (wypełniony, gdy cena
+     osiągnęła limit), edycja i usuwanie. */
+  const stale=F.status==='stale', gap=F.toTarget;
+  const note=F.status==='reached'&&gap!=null?`<p class="al-note ok">${esc(gap<0?L2(`${Math.abs(Math.round(gap))} zł poniżej limitu`,`${Math.abs(Math.round(gap))} zł below the limit`):L2('Cena równa limitowi','Price equals the limit'))}</p>`
+    :stale?`<p class="al-note warn">${esc(checked?L2(`Ostatnia cena z ${checked}. Sprawdzamy ponownie.`,`Last price from ${checked}. Checking again.`):L2('Sprawdzamy ponownie.','Checking again.'))}</p>`
+    :gap!=null&&gap>0?`<p class="al-note">${esc(L2(`Jeszcze ${Math.round(gap)} zł do limitu`,`${Math.round(gap)} zł to go to the limit`))}</p>`:'';
+  const details=`<details class="al-details"><summary>${esc(L2('Szczegóły','Details'))}</summary>${stats}<p class="al-meta">${meta.map(x=>`<span>${esc(x)}</span>`).join('')}</p></details>`;
+  return `<div class="fav-card fav-alert al-card rf-alert is-${F.status} ${a.reached?'reached':''}">
+    <div class="al-top"><b class="al-name">${esc(alertName(a))}</b><small class="al-line">${esc(line)}</small><span class="al-status st-${ST[0]}">${esc(ST[2])}</span></div>
+    <div class="al-nums"><div><small>${esc(stale?L2('Ostatnia znana cena','Last known price'):L2('Teraz','Now'))}</small><b class="al-now${stale?' old':''}">${F.current!=null?zl(F.current):'-'}</b></div><div class="al-lim"><small>${esc(L2('Twój limit','Your limit'))}</small><b>${F.target!=null?zl(F.target):'-'}</b></div></div>
+    ${alertSpark(a)}${note}${details}
+    <div class="al-actions">${alertBuyHtml(a, F.status==='reached')}<button class="al-ic" type="button" data-alert-edit="${esc(a.id)}" title="${esc(L2('Zmień alert','Edit alert'))}" aria-label="${esc(L2(`Zmień alert ${alertName(a)}`,`Edit alert ${alertName(a)}`))}"><i class="fa-solid fa-pen" aria-hidden="true"></i></button><button class="al-ic" type="button" data-alert-remove="${esc(a.id)}" title="${esc(L2('Usuń alert','Delete alert'))}" aria-label="${esc(L2(`Usuń alert ${alertName(a)}`,`Delete alert ${alertName(a)}`))}"><i class="fa-solid fa-trash-can" aria-hidden="true"></i></button></div></div>`;
+}
+// Kolejność alertów: najpierw te, które osiągnęły limit, potem od najbliższych limitowi; bez ceny i po terminie na końcu.
+function alertOrder(list){
+  const rank=a=>{ const F=window.PVT?.alertFacts?.(a, {today:ymdOf(0)})||{}; return F.status==='past'?[3,0]:F.current==null?[2,0]:F.status==='reached'?[0,F.toTarget??0]:[1,F.toTarget??0]; };
+  return [...list].map(a=>({a, r:rank(a)})).sort((x,y)=>x.r[0]-y.r[0]||x.r[1]-y.r[1]).map(x=>x.a);
 }
 // „Kup bilet” pod alertem: strona przewoźnika z trasą i dniami alertu (ten sam link co w oknie alertu). Alert bez linii
 // lotniczej: przewoźnik z dzisiejszą najniższą ceną, a gdy jej nie znamy - oba (Ryanair i Wizz Air).
-function alertBuyHtml(a){
+function alertBuyHtml(a, primary=false){
   if(!a.day || a.day<ymdOf(0)) return '';
   const line=a.airline||a.priceAirline||'', lines=line?[line]:['RYANAIR','WIZZ'];
   const links=lines.map(x=>{ const url=alertTicketUrl(a,x), site=x==='RYANAIR'?'ryanair.com':'wizzair.com';
-    return url?`<a class="btn-ghost fav-alert-buy" href="${esc(url)}" target="_blank" rel="noopener" aria-label="${esc(L2(`Kup bilet na ${site}: ${alertName(a)}`,`Buy the ticket on ${site}: ${alertName(a)}`))}"><i class="fa-solid fa-ticket" aria-hidden="true"></i> ${esc(L2('Kup bilet','Buy ticket'))} <small>${esc(site)}</small></a>`:''; }).join('');
-  return links?`<div class="fav-alert-tools">${links}</div>`:'';
+    return url?`<a class="${primary?'btn-grad':'btn-ghost'} fav-alert-buy" href="${esc(url)}" target="_blank" rel="noopener" aria-label="${esc(L2(`Kup bilet na ${site}: ${alertName(a)}`,`Buy the ticket on ${site}: ${alertName(a)}`))}"><i class="fa-solid fa-ticket" aria-hidden="true"></i> ${esc(L2('Kup bilet','Buy ticket'))} <small>${esc(site)}</small></a>`:''; }).join('');
+  return links||'';
 }
 function favCard(f){
   const kind=favKind(f), key=esc(favKey(f));
@@ -5926,14 +5936,15 @@ function renderFavorites(){
   if(!page) return;
   const count=kind=>kind==='alerts'?ALERTS.list.length:items.filter(f=>kind==='all'||favKind(f)===kind).length+(kind==='all'?ALERTS.list.length:0);
   if(!ALERTS.loaded && !document.body.classList.contains('guest')) loadAlerts();
-  filters.innerHTML=[{kind:'all',name:'Wszystkie'},...FAV_GROUPS].map(g=>`<button type="button" class="fav-filter ${FAVF.kind===g.kind?'on':''}" data-fav-kind="${g.kind}" aria-pressed="${FAVF.kind===g.kind}">${g.icon?`<i class="fa-solid fa-${g.icon}" aria-hidden="true"></i> `:''}${g.name} <small>${count(g.kind)}</small></button>`).join('');
+  // Filtry bez pozycji są ukryte (poza „Wszystkie” i bieżącym).
+  filters.innerHTML=[{kind:'all',name:'Wszystkie'},...FAV_GROUPS].filter(g=>g.kind==='all'||g.kind===FAVF.kind||count(g.kind)>0).map(g=>`<button type="button" class="fav-filter ${FAVF.kind===g.kind?'on':''}" data-fav-kind="${g.kind}" aria-pressed="${FAVF.kind===g.kind}">${g.icon?`<i class="fa-solid fa-${g.icon}" aria-hidden="true"></i> `:''}${g.name} <small>${count(g.kind)}</small></button>`).join('');
   const groups=FAV_GROUPS.filter(g=>FAVF.kind==='all'||g.kind===FAVF.kind);
   if(FAVF.kind==='all' && !items.length && !ALERTS.list.length){ page.innerHTML='<div class="empty-note">'+stateIll(assetPaths.noFavourites)+'Nie masz jeszcze ulubionych. Kliknij ☆ przy trasie, linii, przystanku, stacji lub pociągu, aby je tu zapisać.</div>'; return; }
   page.innerHTML=groups.map(g=>{
     if(g.kind==='alerts'){
       if(!ALERTS.list.length && FAVF.kind==='all') return '';
-      const body=document.body.classList.contains('guest')?'<div class="empty-note">Zaloguj się, aby ustawiać alerty cenowe.</div>':ALERTS.list.length?`<div class="fav-grid">${ALERTS.list.map(alertCard).join('')}</div>`:`<div class="empty-note">${g.empty}</div>`;
-      return `<section class="fav-group"><h3 class="fav-group-title"><i class="fa-solid fa-bell" aria-hidden="true"></i> ${g.name} <small>${ALERTS.list.length}</small></h3>${body}</section>`;
+      const body=document.body.classList.contains('guest')?'<div class="empty-note">Zaloguj się, aby ustawiać alerty cenowe.</div>':ALERTS.list.length?`<div class="fav-grid al-grid">${alertOrder(ALERTS.list).map(alertCard).join('')}</div>`:`<div class="empty-note">${g.empty}</div>`;
+      return `<section class="fav-group al-group"><div class="al-hrow"><h3 class="fav-group-title">${esc(g.name)}</h3><button type="button" class="tw-btn" data-alert-new><i class="fa-solid fa-plus" aria-hidden="true"></i> ${esc(L2('Nowy alert','New alert'))}</button></div>${body}</section>`;
     }
     const list=items.filter(f=>favKind(f)===g.kind);
     if(!list.length && FAVF.kind==='all') return '';
@@ -5943,6 +5954,8 @@ function renderFavorites(){
 }
 document.getElementById('favPage').addEventListener('click', e=>{
   const ed=e.target.closest('[data-alert-edit]'); if(ed){ editAlert(ed.dataset.alertEdit); return; }
+  // „Nowy alert”: alert ustawia się przy locie, więc prowadzimy do planera z podpowiedzią.
+  if(e.target.closest('[data-alert-new]')){ goPage('podroz',''); document.getElementById('planHint').textContent=L2('Wyszukaj lot i kliknij „Powiadom o cenie”, aby ustawić alert.','Search for a flight and press “Notify me about the price” to set an alert.'); return; }
   const rm=e.target.closest('[data-alert-remove]'); if(rm){ removeAlert(rm.dataset.alertRemove); return; }
   const item=key=>FAV.items.find(x=>favKey(x)===key);
   const rf=e.target.closest('[data-fav-refresh]'); if(rf){ const f=item(rf.dataset.favRefresh), fl=f&&savedFlight(f); if(fl) refreshSavedPrice(rf.dataset.favRefresh, fl); return; }
@@ -6077,7 +6090,8 @@ function mtVM(f){
   const nights=day&&back?Math.max(0,PVD.daysBetween(day,back)):0, left=day?PVD.daysBetween(today,day):null;
   // Odliczanie na każdej nadchodzącej podróży, także ręcznie przestawionej na „Planowanie”.
   const countdown=(life.state==='PRE_DEPARTURE'||life.state==='PLANNING')&&left!=null?(left>0?L2(`za ${left} ${left===1?'dzień':'dni'}`,`in ${left} day${left===1?'':'s'}`):''):life.state==='DEPARTURE_DAY'?L2('dziś wyjazd','leaving today'):life.state==='IN_PROGRESS'?L2(`dzień ${PVD.daysBetween(day,today)+1} z ${nights+1}`,`day ${PVD.daysBetween(day,today)+1} of ${nights+1}`):life.state==='RETURN_DAY'?L2('dziś powrót','going home today'):'';
-  const dates=day?`${longDay(day,{day:'numeric', month:'short'})}${back&&back!==day?` – ${longDay(back,{day:'numeric', month:'short', year:'numeric'})}`:` ${day.slice(0,4)}`}`:'';
+  // Daty jak w nagłówku podróży: „13–15 stycznia 2027” (PVW.dateRange).
+  const dates=day?(window.PVW?.dateRange?PVW.dateRange(day, back, isEn()?'en':'pl'):`${longDay(day,{day:'numeric', month:'short'})}${back&&back!==day?` – ${longDay(back,{day:'numeric', month:'short', year:'numeric'})}`:` ${day.slice(0,4)}`}`):'';
   const plane=!!T.out, ground=!!(T.ground||T.multi), V=ground?groundView(T):null;
   const code=(x,lab)=>x||(/\(([A-Z]{3})\)/.exec(lab||'')||[])[1]||String(lab||'').split(/[,(]/)[0].trim();
   const transport=plane?{icon:'plane', text:`${code(savedFlight(f)?.from, T.out?.fromLabel)} → ${code(savedFlight(f)?.to, T.out?.toLabel)}${T.out?.dep?` · ${T.out.dep}`:''}`}:ground?{icon:V?.arr?.icon==='train'?'train':V?.arr?.icon==='bus'?'bus':'car-side', text:`${f.from||''} → ${f.to||''}${V?.go?.leave?` · ${V.go.leave}`:''}`}:null;
@@ -6162,6 +6176,8 @@ function mtPhotosCtx(){
     openGallery:()=>{ MYT.tab='photos'; history.pushState({pg:1},'',pageUrl(S.agency,'moje')); renderMyTrips(); },
     close:()=>{ if(history.state?.pg) history.back(); else { MYT.tab='upcoming'; history.replaceState(null,'',pageUrl(S.agency,'moje')); renderMyTrips(); } }};
 }
+// Moje zdjęcia: własna strona z menu profilu (/my-trips#photos, galeria wszystkich zdjęć), nie sekcja pod listą podróży.
+document.getElementById('myPhotosLink')?.addEventListener('click', e=>{ e.preventDefault(); MYT.tab='photos'; if(S.agency!=='podroz'||S.sub!=='moje') goPage('podroz','moje'); history.pushState({pg:1},'','/my-trips#photos'); renderMyTrips(); });
 function renderMyTrips(){
   const photos=MYT.tab==='photos'; if(photos) MYT.tab='upcoming';
   renderMyTripsList();
@@ -6186,8 +6202,11 @@ function renderMyTripsList(){
   const sec=(id, title, list, extra='')=>list.length?`<section class="mt-sec" aria-labelledby="mt-${id}"><h2 class="mt-h" id="mt-${id}">${title} <small>${list.length}</small></h2>${extra}${wrap(list)}</section>`:'';
   // Zakończone i archiwum zwinięte; „#archive” (i karta „Archiwum”) otwiera archiwum.
   const fold=(id, title, list, open, attr)=>list.length?`<section class="mt-sec mt-archive" id="${id}"><details ${open?'open':''} ${attr}><summary class="mt-h">${title} <small>${list.length}</small></summary>${wrap(list)}</details></section>`:'';
-  const lead=G.prep.length?`<p class="mt-lead">${L2('Czegoś jeszcze brakuje: kliknij kartę, aby zobaczyć, co uzupełnić.','Something is still missing: open a card to see what to add.')}</p>`:'';
-  page.innerHTML=PVD.PAINT_FILTER+tabs+sec('active', L2('W trakcie','On the way'), G.active)+sec('upcoming', L2('Nadchodzące','Upcoming'), G.ready)+sec('prep', L2('W przygotowaniu','In preparation'), G.prep, lead)
+  // Wzór pages/Podroze: Nowa podróż i widok, Nadchodzące (gotowe i w przygotowaniu razem, od najbliższej), Zakończone zwinięte.
+  const next=[...G.ready, ...G.prep].sort((a,b)=>(a.day||'9999').localeCompare(b.day||'9999'));
+  const tripsTx=n=>L2(`${n} ${n===1?'podróż':n%10>=2&&n%10<=4&&(n%100<10||n%100>=20)?'podróże':'podróży'}`,`${n} trip${n===1?'':'s'}`);
+  const sec2=(id, title, list)=>list.length?`<section class="mt-sec" aria-labelledby="mt-${id}"><div class="mt-hrow"><h2 class="mt-h" id="mt-${id}">${title}</h2><span class="mt-n">${tripsTx(list.length)}</span></div>${wrap(list)}</section>`:'';
+  page.innerHTML=PVD.PAINT_FILTER+tabs+sec2('active', L2('W trakcie','On the way'), G.active)+sec2('upcoming', L2('Nadchodzące','Upcoming'), next)
     +(!G.active.length&&!G.upcoming.length?`<div class="empty-note">${L2('Nie masz nadchodzących podróży.','You have no upcoming trips.')}</div>`:'')
     +fold('mtDone', L2('Zakończone','Completed'), G.completed, MTV.doneOpen, 'data-mt-done')+fold('mtArchive', L2('Archiwum','Archive'), G.archived, MTV.archiveOpen, 'data-mt-archive');
   if(wantArchive||location.hash==='#archive') (document.getElementById('mtDone')||document.getElementById('mtArchive'))?.scrollIntoView({block:'start'});
