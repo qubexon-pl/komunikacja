@@ -3450,6 +3450,7 @@ function fareUpdateButton(f){
 }
 // Zapytanie o cenę jednej godziny lotu (Wizz Air albo Ryanair); serwer czeka na odpowiedź i zapisuje ją w bazie.
 async function wizzTimePrice(P, f){
+  if(P) P.keepSaved=null;
   const key=fareKey(f), name=f.airline==='RYANAIR'?'Ryanair':'Wizz Air'; FL.updating.add(key); (FL.wizzNote||(FL.wizzNote=new Map())).delete(key); runPlan(false);
   let note='';
   try{
@@ -3468,6 +3469,7 @@ async function wizzTimePrice(P, f){
 // Aktualna cena jednego lotu, tylko na życzenie: wiersz tego lotu jest wyszarzony, reszta planu działa dalej.
 // Wizz Air odpowiada od razu dla wybranej godziny; Ryanair sprawdza tracker, więc czekamy, aż skończy.
 async function updateFare(P, f){
+  if(P) P.keepSaved=null; // ręczna aktualizacja: od teraz ceny z bazy i od przewoźnika, nie z zapisu
   if(document.body.classList.contains('guest')){ toast('Zaloguj się, aby sprawdzić aktualną cenę u przewoźnika.'); return; }
   if(['WIZZ','RYANAIR'].includes(f.airline) && f.departure && !f.placeholder) return wizzTimePrice(P,f);
   const key=fareKey(f); if(FL.updating.has(key)) return;
@@ -3637,7 +3639,7 @@ function tripFlights(P){
     const hints=cost?side.replace(/<\/aside>$/, `<section class="fh-group fh-cost"><h5><i class="fa-solid fa-wallet" aria-hidden="true"></i> ${(P.people||1)>1?'Koszt lotów na osobę':'Koszt lotów'}</h5>${cost}</section></aside>`):side;
     const missed=P.restoreMissed?'<div class="fl-mismatch" role="status"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> <span>Zapisanego lotu nie ma już w rozkładzie. Wybierz inny lot.</span></div>':'';
     return stepBar(P,offer)+missed+`<div class="fl-step1 ${hints?'has-hints':''}"><div class="fl-step1-main">`+
-      `<div class="fl-fresh"><span><i class="fa-solid fa-database" aria-hidden="true"></i> Ceny zapisane w bazie - przy każdej widać, kiedy była sprawdzona.</span>${document.body.classList.contains('guest')?'':'<button type="button" class="btn-ghost" data-ask-airlines><i class="fa-solid fa-rotate" aria-hidden="true"></i> Sprawdź aktualne ceny wszystkich lotów</button>'}</div>`+
+      `<div class="fl-fresh"><span><i class="fa-solid fa-${P.keepSaved?'bookmark':'database'}" aria-hidden="true"></i> ${esc(P.keepSaved?L2('Ceny z chwili zapisu podróży. Aktualne ceny pobierzesz przyciskiem obok.','Prices from when you saved the trip. Get current prices with the button next to this.'):L2('Ceny zapisane w bazie - przy każdej widać, kiedy była sprawdzona.','Prices saved in the database - each shows when it was checked.'))}</span>${document.body.classList.contains('guest')?'':'<button type="button" class="btn-ghost" data-ask-airlines><i class="fa-solid fa-rotate" aria-hidden="true"></i> Sprawdź aktualne ceny wszystkich lotów</button>'}</div>`+
       `<div class="fl-board"><h4 class="fl-board-title"><i class="fa-solid fa-plane-departure" aria-hidden="true"></i> Wylot · ${day(C.out.day)} <small>${C.outs.length} lotów</small></h4>${flightPickRows(P,C.outs,'out',C.out,C)}`+
       (P.round?`<h4 class="fl-board-title"><i class="fa-solid fa-plane-arrival" aria-hidden="true"></i> Powrót · ${day(P.round.back)} <small>${C.ins.length} lotów</small></h4>${flightPickRows(P,C.ins.filter(r=>flightLeavesAfter(C.out,r)),'ret',C.ret,C)}`:'')+
       `</div>`+(ready?stepNav(0,2,L2('Dalej: dojazd na lotnisko','Next: getting to the airport')):'')+`</div>${hints}</div>`;
@@ -3811,6 +3813,7 @@ function flightNote(P){
   const o=F.outside; if(o){ const need=RADIUS_STEPS.find(r=>r>=o.km)||600; opts.push(`<button type="button" class="fl-none-opt" data-radius="${need}"><small>Dalsze lotnisko</small><b>${esc(o.city)} (${esc(o.code)})</b><span>${o.km} km · pokaż lotniska do ${need} km</span></button>`); }
   // Żadne lotnisko celu nie ma lotu bezpośredniego z lotnisk w promieniu: najbliższe lotniska, które mają.
   if(!(F.destAirports||[]).some(a=>a.served)) for(const a of (F.alternatives||[]).slice(0,3)) opts.push(altDestButton(a));
+  if(S.editing?.tid && P.fetch==='saved' && !document.body.classList.contains('guest') && !F.options?.length) return `<div class="fl-none"><i class="fa-solid fa-database" aria-hidden="true"></i><div class="fl-none-body"><b>${esc(L2(`Brak zapisanych cen lotów na ${fmtDay(date)}`,`No saved flight prices for ${fmtDay(date)}`))}</b><span>${esc(L2('W trybie edycji nie pytamy przewoźników sami. Pobierz aktualne ceny, gdy chcesz.','While editing we do not ask the airlines on our own. Get current prices when you want.'))}</span><div class="fl-none-opts"><button type="button" class="btn-grad" data-ask-airlines><i class="fa-solid fa-rotate" aria-hidden="true"></i> ${esc(L2('Sprawdź aktualne ceny','Check current prices'))}</button></div></div></div>`;
   return `<div class="fl-none"><i class="fa-solid fa-calendar-xmark" aria-hidden="true"></i><div class="fl-none-body"><b>Brak lotów ${fmtDay(date)}${P.round?` z powrotem ${fmtDay(P.round.back)}`:''}</b><span>${opts.length?(next&&P.scanned?'Pierwszy lot na tej trasie:':'Wybierz inny dzień:'):P.scanned?'W ciągu roku nie ma lotów do tego celu z lotnisk w pobliżu. Spróbuj większego promienia lotnisk.':'Nie znamy jeszcze lotów do tego celu z lotnisk w pobliżu. Wybierz inny dzień albo większy promień lotnisk.'}</span>${opts.length?`<div class="fl-none-opts">${opts.join('')}</div>`:''}</div></div>`;
 }
 function bestText(best, P, R){
@@ -4902,6 +4905,7 @@ async function fillStrip(strip, at=null, force=false){
   if(!strip || document.body.classList.contains('guest')) return;
   const kind=strip.dataset.strip==='back'?'back':'plan', box=strip.querySelector('.ds-days'), P=S.plan?.stages.find(x=>wantsFlights(x) && x.flights);
   if(!P || STRIPFILL[kind] || ASK_NOTES[P.fetch]) return;
+  if(force) P.keepSaved=null; else if(P.keepSaved || S.editing?.tid) return; // edycja zapisanej podróży: ceny tylko po „Aktualizuj”
   const dir=kind==='back'?'back':'out', shown=visibleDays(box, at);
   // Przy przewijaniu tylko dni bez zapisanej ceny, o które przewoźnicy nie odpowiedzieli w ostatnich 12 godzinach.
   const missing=(force?shown:shown.filter(b=>b.dataset.priced==='0' && !dayChecked(dir,P,b.dataset.day,EMPTY_AGAIN_MS))).map(b=>b.dataset.day);
@@ -5053,7 +5057,11 @@ async function loadTripFlights(P){
   // pytamy tylko o dni bez zapisanych lotów; aktualne ceny pobiera przycisk „Aktualizuj” albo „Sprawdź aktualne ceny”.
   // Edycja zapisanej podróży („Edytuj w planerze”): ceny z zapisu i z bazy, bez pytania przewoźników od nowa. Zapisany lot
   // wraca na listę z ceną z zapisu, nawet gdy w bazie już go nie ma; aktualne ceny - przycisk „Sprawdź aktualne ceny”.
-  if(P.restore && !P.asked && inPlan(P)){ savedTripFares(P); P.asked=true; P.fetch='saved'; }
+  // Edycja zapisanej podróży: na dni z zapisu ceny z chwili zapisu (także gdy baza ma już nowsze), bez pytania przewoźników.
+  // Blokada trwa do ręcznej aktualizacji („Sprawdź aktualne ceny”, „Aktualizuj” na pasku dni, „Aktualizuj cenę” lotu).
+  if(P.restore?.tid && !P.keepSaved) P.keepSaved={tid:P.restore.tid, out:P.restore.out, ret:P.restore.ret||''};
+  if(P.keepSaved && inPlan(P)){ const onSaved=savedTripFares(P); if(onSaved && !P.asked){ P.asked=true; P.fetch='saved'; } }
+  else if(P.restore && !P.asked && inPlan(P)){ savedTripFares(P); P.asked=true; P.fetch='saved'; }
   if(P.flights && !P.asked && inPlan(P)){
     // Zapisane loty tylko z części lotnisk w promieniu (np. z Rzeszowa, a z Krakowa i Katowic jeszcze nic): pokazujemy
     // zapisane i dopytujemy przewoźników o pozostałe lotniska, żeby lista objęła wszystkie lotniska z wybranego promienia.
@@ -5061,6 +5069,8 @@ async function loadTripFlights(P){
     else if(P.flights.options.length && dayChecked('out',P,P.date||ymdOf(0)) && (!P.round?.back || dayChecked('back',P,P.round.back))){ P.asked=true; P.fetch='saved'; }
     // Dzień, o który przewoźnicy już odpowiedzieli (np. „brak lotów”) w ostatnich 30 minutach: nie pytamy znowu.
     else if(dayChecked('out',P,P.date||ymdOf(0)) && (!P.round?.back || dayChecked('back',P,P.round.back))){ P.asked=true; P.fetch='fresh'; }
+    // Tryb edycji zapisanej podróży: nigdy nie pytamy przewoźników sami - tylko po kliknięciu „Sprawdź aktualne ceny”.
+    else if(S.editing?.tid && !document.body.classList.contains('guest')){ P.asked=true; P.fetch='saved'; }
     else if(!document.body.classList.contains('guest')){ askAirlines(P); return; }
     else if(!P.flights.options.length){ P.asked=true; P.fetch='login'; }
   }
@@ -5074,12 +5084,23 @@ function savedFareOf(key, leg, at){
   const arr=String(leg.arr||'').replace('~',''), arrDay=leg.arrDay||day;
   return {airline, flightNumber, from, to, day, departure:departure||(leg.dep?`${day}T${leg.dep}:00`:''), arrival:arr?`${arrDay}T${arr}:00`:'', pricePln:leg.price??null, priceUnknown:leg.price==null, currency:'PLN', collectedAt:at||'', bookingUrl:leg.booking||'', fromLabel:leg.fromLabel, toLabel:leg.toLabel, savedTrip:true};
 }
+// Zwraca true, gdy wybrany dzień to dzień lotu z zapisu (wtedy ceny są z zapisu i nie pytamy przewoźników).
 function savedTripFares(P){
-  const R=P.restore, f=R?.tid?FAV.items.find(x=>x.tid===R.tid):null, T=f?.trip; if(!T?.out) return;
+  const R=P.keepSaved||P.restore, f=R?.tid?FAV.items.find(x=>x.tid===R.tid):null, T=f?.trip; if(!T?.out) return false;
+  const day=k=>String(k||'').split('|')[4]||'';
+  const onOut=!!R.out && day(R.out)===(P.date||ymdOf(0)), onRet=!!(P.round && R.ret) && day(R.ret)===P.round.back;
+  if(!onOut && !onRet) return false;
   const F=P.flights||(P.flights={options:[], outbound:[], inbound:[], days:[], originAirports:[]});
   if(!F.outbound?.length) F.outbound=(F.options||[]).map(o=>{ const {ret, returns, ...out}=o; return out; });
-  const o=savedFareOf(R.out, T.out, T.savedAt); if(o && !F.outbound.some(x=>fareKey(x)===R.out)) F.outbound.unshift(o);
-  if(P.round && R.ret){ F.inbound=F.inbound||[]; const r=savedFareOf(R.ret, T.ret, T.savedAt); if(r && !F.inbound.some(x=>fareKey(x)===R.ret)) F.inbound.unshift(r); }
+  // Ten sam lot w bazie z nowszą ceną: pokazujemy cenę z chwili zapisu podróży.
+  const keep=(x, leg)=>{ if(x && leg?.price!=null){ x.pricePln=leg.price; x.priceUnknown=false; x.collectedAt=T.savedAt||x.collectedAt; x.fromTrip=true; } return x; };
+  const fix=(list, key, leg)=>(list||[]).forEach(x=>{
+    const before=(x.pricePln||0)+(x.ret?.pricePln||0);
+    if(fareKey(x)===key) keep(x, leg); if(x.ret && fareKey(x.ret)===key) keep(x.ret, leg); (x.returns||[]).forEach(y=>{ if(fareKey(y)===key) keep(y, leg); });
+    if(x.totalPln!=null) x.totalPln+= (x.pricePln||0)+(x.ret?.pricePln||0)-before; });
+  if(onOut){ const o=savedFareOf(R.out, T.out, T.savedAt); if(o && !F.outbound.some(x=>fareKey(x)===R.out)) F.outbound.unshift(o); fix(F.outbound, R.out, T.out); fix(F.options, R.out, T.out); }
+  if(onRet){ F.inbound=F.inbound||[]; const r=savedFareOf(R.ret, T.ret, T.savedAt); if(r && !F.inbound.some(x=>fareKey(x)===R.ret)) F.inbound.unshift(r); fix(F.inbound, R.ret, T.ret); fix(F.options, R.ret, T.ret); }
+  return true;
 }
 // Bazy nie wypełniamy z wyprzedzeniem, więc gdy na te dni nie ma lotów, pytamy Ryanair i Wizz Air
 // o trasy z najbliższych lotnisk, z których w ogóle da się dolecieć do celu - tylko o wybrane dni.
@@ -9703,6 +9724,7 @@ const QFL={tid:'', data:null, loading:false, err:'', asking:false, out:'', ret:'
 function quickFlightLegs(T){ return [T.out?{dir:'out', leg:T.out}:null, T.ret?{dir:'ret', leg:T.ret}:null].filter(Boolean); }
 async function loadQuickFlights(f){
   const T=f.trip, a=ptOf(T.home), b=ptOf(T.centre)||ptOf(T.dest)||T.out?.toPoint;
+  if(QFL.tid!==tidOf(f)) QFL.fresh=false;
   Object.assign(QFL, {tid:tidOf(f), loading:true, err:'', data:null, out:f.plan?.out||'', ret:f.plan?.ret||''}); renderTripPage();
   if(!a || !b || !T.out?.day){ Object.assign(QFL, {loading:false, err:L2('Ta podróż nie ma zapisanego miejsca startu albo celu.','This trip has no saved start or destination.')}); renderTripPage(); return; }
   try{
@@ -9713,6 +9735,8 @@ async function loadQuickFlights(f){
     // Lot z zapisu zawsze na liście (z ceną z dnia zapisu), także gdy bazy już go nie ma.
     const o=savedFareOf(f.plan?.out, T.out, T.savedAt); if(o && !F.outbound.some(x=>fareKey(x)===o && fareKey(o))) if(!F.outbound.some(x=>fareKey(x)===fareKey(o))) F.outbound.unshift(o);
     const rr=T.ret?savedFareOf(f.plan?.ret, T.ret, T.savedAt):null; if(rr && !F.inbound.some(x=>fareKey(x)===fareKey(rr))) F.inbound.unshift(rr);
+    // Obecny lot pokazujemy z ceną z chwili zapisu podróży, także gdy baza ma już nowszą; aktualna - „Sprawdź aktualne ceny”.
+    if(!QFL.fresh) for(const [list, key, leg] of [[F.outbound, f.plan?.out, T.out], [F.inbound, f.plan?.ret, T.ret]]) if(key && leg?.price!=null) list.forEach(x=>{ if(fareKey(x)===key){ x.pricePln=leg.price; x.priceUnknown=false; x.savedTrip=true; } });
     QFL.data=F;
   }catch(e){ QFL.err=L2('Nie udało się wczytać lotów. Spróbuj za chwilę.','Could not load flights. Try again in a moment.'); }
   QFL.loading=false; if(findTrip(TRIPV.id)===f) renderTripPage();
@@ -9726,7 +9750,7 @@ async function askQuickFlights(f){
     if(r.status===202 || r.status===409){ for(let i=0;i<90;i++){ await new Promise(res=>setTimeout(res,2000)); const st=await fetch('/api/flights/status').then(x=>x.json()).catch(()=>null); if(!st?.running){ missedNote(missedNames(body,st,since)); break; } } }
     else if(r.status===503) toast(L2('Na tym serwerze nie da się teraz zapytać przewoźników.','The airlines cannot be asked from this server right now.'));
   }catch(e){ console.warn('Aktualne ceny lotów', e); }
-  QFL.asking=false; const keep={out:QFL.out, ret:QFL.ret}; await loadQuickFlights(f); Object.assign(QFL, keep); renderTripPage();
+  QFL.asking=false; QFL.fresh=true; const keep={out:QFL.out, ret:QFL.ret}; await loadQuickFlights(f); Object.assign(QFL, keep); renderTripPage();
 }
 function quickFlightHtml(f, T){
   if(QFL.tid!==tidOf(f) || (!QFL.data && !QFL.loading && !QFL.err)){ setTimeout(()=>loadQuickFlights(f),0); return `<div class="empty-note">${esc(L2('Wczytuję loty…','Loading flights…'))}</div>`; }
@@ -11097,7 +11121,7 @@ document.getElementById('planResults').addEventListener('click', e=>{
   }
   const rr=e.target.closest('[data-row-refresh]'); if(rr){ e.preventDefault(); const P=stageOf(rr), f=FL.byKey.get(rr.dataset.rowRefresh); if(P&&f) updateFare(P,f); return; }
   const fl=e.target.closest('[data-flight]'); if(fl){ openFlight(fl.dataset.flight); return; }
-  const ask=e.target.closest('[data-ask-airlines]'); if(ask){ askAirlines(stageOf(ask)); return; }
+  const ask=e.target.closest('[data-ask-airlines]'); if(ask){ const P=stageOf(ask); if(P) P.keepSaved=null; askAirlines(P); return; }
   const pt=e.target.closest('[data-pick-time]');
   if(pt){
     const P=stageOf(pt), f=FL.byKey.get(pt.dataset.pickTime), card=pt.closest('.fl-card')?.querySelector('[data-open-flight]')?.dataset.openFlight;
