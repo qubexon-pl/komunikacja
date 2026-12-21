@@ -303,3 +303,53 @@ body[data-view="podroz"] main.shell > .search-box{margin-left:0 !important; marg
 }
 body.pv-home-on[data-view="podroz"] #planResults:empty::before,body.pv-home-on[data-view="podroz"] #planResults:empty::after{display:none !important}
 body.pv-home-on[data-view="podroz"] #planResults:empty{padding:0 !important; margin:0 !important; border:0 !important}
+
+/* ================================================================
+   Kierunki (wzór pages/Kierunki): jasna karta filtrów (Szukaj, Kiedy, Pobyt, Lotniska w promieniu), linia
+   „Od najniższej ceny z dojazdem…” z przełącznikiem Lista / Mapa, siatka kart z ceną z dojazdem.
+   ================================================================ */
+body.explore-mode #explore{background:transparent !important; color:var(--rf-ink); border:0 !important; box-shadow:none !important; padding:0 !important; display:flex; flex-direction:column; gap:20px}
+#explore[data-mode="list"] .explore-head{display:none}
+#explore .rf-filter{display:grid; grid-template-columns:minmax(0,2fr) repeat(3,minmax(0,1fr)); gap:12px; padding:20px 24px; background:var(--rf-card); border:1px solid var(--rf-line); border-radius:var(--rf-r)}
+@media (max-width:899.98px){ #explore .rf-filter{grid-template-columns:1fr 1fr} #explore .rf-filter .rf-q{grid-column:1/-1} }
+#explore[data-mode="map"] .rf-filter .disc-f:not(.rf-q){display:none}
+#explore[data-mode="map"] .rf-filter{grid-template-columns:1fr}
+#explore .rf-filter .disc-f{display:flex; flex-direction:column; gap:6px; margin:0; color:var(--rf-muted); font-weight:600; font-size:.9rem}
+#explore .rf-filter .disc-f > span,#explore .rf-filter .disc-f > label{color:var(--rf-muted); font-size:.9rem; font-weight:600}
+#explore .rf-filter select,#explore .rf-filter .explore-search{min-height:48px; border:1px solid #c9d6e8; border-radius:12px; background:var(--rf-card); color:var(--rf-ink); font-weight:500; box-shadow:none}
+#explore .rf-filter select{padding:0 14px}
+#explore .rf-filter .explore-search{display:flex; align-items:center; gap:8px; padding:0 14px; width:100%; max-width:none}
+#explore .rf-filter .explore-search input{flex:1; min-width:0; border:0; background:transparent; color:var(--rf-ink); min-height:44px}
+#explore .rf-sumrow{display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px}
+#explore .rf-sum{margin:0; color:var(--rf-muted); font-weight:500}
+#explore[data-mode="map"] .rf-sum{visibility:hidden}
+#explore .disc-modes{display:flex; gap:8px; margin:0; padding:0; background:none; border:0}
+#explore .disc-mode{min-height:44px; padding:0 18px; border:1px solid var(--rf-line); border-radius:99px; background:var(--rf-card); color:var(--rf-ink); font-weight:600}
+#explore .disc-mode i{display:none}
+#explore .disc-mode.on{background:var(--rf-soft); border-color:var(--rf-blue); color:var(--rf-navy)}
+#explore .disc{padding:0; background:none; border:0}
+#explore .disc-list{display:grid; grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); gap:16px; list-style:none; margin:0; padding:0}
+#explore .rf-dcard{display:flex; flex-direction:column; gap:10px; padding:20px; background:var(--rf-card); border:1px solid var(--rf-line); border-radius:var(--rf-r); color:var(--rf-ink); box-shadow:none}
+.rf-dtop{display:flex; justify-content:space-between; gap:10px}
+.rf-dname h4{margin:0; font-size:1.15rem; font-weight:700; color:var(--rf-ink)}
+.rf-dname .disc-country{color:var(--rf-muted)}
+.rf-dprice{text-align:right; display:flex; flex-direction:column; flex:none}
+.rf-dprice b{font-size:1.5rem; font-weight:800; letter-spacing:-.4px; white-space:nowrap}
+.rf-dprice small{color:var(--rf-muted)}
+.rf-dleg{display:flex; flex-direction:column}
+.rf-dleg small{color:var(--rf-muted)}
+.rf-dparts{padding:8px 12px; border-radius:10px; background:#f1f5fa; color:var(--rf-muted); font-size:.9rem}
+:root[data-theme="dark"] .rf-dparts{background:var(--rf-soft)}
+#explore .rf-dcard .disc-wx{color:var(--rf-muted); background:none; padding:0}
+.rf-dact{display:flex; gap:10px; margin-top:auto}
+.rf-dact .disc-plan{flex:1 1 60%; min-height:46px; border-radius:13px}
+.rf-dact .disc-about{flex:1 1 40%; min-height:46px; border-radius:13px; border:1px solid #c9d6e8; color:var(--rf-blue); font-weight:700}
+#explore .rf-dcard :focus-visible,#explore .disc-mode:focus-visible,#explore .rf-filter :focus-visible{outline:3px solid var(--rf-gold); outline-offset:2px}
+#explore .disc-src{color:var(--rf-muted)}
+/* nagłówek strony: wygrywa z dawnymi regułami banera (padding pod nachodzącą kartę) */
+html body:not(.pv-trip-dash)[data-banner] > .hero.hero, html body:not(.pv-trip-dash) > .hero.hero{padding:0 var(--rf-page-pad) !important; min-height:0 !important}
+#explore{width:100%; max-width:none !important; margin-left:0 !important; margin-right:0 !important}
+#explore .rf-filter .explore-search{height:48px; flex:none; align-self:start}
+body.explore-mode #explore{align-items:stretch !important}
+#explore .rf-filter .explore-search{box-sizing:border-box; min-width:0}
+#explore .rf-filter > *{min-width:0} #explore .rf-filter select{width:100%; min-width:0; box-sizing:border-box}

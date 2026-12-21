@@ -194,7 +194,6 @@
     <div class="explore-head">
       <div class="explore-title"><h3 id="exploreTitle"><i class="oi oi-pin" aria-hidden="true"></i> Sprawdź kierunki</h3><small id="exploreInfo">Wczytuję połączenia…</small></div>
       <div class="explore-tools">
-        <form class="explore-search" id="exploreSearchForm" role="search" autocomplete="off"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><input id="exploreSearch" list="exploreDestList" placeholder="Szukaj miasta, lotniska lub kraju…" aria-label="Szukaj miasta, lotniska lub kraju"><datalist id="exploreDestList"></datalist></form>
         <div class="explore-airlines" role="group" aria-label="Linie lotnicze">
           <button type="button" class="explore-air on" data-explore-air="RYANAIR" aria-pressed="true"><i class="oi oi-plane" aria-hidden="true"></i> Ryanair</button>
           <button type="button" class="explore-air on" data-explore-air="WIZZ" aria-pressed="true"><i class="oi oi-plane" aria-hidden="true"></i> Wizz Air</button>
@@ -203,16 +202,21 @@
         <button type="button" class="explore-toggle" id="exploreToggle" aria-expanded="true"><span>Ukryj mapę</span> <i class="fa-solid fa-chevron-up" aria-hidden="true"></i></button>
       </div>
     </div>
+    <div class="rf-filter" id="discFilters">
+      <div class="disc-f rf-q"><label for="exploreSearch">Szukaj</label>
+        <form class="explore-search" id="exploreSearchForm" role="search" autocomplete="off"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><input id="exploreSearch" list="exploreDestList" placeholder="Szukaj miasta, lotniska lub kraju…" aria-label="Szukaj miasta, lotniska lub kraju"><datalist id="exploreDestList"></datalist></form>
+      </div>
+        <label class="disc-f"><span>Kiedy</span><select id="discWhen" aria-label="Kiedy"></select></label>
+        <label class="disc-f"><span>Pobyt</span><select id="discNights" aria-label="Pobyt"><option value="0">Tylko wylot</option><option value="2">2 noce</option><option value="3">3 noce</option><option value="4">4 noce</option><option value="5">5 nocy</option><option value="7">7 nocy</option></select></label>
+        <label class="disc-f"><span>Lotniska w promieniu</span><select id="discRadius" aria-label="Lotniska w promieniu"><option value="150">150 km</option><option value="200">200 km</option><option value="300" selected>300 km</option><option value="400">400 km</option><option value="600">600 km</option></select></label>
+    </div>
+    <div class="rf-sumrow"><p class="rf-sum" id="discSum"></p>
     <div class="disc-modes" role="tablist" aria-label="Widok kierunków">
       <button type="button" role="tab" class="disc-mode" data-disc-mode="list" aria-selected="true"><i class="fa-solid fa-list" aria-hidden="true"></i> Lista z cenami</button>
       <button type="button" role="tab" class="disc-mode" data-disc-mode="map" aria-selected="false"><i class="oi oi-map" aria-hidden="true"></i> Mapa</button>
     </div>
+    </div>
     <div class="disc" id="disc" hidden>
-      <div class="disc-filters">
-        <label class="disc-f"><span>Kiedy</span><select id="discWhen" aria-label="Kiedy"></select></label>
-        <label class="disc-f"><span>Pobyt</span><select id="discNights" aria-label="Pobyt"><option value="0">Tylko wylot</option><option value="2">2 noce</option><option value="3">3 noce</option><option value="4">4 noce</option><option value="5">5 nocy</option><option value="7">7 nocy</option></select></label>
-        <label class="disc-f"><span>Lotniska w promieniu</span><select id="discRadius" aria-label="Lotniska w promieniu"><option value="150">150 km</option><option value="200">200 km</option><option value="300" selected>300 km</option><option value="400">400 km</option><option value="600">600 km</option></select></label>
-      </div>
       <div id="discOut" aria-live="polite"></div>
     </div>
     <div class="explore-from" id="exploreFrom" role="group" aria-label="Lotniska wylotu"></div>

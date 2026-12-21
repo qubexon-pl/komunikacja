@@ -34,23 +34,26 @@
     return '';
   }
 
+  /* Karta kierunku jak we wzorze (pages/Kierunki): główna cena to bilet + dojazd na lotnisko (ta sama funkcja co na
+     Planuj: PVH.priceOf, „ok.”, bo dojazd to szacunek), pod nią części; data i godzina wylotu, trasa i linia;
+     prognoza albo od kiedy będzie; „Zaplanuj” i „O miejscu” w jednym rzędzie. */
+  function priceOf(d, t){
+    if(root.PVH?.priceOf) return root.PVH.priceOf(d, t);
+    const g=+d.groundPln>0?+d.groundPln:null;
+    return g!=null?{main:t(`ok. ${d.totalPln} zł`,`about ${d.totalPln} zł`), parts:t(`bilet ${d.flightPln} zł + dojazd ${g} zł`,`ticket ${d.flightPln} zł + transfer ${g} zł`)}:{main:`${d.flightPln} zł`, parts:t('bez dojazdu','without the transfer')};
+  }
+  const leg=(f,t,to='')=>`<div class="rf-dleg"><b>${esc(day(f.day,t))}${f.departure?` ${esc(String(f.departure).slice(11,16))}`:''}</b><small>${esc([`${f.from||''} → ${f.to||to||''}`, AIRLINE[f.airline]||f.airlineName||f.airline||''].filter(Boolean).join(' · '))}</small></div>`;
   function card(d, o={}){
     const t=o.t||PL, also=(d.alsoAirports||[]).length?` <small>${esc(t('także','also'))} ${esc(d.alsoAirports.join(', '))}</small>`:'';
-    const price=d.ret?t('lot w obie strony','return flights'):t('lot w jedną stronę','one-way flight');
-    return `<li class="disc-card">
-      <div class="disc-main">
-        <h4>${esc(d.city)} <small>${esc(d.code)}</small>${also}</h4>
-        <div class="disc-country">${esc(d.country||'')}${d.days>1?` · ${esc(t(`loty w ${d.days} dni`,`flights on ${d.days} days`))}`:''}</div>
-        <div class="disc-fl"><i class="oi oi-plane" aria-hidden="true"></i> ${flight(d.outbound,t)}</div>
-        ${d.ret?`<div class="disc-fl back"><i class="oi oi-plane" aria-hidden="true"></i> ${flight(d.ret,t)}</div>`:''}
-        ${weather(d,t)}
-      </div>
-      <div class="disc-side">
-        <div class="disc-price"><small>${esc(t('od','from'))}</small> <b>${esc(d.flightPln)} zł</b><small>${esc(price)} · ${esc(t('1 os.','1 person'))}</small></div>
-        ${d.groundPln?`<small class="disc-ground">+ ${esc(t(`ok. ${d.groundPln} zł dojazd na lotnisko (szacunek)`,`about ${d.groundPln} zł to the airport (estimate)`))}</small>`:''}
-        <button type="button" class="btn-ghost disc-about" data-disc-about="${esc(d.code)}">${esc(t('O miejscu','About'))}</button>
-        <button type="button" class="btn-grad disc-plan" data-disc-plan="${esc(d.code)}">${esc(t('Zaplanuj','Plan'))} <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></button>
-      </div>
+    const p=priceOf(d,t), ground=+d.groundPln>0;
+    const parts=ground?t(`Bilet ${d.flightPln} zł + dojazd ok. ${d.groundPln} zł${d.ret?' (w obie strony)':''}`,`Ticket ${d.flightPln} zł + transfer about ${d.groundPln} zł${d.ret?' (both ways)':''}`):t(`Bilet ${d.flightPln} zł, bez dojazdu`,`Ticket ${d.flightPln} zł, without the transfer`);
+    return `<li class="disc-card rf-dcard">
+      <div class="rf-dtop"><div class="rf-dname"><h4>${esc(d.city)}${also}</h4><div class="disc-country">${esc(d.country||'')}${d.days>1?` · ${esc(t(`loty w ${d.days} dni`,`flights on ${d.days} days`))}`:''}</div></div>
+        <div class="rf-dprice"><b>${esc(p.main)}</b><small>${esc(ground?t('z dojazdem','with the transfer'):t('bez dojazdu','without the transfer'))}</small></div></div>
+      ${leg(d.outbound,t,d.code)}${d.ret?leg(d.ret,t):''}
+      <div class="rf-dparts">${esc(parts)}</div>
+      ${weather(d,t)}
+      <div class="rf-dact"><button type="button" class="btn-grad disc-plan" data-disc-plan="${esc(d.code)}">${esc(t('Zaplanuj','Plan'))}</button><button type="button" class="btn-ghost disc-about" data-disc-about="${esc(d.code)}">${esc(t('O miejscu','About'))}</button></div>
     </li>`;
   }
 

@@ -1668,7 +1668,7 @@ function setSubpage(sub){
   // Strony komunikacji zawsze w nagłówku podają wybrane miasto (ostatnie słowo tytułu jest złote).
   if(TRANSIT.includes(S.agency) && ['','rozklad','linie'].includes(sub)) [title,lead]=transitHead(S.agency, sub, TCITY.name, tx);
   if(sub==='ulubione'){ title=FAV_TITLES[FAVF.kind]||FAV_TITLES.all; lead='Zapisane trasy, przystanki, stacje i podróże.'; }
-  if(sub==='kierunki'){ title='Sprawdź kierunki'; lead=EXPLORE.summary||'Sprawdź, dokąd polecisz z lotnisk w okolicy.'; }
+  if(sub==='kierunki'){ title='Kierunki'; lead=EXPLORE.summary||'Sprawdź, dokąd polecisz z lotnisk w okolicy.'; }
   if(sub==='moje'){ title='Moje podróże'; lead=MYT.tab==='archive'?'Archiwum: Twoje minione podróże, ich plany i zdjęcia.':MYT.tab==='calendar'?L2('Kalendarz: podróże, plany z ulubionych i Twoje wolne dni.','Calendar: trips, saved plans and your days off.'):MYT.tab==='photos'?L2('Zdjęcia: wszystkie zdjęcia z Twoich podróży w jednym miejscu.','Photos: every photo from your trips in one place.'):'Twoje zaplanowane podróże w jednym miejscu.'; }
   if(sub==='trip'){ const t=findTrip(TRIPV.id); title='Szczegóły podróży'; lead=t?tripLead(t):'Twoja podróż krok po kroku.'; }
   setHeroTitle(title);
@@ -5303,7 +5303,7 @@ function exploreFind(text){
 }
 function exploreShow(text){
   const d=exploreFind(text);
-  if(!d){ document.getElementById('exploreInfo').textContent=`Nie znaleźliśmy kierunku „${text.trim()}” z lotnisk w Polsce.`; return; }
+  if(!d){ document.getElementById('exploreInfo').textContent=`Nie znaleźliśmy kierunku „${text.trim()}” z lotnisk w okolicy.`; return; }
   const code=d.airport.code;
   EXPLORE.hidden.delete(code);
   if(![...d.from].some(c=>EXPLORE.from?.has(c))){ for(const c of d.from){ EXPLORE.removed.delete(c); EXPLORE.from.add(c); } toast(`Do ${d.airport.city} latamy z: ${[...d.from].join(', ')} - dodano te lotniska wylotu.`); }
@@ -5445,6 +5445,7 @@ function discApply(){
   const sec=document.getElementById('explore'), list=DISC.mode==='list';
   sec.classList.toggle('disc-on', list);
   document.getElementById('disc').hidden=!list;
+  sec?.setAttribute('data-mode', list?'list':'map');
   document.querySelectorAll('[data-disc-mode]').forEach(b=>{ const on=b.dataset.discMode===DISC.mode; b.classList.toggle('on',on); b.setAttribute('aria-selected',String(on)); });
   const inp=document.getElementById('exploreSearch');
   if(inp){ inp.dataset.ph??=inp.placeholder; inp.placeholder=list?L2('np. Hiszpania w lutym na weekend do 400 zł','e.g. Spain in February for a weekend under 400 zł'):inp.dataset.ph; }
@@ -5463,6 +5464,9 @@ function renderDisc(){
   const keep=d=>(q.maxPrice==null||d.flightPln<=q.maxPrice) && (!q.country||d.country===q.country)
     && words.every(w=>`${d.city} ${d.country} ${d.code} ${(d.alsoAirports||[]).join(' ')}`.toLocaleLowerCase('pl').includes(w));
   out.innerHTML=PVD.queryChips(q,L2)+PVD.list({...DISC.data, destinations:DISC.data.destinations.filter(keep)},{t:L2});
+  // Wzór pages/Kierunki: jedna linia nad kartami - jak są ułożone i za co jest cena.
+  const sum=document.getElementById('discSum'), back=+(DISC.data.nights||document.getElementById('discNights')?.value||0)>0;
+  if(sum) sum.textContent=L2(`Od najniższej ceny z dojazdem · ${back?'w obie strony':'w jedną stronę'}, 1 osoba`,`Lowest price with the transfer first · ${back?'return':'one way'}, 1 person`);
   const info=document.getElementById('exploreInfo'); if(info) info.textContent=L2(`${DISC.data.total} ${plural(DISC.data.total,'kierunek','kierunki','kierunków')} z cenami`, `${DISC.data.total} destinations with prices`);
 }
 async function loadDisc(force){
@@ -5491,7 +5495,7 @@ document.getElementById('explore').addEventListener('click', e=>{
   if(m){ DISC.mode=m.dataset.discMode; store('podavo.disc.mode', DISC.mode); renderExplore(); if(DISC.mode==='map') setTimeout(()=>EXPLORE.map?.invalidateSize(),60); return; }
   const p=e.target.closest('[data-disc-plan]'); if(p) discPlan(p.dataset.discPlan);
 });
-document.getElementById('disc').addEventListener('change', ()=>{
+document.getElementById('discFilters').addEventListener('change', e=>{ if(e.target.closest('#exploreSearchForm')) return;
   const w=document.getElementById('discWhen');
   DISC.f={when:w.value, whenText:w.selectedOptions[0]?.text, nights:document.getElementById('discNights').value, radius:document.getElementById('discRadius').value};
   store('podavo.disc.filters', DISC.f); loadDisc();
@@ -5505,7 +5509,7 @@ function discFromText(){
   let changed=false;
   if(DISC.q.month){ const w=document.getElementById('discWhen'), o=[...w.options].find(o=>o.value.slice(0,7)===DISC.q.month && o.value.slice(11,18)===DISC.q.month); if(o && w.value!==o.value){ w.value=o.value; changed=true; } }
   if(DISC.q.nights!=null){ const n=document.getElementById('discNights'); if(n.value!==String(DISC.q.nights)){ n.value=String(DISC.q.nights); changed=true; } }
-  if(changed) document.getElementById('disc').dispatchEvent(new Event('change')); else renderDisc();
+  if(changed) document.getElementById('discNights').dispatchEvent(new Event('change', {bubbles:true})); else renderDisc();
 }
 document.getElementById('exploreSearch')?.addEventListener('input', ()=>{ if(DISC.mode!=='list') return; clearTimeout(discTyping); discTyping=setTimeout(discFromText,350); });
 document.getElementById('exploreSearchForm')?.addEventListener('submit', e=>{ if(DISC.mode!=='list') return; e.preventDefault(); e.stopImmediatePropagation(); clearTimeout(discTyping); discFromText(); }, true);
