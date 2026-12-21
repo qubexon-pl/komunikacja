@@ -2569,9 +2569,10 @@ async function main() {
     infra,
     aiAgents,
     cityAsk: createCityAsk({ llm: aiAgents.wrap(llm, "ask") }),
-    // Dojazd z lotniska: ten sam model co planowanie (Admin → AI), a bez niego wspólny agent Foundry, który odpowiada za
-    // całą aplikację (jak plan zwiedzania) - bez osobnego agenta dla tej funkcji.
-    transferAi: (() => { const geo = createGeocoder(); return createTransferAi({ llm: sharedModel(llm, aiAgents), locate: async (q) => { const r = await geo(q, { world: true }); const p = r?.places?.[0]?.points?.[0]; return Array.isArray(p) ? p : null; } }); })(),
+    // Dojazd z lotniska: ta sama droga do AI co „Zapytaj” i lista pakowania (karta „Zapytaj AI”: jej agent Foundry, model
+    // z Admin → AI albo wspólny agent). Wspólny agent to zwykle agent planu zwiedzania, który oczekuje narzędzi aplikacji,
+    // więc sam nie odpowiadał na prośbę o plan dojazdu (AI jest chwilowo niedostępne).
+    transferAi: (() => { const geo = createGeocoder(); return createTransferAi({ llm: aiAgents.wrap(llm, "ask"), locate: async (q) => { const r = await geo(q, { world: true }); const p = r?.places?.[0]?.points?.[0]; return Array.isArray(p) ? p : null; } }); })(),
     packingAi: createPackingAi({ llm: aiAgents.wrap(llm, "ask"), forecast: (() => { const weather = createTripWeather(); return (q) => weather.forecast(q); })() }),
     planAgent: createPlanAgent({
       llm: aiAgents.wrap(llm, "agent"),
