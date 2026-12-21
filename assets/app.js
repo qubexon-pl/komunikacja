@@ -3140,7 +3140,7 @@ function journeyLine(P, f, o, {only=''}={}){
     item('out','jl-leg',legIco(['plane']),`${f.placeholder?'Lot':airlineOf(f).name}${f.flightNumber?' '+f.flightNumber:''}`, f.departure?`${clock(f.departure)}${f.arrival?' – '+clock(f.arrival):''}`:'', stepsHtml(fs.filter(x=>x.icon==='plane-departure'))+(f.placeholder?'':`<button class="btn-ghost mt-2" type="button" data-flight="${esc(fareKey(f))}">Szczegóły lotu</button>`)),
     item('dest','jl-node',dot,f.toLabel,f.arrival?`przylot ${clock(f.arrival)}`:'', ''),
   ];
-  const xo=P.xferPick==='skip'?'skip':P.xferPick?airportOptions(P,f)?.options?.find(x=>x.id===P.xferPick):null;
+  const xo=P.xferPick==='skip'?'skip':pickedXferOpt(P,f);
   const xMode={rail:'train', metro:'train', tram:'train', bus:'bus', taxi:'car', ferry:'car'};
   if(xo==='skip') items.push(item('onward','jl-leg',legIco(['car']),'Odbiór z lotniska','ktoś odbiera', ''));
   else if(xo) items.push(item('onward','jl-leg',legIco([xMode[xo.kind]||'bus']),`Do centrum: ${xo.name||xo.line}`, [xo.minutes!=null?'ok. '+fmtDuration(xo.minutes):'', xo.fare?.pln!=null?`ok. ${xo.fare.pln} zł`:'', xo.departures?.length?`odjazdy ${xo.departures.slice(0,3).join(', ')}`:''].filter(Boolean).join(' · '),
@@ -3253,7 +3253,7 @@ function modeChips(modes){ const out=[]; for(const m of modes){ if(m && out[out.
 const planeChip=icon=>`<span class="leg-line" style="background:${MODE_COLOR.plane}"><i class="fa-solid fa-${icon}" aria-hidden="true"></i></span>`;
 function chosenXfer(P, f){
   if(P.xferPick==='skip') return 'skip';
-  return P.xferPick?airportOptions(P,f)?.options?.find(x=>x.id===P.xferPick)||null:null;
+  return pickedXferOpt(P,f);
 }
 const XFER_MODE={rail:'train', metro:'train', tram:'train', bus:'bus', taxi:'car', ferry:'car'};
 function journeyRow(P, f){
@@ -3617,7 +3617,9 @@ function applyRestore(P){
   const F=P.flights, outs=F.outbound?.length?F.outbound:F.options||[];
   if(outs.some(f=>fareKey(f)===R.out)){
     P.selOut=R.out; if(R.ret && (F.inbound||[]).some(f=>fareKey(f)===R.ret)) P.selRet=R.ret;
-    P.flightStep=R.xfer?4:3; P.accessWanted=R.access||null; P.xferPick=R.xfer||null; P.saved=R.tid||null; P.restore=null;
+    P.flightStep=R.xfer?4:3; P.accessWanted=R.access||null; P.xferPick=R.xfer||null; P.saved=R.tid||null;
+    if(P.xferPick==='ai'){ const A=FAV.items.find(x=>x.tid===R.tid)?.trip?.xferAi; P.xferAiOpt=A?.steps?.length?A:null; if(!P.xferAiOpt){ P.xferPick=null; P.flightStep=3; } }
+    P.restore=null;
   } else if(!ASK_NOTES[P.fetch]){ P.restore=null; P.restoreMissed=true; }
 }
 function tripFlights(P){
@@ -3904,7 +3906,7 @@ function stepInfo(P, f, n){
   if(!f) return '';
   if(n===1) return `${f.from} ${clockOf(f.departure)||''} · ${fmtDay(f.day)}${f.ret?` · powrót ${fmtDay(f.ret.day)} ${clockOf(f.ret.departure)||''}`:''}`;
   if(n===2){ const o=pickedAccess(P,f); return o?`${o.title.replace(/ \+ samolot$/,'')}${o.leave?` · wyjście ${fmtDay(dayOfTs(o.leave))} ${fmtClock(o.leave)}`:''}`:''; }
-  if(n===3){ if(P.xferPick==='skip') return 'odbiór z lotniska'; const o=P.xferPick&&airportOptions(P,f)?.options?.find(x=>x.id===P.xferPick); return o?`${o.name||o.line}${o.minutes!=null?` · ok. ${fmtDuration(o.minutes)}`:''}`:''; }
+  if(n===3){ if(P.xferPick==='skip') return 'odbiór z lotniska'; const o=pickedXferOpt(P,f); return o?`${o.name||o.line}${o.minutes!=null?` · ok. ${fmtDuration(o.minutes)}`:''}`:''; }
   if(n===4) return P.saved?'zapisano':`razem ${fareTotal(f)} zł + dojazdy`;
   return '';
 }
@@ -3918,6 +3920,65 @@ function csSteps(steps){ return PVT.journeyTimeline(PVT.stepsToEvents(steps, L2)
 function fareText(fr){
   if(!fr) return '<span class="cs-price none">cena: sprawdź u przewoźnika</span>';
   return `<span class="cs-price">${fr.pln!=null?`<b>${fr.pln===0?'bezpłatnie':'ok. '+fr.pln+' zł'}</b>`:''}<small>${esc(fr.text)}${fr.curated&&fr.checked?` · orientacyjnie, stan ${esc(fr.checked)}`:''}</small></span>`;
+}
+/* Planer, krok „Na miejscu”: plan AI dojazdu z lotniska do celu (ten sam endpoint i model co na stronie podróży,
+   POST /api/ai/transfer). Wybrany plan AI jest jednym z wyborów kroku (P.xferPick='ai', P.xferAiOpt) i trafia do
+   zapisanej podróży jak inne dojazdy (trip.xfer) razem z przystankami, biletami i wskazówkami (trip.xferAi). */
+const PXAI=new Map(); // `${kod}|${cel}` → {busy, err, wish, data}
+function planXaiTarget(P, f, d){
+  const t=d?.target, p=P.dest?.points?.[0], pt=Array.isArray(p)?{lat:p[0], lon:p[1]}:p;
+  const at=t?.lat!=null?t:pt?.lat!=null?{...pt, label:P.to||''}:null; if(!at) return null;
+  const centre=destIsAirport(P, f.to);
+  return {kind:'centre', name:centre?(XFER.get(f.to)?.city||''):(at.label||P.to||''), lat:at.lat, lon:at.lon, city:XFER.get(f.to)?.city||d?.city||''};
+}
+const planXaiKey=(f, target)=>`${f.to}|${target?`${(+target.lat).toFixed(3)},${(+target.lon).toFixed(3)}`:''}`;
+async function planXaiAsk(P, f, wish){
+  const d=airportOptions(P,f), target=planXaiTarget(P,f,d); if(!target) return;
+  const key=planXaiKey(f,target), A={...(PXAI.get(key)||{}), busy:true, err:'', wish:String(wish||'').trim()}; PXAI.set(key, A); runPlan(false);
+  const t=XFER.get(f.to), air=t?[t.airportLat,t.airportLon]:d?.airport?[d.airport.lat,d.airport.lon]:null;
+  try{
+    const r=await fetch('/api/ai/transfer',{method:'POST', credentials:'same-origin', headers:{'Content-Type':'application/json'}, body:JSON.stringify({
+      airport:{code:f.to, name:f.toLabel||'', city:t?.city||'', lat:air?.[0], lon:air?.[1]}, target, arrival:arrivalOf(f)?`${(f.arrival||'').slice(0,10)||f.day}T${arrivalOf(f)}`:'',
+      people:Math.max(1,P.people||1), wish:A.wish, lang:xpLang()})});
+    const b=await r.json().catch(()=>({})); if(!r.ok) throw new Error(b.error||L2('AI jest chwilowo niedostępne.','AI is unavailable right now.'));
+    PXAI.set(key, {...A, busy:false, data:b});
+  }catch(e){ PXAI.set(key, {...A, busy:false, err:e.message||L2('Brak połączenia.','No connection.')}); }
+  if(inPlan(P)) runPlan(false);
+}
+// Plan AI jako „opcja dojazdu” w tym samym kształcie co opcje z rozkładów (krok, oś, koszt, zapis podróży).
+function aiXferOpt(o){
+  if(!o?.steps?.length) return null;
+  const main=o.steps.find(s=>s.mode!=='walk')||o.steps[0], kind=XAI_MODE[main.mode]||'bus';
+  return {id:'ai', ai:true, name:o.title, kind, line:main.line||'', lines:[], minutes:o.maxMinutes??o.minMinutes??null, transfers:Math.max(0,o.steps.filter(s=>s.mode!=='walk').length-1),
+    fare:o.cost?{text:o.cost, pln:null}:null, board:{name:main.from||'', at:main.fromAt||null}, alight:main.to||'', departures:[], timetable:false,
+    steps:o.steps.map(s=>({kind:XAI_MODE[s.mode]||'bus', line:s.line||'', from:s.from||'', to:s.to||'', dep:'', arr:'', minutes:s.minutes||0}))};
+}
+// Wybrany dojazd w planerze: opcja z rozkładów, plan AI albo „ktoś mnie odbierze”.
+function pickedXferOpt(P, f){
+  if(!P.xferPick || P.xferPick==='skip') return null;
+  if(P.xferPick==='ai') return aiXferOpt(P.xferAiOpt);
+  return airportOptions(P,f)?.options?.find(x=>x.id===P.xferPick)||null;
+}
+function planXaiHtml(P, f, d){
+  if(!FAV.user || !AIP.ask) return '';
+  const target=planXaiTarget(P,f,d); if(!target) return '';
+  const A=PXAI.get(planXaiKey(f,target))||{}, D=A.data, chosen=P.xferPick==='ai'?P.xferAiOpt:null;
+  const head=`<div class="xai-top"><h5><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> ${esc(L2('Jak najlepiej dojechać - plan AI','The best way there - AI plan'))}</h5>
+    <p>${esc(destIsAirport(P,f.to)?L2(`Z lotniska ${f.to} do centrum.`,`From ${f.to} airport to the centre.`):L2(`Z lotniska ${f.to} do: ${target.name}.`,`From ${f.to} airport to ${target.name}.`))}</p></div>
+    <form class="xai-ask" data-pxai-form><label class="visually-hidden" for="pxaiWish">${esc(L2('Twoje życzenie','Your wish'))}</label><input id="pxaiWish" name="wish" maxlength="160" value="${esc(A.wish||'')}" placeholder="${esc(L2('np. najtaniej, z dużym bagażem, pociągiem','e.g. cheapest, with big luggage, by train'))}">
+    <button type="submit" class="btn-grad" ${A.busy?'disabled aria-busy="true"':''}><i class="fa-solid fa-${A.busy?'spinner fa-spin':'route'}" aria-hidden="true"></i> ${esc(A.busy?L2('AI planuje…','AI is planning…'):D?L2('Zaplanuj ponownie','Plan again'):L2('Zaplanuj z AI','Plan with AI'))}</button></form>`;
+  const step=s=>{ const [ic]=XMODE[XAI_MODE[s.mode]]||XMODE.bus;
+    return `<li class="xai-step"><span class="cs-mode ${esc(XAI_MODE[s.mode]||'bus')}"><i class="fa-solid fa-${ic}" aria-hidden="true"></i></span><div><b>${esc(s.from)} → ${esc(s.to)}</b>
+      <small>${[s.line?`<span class="xai-line">${esc(s.line)}</span>`:'', s.direction?esc(L2(`kierunek ${s.direction}`,`towards ${s.direction}`)):'', s.minutes!=null?esc(L2(`ok. ${s.minutes} min`,`about ${s.minutes} min`)):''].filter(Boolean).join(' · ')}</small>${s.howto?`<p>${esc(s.howto)}</p>`:''}</div></li>`; };
+  const card=(o,i)=>{ const on=!!chosen && chosen.title===o.title, range=o.minMinutes!=null?(o.maxMinutes&&o.maxMinutes!==o.minMinutes?`${o.minMinutes}–${o.maxMinutes} min`:`${o.minMinutes} min`):'';
+    return `<article class="xai-opt${on?' on':''}"><header><b>${i===0?`<span class="xai-best">${esc(L2('Polecane','Recommended'))}</span> `:''}${esc(o.title)}</b><small>${[range, o.cost].filter(Boolean).map(esc).join(' · ')}</small></header>
+      <ol class="xai-steps">${o.steps.map(step).join('')}</ol>
+      <div class="xai-acts"><button type="button" class="cs-pick ${on?'on':''}" data-pxai-pick="${i}" aria-pressed="${on}">${on?`<i class="fa-solid fa-circle-check" aria-hidden="true"></i> ${esc(L2('Wybrano','Chosen'))}`:`<i class="fa-regular fa-circle" aria-hidden="true"></i> ${esc(L2('Wybierz','Choose'))}`}</button></div></article>`; };
+  const list=(title, icon, items)=>items?.length?`<section class="xai-info"><h6><i class="fa-solid fa-${icon}" aria-hidden="true"></i> ${esc(title)}</h6><ul>${items.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></section>`:'';
+  const body=A.busy&&!D?`<ul class="xp-cards tr-skel" aria-busy="true">${'<li class="xp-card sk"><span></span><span></span></li>'.repeat(3)}</ul>`
+    :D?`${D.summary?`<p class="xai-sum">${esc(D.summary)}</p>`:''}${D.options.map(card).join('')}${list(L2('Bilety i płatność','Tickets and payment'),'ticket',D.tickets)}${list(L2('Wskazówki','Tips'),'lightbulb',D.tips)}<small class="ai-foot">${esc(L2('Plan AI z ogólnej wiedzy - sprawdź rozkład i ceny u przewoźnika przed podróżą.','AI plan from general knowledge - check timetables and prices with the operator before you travel.'))}</small>`
+    :chosen?`<p class="xai-sum">${esc(L2(`Wybrany: ${chosen.title}.`,`Chosen: ${chosen.title}.`))}</p>`:'';
+  return `<section class="xai" aria-label="${esc(L2('Plan AI dojazdu z lotniska','AI airport transfer plan'))}">${head}${A.err?`<p class="tr-msg err" role="alert">${esc(A.err)}</p>`:''}${body}</section>`;
 }
 function cityStep(f, P){
   const d=airportOptions(P,f), city=XFER.get(f.to)?.city||f.toLabel||f.to;
@@ -3968,7 +4029,7 @@ function cityStep(f, P){
     CITY.options=new Map(opts.map(o=>[o.id,o]));
   }
   if(d && !d.loading && (d.error || !d.options?.length)) body+=`<div class="cs-grid">${skipCard(P)}</div>`;
-  return `<div class="city-step">${head}${body}</div>`;
+  return `<div class="city-step">${head}${d&&!d.loading?planXaiHtml(P,f,d):''}${body}</div>`;
 }
 // Ktoś odbiera z lotniska: krok można pominąć, a plan i tak da się zapisać.
 function skipCard(P){
@@ -3978,7 +4039,7 @@ function skipCard(P){
 }
 // Na końcu planu: wybrany sposób dojazdu i dwa zapisy - w ulubionych (plan, jeszcze niepewny) albo jako moja podróż.
 function tripSaveBar(P, f, d){
-  const pick=P.xferPick, opt=pick&&pick!=='skip'?d?.options?.find(o=>o.id===pick):null;
+  const pick=P.xferPick, opt=pickedXferOpt(P,f);
   const chosen=pick==='skip'?'ktoś mnie odbierze z lotniska':opt?`${opt.name||((XMODE[opt.kind]||XMODE.bus)[1]+' '+opt.line)}${opt.minutes!=null?` · ok. ${fmtDuration(opt.minutes)}`:''}${opt.fare?.pln!=null?` · ok. ${opt.fare.pln} zł`:''}`:'';
   const saved=P.saved && FAV.items.find(x=>x.type==='trip' && x.tid===P.saved);
   const ready=!!chosen;
@@ -5979,7 +6040,7 @@ function openTrip(id, opts={}){ setTimeout(()=>(window.requestIdleCallback||setT
 // Jak podróż wyglądała w chwili zapisu: loty, dojazd na lotnisko, wybrany dojazd do centrum, cel i lotnisko docelowe.
 function tripSnapshot(P, f, o, d){
   const p=P.dest?.points?.[0], pt=Array.isArray(p)?{lat:p[0], lon:p[1]}:p, t=XFER.get(f.to);
-  const pick=P.xferPick, opt=pick&&pick!=='skip'?d?.options?.find(x=>x.id===pick):null;
+  const pick=P.xferPick, opt=pickedXferOpt(P,f);
   const r4=v=>Math.round(v*1e4)/1e4, ap=code=>{ const q=airportPoint(P,code)||(code===f.from&&f.airport?[f.airport.lat,f.airport.lon]:code===f.to&&t?[t.airportLat,t.airportLon]:null); return q&&q[0]!=null?[r4(q[0]),r4(q[1])]:null; };
   const stepsOf=list=>(list||[]).slice(0,14).map(s=>({icon:s.icon, text:s.text, sub:s.sub||'', ...(s.link?.href&&s.link.href.length<=300?{link:{href:s.link.href, label:s.link.label||'Mapy Google'}}:{})}));
   const home=P.origin?.points?.[0];
@@ -5995,7 +6056,10 @@ function tripSnapshot(P, f, o, d){
     dest:{label:P.to, lat:pt?.lat??null, lon:pt?.lon??null}, home:{label:P.from, lat:home?r4(home[0]):null, lon:home?r4(home[1]):null},
     airport:{code:f.to, city:t?.city||d?.city||'', zone:d?.zone||t?.zone||'', lat:t?.airportLat??d?.airport?.lat??null, lon:t?.airportLon??d?.airport?.lon??null},
     centre:d?.target?{label:d.target.label||'', lat:d.target.lat, lon:d.target.lon}:null,
-    xfer, people:Math.max(1,P.people||1), costs:tripCosts(P,f), weather:planWeatherPoints(P,f), savedAt:new Date().toISOString(),
+    xfer:xfer&&opt?.ai?{...xfer, ai:true, toHotel:false}:xfer,
+    ...(opt?.ai&&P.xferAiOpt?{xferAi:{title:P.xferAiOpt.title, minMinutes:P.xferAiOpt.minMinutes, maxMinutes:P.xferAiOpt.maxMinutes, cost:P.xferAiOpt.cost, steps:P.xferAiOpt.steps,
+      stops:P.xferAiOpt.steps.map(s=>({name:s.to, at:s.toAt||null, mode:s.mode})).slice(0,-1).filter(s=>s.at), tickets:P.xferAiOpt.tickets||[], tips:P.xferAiOpt.tips||[], at:P.xferAiOpt.at||null}}:{}),
+    people:Math.max(1,P.people||1), costs:tripCosts(P,f), weather:planWeatherPoints(P,f), savedAt:new Date().toISOString(),
   };
 }
 function saveMyTrip(P, status, title){
@@ -9790,6 +9854,7 @@ document.getElementById('planResults').addEventListener('change', e=>{
   STAY.holder.stayNights={...(STAY.holder.stayNights||{}), [nn.dataset.stayNights]:v}; rerenderStay();
 });
 document.getElementById('planResults').addEventListener('submit', async e=>{
+  const pxf=e.target.closest('[data-pxai-form]'); if(pxf){ e.preventDefault(); const P=stageOf(pxf), f=P&&flightChoice(P)?.out; if(f) planXaiAsk(P, f, pxf.wish.value); return; }
   const form=e.target.closest('[data-stay-form]'); if(!form) return;
   e.preventDefault();
   const s=staySlot(form.dataset.stayForm); if(!s) return;
@@ -10953,6 +11018,8 @@ document.getElementById('planResults').addEventListener('click', e=>{
   const cs=e.target.closest('[data-cs-sort]'); if(cs){ const P=stageOf(cs); P.csSort=cs.dataset.csSort; runPlan(false); return; }
   if(e.target.closest('[data-cs-retry]')){ for(const [k,v] of XOPT) if(v?.error||v?.note==='centre-unknown'||(v&&!v.loading&&!v.options?.length)) XOPT.delete(k); runPlan(false); return; }
   const cp=e.target.closest('[data-cs-pick]'); if(cp){ const P=stageOf(cp); P.xferPick=P.xferPick===cp.dataset.csPick?null:cp.dataset.csPick; P.saved=null; runPlan(false); return; }
+  const xpk=e.target.closest('[data-pxai-pick]'); if(xpk){ const P=stageOf(xpk), C=flightChoice(P), f=C?.out, d=f&&airportOptions(P,f), tg=f&&planXaiTarget(P,f,d), D=tg&&PXAI.get(planXaiKey(f,tg))?.data, o=D?.options?.[+xpk.dataset.pxaiPick];
+    if(!o) return; const same=P.xferPick==='ai'&&P.xferAiOpt?.title===o.title; P.xferPick=same?null:'ai'; P.xferAiOpt=same?null:{...o, tickets:D.tickets||[], tips:D.tips||[], at:D.at||null}; P.saved=null; runPlan(false); return; }
   const ts=e.target.closest('[data-trip-save]'); if(ts){ saveMyTrip(stageOf(ts), ts.dataset.tripSave, ts.closest('.cs-save')?.querySelector('[data-trip-title]')?.value); return; }
   const mn=e.target.closest('[data-multi-next]'); if(mn){
     const M=S.multi, P=S.plan?.stages[0]; if(!M||!P) return;
