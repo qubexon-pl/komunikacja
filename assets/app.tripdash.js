@@ -168,7 +168,9 @@
   const ST_IC={planned:'clock', scheduled:'clock', estimated:'wave-square', missing:'circle-exclamation', optional:'circle-minus', confirmed:'circle-check', done:'circle-check'};
   function timelineItemHtml(x){
     const tag=x.attrs?'button':'div';
-    return `<li class="tw-ti-item${x.soft?' soft':''}${x.status==='missing'?' gap':''}"><${tag} class="tw-tl-row"${x.attrs?` type="button" ${x.attrs}`:''}><span class="tw-tl-time">${esc(x.time||'')}</span><span class="tw-tl-mark tone-${esc(x.tone||'stay')}">${ic(x.icon||'circle')}</span><span class="tw-tl-tx"><b>${esc(x.title)}</b>${x.place?`<small>${esc(x.place)}</small>`:''}${x.statusText?`<span class="tw-st st-${esc(x.status||'planned')}">${ic(ST_IC[x.status]||'clock')} ${esc(x.statusText)}</span>`:''}</span>${x.attrs?ic('chevron-right','tw-chev'):''}</${tag}></li>`;
+    // x.quick: szybka akcja obok wiersza (np. „Zmień lot”) — osobny przycisk, nie w środku wiersza-przycisku.
+    const quick=x.quick?`<button type="button" class="tw-tl-quick" ${x.quick.attrs}>${ic(x.quick.icon||'pen')} <span>${esc(x.quick.label)}</span></button>`:'';
+    return `<li class="tw-ti-item${x.soft?' soft':''}${x.status==='missing'?' gap':''}${quick?' has-quick':''}"><${tag} class="tw-tl-row"${x.attrs?` type="button" ${x.attrs}`:''}><span class="tw-tl-time">${esc(x.time||'')}</span><span class="tw-tl-mark tone-${esc(x.tone||'stay')}">${ic(x.icon||'circle')}</span><span class="tw-tl-tx"><b>${esc(x.title)}</b>${x.place?`<small>${esc(x.place)}</small>`:''}${x.statusText?`<span class="tw-st st-${esc(x.status||'planned')}">${ic(ST_IC[x.status]||'clock')} ${esc(x.statusText)}</span>`:''}</span>${x.attrs?ic('chevron-right','tw-chev'):''}</${tag}>${quick}</li>`;
   }
   function timelineHtml(groups, t=PL, {fold=false, closed=null}={}){
     // fold: każdy dzień da się zwinąć (<details>); closed: dni zwinięte (zbiór kluczy dnia).
