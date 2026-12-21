@@ -114,6 +114,22 @@
     return parts.join('<i class="fa-solid fa-chevron-right tr-sep" aria-hidden="true"></i>');
   }
 
+  /* Krótko na karcie (bez rozwijania): gdzie wsiąść, gdzie się przesiąść, gdzie wysiąść i ile dalej pieszo do celu. */
+  const walkDist=(s,t)=>{ const m=Number.isFinite(s?.meters)?s.meters:Math.round((s?.minutes||0)*80); return m<1000?`${Math.max(10,Math.round(m/10)*10)} m`:`${(m/1000).toFixed(1).replace('.',t(',','.'))} km`; };
+  function routeBrief(steps, t=PL){
+    const list=(steps||[]).filter(Boolean), rides=list.filter(s=>s.kind!=='walk'); if(!rides.length) return '';
+    const first=list[0], last=list[list.length-1], out=[];
+    const li=(icon, html)=>`<li><i class="fa-solid fa-${icon}" aria-hidden="true"></i><span>${html}</span></li>`;
+    const lineTx=s=>`${s.line?`<b>${esc(s.line)}</b> `:''}${s.headsign?esc(t(`kier. ${s.headsign}`,`towards ${s.headsign}`)):''}`.trim();
+    if(first.kind==='walk' && first.minutes) out.push(li('person-walking', esc(t(`Najpierw ${first.minutes} min pieszo (${walkDist(first,t)}) do: ${first.to||rides[0].from}`,`First walk ${first.minutes} min (${walkDist(first,t)}) to ${first.to||rides[0].from}`))));
+    rides.forEach((r,k)=>{
+      out.push(li(k?'shuffle':'location-dot', `${esc(k?t('Przesiądź się na','Change at'):t('Wsiądź na','Board at'))} <b>${esc(r.from)}</b>${r.dep?` ${esc(t('o','at'))} ${esc(r.dep)}`:''}${lineTx(r)?` · ${lineTx(r)}`:''}`));
+      if(k===rides.length-1) out.push(li('flag-checkered', `${esc(t('Wysiądź na','Get off at'))} <b>${esc(r.to)}</b>${r.arr?` ${esc(t('o','at'))} ${esc(r.arr)}`:''}${r.stops?` · ${esc(t(`po ${r.stops} ${plural(r.stops,'przystanku','przystankach','przystankach')}`,`after ${r.stops} ${r.stops===1?'stop':'stops'}`))}`:''}`));
+    });
+    if(last.kind==='walk' && last.minutes) out.push(li('person-walking', esc(t(`Potem ${last.minutes} min pieszo (${walkDist(last,t)}) do celu`,`Then walk ${last.minutes} min (${walkDist(last,t)}) to the destination`))));
+    return `<ul class="tr-brief">${out.join('')}</ul>`;
+  }
+
   /* TransportRouteCard. Collapsed: times, duration, transfers, mode sequence, badges, real-time state.
      Expanded (native <details>, so it keeps working without script and with a keyboard): the timeline.
      The whole head selects the route (the card's one primary action); the rest are secondary. */
@@ -135,6 +151,7 @@
         <span class="tr-seq">${modeSequence(trip.steps)}</span>
         ${badges.length||tripStatus(trip,t)?`<span class="tr-badges">${badges.join('')}${statusBadge(tripStatus(trip,t),t)}</span>`:''}
       </button>
+      ${routeBrief(trip.steps,t)}
       <details class="tr-more" data-cp-more="${i}"${o.open?' open':''}><summary>${esc(t('Szczegóły trasy','Route details'))}</summary>${journeyTimeline(stepsToEvents(trip.steps,t),{t})}</details>
       <div class="tr-actions">${actions}</div>
     </article>`;
@@ -184,5 +201,5 @@
     return rows?`<ol class="ctx-deps">${rows}</ol>`:`<div class="empty-note">${esc(o.empty||t('Brak odjazdów w najbliższym czasie.','No departures soon.'))}</div>`;
   }
 
-  root.PVT={esc, MODES, clockGap, duration, transfersText, chip, legStatus, statusBadge, tripStatus, stepsToEvents, journeyTimeline, modeSequence, routeCard, mapSummary, freshness, departureRow, departureBoard};
+  root.PVT={routeBrief, esc, MODES, clockGap, duration, transfersText, chip, legStatus, statusBadge, tripStatus, stepsToEvents, journeyTimeline, modeSequence, routeCard, mapSummary, freshness, departureRow, departureBoard};
 })(typeof window!=='undefined'?window:globalThis);

@@ -96,6 +96,7 @@ function itinerary(it, zone) {
       live: !!l.realTime,
       delayMin: l.realTime && l.scheduledStartTime ? Math.round((Date.parse(l.startTime) - Date.parse(l.scheduledStartTime)) / 60000) : 0,
       ticketUrl: safeUrl(l.ticketUrls?.web) || safeUrl(l.agencyFareUrl) || null,
+      ...(kind === "walk" && Number.isFinite(l.distance) ? { meters: Math.round(l.distance) } : {}),
     };
   });
   const shape = legs.map((l) => {
