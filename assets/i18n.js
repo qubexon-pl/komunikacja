@@ -234,6 +234,8 @@
     'Wyszukiwarka noclegów w aplikacji czeka na klucz Booking.com. Szukaj na Booking.com przyciskiem obok i dodaj wybrany hotel ręcznie.':'In-app search for places to stay is waiting for a Booking.com key. Search on Booking.com with the button next to it and add the hotel you choose by hand.',
     'Wyszukiwarka noclegów jest chwilowo niedostępna.':'Search for places to stay is unavailable right now.',
   });
+  // Strona „O aplikacji”, instalacja aplikacji i „Moje zdjęcia” (dopisane przy przeglądzie wersji angielskiej).
+  Object.assign(EXACT,{"Moje zdjęcia":"My photos","rozkład":"timetable","), pozycje na żywo z":"), live positions from","rozkład i pozycje":"timetable and positions",", ceny biletów z":", ticket prices from","wyszukiwarki połączeń PKS Rzeszów":"the PKS Rzeszów journey planner","Ryanair (flight-tracker) i rozkład Wizz Air (timetableV2); ceny w złotych wg kursów":"Ryanair (flight-tracker) and the Wizz Air timetable (timetableV2); prices in złoty at the rates of","podkład Esri / © OpenStreetMap, trasy piesze":"Esri basemap / © OpenStreetMap, walking routes","podkład Esri / © OpenStreetMap, walking routes":"Esri basemap / © OpenStreetMap, walking routes",", wyszukiwanie ulic":", street search","(dane orientacyjne), stacje i tory:":"(approximate data), stations and tracks:","trasy":"routes",", cena paliwa: Ministerstwo Energii (cena maksymalna).":", fuel price: Ministry of Energy (maximum price).","Z przeglądarki":"From the browser","z powiadomieniami push":"with push notifications","Zainstaluj z przeglądarki":"Install from the browser","Instaluje podavo.voyage z Chrome jako aplikację na ekranie początkowym. Działają powiadomienia push (przypomnienia o podróży i alerty cenowe), aparat i lokalizacja. Nic nie trzeba pobierać.":"Installs podavo.voyage from Chrome as an app on the home screen. Push notifications (trip reminders and price alerts), the camera and location work. Nothing to download.","W Chrome stuknij menu":"In Chrome tap the menu","w prawym górnym rogu.":"in the top right corner.","(albo":"(or","Dodaj do ekranu głównego":"Add to Home screen","Otwórz Podavo z ekranu początkowego i włącz powiadomienia w":"Open Podavo from the home screen and turn on notifications in","Komunikatach":"Messages","Wersja z przeglądarki jest już zainstalowana na tym telefonie.":"The browser version is already installed on this phone.","Plik APK":"APK file","bez powiadomień push na razie":"no push notifications yet","Pobierz APK":"Download APK"});
   const PATTERNS=[
     [/^Krok (\d+) z (\d+)$/,'Step $1 of $2'],
     [/^Brak lotów (\S+)( z powrotem (\S+))?$/,(m,d,x,b)=>'No flights on '+d+(b?' returning '+b:'')],[/^(\d+) km · pokaż lotniska do (\d+) km$/,'$1 km · show airports up to $2 km'],[/^od (\d+) zł w obie strony$/,'from $1 zł return'],
@@ -305,6 +307,18 @@
 
   // The same texts come back on every re-render (and most are not in the dictionary), so answers are remembered:
   // without it every text node is tested against all the patterns (10c).
+  /* Kawałki po polsku zapisane w danych (np. pozycje kosztów zapisane z podróżą: „Powrót STN → KRK”, „(tam i z powrotem)”)
+     albo sklejone z kilku tekstów: gdy całe zdanie nie ma tłumaczenia, zamieniamy znane fragmenty. Tylko bezpieczne,
+     jednoznaczne frazy - reszta (nazwy miejsc, linii, lotnisk) zostaje bez zmian. */
+  const FRAGMENTS=[
+    [/^Wylot (?=\S+ → )/,'Out '],[/(^|, )Powrót (?=\S+ → )/g,'$1Return '],[/^Powrót$/,'Return'],
+    [/ \(tam i z powrotem\)/g,' (both ways)'],[/ i z powrotem\b/g,' and back'],[/^Lotnisko ↔ centrum/,'Airport ↔ centre'],
+    [/^Dojazd na lotnisko/,'To and from the airport'],[/\bcena najtańszego lotu dnia\b/g,'cheapest flight of the day'],
+    [/\brozkład u przewoźnika\b/g,'timetable from the operator'],[/ w dniu przylotu\b/g,' on arrival day'],[/\bWielka Brytania\b/g,'United Kingdom'],
+    [/\bOdbiór z lotniska\b/g,'Airport pickup'],[/\bSamochód \(paliwo\)/g,'Car (fuel)'],[/\bcena nieznana\b/g,'price unknown'],[/\bszacunek\b/g,'estimate'],
+    [/\bza cały pobyt\b/g,'for the whole stay'],[/\bbez parkingu\b/g,'without parking'],[/\bdo (\d+) osób w aucie\b/g,'up to $1 people per car'],
+  ];
+  const fragments=s=>FRAGMENTS.reduce((x,[re,to])=>x.replace(re,to), s);
   const memo=new Map();
   function lookup(s){
     if(Object.prototype.hasOwnProperty.call(EXACT,s)) return EXACT[s];
@@ -317,10 +331,14 @@
   // Czas podróży zostaje po polsku w środku przetłumaczonych zdań.
   const hours=s=>s.replace(/(\d+) godz\.(?= |$)/g,'$1 h');
   function translate(s){
-    const direct=lookup(s); if(direct!=null) return hours(direct);
+    // Wzór mógł przetłumaczyć tylko początek („Wylot …” → „Out …”); polskie fragmenty w reszcie też zamieniamy.
+    const direct=lookup(s); if(direct!=null) return hours(fragments(direct));
     const wrapped=s.match(/^((?:· )?[(„]*)(.*?)([)”.,:]*)$/s);
     if(wrapped && (wrapped[1]||wrapped[3])){ const inner=lookup(wrapped[2]); if(inner!=null) return wrapped[1]+hours(inner)+wrapped[3]; }
     if(s.includes(' · ')){ const parts=s.split(' · '), done=parts.map(p=>p.trim()?translate(p.trim()):p); if(done.some((p,i)=>p!==parts[i])) return done.join(' · '); }
+    // Lista sklejona przecinkami („Wylot KRK → STN · Ryanair, Powrót STN → KRK · Ryanair”): każda część osobno.
+    if(s.includes(', ')){ const parts=s.split(', '), done=parts.map(p=>p.trim()?translate(p.trim()):p); if(done.some((p,i)=>p!==parts[i])) return done.join(', '); }
+    const f=fragments(s); if(f!==s) return hours(f);
     return s;
   }
   function translateText(text){
