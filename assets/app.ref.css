@@ -191,3 +191,115 @@ button.tw-sc-body:hover{background:var(--rf-soft)}
 .tw-daycol{min-width:0}
 .tw-sc-body{box-sizing:border-box}
 .tw-head .wx-chip:empty,.tw-head .tw-wx:has(> :empty:only-child){display:none}
+
+/* ================================================================
+   Nagłówek strony (Planuj, Kierunki, Podróże, Alerty, Komunikacja, Moje zdjęcia) jak we wzorze:
+   zaokrąglona granatowa karta w obrębie treści, grafika strony po prawej (z łukiem), tytuł i jedna linia po lewej.
+   Pierwsza karta już nie wjeżdża na baner - stoi pod nim z odstępem 20 px.
+   ================================================================ */
+:root{ --rf-page-max:1120px; --rf-page-pad:clamp(16px,3.4vw,48px); }
+body:not(.pv-trip-dash) > .hero{
+  box-sizing:border-box; width:auto; max-width:calc(var(--rf-page-max) + 2 * var(--rf-page-pad)); margin:20px auto 0 !important; padding:0 var(--rf-page-pad) !important;
+  background:transparent !important; min-height:0 !important; display:block !important; overflow:visible; box-shadow:none}
+body:not(.pv-trip-dash) > .hero::after{display:none !important}
+body:not(.pv-trip-dash) > .hero::before{display:none !important}
+body:not(.pv-trip-dash) > .hero > .hero-inner{position:relative; overflow:hidden; isolation:isolate; max-width:none; margin:0; min-height:160px; box-sizing:border-box;
+  display:flex; align-items:center; justify-content:space-between; gap:16px; padding:26px 28px; border-radius:22px; background:var(--rf-navy)}
+body:not(.pv-trip-dash) > .hero > .hero-inner::before{content:""; position:absolute; z-index:-1; top:0; right:0; bottom:0; width:min(50%, calc(100% - 420px));
+  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 90 160' preserveAspectRatio='none'%3E%3Cpath d='M0 0H90C40 50 60 110 0 160Z' fill='%23173a70'/%3E%3C/svg%3E") left top / 90px 100% no-repeat,
+    var(--banner, url(/assets/onward/page-banners/search-results.svg)) right center / cover no-repeat, #2b5c9f}
+body:not(.pv-trip-dash) > .hero h1{margin:0 !important; font-size:2rem !important; line-height:1.2; font-weight:800; letter-spacing:-.6px; color:#fff}
+body:not(.pv-trip-dash) > .hero h1 span{color:inherit}
+body:not(.pv-trip-dash) > .hero #heroLead{display:block !important; margin:6px 0 0 !important; color:#fff !important; opacity:.92; font-size:.98rem; max-width:46ch}
+body:not(.pv-trip-dash) > .hero .hero-left{position:relative; z-index:1}
+body:not(.pv-trip-dash) > .hero .hero-right{position:relative; z-index:1}
+body:not(.pv-trip-dash) > .hero .kicker{display:none}
+/* Na planerze i na stronach z listą: bez nachodzenia pierwszej karty na baner */
+@media (min-width:1024px){
+  body main.shell > .search-box, body.explore-mode main.shell > #explore, body.mytrips-mode main.shell, body.fav-mode main.shell,
+  body:not([data-view="podroz"])[data-banner] main.shell{ margin-top:20px !important; }
+}
+body[data-view="podroz"]:not(.tt-mode) main.shell > .search-box{ margin-top:20px !important; }
+main.shell{ box-sizing:border-box; max-width:calc(var(--rf-page-max) + 2 * var(--rf-page-pad)) !important; margin-left:auto; margin-right:auto; padding-left:var(--rf-page-pad) !important; padding-right:var(--rf-page-pad) !important; }
+@media (max-width:639.98px){
+  body:not(.pv-trip-dash) > .hero{ margin-top:16px !important; }
+  body:not(.pv-trip-dash) > .hero > .hero-inner{ padding:20px; min-height:0; }
+  body:not(.pv-trip-dash) > .hero > .hero-inner::before{ display:none; }
+  body:not(.pv-trip-dash) > .hero h1{ font-size:1.7rem !important; }
+}
+/* Pogoda i odliczanie mapy zostają w nagłówku, ale nie zasłaniają grafiki: tylko na stronie z mapą pojazdów */
+body:not(.pv-trip-dash) > .hero .wx{ display:none !important; }
+
+/* ================================================================
+   Planuj (wzór pages/Planuj): karta wyszukiwania, „Więcej opcji”, Kontynuuj planowanie + Ostatnie wyszukiwania,
+   Loty z Twojej okolicy (jeden rząd do 5 kart, na telefonie przewijany w poziomie).
+   ================================================================ */
+body[data-view="podroz"] main.shell > .search-box{background:var(--rf-card); border:1px solid var(--rf-line); border-radius:var(--rf-r); padding:22px 24px; box-shadow:none}
+.search-box .trip-tabs{display:flex; flex-wrap:wrap; gap:8px; margin-bottom:16px}
+.search-box .trip-tab{min-height:44px; padding:0 18px; border:1px solid var(--rf-line); border-radius:99px; background:var(--rf-card); color:var(--rf-ink); font-weight:600; box-shadow:none}
+.search-box .trip-tab.on{background:var(--rf-soft); border-color:var(--rf-blue); color:var(--rf-navy)}
+.search-box .pl-people-field select{width:100%; min-height:44px; border:0; background:transparent; color:var(--rf-ink); font-weight:600}
+.trip-options{display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin-top:14px}
+.trip-options .trip-modes{display:flex; flex-wrap:wrap; gap:10px; flex:1 1 auto}
+.trip-options .mode-check{min-height:44px; padding:0 18px; border:1px solid var(--rf-line); border-radius:99px; background:var(--rf-card) !important; color:var(--rf-ink); font-weight:600}
+.pl-more{margin-left:auto; display:inline-flex; align-items:center; gap:8px; min-height:44px; padding:0 6px; border:0; background:none; color:var(--rf-blue); font-weight:700; cursor:pointer}
+.pl-more[aria-expanded="true"] i{transform:rotate(180deg)}
+.pl-more-n{display:inline-grid; place-items:center; min-width:22px; height:22px; padding:0 6px; border-radius:99px; background:var(--rf-blue); color:#fff; font-size:.78rem}
+.pl-more-n[hidden]{display:none}
+.pl-more-panel{display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:14px; margin-top:14px; padding:16px; border:1px solid var(--rf-line); border-radius:16px; background:var(--rf-card)}
+.pl-more-panel[hidden]{display:none}
+.pl-more-panel .pref-airport{display:contents}
+.pl-more-panel .pref-airport[hidden]{display:none}
+.pl-more-panel .pl-field{margin:0}
+.pl-more-panel select{width:100%; min-height:44px}
+.pl-more-act{grid-column:1/-1; display:flex; flex-wrap:wrap; gap:10px}
+.pl-more-act .btn-ghost{min-height:44px; border-radius:13px}
+#plDefaults{color:var(--rf-blue); border:1px solid #c9d6e8; font-weight:700}
+.pl-more :focus-visible,.pl-more-panel :focus-visible{outline:3px solid var(--rf-gold); outline-offset:2px}
+
+/* Planuj: karty pod formularzem */
+#planHome:not([hidden]){display:flex; flex-direction:column; gap:20px; margin-top:20px}
+.rf-card{background:var(--rf-card); border:1px solid var(--rf-line); border-radius:var(--rf-r); padding:22px 24px}
+.rf-head{display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px}
+.rf-h{margin:0; font-size:1.25rem; font-weight:800; color:var(--rf-ink)}
+.rf-more{display:inline-flex; align-items:center; gap:6px; min-height:44px; border:0; background:none; color:var(--rf-blue); font-weight:700; text-decoration:none; cursor:pointer}
+.rf-sub{margin:0 0 12px; color:var(--rf-muted)}
+.rf-foot{margin:12px 0 0; color:var(--rf-muted); font-size:.85rem}
+.rf-row{display:grid; gap:20px; align-items:start}
+@media (min-width:1024px){ .rf-row{grid-template-columns:minmax(0,1.45fr) minmax(0,1fr)} .rf-row.one{grid-template-columns:minmax(0,1fr)} }
+.rf-card .ph-list{list-style:none; margin:0; padding:0}
+.rf-card .ph-list li + li{border-top:1px solid #e6ecf5}
+.rf-card .ph-row{display:flex; align-items:center; gap:14px; width:100%; min-height:72px; padding:8px 0; border:0; background:none; color:var(--rf-ink); text-decoration:none; text-align:left}
+.rf-card .ph-row-art{width:60px; height:52px; flex:none; border-radius:12px; background:var(--rf-soft) center/cover no-repeat}
+.rf-card .ph-row-ic{width:28px; text-align:center; color:var(--rf-blue)}
+.rf-card .ph-row-tx{flex:1; min-width:0; display:flex; flex-direction:column}
+.rf-card .ph-row-tx b{font-weight:700}
+.rf-card .ph-row-tx small{color:var(--rf-muted)}
+.rf-card .ph-tag{border-radius:99px; padding:3px 11px; font-size:.82rem; font-weight:600; white-space:nowrap; background:var(--rf-soft); color:var(--rf-navy)}
+.rf-card .ph-tag.miss{background:var(--rf-warn-bg); color:var(--rf-warn-ink)}
+.rf-card .ph-tag.ok{background:var(--rf-ok-bg); color:var(--rf-ok-ink)}
+.rf-pills{display:flex; flex-wrap:wrap; gap:8px; margin:0 0 16px}
+.rf-pill{min-height:44px; padding:0 18px; border:1px solid var(--rf-line); border-radius:99px; background:var(--rf-card); color:var(--rf-ink); font-weight:600; cursor:pointer}
+.rf-pill.on{background:var(--rf-soft); border-color:var(--rf-blue); color:var(--rf-navy)}
+.rf-pill:focus-visible,.rf-more:focus-visible,.rf-card .ph-row:focus-visible,.rf-deal .ph-card-btn:focus-visible{outline:3px solid var(--rf-gold); outline-offset:2px}
+.rf-deals{list-style:none; margin:0; padding:0; display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:12px}
+@media (max-width:1023.98px){ .rf-deals{display:flex; overflow-x:auto; scroll-snap-type:x mandatory; padding-bottom:6px} .rf-deals .rf-deal{flex:0 0 min(70%,220px); scroll-snap-align:start} }
+.rf-deal .ph-card-btn{display:flex; flex-direction:column; width:100%; height:100%; padding:0; border:1px solid var(--rf-line); border-radius:16px; overflow:hidden; background:var(--rf-card); color:var(--rf-ink); text-align:left; cursor:pointer}
+.rf-deal .ph-art{display:grid; place-items:center; height:100px; background:var(--rf-soft) center/cover no-repeat; color:var(--rf-navy)}
+.rf-deal .ph-body{display:flex; flex-direction:column; gap:1px; padding:12px 14px 14px}
+.rf-deal .ph-city{font-weight:700}
+.rf-deal small{color:var(--rf-muted)}
+.rf-deal .ph-total{margin-top:6px; font-size:1.35rem; font-weight:800; letter-spacing:-.3px}
+.rf-deal .ph-parts{font-size:.8rem}
+body[data-view="podroz"] main.shell > .search-box{margin-left:0 !important; margin-right:0 !important; width:auto !important; max-width:none}
+#planHome .rf-head,#planHome .ph-list{border:0 !important; padding-bottom:0}
+#planHome .rf-head::after,#planHome .rf-head::before{display:none}
+@media (max-width:767.98px){
+  body[data-view="podroz"]:not(.tt-mode) main.shell > .search-box{margin-top:16px !important; padding:16px !important}
+  .search-box .trip-tab{padding:0 12px; font-size:.88rem}
+  #planHome{margin-top:16px; gap:16px}
+  .rf-card{padding:18px 16px}
+  .pl-more{margin-left:0}
+}
+body.pv-home-on[data-view="podroz"] #planResults:empty::before,body.pv-home-on[data-view="podroz"] #planResults:empty::after{display:none !important}
+body.pv-home-on[data-view="podroz"] #planResults:empty{padding:0 !important; margin:0 !important; border:0 !important}
