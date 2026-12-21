@@ -38,14 +38,16 @@ test("two steps: Miejsca do zwiedzania with Okolica and a Plan dni button (Zapyt
   assert.match(PVP.tabsHtml("plan", { planned: 2, dayTrip: true }, t), /data-xa-tab="attr"[\s\S]*data-xa-tab="plan"/, "a day trip keeps its tabs");
 });
 
-test("Discover: choose places (or all of them) into My places", () => {
+test("Discover: choose places into My places (secondary Wybierz, pick bar, distance from the stay)", () => {
   const { PVX } = load();
   const data = { attractions: [{ id: "Q1", title: "Wawel", kind: "castle" }, { id: "Q2", title: "Rynek", kind: "square" }] };
   const html = PVX.attrListHtml({ data, inPlan: new Set(["Q1"]), t, pick: true });
-  assert.match(html, /data-xp-addall[^>]*>[\s\S]*Wybierz wszystkie \(1\)/);
-  assert.match(html, /Wybrane/); assert.match(html, /> Wybierz</);
-  assert.doesNotMatch(PVX.attrListHtml({ data, t }), /data-xp-addall/);
-  assert.match(read("assets/app.js"), /if\(g\('\[data-xp-addall\]'\)/);
+  // Reorganization: no "Wybierz wszystkie"; "Wybierz" is a secondary button; distance from the stay when known.
+  assert.doesNotMatch(html, /data-xp-addall|Wybierz wszystkie/);
+  assert.match(html, /Wybrane/); assert.match(html, /class="xa-add pick" data-xp-add="Q2"[^>]*>[\s\S]*> Wybierz</);
+  const near = PVX.attrListHtml({ data: { centre: { lat: 50.06, lon: 19.94 }, attractions: [{ id: "Q3", title: "Kazimierz", kind: "area", lat: 50.05, lon: 19.94 }] }, t, pick: true, from: { lat: 50.06, lon: 19.94 } });
+  assert.match(near, /od noclegu/);
+  assert.match(read("assets/app.js"), /<div class="xa-pickbar" role="status"><span>\$\{esc\(L2\(`Wybrano \$\{plan\.places\.length\}`/);
 });
 
 test("a day is a journey: from where, then where to with the travel time; planned places are not offered again", () => {
@@ -225,7 +227,7 @@ test("Okolica: the most popular places are marked Obowiązkowe (5) and Polecane 
   assert.match(PVX.aiMoreHtml({ state: { list: [], busy: true }, ask: true, t }), /role="status"[\s\S]*Szukam kolejnych miejsc/);
   assert.equal(PVX.aiMoreHtml({ ask: true, t }), "", "nothing until asked");
   const app = read("assets/app.js");
-  assert.match(app, /:doc\?`\$\{PVX\.attrListHtml\(\{[^}]*badges:true\}\)\}\$\{PVX\.aiMoreHtml\(/);
+  assert.match(app, /\$\{PVX\.attrListHtml\(\{[^}]*badges:true, from:hotelPoint\(f\.trip\)\}\)\}\$\{PVX\.aiMoreHtml\(/);
   assert.doesNotMatch(app.slice(app.indexOf(":doc?`${PVX.attrListHtml"), app.indexOf(":doc?`${PVX.attrListHtml")+400), /discPanel|Więcej w okolicy/, "no Więcej w okolicy section");
   assert.match(app, /if\(doc && \(XP\.tab==='mine'\|\|XP\.tab==='ask'\)\) XP\.tab='attr';/);
   assert.match(app, /p\?\.name && !p\.id && !known\.has/, "only places that are not already on the list");

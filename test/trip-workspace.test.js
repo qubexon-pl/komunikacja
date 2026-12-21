@@ -68,14 +68,19 @@ test("header: back arrow, share icon and ⋯ menu instead of big buttons; status
   assert.doesNotMatch(h, /Moje podróże<\/a>/, "no big 'Moje podróże' button");
 });
 
-test("tabs: four trip views, one selected, keyboard-reachable tablist; unknown tab falls back to the overview", () => {
+test("tabs (reorganization): Przegląd, Plan, Budżet, Dokumenty i pakowanie, Wspomnienia from the first day; old tabs land in the new places", () => {
   const { PVW } = load();
-  const html = PVW.tabsHtml("journey", t);
-  assert.equal((html.match(/role="tab"/g) || []).length, 4);
-  for (const l of ["Przegląd", "Podróż", "Zwiedzanie", "Więcej"]) assert.match(html, new RegExp(l));
-  assert.match(html, /aria-selected="true" tabindex="0" class="on" data-dash-tab="journey"/);
+  const html = PVW.tabsHtml("plan", t);
+  assert.equal((html.match(/role="tab"/g) || []).length, 4, "no Wspomnienia before the trip");
+  for (const l of ["Przegląd", "Plan", "Budżet", "Dokumenty i pakowanie"]) assert.match(html, new RegExp(l));
+  assert.doesNotMatch(html, /Więcej|Zwiedzanie|>Podróż</);
+  assert.match(html, /aria-selected="true" tabindex="0" class="on" data-dash-tab="plan"/);
+  assert.equal((PVW.tabsHtml("overview", t, { memories: true }).match(/role="tab"/g) || []).length, 5);
   assert.equal(PVW.tabOf("bogus"), "overview");
-  assert.match(PVW.tabsHtml("overview", en), /Overview.*Journey.*Sightseeing.*More/s);
+  assert.equal(PVW.tabOf("journey"), "plan"); assert.equal(PVW.subOf("journey"), "days");
+  assert.equal(PVW.tabOf("sights"), "plan"); assert.equal(PVW.subOf("sights"), "places");
+  assert.equal(PVW.tabOf("more"), "overview");
+  assert.match(PVW.tabsHtml("overview", en, { memories: true }), /Overview.*Plan.*Budget.*Documents and packing.*Memories/s);
 });
 
 test("one primary action follows the stage and real progress", () => {

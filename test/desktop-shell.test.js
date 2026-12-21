@@ -106,15 +106,12 @@ test("Kierunki destination card shows the city's own picture", () => {
   assert.match(js, /<div class="ec-art\$\{artUrl\?' has-city':''\}"/);
 });
 
-test("trip overview: journey stages as buttons, main action beside the tabs from 768 px", () => {
-  const js = read("assets/app.js"), td = read("assets/app.tripdash.js"), css = read("assets/app.tripdash.css");
-  assert.match(js, /const jsum=mode==='plane'&&T\.out\?`<section class="tw-card tw-steps"/);
-  assert.match(js, /<\/h4>\$\{tripFlow\(T\)\}<div class="tw-jfoot">/);
-  assert.match(td, /<div class="tw-bar">\$\{tabsHtml\(tab, t\)\}\$\{primary\?`<button type="button" class="tw-primary tw-bar-primary" \$\{primary\.attrs\}>/);
-  assert.match(css, /\.tw\.is-overview \.tw-main > \.tw-slot:has\(> \.tw-primary\)\{display:none\}/);
-  assert.match(css, /\.tw-steps \.tp-point > :not\(i\):not\(small\):not\(b\)\{display:none\}/);
+test("trip overview (reorganization): vertical journey list, no main button before the trip", () => {
+  const js = read("assets/app.js"), td = read("assets/app.tripdash.js");
+  assert.match(js, /const route=PVW\.routeHtml\(sections, \{more:'data-dash-tab="plan" data-tw-sub="days"'\}, L2\);/);
+  assert.match(js, /const prim=tab==='overview'&&!pre\?PVW\.primaryAction/, "before the trip the only filled button is in Co zostało");
+  assert.match(td, /<div class="tw-bar">\$\{tabsHtml\(tab, t, \{memories\}\)\}\$\{primary\?/);
 });
-
 test("cards do not change their border colour on hover", () => {
   const app = read("assets/app.css"), dash = read("assets/app.dashboard.css"), td = read("assets/app.tripdash.css");
   assert.doesNotMatch(app, /\.fav-card:hover\{[^}]*border-color/);
@@ -212,24 +209,17 @@ test("phones keep the trip view tabs uncrowded: the New trip button shows from 7
   assert.match(shell, /@media \(max-width:767\.98px\)\{ \.mt-new\{ display:none !important; \} \}/);
 });
 
-test("trip overview: an At a glance card beside the tasks shows only what is known (desktop)", () => {
+test("trip overview (reorganization): one card per item on the right, no W skrócie or Narzędzia podróży", () => {
   const ctx = { root: {} };
-  vm.runInNewContext(read("assets/app.tripdash.js").replace(/\(function\s*\(root\)/, "(function(root)"), Object.assign(ctx, { window: ctx.root, globalThis: ctx.root }));
-  const PVW = ctx.root.PVW || ctx.PVW || ctx.window?.PVW;
-  assert.ok(PVW?.contextHtml, "PVW.contextHtml is exported");
-  assert.equal(PVW.contextHtml([{ icon: "wallet", label: "Budżet", html: "" }, null, false]), "", "no rows, no card");
-  const html = PVW.contextHtml([{ icon: "user-group", label: "Uczestnicy", html: "2 osoby", attrs: "data-tp-share" }, { icon: "cloud-sun", label: "Pogoda: <Rzym>", html: "<span class=\"wx-chip\"></span>" }]);
-  assert.match(html, /<button type="button" class="tw-ctx-row" data-tp-share>[\s\S]*Uczestnicy[\s\S]*2 osoby/);
-  assert.match(html, /<div class="tw-ctx-row">[\s\S]*Pogoda: &lt;Rzym&gt;/, "a row without an action is not a button; labels are escaped");
-  const app = read("assets/app.js");
-  assert.match(app, /cost&&\{icon:'wallet', label:L2\('Budżet','Budget'\)/, "budget only when the trip has costs");
-  assert.match(app, /alertOk&&\{icon:'bell'/);
-  assert.match(app, /tw-ctx-slot/);
-  const css = read("assets/app.tripdash.css");
-  assert.match(css, /\.tw-ctx-slot\{ display:none; \}\n@media \(min-width:1024px\)\{\s*\.tw-ctx-slot\{ display:block; \}/);
-  assert.match(css, /li:has\(\.wx-chip:empty\)\{ display:none; \}/, "no forecast, no weather row");
+  vm.runInNewContext(read("assets/app.tripdash.js"), Object.assign(ctx, { window: ctx.root, globalThis: ctx.root }));
+  const PVW = ctx.root.PVW;
+  const card = PVW.sideCardHtml({ icon: "bed", title: "Nocleg", value: "Hilton", sub: "13.01-15.01", attrs: 'data-tp-sheet="hotel"' });
+  assert.match(card, /^<button class="tw-card tw-sidecard tone-plain" type="button" data-tp-sheet="hotel">/);
+  assert.match(PVW.sideCardHtml({ icon: "user-group", title: "Uczestnicy", value: "1 osoba" }), /^<div class="tw-card tw-sidecard/, "no action, no button");
+  const app = read("assets/app.js"), ws = app.slice(app.indexOf("function twWorkspace("), app.indexOf("const TP_SHEETS="));
+  for (const t of ["'Nocleg','Stay'", "'Budżet','Budget'", "'Uczestnicy','Participants'", "'Alert cenowy','Price alert'"]) assert.ok(ws.includes(`title:L2(${t})`), t);
+  assert.doesNotMatch(ws, /PVW\.contextHtml|PVW\.toolsHtml/);
 });
-
 // Phase 4: journey timeline.
 function loadPVW() {
   const ctx = { root: {} };
