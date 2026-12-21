@@ -3080,7 +3080,7 @@ function openInfo(k){
    Np. KRK → STN lotem, Stansted Express do Liverpool Street, dalej metro pod hotel. Odcinek do hotelu liczy Transitous
    (/api/transit/plan) na godzinę po dojeździe do centrum; przy każdym przejeździe widać, gdzie wsiąść i gdzie wysiąść. */
 const JL_MAP=new Map();
-function planStayHotel(P){ const h=P?.stayHotels?.dest; return h&&h.lat!=null&&h.lon!=null&&Number.isFinite(+h.lat)&&Number.isFinite(+h.lon)?h:null; }
+function planStayHotel(P){ const h=P?stayHotel(P,'dest'):null; return h&&h.lat!=null&&h.lon!=null&&Number.isFinite(+h.lat)&&Number.isFinite(+h.lon)?h:null; }
 const isRide=s=>s&&s.kind!=='walk';
 // Gdzie kończy się dojazd z lotniska: ostatni punkt ostatniego przejazdu (stacja, na której wysiadasz), inaczej centrum.
 function xferEndPoint(xo, d){
@@ -3143,7 +3143,7 @@ function journeyLine(P, f, o, {only=''}={}){
   const xo=P.xferPick==='skip'?'skip':pickedXferOpt(P,f);
   const xMode={rail:'train', metro:'train', tram:'train', bus:'bus', taxi:'car', ferry:'car'};
   if(xo==='skip') items.push(item('onward','jl-leg',legIco(['car']),'Odbiór z lotniska','ktoś odbiera', ''));
-  else if(xo) items.push(item('onward','jl-leg',legIco([xMode[xo.kind]||'bus']),`Do centrum: ${xo.name||xo.line}`, [xo.minutes!=null?'ok. '+fmtDuration(xo.minutes):'', xo.fare?.pln!=null?`ok. ${xo.fare.pln} zł`:'', xo.departures?.length?`odjazdy ${xo.departures.slice(0,3).join(', ')}`:''].filter(Boolean).join(' · '),
+  else if(xo) items.push(item('onward','jl-leg',legIco([xMode[xo.kind]||'bus']),`${(X=>X.kind==='hotel'?L2('Do hotelu','To the hotel'):X.kind==='place'?`${L2('Do','To')} ${X.label}`:L2('Do centrum','To the centre'))(xferTargetOf(P))}: ${xo.name||xo.line}`, [xo.minutes!=null?'ok. '+fmtDuration(xo.minutes):'', xo.fare?.pln!=null?`ok. ${xo.fare.pln} zł`:'', xo.departures?.length?`odjazdy ${xo.departures.slice(0,3).join(', ')}`:''].filter(Boolean).join(' · '),
     (xo.board?.name?stepsHtml([step('location-dot',`Gdzie iść: ${xo.board.name}`, xo.alight?`wysiadasz: ${xo.alight}`:'')]):'')+(xo.steps?.length?stepsHtml(rideSteps(xo.steps))+csSteps(xo.steps):xo.fare?.text?`<p class="text-soft small">${esc(xo.fare.text)}</p>`:'')));
   else if(onwardStep.length) items.push(item('onward','jl-leg',legIco(['car']),`Do celu: ${P.to}`,`ok. ${fmtKm(f.fromAirportKm)}`, stepsHtml(onwardStep)));
   // Dalej do noclegu: metro, autobus albo pieszo - z miejscem, gdzie wsiąść i wysiąść; bez noclegu podpowiedź, by go dodać.
@@ -3160,7 +3160,10 @@ function journeyLine(P, f, o, {only=''}={}){
     const gPlaceUrl=`https://www.google.com/maps/search/?api=1&query=${(+h.lat).toFixed(6)},${(+h.lon).toFixed(6)}`;
     items.push(item('hotel','jl-node',dot,h.name,[`${L2('zameldowanie','check-in')} ${fmtDay(hl.checkin)}`, hl.door?L2('taksówką pod drzwi','by taxi to the door'):''].filter(Boolean).join(' · '),
       stepsHtml([step('hotel',h.name,h.address||'')])+`<a class="btn-ghost mt-2" href="${esc(gPlaceUrl)}" target="_blank" rel="noopener"><i class="fa-solid fa-location-dot" aria-hidden="true"></i> ${L2('Nocleg w Google Maps','Stay in Google Maps')}</a>`));
-  } else if(xo && xo!=='skip') items.push(item('to-hotel','jl-leg jl-soft',ico('bed'),L2('Do noclegu','To your stay'),L2('dodaj nocleg niżej - pokażemy, gdzie wsiąść i wysiąść','add your stay below to see where to get on and off'),''));
+  } else if(xo && xo!=='skip' && planStayHotel(P) && xferTargetOf(P).kind==='hotel'){
+    const h=planStayHotel(P), checkin=(f.arrival||'').slice(0,10)||f.day;
+    items.push(item('hotel','jl-node',dot,h.name,`${L2('zameldowanie','check-in')} ${fmtDay(checkin)}`, stepsHtml([step('hotel',h.name,h.address||'')])+`<a class="btn-ghost mt-2" href="${esc(`https://www.google.com/maps/search/?api=1&query=${(+h.lat).toFixed(6)},${(+h.lon).toFixed(6)}`)}" target="_blank" rel="noopener"><i class="fa-solid fa-location-dot" aria-hidden="true"></i> ${L2('Nocleg w Google Maps','Stay in Google Maps')}</a>`));
+  } else if(xo && xo!=='skip' && !planStayHotel(P)) items.push(item('to-hotel','jl-leg jl-soft',ico('bed'),L2('Do noclegu','To your stay'),L2('dodaj nocleg w kroku „Na miejscu” - pokażemy, gdzie wsiąść i wysiąść','add your stay in the “On arrival” step to see where to get on and off'),''));
   JL_MAP.set(key,{P,f,o,xo,hl,d});
   while(JL_MAP.size>40) JL_MAP.delete(JL_MAP.keys().next().value);
   if(f.ret){
@@ -3618,7 +3621,7 @@ function applyRestore(P){
   if(outs.some(f=>fareKey(f)===R.out)){
     P.selOut=R.out; if(R.ret && (F.inbound||[]).some(f=>fareKey(f)===R.ret)) P.selRet=R.ret;
     P.flightStep=R.xfer?5:3; P.accessWanted=R.access||null; P.xferPick=R.xfer||null; P.saved=R.tid||null;
-    if(R.xferTo) P.xferTo=R.xferTo; if(R.place?.lat!=null) P.xferPlace=R.place;
+    P.xferTo=R.xferTo||(R.xfer&&R.xfer!=='ai'&&R.xfer!=='skip'?'centre':P.xferTo); if(R.place?.lat!=null) P.xferPlace=R.place;
     if(P.xferPick==='ai'){ const A=FAV.items.find(x=>x.tid===R.tid)?.trip?.xferAi; P.xferAiOpt=A?.steps?.length?A:null; if(!P.xferAiOpt){ P.xferPick=null; P.flightStep=3; } }
     P.restore=null;
   } else if(!ASK_NOTES[P.fetch]){ P.restore=null; P.restoreMissed=true; }
@@ -3777,7 +3780,7 @@ function planSummaryCard(f, P){
   const points=[point('house','Wyjście',P.from,when(o?.leave)), point('plane-departure','Wylot',f.fromLabel,`${fmtDay(f.day)} ${clock(f.departure)}`), point('plane-arrival','Przylot',f.toLabel,arrivalOf(f)||'-')];
   const xo=chosenXfer(P,f);
   if(xo==='skip') points.push(point('car-side','Odbiór','ktoś odbiera z lotniska','z lotniska'));
-  else if(xo) points.push(point(XMODE[xo.kind]?.[0]||'bus','Do centrum',xo.name||xo.line,xo.minutes!=null?`ok. ${fmtDuration(xo.minutes)}`:'-'));
+  else if(xo) points.push(point(XMODE[xo.kind]?.[0]||'bus',(X=>X.kind==='hotel'?L2('Do hotelu','To the hotel'):X.kind==='place'?`${L2('Do','To')} ${X.label}`:L2('Do centrum','To the centre'))(xferTargetOf(P)),xo.name||xo.line,xo.minutes!=null?`ok. ${fmtDuration(xo.minutes)}`:'-'));
   if(f.ret) points.push(point('plane-departure','Powrót',f.ret.fromLabel,`${fmtDay(f.ret.day)} ${clock(f.ret.departure)}`), point('plane-arrival','Lądowanie',f.ret.toLabel,arrivalOf(f.ret)||'-'));
   // Linki do zakupu: jasno, że to strona zewnętrzna (przewoźnik albo Google Flights), a zakup jest tam, nie w aplikacji.
   const book=[f, f.ret].filter(x=>x?.bookingUrl).map((x,i)=>`<a class="btn-ghost fl-book" href="${esc(x.bookingUrl)}" target="_blank" rel="noopener"><i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i> ${x.airline==='RYANAIR'?'Kup bilet na ryanair.com':x.airline==='WIZZ'?'Kup bilet na wizzair.com':`Sprawdź w Google Flights (${esc(airlineOf(x).name)})`}${f.ret?(i?' (powrót)':' (wylot)'):''}</a>`).join('')
@@ -4157,7 +4160,6 @@ function tripSaveBar(P, f, d){
   const done=savedNote(P);
   return `<div class="cs-save">
     <div class="cs-choice"><i class="fa-solid fa-floppy-disk" aria-hidden="true"></i> Zapisz plan w ulubionych albo jako swoją podróż.</div>
-    ${stayLineHtml(P)}
     ${tripTitleField(P)}
     <div class="cs-save-btns">
       <button type="button" class="btn-ghost" data-trip-save="planned" ${ready?'':'disabled'}><i class="fa-regular fa-bookmark" aria-hidden="true"></i> Zapisz w ulubionych</button>
