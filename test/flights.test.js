@@ -631,3 +631,17 @@ test("Rzeszów to London: every airport within the radius is asked about, and st
   assert.equal(result.options.length, 1);
   assert.deepEqual(new Set(result.unchecked), new Set(["RZE", "KRK", "KTW", "LUZ"]));
 });
+
+test("two price writes at the same time keep both: a Ryanair refresh during a Wizz Air fill is not lost", async () => {
+  let saved = [];
+  const store = createFlightStore({ database: { readFares: async () => saved, replaceFares: async (rows) => { await new Promise((r) => setTimeout(r, 30)); saved = rows; }, readNetwork: async () => null, saveNetwork: async () => {} }, now: () => new Date("2026-12-21T10:00:00Z") });
+  const row = (airline, from, to, departure, price) => ({ airline, from, to, day: departure.slice(0, 10), departure, price, currency: "PLN", pricePln: price, priceType: "exact", source: `${airline.toLowerCase()}.api.time`, collectedAt: "2026-12-21T09:59:00Z" });
+  await Promise.all([
+    store.mergeRows([row("WIZZ", "KTW", "FCO", "2027-01-10T12:30", 219)], { departures: true }),
+    store.mergeRows([row("RYANAIR", "KRK", "STN", "2027-01-10T16:05", 402)], { departures: true }),
+  ]);
+  const keys = saved.map((f) => `${f.airline}|${f.from}|${f.to}|${f.pricePln}`).sort();
+  assert.deepEqual(keys, ["RYANAIR|KRK|STN|402", "WIZZ|KTW|FCO|219"], "the second write starts from the first one's result");
+  const o = store.cheapest({ from: "KRK", to: "STN", day: "2027-01-10" });
+  assert.equal(o.pricePln, 402, "the new price is what the app reads");
+});

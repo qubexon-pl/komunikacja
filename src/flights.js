@@ -335,6 +335,11 @@ function destinationAirports(dest) {
 
 function createFlightStore({ database, file = process.env.FLIGHT_FARES_FILE || "", readFile = readFareFile, statFile = lastChange, now = () => new Date(), checkIntervalMs = CHECK_INTERVAL_MS }) {
   let fares = [];
+  // Writes to the stored fares go one after another. Each write builds the new list from the current one and then
+  // rewrites the table (seconds); two writes at once (a Ryanair "Odśwież cenę" during a Wizz Air fill) both started from
+  // the same old list and the one finishing last threw the other's new prices away — "stored 1", old price on screen.
+  let writing = Promise.resolve();
+  const serial = (job) => { const done = writing.then(job, job); writing = done.catch(() => {}); return done; };
   let lastModified = 0;
   let timer = null;
   let network = { airports: [], routes: [], updatedAt: null };
@@ -378,7 +383,8 @@ function createFlightStore({ database, file = process.env.FLIGHT_FARES_FILE || "
   // departures: replace only the same departures of a day (the price of one chosen flight), not the whole day.
   // clear: days the airline answered for and had no flight on ({airline, from, to, day}); what is stored for them goes.
   // drop: single departures the airline no longer sells ({airline, from, to, day, departure}); their stored price goes.
-  async function mergeRows(rows, { departures = false, clear = [], drop = [] } = {}) {
+  function mergeRows(rows, options) { return serial(() => mergeNow(rows, options)); }
+  async function mergeNow(rows, { departures = false, clear = [], drop = [] } = {}) {
     const incoming = inWindow(rows, today());
     const gone = new Set(clear.map((c) => `${c.airline}|${c.from}|${c.to}|${c.day}`));
     const unsold = new Set(drop.map((d) => `${d.airline}|${d.from}|${d.to}|${d.day}|${d.departure}`));
@@ -396,7 +402,8 @@ function createFlightStore({ database, file = process.env.FLIGHT_FARES_FILE || "
     return { received: rows.length, stored: incoming.length, removed: dropped };
   }
 
-  async function load() {
+  function load() { return serial(loadNow); } // a reload must not land on top of a write that just finished
+  async function loadNow() {
     const saved = await database.readNetwork?.();
     if (saved) useNetwork(saved);
     fares = (await database.readFares(today())).map(normalizeFare).filter(Boolean);
@@ -443,7 +450,8 @@ function createFlightStore({ database, file = process.env.FLIGHT_FARES_FILE || "
     return [...accepted.filter((fare) => !keptGroups.has(groupOf(fare))), ...kept];
   }
 
-  async function importRows(rows) {
+  function importRows(rows) { return serial(() => importNow(rows)); }
+  async function importNow(rows) {
     const fromSource = inWindow(rows, today());
     if (!fromSource.length) return { received: rows.length, stored: 0 }; // an empty run must not wipe the flights we already have
     const accepted = keepImported(fromSource);
