@@ -872,6 +872,19 @@ async function serveWalk(res, url, walkDistances) {
   }
 }
 
+// A file's version: its size and modification time, the same pair as its ETag.
+const fileVersion = (stats) => `${stats.size.toString(36)}-${Math.round(stats.mtimeMs).toString(36)}`;
+const ASSET_REF = /\b(src|href)="(\/assets\/[^"?#]+\.(?:js|css))"/g;
+/** The page with ?v=<version> on each of its own scripts and styles. A few dozen stat calls per page load, so an edited
+ *  file gets a new address at once (also under `npm run dev`). */
+function versionedPage(filePath, root) {
+  const raw = fs.readFileSync(filePath, "utf8");
+  const body = Buffer.from(raw.replace(ASSET_REF, (all, attr, ref) => {
+    try { return `${attr}="${ref}?v=${fileVersion(fs.statSync(path.resolve(root, `.${ref}`)))}"`; } catch { return all; }
+  }));
+  return { body, hash: crypto.createHash("sha1").update(body).digest("base64url").slice(0, 20) };
+}
+
 function serveStatic(res, pathname, root, search = "") {
   if (Object.hasOwn(OLD_PAGES, pathname)) {
     res.writeHead(301, { Location: OLD_PAGES[pathname] + (search || "") });
@@ -916,9 +929,14 @@ function serveStatic(res, pathname, root, search = "") {
       json(res, 404, { error: "Not found." });
       return;
     }
-    // The browser keeps the file and only asks whether it changed (304), so reloads are quick but edits show at once.
-    const etag = `W/"${stats.size.toString(36)}-${Math.round(stats.mtimeMs).toString(36)}"`;
     const ext = path.extname(filePath);
+    // Pages name each script and style with its version (?v=…), so the browser keeps those files for good and opens
+    // the app without asking the server about each of them first (≈50 requests on every start before).
+    const page = ext === ".html" ? versionedPage(filePath, root) : null;
+    // The browser keeps the file and only asks whether it changed (304), so reloads are quick but edits show at once.
+    const etag = page ? `W/"${page.hash}"` : `W/"${fileVersion(stats)}"`;
+    // A versioned script or style (?v= equal to the file's current version) never changes under that address.
+    const versioned = pathname.startsWith("/assets/") && new URLSearchParams(search).get("v") === fileVersion(stats);
     const base = {
       "Content-Type": MIME_TYPES.get(ext) || "application/octet-stream",
       "X-Content-Type-Options": "nosniff",
@@ -926,7 +944,7 @@ function serveStatic(res, pathname, root, search = "") {
       // nobody else may frame it.
       ...(frameAncestors().length ? { "Content-Security-Policy": `frame-ancestors 'self' ${frameAncestors().join(" ")}` } : { "X-Frame-Options": "DENY" }),
       "Referrer-Policy": "strict-origin-when-cross-origin",
-      "Cache-Control": "no-cache",
+      "Cache-Control": versioned ? "public, max-age=31536000, immutable" : "no-cache",
       ETag: etag,
       // "/" is the welcome page or the app depending on the sign-in cookie.
       Vary: pathname === "/" || isWelcomePage ? "Accept-Encoding, Cookie" : "Accept-Encoding",
@@ -935,6 +953,18 @@ function serveStatic(res, pathname, root, search = "") {
     if (res.req?.headers?.["if-none-match"] === etag) {
       res.writeHead(304, base);
       res.end();
+      return;
+    }
+    if (page) {
+      const send = (body, encoded) => { res.writeHead(200, { ...base, ...(encoded ? { "Content-Encoding": "gzip" } : {}), "Content-Length": body.length }); res.end(body); };
+      if (!acceptsGzip(res.req)) { send(page.body, false); return; }
+      const cached = gzipCache.get(filePath);
+      if (cached && cached.etag === etag) { send(cached.body, true); return; }
+      zlib.gzip(page.body, { level: 9 }, (zipError, body) => {
+        if (zipError) { json(res, 500, { error: "Unable to serve the requested file." }); return; }
+        gzipCache.set(filePath, { etag, body });
+        send(body, true);
+      });
       return;
     }
     const gzip = COMPRESSIBLE.has(ext) && stats.size > 1024 && acceptsGzip(res.req);
