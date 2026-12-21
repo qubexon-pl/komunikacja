@@ -19,13 +19,16 @@ const SCHEMA = {
       items: {
         type: "object",
         additionalProperties: false,
-        required: ["id", "name", "why", "lat", "lon"],
+        required: ["id", "name", "why", "lat", "lon", "day", "minutes", "tip"],
         properties: {
           id: { type: "string", description: "The id of the attraction from the given list, copied exactly; empty when it is not on the list" },
           name: { type: "string", description: "The name of the place as on a map" },
           why: { type: "string", description: "One short sentence" },
           lat: { type: ["number", "null"], description: "Latitude (WGS84) of the place when you know it reliably, otherwise null" },
           lon: { type: ["number", "null"], description: "Longitude (WGS84) of the place when you know it reliably, otherwise null" },
+          day: { type: "string", description: "The trip day you suggest for it, copied exactly from tripDaysPlan (YYYY-MM-DD), best near what is already planned that day; empty when no day fits or no days are given" },
+          minutes: { type: ["integer", "null"], description: "About how long to spend there, in minutes; null when unknown" },
+          tip: { type: "string", description: "One short practical suggestion: best time of day, what to combine it with, or how to get there; may be empty" },
         },
       },
     },
@@ -37,7 +40,9 @@ The user message is JSON: the question, the earlier questions and answers of thi
 - Prefer the given data; add general knowledge when it helps, and say plainly when you are not sure (opening hours and prices change: tell them to check).
 - When you recommend places, list them in "places"; for an attraction from the given list copy its id exactly, otherwise leave id empty.
 - Distances you mention must come from the given data or be clearly approximate. Never invent addresses or phone numbers.
-- Stay on travel, the city, its history, culture, food, transport and practical matters. Politely decline anything else.`;
+- Stay on travel, the city, its history, culture, food, transport and practical matters. Politely decline anything else.
+- This is a short chat: keep the earlier questions and answers in mind and answer follow-ups ("and how do I get there?") without repeating yourself.
+- When the traveller asks about one particular place or area (for example "is Notting Hill worth seeing?"), tell a bit about it in 3-5 sentences (what it is, what to see there, how long it takes, the best time), put it in "places" with a suggested day from tripDaysPlan (prefer a day whose planned places are nearby) and minutes, and end the answer with one short question whether to add it to the plan, naming the suggested day. Skip that question when the place is already in the plan; say so instead.`;
 
 const text = (v, max) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, max) : "");
 // Coordinates only when both are real numbers in range (the app also checks they are near the chosen point).
@@ -64,10 +69,16 @@ function createCityAsk({ llm, now = Date.now } = {}) {
       .map((p) => ({ name: text(p?.name, 120), note: text(p?.note, 200) || undefined, kmFromPrevious: Number.isFinite(p?.km) ? p.km : undefined }))
       .filter((p) => p.name);
     const history = (Array.isArray(body.history) ? body.history : []).slice(-4).map((h) => ({ q: text(h?.q, 500), a: text(h?.a, 1500) })).filter((h) => h.q && h.a);
+    // The trip's days with what is already planned on each (names only), so the model can suggest a day for a place.
+    const days = (Array.isArray(body.days) ? body.days : []).slice(0, 21)
+      .map((d) => ({ date: text(d?.date, 10), planned: (Array.isArray(d?.planned) ? d.planned : []).slice(0, 12).map((n) => text(n, 80)).filter(Boolean) }))
+      .filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d.date));
+    const dayOk = new Set(days.map((d) => d.date));
     const context = {
       question, city, earlier: history,
       cityAbout: text(body.about, 1200) || undefined,
       tripDays: [text(body.day, 10), text(body.back, 10)].filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)),
+      tripDaysPlan: days.length ? days : undefined,
       explorationPlan: plan, totalKm: Number.isFinite(body.totalKm) ? body.totalKm : undefined,
       attractions,
     };
@@ -81,7 +92,9 @@ function createCityAsk({ llm, now = Date.now } = {}) {
     }
     const known = new Set(attractions.map((a) => a.id));
     const places = (Array.isArray(raw?.places) ? raw.places : []).slice(0, 6)
-      .map((p) => ({ id: known.has(p?.id) ? p.id : "", name: text(p?.name, 120), why: text(p?.why, 240), ...coords(p) }))
+      .map((p) => ({ id: known.has(p?.id) ? p.id : "", name: text(p?.name, 120), why: text(p?.why, 240), ...coords(p),
+        ...(dayOk.has(p?.day) ? { day: p.day } : {}), ...(Number.isInteger(p?.minutes) && p.minutes >= 10 && p.minutes <= 600 ? { minutes: p.minutes } : {}),
+        ...(text(p?.tip, 200) ? { tip: text(p.tip, 200) } : {}) }))
       .filter((p) => p.name);
     const answer = String(raw?.answer || "").trim().slice(0, 4000);
     if (!answer) throw bad("AI nie odpowiedziało. Spróbuj ponownie.", 502);

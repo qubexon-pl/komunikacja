@@ -62,7 +62,7 @@ test("W okolicy: nothing before Szukaj, Zapytaj AI, and Google Maps / Ustaw jako
 
 test("AI places carry GPS (kept only near the chosen point); no city transport → on foot and by taxi instead of an error", () => {
   const { SCHEMA } = require("../src/city-ask");
-  assert.deepEqual(SCHEMA.properties.places.items.required, ["id", "name", "why", "lat", "lon"]);
+  assert.deepEqual(SCHEMA.properties.places.items.required, ["id", "name", "why", "lat", "lon", "day", "minutes", "tip"]);
   const app = read("assets/app.js");
   assert.match(app, /const reach=Math\.max\(TRN\.radius\*3, 15\)\*1000, near=/);
   assert.match(app, /trSetDest\(f,c,p\.lat!=null\?\{name:p\.name, lat:p\.lat, lon:p\.lon\}:\{name:p\.name\}\)/);

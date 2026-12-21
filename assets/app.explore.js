@@ -347,11 +347,19 @@
         <div class="xa-addform-btns"><button type="button" class="btn-grad" data-xp-sugg-use="replace"><i class="fa-solid fa-check" aria-hidden="true"></i> ${esc(n?t('Zastąp mój plan','Replace my plan'):t('Użyj tej trasy','Use this route'))}</button>${n?`<button type="button" class="btn-ghost" data-xp-sugg-use="append">${esc(t('Dopisz do planu','Add to my plan'))}</button>`:''}</div>`
       :`<div class="empty-note">${esc(t('Brak atrakcji z położeniem, które zmieszczą się w tym czasie.','No attractions with a map position fit in this time.'))}</div>`}</section>`;
   }
-  function askHtml({thread=[], busy=false, err='', byId=new Map(), inPlan=new Set(), edit=true, t=PL, city=''}={}){
-    const ex=[t('Co warto zobaczyć tu w jeden dzień?',`What to see in ${city||'the city'} in one day?`), t('Gdzie zjeść coś lokalnego blisko mojej trasy?','Where to eat local food near my route?'), t('Czy moja trasa ma sensowną kolejność?','Is my route in a sensible order?')];
+  /* Rozmowa z Pod.AI: pytanie, odpowiedź i przy polecanych miejscach sugestia (dzień, czas na miejscu, wskazówka) z „Dodaj
+     na <dzień>” i „Do Moich miejsc”. planNames: nazwy miejsc już w planie (małymi literami); dayLabel: dzień → etykieta. */
+  function askHtml({thread=[], busy=false, err='', byId=new Map(), inPlan=new Set(), edit=true, t=PL, city='', planNames=new Set(), dayLabel=null}={}){
+    const ex=[t('Co warto zobaczyć tu w jeden dzień?',`What to see in ${city||'the city'} in one day?`), t('Czy warto zobaczyć Notting Hill?','Is Notting Hill worth seeing?').replace('Notting Hill', city&&/lond/i.test(city)?'Notting Hill':t('stare miasto','the old town')), t('Gdzie zjeść coś lokalnego blisko mojej trasy?','Where to eat local food near my route?')];
+    const fmtM=m=>m<60?`${m} min`:`${Math.floor(m/60)} ${t('godz.','h')}${m%60?` ${m%60} min`:''}`;
+    const placeLi=(p,hi,pi)=>{ const a=p.id&&byId.get(p.id), name=a?.title||p.name, inp=(a&&inPlan.has(a.id))||planNames.has(String(name).toLowerCase());
+      const sugg=[p.day&&dayLabel?dayLabel(p.day):'', p.minutes?t(`ok. ${fmtM(p.minutes)}`,`about ${fmtM(p.minutes)}`):'', p.tip||''].filter(Boolean).join(' · ');
+      const acts=!edit?'':inp?`<span class="xp-in"><i class="fa-solid fa-check" aria-hidden="true"></i> ${esc(t('W planie','In the plan'))}</span>`
+        :p.day&&dayLabel?`<span class="xp-sugg-acts"><button type="button" class="btn-grad" data-xp-ask-add="${hi}:${pi}:${esc(p.day)}"><i class="fa-solid fa-plus" aria-hidden="true"></i> ${esc(t(`Dodaj na ${dayLabel(p.day)}`,`Add to ${dayLabel(p.day)}`))}</button><button type="button" class="btn-ghost" data-xp-ask-add="${hi}:${pi}:">${esc(t('Do Moich miejsc','To My places'))}</button></span>`
+        :`<button type="button" class="btn-ghost" data-xp-ask-add="${hi}:${pi}:"><i class="fa-solid fa-plus" aria-hidden="true"></i> ${esc(t('Dodaj do planu','Add to the plan'))}</button>`;
+      return `<li><span><b>${esc(name)}</b>${p.why?` <small>${esc(p.why)}</small>`:''}${sugg?`<small class="xp-sugg-when"><i class="fa-regular fa-lightbulb" aria-hidden="true"></i> ${esc(t('Sugestia','Suggestion'))}: ${esc(sugg)}</small>`:''}</span>${acts}</li>`; };
     const turns=thread.map((h,hi)=>`<div class="xp-turn"><p class="xp-q"><i class="fa-regular fa-user" aria-hidden="true"></i> ${esc(h.q)}</p><div class="xp-a">${String(h.a||'').split(/\n{2,}/).map(p=>`<p>${esc(p).replace(/\n/g,'<br>')}</p>`).join('')}
-      ${(h.places||[]).length?`<ul class="xp-sugg">${h.places.map((p,pi)=>{ const a=p.id&&byId.get(p.id), inp=a&&inPlan.has(a.id);
-        return `<li><span><b>${esc(a?.title||p.name)}</b>${p.why?` <small>${esc(p.why)}</small>`:''}</span>${edit?(inp?`<span class="xp-in"><i class="fa-solid fa-check" aria-hidden="true"></i> ${esc(t('W trasie','In route'))}</span>`:`<button type="button" class="btn-ghost" data-xp-ask-add="${hi}:${pi}"><i class="fa-solid fa-plus" aria-hidden="true"></i> ${esc(t('Do trasy','Add'))}</button>`):''}</li>`; }).join('')}</ul>`:''}</div></div>`).join('');
+      ${(h.places||[]).length?`<ul class="xp-sugg">${h.places.map((p,pi)=>placeLi(p,hi,pi)).join('')}</ul>`:''}</div></div>`).join('');
     return `<div class="xa-ask">
       ${turns}${busy?`<div class="empty-note" role="status">${esc(t('Myślę nad odpowiedzią…','Thinking…'))}</div>`:''}${err?`<div class="empty-note ai-err" role="alert">${esc(err)}</div>`:''}
       ${!thread.length&&!busy?`<div class="xp-ex">${ex.map(q=>`<button type="button" class="near-cat" data-xp-ask-ex="${esc(q)}">${esc(q)}</button>`).join('')}</div>`:''}
