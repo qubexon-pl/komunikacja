@@ -244,3 +244,22 @@ button.tw-sc-body:hover{background:var(--rf-soft)}
 .tw-runbtn{display:inline-flex; align-items:center; gap:8px; min-height:44px; margin:8px 0 4px 12px; padding:0 16px; border:0; border-radius:999px; background:var(--rf-blue,#1f6fd6); color:#fff; font-weight:800; cursor:pointer}
 .tw-runbtn:focus-visible{outline:3px solid var(--rf-gold); outline-offset:2px}
 @media (max-width:599.98px){ .tw-runbtn{margin-left:4px} }
+/* Karta połączenia: gdzie wsiąść, przesiąść się, wysiąść i ile dalej pieszo - widać bez rozwijania */
+.tr-brief{list-style:none; margin:0; padding:4px 16px 10px; display:grid; gap:6px; font-size:.88rem; color:var(--rf-ink,#14213d)}
+.tr-brief li{display:flex; gap:8px; align-items:flex-start} .tr-brief li>i{width:18px; flex:none; margin-top:3px; color:var(--rf-blue,#1f6fd6)}
+/* Propozycje AI: dotknięcie pokazuje cały opis */
+.xa-airow [data-xa-aiopen]{cursor:pointer}
+.xa-airow.open .xa-tx small{display:block; -webkit-line-clamp:unset; overflow:visible}
+.xa-airow [data-xa-aiopen]:focus-visible{outline:2px solid var(--rf-blue,#1f6fd6); outline-offset:2px; border-radius:10px}
+/* Zwiedzanie w podróży (Plan → Miejsca, dzień): więcej oddechu. Bez podwójnej ramki na telefonie, przyklejony pasek
+   dni z odstępem i cieniem (nie nachodzi na przyciski dnia), większe odstępy między przyciskami i sekcjami. */
+.xa-dayplan:has(.ds-days){padding-bottom:10px; box-shadow:0 8px 12px -12px rgba(20,33,61,.35)}
+.tw-sightsws .ds-tools{gap:10px; margin-top:12px}
+.tw-sightsws .xp-dayhead{margin-top:8px}
+.tw-sightsws .xa-panel>*+*{margin-top:12px}
+@media (max-width:599.98px){
+  .tw-sightsws{padding:16px 14px}
+  .tw-sightsws > .tp-city{border:0; background:none; padding:0}
+  .xa-dayplan:has(.ds-days){margin:0 -14px; padding:6px 14px 10px}
+  .tw-sightsws .ds-tool{min-height:48px}
+}

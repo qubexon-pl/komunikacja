@@ -4211,7 +4211,10 @@ function cityPanel(){
     const sv=e.target.closest('[data-cp-save]'); if(sv){ saveLocalTrip(+sv.dataset.cpSave); return; }
     if(e.target.closest('[data-cp-save-walk]')){ saveLocalTrip('walk'); return; }
     const it=e.target.closest('[data-cp-trip]'); if(it){ selectCityTrip(+it.dataset.cpTrip); return; }
-    const sh=e.target.closest('[data-cp-show]'); if(sh){ selectCityTrip(+sh.dataset.cpShow); setCityMap(true); return; }
+    const sh=e.target.closest('[data-cp-show]'); if(sh){ selectCityTrip(+sh.dataset.cpShow); setCityMap(true);
+      // W oknie podróży mapa stoi nad listą połączeń: przewijamy do niej, żeby było widać trasę.
+      if(!CITY.el.classList.contains('map-full')) setTimeout(()=>CITY.el.querySelector('.cp-map')?.scrollIntoView({behavior:'smooth', block:'start'}),80);
+      return; }
     const dt=e.target.closest('[data-cp-detail]'); if(dt){ openCityTripDetails(+dt.dataset.cpDetail); return; }
     if(e.target.closest('[data-cp-map-close]')){ setCityMap(false); return; }
     if(e.target.closest('[data-cp-here]')){ cityHere(); return; }
@@ -4238,6 +4241,8 @@ function setCityMap(on){
   b.querySelector('span').textContent=on?L2('Ukryj mapę','Hide map'):L2('Pokaż mapę','Show map');
   if(!on){ setCityStatus(''); return; }
   setTimeout(()=>{ if(!CITY.map) return; CITY.map.invalidateSize(); if(CITY.route) CITY.map.fitBounds(CITY.route.getBounds(),{padding:[30,30], maxZoom:16}); loadVehicles(true); },0);
+  // W wysuwanym oknie (Transport i okolica) rozmiar mapy ustala się dopiero po animacji: drugi pomiar, inaczej szare kafelki.
+  setTimeout(()=>{ if(!CITY.map || CITY.el?.classList.contains('map-hidden')) return; CITY.map.invalidateSize(); if(CITY.route) CITY.map.fitBounds(CITY.route.getBounds(),{padding:[30,30], maxZoom:16}); },400);
 }
 // Pełnoekranowa mapa zajmuje dokładnie miejsce między górnym a dolnym paskiem (ich wysokość zależy od telefonu i aplikacji).
 function fitCityMapToBars(){
@@ -10220,6 +10225,10 @@ PEOPLE_EL.addEventListener('submit', async e=>{
     .catch(()=>{ msg.textContent=L2('Brak połączenia.','No connection.'); msg.className='tp-invite-msg err'; })
     .finally(()=>{ btn.disabled=false; });
 }, true);
+// Propozycja AI na liście miejsc: dotknięcie pokazuje cały opis (i chowa go z powrotem), bez przerysowania listy.
+function xaAiToggle(el){ const li=el.closest('.xa-airow'); if(!li) return; const on=!li.classList.contains('open'); li.classList.toggle('open', on); el.setAttribute('aria-expanded', String(on)); }
+document.addEventListener('click', e=>{ const el=e.target.closest?.('[data-xa-aiopen]'); if(el) xaAiToggle(el); });
+document.addEventListener('keydown', e=>{ if((e.key==='Enter'||e.key===' ') && e.target.matches?.('[data-xa-aiopen]')){ e.preventDefault(); xaAiToggle(e.target); } });
 document.getElementById('tripPage').addEventListener('click', e=>{
   const ae=e.target.closest('[data-alert-edit]'); if(ae){ editAlert(ae.dataset.alertEdit); return; }
   const f=findTrip(TRIPV.id); if(!f) return;
