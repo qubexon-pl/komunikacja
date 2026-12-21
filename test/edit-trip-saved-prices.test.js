@@ -39,9 +39,13 @@ test("another day is not touched and is not treated as the saved day", () => {
 
 test("no automatic airline calls while editing; manual buttons end the lock", () => {
   assert.match(app, /if\(P\.restore\?\.tid && !P\.keepSaved\) P\.keepSaved=\{tid:P\.restore\.tid/);
-  assert.match(app, /if\(force\) P\.keepSaved=null; else if\(P\.keepSaved\) return;/, "day strip fills only on Aktualizuj");
+  assert.match(app, /if\(force\) P\.keepSaved=null; else if\(P\.keepSaved \|\| S\.editing\?\.tid\) return;/, "day strip fills only on Aktualizuj");
   assert.match(app, /data-ask-airlines\]'\); if\(ask\)\{ const P=stageOf\(ask\); if\(P\) P\.keepSaved=null; askAirlines\(P\);/);
   assert.match(app, /async function updateFare\(P, f\)\{\n  if\(P\) P\.keepSaved=null;/);
   assert.match(app, /async function wizzTimePrice\(P, f\)\{\n  if\(P\) P\.keepSaved=null;/);
   assert.match(app, /Ceny z chwili zapisu podróży\. Aktualne ceny pobierzesz przyciskiem obok\./);
+  // Also trips saved without flight keys: edit mode never asks the airlines on its own.
+  assert.match(app, /else if\(S\.editing\?\.tid && !document\.body\.classList\.contains\('guest'\)\)\{ P\.asked=true; P\.fetch='saved'; \}\n    else if\(!document\.body\.classList\.contains\('guest'\)\)\{ askAirlines\(P\); return; \}/);
+  assert.match(app, /else if\(P\.keepSaved \|\| S\.editing\?\.tid\) return;/);
+  assert.match(app, /W trybie edycji nie pytamy przewoźników sami\./);
 });

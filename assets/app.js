@@ -3804,6 +3804,7 @@ function flightNote(P){
   const o=F.outside; if(o){ const need=RADIUS_STEPS.find(r=>r>=o.km)||600; opts.push(`<button type="button" class="fl-none-opt" data-radius="${need}"><small>Dalsze lotnisko</small><b>${esc(o.city)} (${esc(o.code)})</b><span>${o.km} km · pokaż lotniska do ${need} km</span></button>`); }
   // Żadne lotnisko celu nie ma lotu bezpośredniego z lotnisk w promieniu: najbliższe lotniska, które mają.
   if(!(F.destAirports||[]).some(a=>a.served)) for(const a of (F.alternatives||[]).slice(0,3)) opts.push(altDestButton(a));
+  if(S.editing?.tid && P.fetch==='saved' && !document.body.classList.contains('guest') && !F.options?.length) return `<div class="fl-none"><i class="fa-solid fa-database" aria-hidden="true"></i><div class="fl-none-body"><b>${esc(L2(`Brak zapisanych cen lotów na ${fmtDay(date)}`,`No saved flight prices for ${fmtDay(date)}`))}</b><span>${esc(L2('W trybie edycji nie pytamy przewoźników sami. Pobierz aktualne ceny, gdy chcesz.','While editing we do not ask the airlines on our own. Get current prices when you want.'))}</span><div class="fl-none-opts"><button type="button" class="btn-grad" data-ask-airlines><i class="fa-solid fa-rotate" aria-hidden="true"></i> ${esc(L2('Sprawdź aktualne ceny','Check current prices'))}</button></div></div></div>`;
   return `<div class="fl-none"><i class="fa-solid fa-calendar-xmark" aria-hidden="true"></i><div class="fl-none-body"><b>Brak lotów ${fmtDay(date)}${P.round?` z powrotem ${fmtDay(P.round.back)}`:''}</b><span>${opts.length?(next&&P.scanned?'Pierwszy lot na tej trasie:':'Wybierz inny dzień:'):P.scanned?'W ciągu roku nie ma lotów do tego celu z lotnisk w pobliżu. Spróbuj większego promienia lotnisk.':'Nie znamy jeszcze lotów do tego celu z lotnisk w pobliżu. Wybierz inny dzień albo większy promień lotnisk.'}</span>${opts.length?`<div class="fl-none-opts">${opts.join('')}</div>`:''}</div></div>`;
 }
 function bestText(best, P, R){
@@ -4732,7 +4733,7 @@ async function fillStrip(strip, at=null, force=false){
   if(!strip || document.body.classList.contains('guest')) return;
   const kind=strip.dataset.strip==='back'?'back':'plan', box=strip.querySelector('.ds-days'), P=S.plan?.stages.find(x=>wantsFlights(x) && x.flights);
   if(!P || STRIPFILL[kind] || ASK_NOTES[P.fetch]) return;
-  if(force) P.keepSaved=null; else if(P.keepSaved) return; // edycja zapisanej podróży: ceny tylko po „Aktualizuj”
+  if(force) P.keepSaved=null; else if(P.keepSaved || S.editing?.tid) return; // edycja zapisanej podróży: ceny tylko po „Aktualizuj”
   const dir=kind==='back'?'back':'out', shown=visibleDays(box, at);
   // Przy przewijaniu tylko dni bez zapisanej ceny, o które przewoźnicy nie odpowiedzieli w ostatnich 12 godzinach.
   const missing=(force?shown:shown.filter(b=>b.dataset.priced==='0' && !dayChecked(dir,P,b.dataset.day,EMPTY_AGAIN_MS))).map(b=>b.dataset.day);
@@ -4896,6 +4897,8 @@ async function loadTripFlights(P){
     else if(P.flights.options.length && dayChecked('out',P,P.date||ymdOf(0)) && (!P.round?.back || dayChecked('back',P,P.round.back))){ P.asked=true; P.fetch='saved'; }
     // Dzień, o który przewoźnicy już odpowiedzieli (np. „brak lotów”) w ostatnich 30 minutach: nie pytamy znowu.
     else if(dayChecked('out',P,P.date||ymdOf(0)) && (!P.round?.back || dayChecked('back',P,P.round.back))){ P.asked=true; P.fetch='fresh'; }
+    // Tryb edycji zapisanej podróży: nigdy nie pytamy przewoźników sami - tylko po kliknięciu „Sprawdź aktualne ceny”.
+    else if(S.editing?.tid && !document.body.classList.contains('guest')){ P.asked=true; P.fetch='saved'; }
     else if(!document.body.classList.contains('guest')){ askAirlines(P); return; }
     else if(!P.flights.options.length){ P.asked=true; P.fetch='login'; }
   }
