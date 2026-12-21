@@ -108,7 +108,7 @@ test("Planuj: warm places need ≥ 18 °C and < 50% rain; deal subtitle lists th
   assert.deepEqual(PVH.warm({ destinations: [d("FCO", 15, 68, "KRK"), d("MLA", 19, 60, "KRK"), d("PFO", 21, 20, "KRK")] }).map((x) => x.code), ["PFO"]);
   assert.equal(PVH.warm({ destinations: [d("FCO", 15, 68, "KRK")] }).length, 0);
   const html = PVH.home({ near: { destinations: [d("STN", 5, 80, "KSC"), d("LTN", 6, 80, "KRK")], originAirports: [{ code: "RZE" }, { code: "LUZ" }, { code: "KRK" }] } }, {});
-  assert.match(html, /Najtańsze zapisane loty z lotnisk: KSC, KRK\./);
+  assert.match(html, /Loty z: KSC, KRK\./);
   assert.doesNotMatch(html, /RZE|LUZ/);
 });
 

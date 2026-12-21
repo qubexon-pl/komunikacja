@@ -1078,6 +1078,7 @@ function updateBanner(){
   const b=PAGE_BANNER[sub] || (view==='ztm'?'city-buses':view==='pks'?'suburban-buses':view==='kolej'?'trains':S.plan?'search-results':'');
   const was=document.body.dataset.banner||'';
   if(b) document.body.dataset.banner=b; else delete document.body.dataset.banner;
+  if(typeof placeTimeField==='function') try{ placeTimeField(); }catch(e){}
   // Planer: po wyszukaniu nagłówek „Wyniki wyszukiwania”, po wyczyszczeniu wraca „Zaplanuj podróż”.
   if(view==='podroz' && !sub && (b==='search-results')!==(was==='search-results')){
     const V=VIEWS.podroz, results=b==='search-results';
@@ -5332,7 +5333,8 @@ document.getElementById('explore').addEventListener('change', e=>{
    searches kept on this device. Fetched only on desktop, once per home location; a section without data is hidden. */
 // var: navCounts() and setSubpage() can run before this part of the file has, and then simply skip the sections.
 var HOME={near:null, weekend:null, key:'', seq:0};
-var HOME_MQ=matchMedia('(min-width:1024px)');
+// Planuj: Kontynuuj planowanie, Ostatnie wyszukiwania i Loty z Twojej okolicy także na telefonie (karty lotów przewijane w poziomie).
+var HOME_MQ=matchMedia('(min-width:0px)');
 var RECENT_KEY='podavo.recentSearches';
 function recentSearches(){ const l=store(RECENT_KEY); return Array.isArray(l)?l.filter(x=>x&&x.from&&x.to).slice(0,6):[]; }
 function rememberSearch(r){
@@ -5346,9 +5348,11 @@ function homeTrips(){
     const fl=savedFlight(f)||groundDates(f), end=fl?.back||fl?.day;
     if(end && end<today) continue;
     const inDays=fl?.day?Math.round((Date.parse(fl.day)-Date.parse(today))/86400000):null;
-    out.push({title:f.title||L2(`Podróż do ${f.to}`,`Trip to ${f.to}`), to:f.to||'', day:fl?.day||'', back:fl?.back||'', booked:f.status==='booked', tid:f.status==='booked'||f.shared?tidOf(f):'', inDays});
+    // Pierwszy brak z tej samej gotowości co karta w Moich podróżach („Brakuje: dokumenty”), albo „Gotowe”.
+    let R=null; try{ R=mtVM(f).readiness; }catch(e){}
+    out.push({title:f.title||L2(`Podróż do ${f.to}`,`Trip to ${f.to}`), to:f.to||'', day:fl?.day||'', back:fl?.back||'', booked:f.status==='booked', tid:f.status==='booked'||f.shared?tidOf(f):'', inDays, missing:R?.top?String(R.top.label).toLowerCase():'', ready:!!R?.done});
   }
-  return out.sort((a,b)=>(a.day||'9999').localeCompare(b.day||'9999')).slice(0,4);
+  return out.sort((a,b)=>(a.day||'9999').localeCompare(b.day||'9999')).slice(0,3);
 }
 async function loadPlanHome(){
   const home=exploreHome(), origin=`${(+home[0]).toFixed(2)},${(+home[1]).toFixed(2)}`, today=ymdOf(0), key=`${origin}|${today}`;
@@ -5369,7 +5373,7 @@ function renderPlanHome(){
   if(!on){ el.hidden=true; document.body.classList.remove('pv-home-on'); return; }
   loadPlanHome();
   let trips=[]; try{ trips=homeTrips(); }catch(e){} // saved trips load later in the file
-  const html=PVH.home({near:HOME.near, weekend:HOME.weekend, trips, recent:recentSearches()}, {t:L2, art:name=>globalThis.PVCA?.url(name)||''});
+  const html=PVH.home({near:HOME.near, weekend:HOME.weekend, trips, recent:recentSearches()}, {t:L2, art:name=>globalThis.PVCA?.url(name)||'', filter:HOME.filter});
   if(el.innerHTML!==html) el.innerHTML=html;
   el.hidden=!html; document.body.classList.toggle('pv-home-on', !!html);
 }
@@ -5389,6 +5393,10 @@ document.getElementById('planHome')?.addEventListener('click', e=>{
     return;
   }
   if(e.target.closest('[data-home-clear]')){ store(RECENT_KEY, []); renderPlanHome(); return; }
+  const hf=e.target.closest('[data-home-filter]'); if(hf){ HOME.filter=hf.dataset.homeFilter; renderPlanHome(); return; }
+  // „Wszystkie kierunki” otwiera Kierunki; Weekend ustawia tam pobyt 2 noce (Kierunki nie mają filtra pogody).
+  const ad=e.target.closest('[data-home-all-dest]'); if(ad){ e.preventDefault(); goPage('podroz','kierunki'); if(ad.dataset.homeAllDest==='weekend'){ const n=document.getElementById('discNights'); if(n && n.value!=='2'){ n.value='2'; n.dispatchEvent(new Event('change', {bubbles:true})); } } return; }
+  const at=e.target.closest('[data-home-all-trips]'); if(at){ e.preventDefault(); goPage('podroz','moje'); return; }
   const t=e.target.closest('[data-trip-open]'); if(t){ e.preventDefault(); openTrip(t.dataset.tripOpen); }
 });
 document.getElementById('explore').addEventListener('click', e=>{
@@ -10642,6 +10650,31 @@ document.getElementById('plModes').addEventListener('change', ()=>{
   runPlan(false);
 });
 document.getElementById('plPrefer').addEventListener('change', e=>{ store('rzbus.plan.prefer', e.target.value); if(S.plan) document.getElementById('planForm').requestSubmit(); });
+/* Planuj, „Więcej opcji” (wzór pages/Planuj): godzina odjazdu, preferowane lotnisko, promień lotnisk i reset są
+   schowane pod przyciskiem; licznik przy nim mówi, ile z nich różni się od domyślnych. Komunikacja miejska (ten sam
+   formularz) ma godzinę w formularzu jak dotąd. */
+function placeTimeField(){
+  const f=document.getElementById('plTimeField'), slot=document.getElementById('plTimeSlot'), form=document.getElementById('planForm'); if(!f||!slot||!form) return;
+  if(S.agency==='podroz'){ if(f.parentElement!==slot) slot.appendChild(f); }
+  else if(f.parentElement!==form){ form.insertBefore(f, form.querySelector('.pl-people-field')||form.querySelector('.pl-go')); }
+}
+function moreOptionsCount(){
+  const n=(plTime.value||plWhen.value!=='dep'?1:0)+(document.getElementById('plPrefer')?.value?1:0)+((document.getElementById('plRadius')?.value||'300')!=='300'?1:0);
+  const b=document.getElementById('plMoreN'); if(b){ b.hidden=!n; b.textContent=String(n); b.setAttribute('aria-label', L2(`zmienione: ${n}`,`changed: ${n}`)); }
+  return n;
+}
+document.getElementById('plMore')?.addEventListener('click', e=>{
+  const p=document.getElementById('plMorePanel'), open=p.hidden; p.hidden=!open; e.currentTarget.setAttribute('aria-expanded', String(open));
+});
+document.getElementById('plDefaults')?.addEventListener('click', ()=>{
+  plTime.value=''; plWhen.value='dep';
+  const pr=document.getElementById('plPrefer'), rd=document.getElementById('plRadius');
+  if(pr && pr.value){ pr.value=''; pr.dispatchEvent(new Event('change', {bubbles:true})); }
+  if(rd && rd.value!=='300'){ rd.value='300'; rd.dispatchEvent(new Event('change', {bubbles:true})); }
+  moreOptionsCount();
+});
+for(const id of ['plTime','plWhen','plPrefer','plRadius']) document.getElementById(id)?.addEventListener('change', moreOptionsCount);
+placeTimeField(); moreOptionsCount();
 document.getElementById('plRadius').addEventListener('change', e=>{ store('rzbus.plan.radius', e.target.value); if(S.plan) document.getElementById('planForm').requestSubmit(); });
 // Linie lotnicze sprzedają bilety mniej więcej rok naprzód i tak daleko da się zaplanować podróż.
 const PLAN_DAYS_AHEAD=366, RAIL_DAYS_AHEAD=90;

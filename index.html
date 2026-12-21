@@ -145,7 +145,6 @@
       <button type="button" class="trip-tab" data-round="1" aria-pressed="false">W obie strony</button>
       <button type="button" class="trip-tab" data-trip-kind="multi" aria-pressed="false"><i class="fa-solid fa-route" aria-hidden="true"></i> Wiele miejsc</button>
       <input type="checkbox" id="plRound" hidden>
-      <button type="button" class="btn-ghost pl-reset" id="plReset" title="Wyczyść wyszukiwanie i zacznij od nowa"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Resetuj</button>
     </div>
     <div class="multi-form only-podroz" id="multiForm" hidden>
       <div class="mf-start pl-field"><label for="mfFrom"><i class="oi oi-pin" aria-hidden="true"></i> Start</label><div class="pl-inp"><input id="mfFrom" placeholder="Skąd zaczynasz podróż" autocomplete="off"></div></div>
@@ -163,7 +162,8 @@
       <div class="pl-field pl-time one-way-date"><label for="plDate"><i class="oi oi-calendar" aria-hidden="true"></i> Data wyjazdu</label><div class="pl-inp"><input id="plDate" type="date"></div></div>
       <div class="pl-field pl-time pl-range trip-return-fields" hidden><label for="plRange"><i class="oi oi-calendar" aria-hidden="true"></i> Termin podróży</label><div class="pl-inp"><button type="button" id="plRange" class="pl-range-btn" aria-haspopup="dialog" aria-expanded="false"></button></div><div class="rng-pop" id="rngPop" hidden role="dialog" aria-label="Wybierz termin podróży"></div></div>
       <div class="pl-field pl-time" hidden><label for="plBack"><i class="oi oi-calendar" aria-hidden="true"></i> Data powrotu</label><div class="pl-inp"><input id="plBack" type="date"></div></div>
-      <div class="pl-field pl-time"><select id="plWhen" class="pl-when" aria-label="Znaczenie godziny"><option value="dep">Odjazd</option><option value="arr">Na miejscu o</option></select><div class="pl-inp"><input id="plTime" type="time" title="Puste = teraz" aria-label="Godzina"></div></div>
+      <div class="pl-field pl-time" id="plTimeField"><select id="plWhen" class="pl-when" aria-label="Znaczenie godziny"><option value="dep">Odjazd</option><option value="arr">Na miejscu o</option></select><div class="pl-inp"><input id="plTime" type="time" title="Puste = teraz" aria-label="Godzina"></div></div>
+      <div class="pl-field pl-people-field only-podroz"><label for="plPeople"><i class="oi oi-users" aria-hidden="true"></i> Osoby</label><div class="pl-inp"><select id="plPeople" aria-label="Liczba osób"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option><option value="7">7</option><option value="8">8</option><option value="9">9</option></select></div></div>
       <button class="btn-grad pl-go" type="submit"><i class="oi oi-search" aria-hidden="true"></i> Szukaj</button>
     </form>
     <div id="plStops"></div>
@@ -174,8 +174,18 @@
       <label class="mode-check"><input type="checkbox" value="plane" checked> <i class="oi oi-plane" aria-hidden="true"></i> Samolot</label>
       <label class="mode-check"><input type="checkbox" value="car" checked> <i class="oi oi-car" aria-hidden="true"></i> Samochód</label>
     </div>
-    <label class="pl-people only-podroz" title="Koszty podróży liczymy dla tylu osób"><i class="oi oi-users" aria-hidden="true"></i> <span>Osoby</span> <select id="plPeople" aria-label="Liczba osób"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option><option value="7">7</option><option value="8">8</option><option value="9">9</option></select></label>
-    <label class="pref-airport" id="plPreferBox" hidden><i class="oi oi-plane" aria-hidden="true"></i> <span>Preferowane lotnisko</span> <select id="plPrefer" aria-label="Preferowane lotnisko"><option value="">Dowolne</option></select><span class="pref-sep" aria-hidden="true"></span><span>Lotniska w promieniu</span> <select id="plRadius" aria-label="Lotniska w promieniu"><option value="100">100 km</option><option value="150">150 km</option><option value="200">200 km</option><option value="300" selected>300 km</option><option value="400">400 km</option><option value="600">600 km</option><option value="any">Dowolna</option></select></label>
+    <button type="button" class="pl-more" id="plMore" aria-expanded="false" aria-controls="plMorePanel">Więcej opcji <span class="pl-more-n" id="plMoreN" hidden></span> <i class="fa-solid fa-chevron-down" aria-hidden="true"></i></button>
+    </div>
+    <div class="pl-more-panel only-podroz" id="plMorePanel" hidden>
+      <div class="pl-more-slot" id="plTimeSlot"></div>
+      <div class="pref-airport" id="plPreferBox" hidden>
+        <div class="pl-field"><label for="plPrefer"><i class="oi oi-plane" aria-hidden="true"></i> Preferowane lotnisko</label><div class="pl-inp"><select id="plPrefer" aria-label="Preferowane lotnisko"><option value="">Dowolne</option></select></div></div>
+        <div class="pl-field"><label for="plRadius">Lotniska w promieniu</label><div class="pl-inp"><select id="plRadius" aria-label="Lotniska w promieniu"><option value="100">100 km</option><option value="150">150 km</option><option value="200">200 km</option><option value="300" selected>300 km</option><option value="400">400 km</option><option value="600">600 km</option><option value="any">Dowolna</option></select></div></div>
+      </div>
+      <div class="pl-more-act">
+        <button type="button" class="btn-ghost" id="plDefaults">Przywróć domyślne</button>
+        <button type="button" class="btn-ghost pl-reset" id="plReset" title="Wyczyść wyszukiwanie i zacznij od nowa"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Wyczyść wyszukiwanie</button>
+      </div>
     </div>
   </div>
   <div class="small text-soft mt-2 only-podroz" id="plLimit"></div>

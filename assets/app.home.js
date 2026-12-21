@@ -88,7 +88,7 @@
       const act=x.tid?`data-trip-open="${esc(x.tid)}" href="/trip?id=${esc(x.tid)}"`:`href="/favourites#trips"`;
       return `<li><a class="ph-row" ${act}><span class="ph-row-art"${art?` style="background-image:url('${esc(art)}')"`:''} aria-hidden="true"></span>
         <span class="ph-row-tx"><b>${esc(x.title)}</b><small>${esc(when)}${x.inDays!=null&&x.inDays>=0?` · ${esc(x.inDays===0?t('dziś','today'):t(`za ${x.inDays} dni`,`in ${x.inDays} days`))}`:''}</small></span>
-        <span class="ph-tag">${esc(x.booked?t('Moje podróże','My trips'):t('Ulubione','Favourites'))}</span><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></a></li>`;
+        ${x.missing?`<span class="ph-tag miss">${esc(t(`Brakuje: ${x.missing}`,`Missing: ${x.missing}`))}</span>`:x.ready?`<span class="ph-tag ok">${esc(t('Gotowe','Ready'))}</span>`:''}<i class="fa-solid fa-chevron-right" aria-hidden="true"></i></a></li>`;
     }).join('')}</ul>`;
   }
   function recentHtml(list, o){
@@ -99,34 +99,48 @@
         <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></button></li>`).join('')}</ul>`;
   }
 
-  /* data: {near, weekend, trips, recent} - near and weekend are /api/discover answers (or null while loading). */
+  /* ---------- układ z wzoru (pages/Planuj) ----------
+     Kontynuuj planowanie (najbliższe 3 podróże z pierwszym brakiem) i Ostatnie wyszukiwania obok siebie, pod nimi
+     „Loty z Twojej okolicy”: jeden rząd do 5 kart z filtrami Najtańsze / Ciepło / Weekend (filtr bez wyników znika).
+     Cena na karcie to bilet + dojazd na lotnisko (server: totalPln = flightPln + groundPln, dojazd to szacunek, stąd
+     „ok.”); pod nią obie części. Bez dojazdu - cena biletu z dopiskiem „bez dojazdu”. */
+  const DEAL_MAX=5;
+  function priceOf(d, t){
+    const ground=Number.isFinite(+d.groundPln)&&d.groundPln>0?+d.groundPln:null, total=ground!=null&&Number.isFinite(+d.totalPln)?+d.totalPln:null;
+    return total!=null?{main:t(`ok. ${total} zł`,`about ${total} zł`), parts:t(`bilet ${d.flightPln} zł + dojazd ${ground} zł`,`ticket ${d.flightPln} zł + transfer ${ground} zł`), sort:total}
+      :{main:`${d.flightPln} zł`, parts:t('bez dojazdu','without the transfer'), sort:+d.flightPln};
+  }
+  const byTotal=(a,b)=>priceOf(a,PL).sort-priceOf(b,PL).sort;
+  function dealCard(d, o){
+    const t=o.t||PL, art=o.art?.(d.city)||'', p=priceOf(d,t);
+    const when=d.ret?`${day(d.outbound.day,t,{weekday:'short', day:'numeric', month:'short'})} – ${day(d.ret.day,t)}`:day(d.outbound.day,t,{weekday:'short', day:'numeric', month:'short'});
+    return `<li class="ph-card rf-deal"><button type="button" class="ph-card-btn" data-home-plan="${esc(d.code)}" data-home-set="${esc(o.set)}">
+      <span class="ph-art"${art?` style="background-image:url('${esc(art)}')"`:''} aria-hidden="true">${art?'':'<i class="fa-solid fa-plane-departure"></i>'}</span>
+      <span class="ph-body"><b class="ph-city">${esc(d.city)}</b><small>${esc(when)}</small><small>${esc(d.outbound.from||'')} → ${esc(d.code)}</small>
+        ${o.weather&&d.weather?`<small class="ph-wxl">${esc(`${d.weather.min}–${d.weather.max}°C`)}${d.weather.rainChance!=null?esc(t(` · deszcz ${d.weather.rainChance}%`,` · rain ${d.weather.rainChance}%`)):''}</small>`:''}
+        <b class="ph-total">${esc(p.main)}</b><small class="ph-parts">${esc(p.parts)}</small></span></button></li>`;
+  }
   function home(data, o={}){
-    const t=o.t||PL, out=[];
-    const hot=warm(data.near), shown=new Set(hot.map(d=>d.code));
-    const cheap=deals(data.near, shown), wk=weekend(data.weekend), pl=poland(data.near);
-    const row=(list, set, weather)=>`<ol class="ph-cards">${list.map(d=>card(d,{...o, set, weather})).join('')}</ol>`;
-    // Lotniska w podtytule: te, z których naprawdę odlatują pokazane loty (dawniej: trzy najbliższe, nawet bez lotu).
-    const from=[...new Set(cheap.map(d=>d.outbound?.from).filter(Boolean))].join(', ');
-    if(hot.length) out.push(section('warm','sun',t('Gdzie jest teraz ciepło?','Where is it warm now?'),
-      t('Prognoza na dni najtańszego lotu, tylko tam, gdzie już ją znamy.','Forecast for the days of the cheapest flight, only where it is already known.'), row(hot,'near',true), {foot:source(data.near,t), ai:true}));
-    if(cheap.length) out.push(section('deals','tags',t('Okazje z Twojej okolicy','Deals near you'),
-      from?t(`Najtańsze zapisane loty z lotnisk: ${from}.`,`Cheapest stored flights from: ${from}.`):'', row(cheap,'near',true), {foot:source(data.near,t)}));
-    if(wk.length){
-      const f=data.weekend?.from||'';
-      out.push(section('weekend','suitcase-rolling',t('Weekend w Europie','A weekend in Europe'),
-        f?t(`Wylot ${day(f,t,{weekday:'long', day:'numeric', month:'long'})} lub dzień później, 2 noce, lot w obie strony.`,`Out ${day(f,t,{weekday:'long', day:'numeric', month:'long'})} or the day after, 2 nights, return flights.`):'',
-        row(wk,'weekend',true), {foot:source(data.weekend,t)}));
+    const t=o.t||PL;
+    // Filtry: Najtańsze (wszystkie z okolicy), Ciepło (próg z WARM), Weekend (zapisane loty w obie strony na weekend).
+    const sets={cheap:{label:t('Najtańsze','Cheapest'), list:deals(data.near).sort(byTotal), set:'near'}, warm:{label:t('Ciepło','Warm'), list:warm(data.near).sort(byTotal), set:'near', weather:true}, weekend:{label:t('Weekend','Weekend'), list:weekend(data.weekend).sort(byTotal), set:'weekend'}};
+    const avail=Object.keys(sets).filter(k=>sets[k].list.length), cur=avail.includes(o.filter)?o.filter:avail[0];
+    const top=[];
+    if(data.trips?.length) top.push(`<section class="rf-card ph-continue" aria-labelledby="ph-continue-t"><div class="rf-head"><h2 class="rf-h" id="ph-continue-t">${esc(t('Kontynuuj planowanie','Continue planning'))}</h2><a class="rf-more" href="/my-trips" data-home-all-trips>${esc(t('Wszystkie podróże','All trips'))} <i class="fa-solid fa-chevron-right" aria-hidden="true"></i></a></div>${tripsHtml(data.trips.slice(0,3),o)}</section>`);
+    if(data.recent?.length) top.push(`<section class="rf-card ph-recent" aria-labelledby="ph-recent-t"><div class="rf-head"><h2 class="rf-h" id="ph-recent-t">${esc(t('Ostatnie wyszukiwania','Recent searches'))}</h2><button type="button" class="rf-more" data-home-clear>${esc(t('Wyczyść','Clear'))}</button></div>${recentHtml(data.recent,o)}<p class="rf-foot">${esc(t('Zapisane tylko na tym urządzeniu.','Kept on this device only.'))}</p></section>`);
+    let deals2='';
+    if(cur){
+      const S=sets[cur], list=S.list.slice(0,DEAL_MAX), from=[...new Set(list.map(d=>d.outbound?.from).filter(Boolean))].join(', ');
+      const kind=cur==='weekend'?t('w obie strony','return'):t('w jedną stronę','one way');
+      deals2=`<section class="rf-card ph-near" aria-labelledby="ph-near-t"><div class="rf-head"><h2 class="rf-h" id="ph-near-t">${esc(t('Loty z Twojej okolicy','Flights from near you'))}</h2><a class="rf-more" href="/destinations" data-home-all-dest="${esc(cur)}">${esc(t('Wszystkie kierunki','All destinations'))} <i class="fa-solid fa-chevron-right" aria-hidden="true"></i></a></div>
+        <p class="rf-sub">${esc(t(`Najniższe ceny z dojazdem na lotnisko, ${kind}, 1 osoba.`,`Lowest prices with the airport transfer, ${kind}, 1 person.`))}${from?esc(t(` Loty z: ${from}.`,` Flights from: ${from}.`)):''}</p>
+        ${avail.length>1?`<div class="rf-pills" role="group" aria-label="${esc(t('Filtr lotów','Flight filter'))}">${avail.map(k=>`<button type="button" class="rf-pill${k===cur?' on':''}" aria-pressed="${k===cur}" data-home-filter="${k}">${esc(sets[k].label)}</button>`).join('')}</div>`:''}
+        <ol class="ph-cards rf-deals">${list.map(d=>dealCard(d,{...o, set:S.set, weather:!!S.weather})).join('')}</ol>
+        <p class="rf-foot">${source(S.set==='weekend'?data.weekend:data.near,t)}</p></section>`;
     }
-    if(pl.length) out.push(section('poland','map-location-dot',t('Odkrywaj Polskę','Discover Poland'),
-      t('Zapisane loty krajowe z lotnisk w pobliżu.','Stored domestic flights from nearby airports.'), row(pl,'near',false), {foot:source(data.near,t)}));
-    const side=[];
-    if(data.trips?.length) side.push(section('continue','route',t('Kontynuuj planowanie','Continue planning'),'', tripsHtml(data.trips,o)));
-    if(data.recent?.length) side.push(section('recent','clock-rotate-left',t('Ostatnie wyszukiwania','Recent searches'),
-      t('Zapisane tylko na tym urządzeniu.','Kept on this device only.'), recentHtml(data.recent,o),
-      {more:`<button type="button" class="ph-clear" data-home-clear>${esc(t('Wyczyść','Clear'))}</button>`}));
-    if(!out.length && !side.length) return '';
-    return `${side.length?`<div class="ph-side">${side.join('')}</div>`:''}${out.join('')}`;
+    if(!top.length && !deals2) return '';
+    return `${top.length?`<div class="rf-row${top.length===1?' one':''}">${top.join('')}</div>`:''}${deals2}`;
   }
 
-  root.PVH={home, warm, deals, weekend, poland, nextFriday, addDays, NOT_EUROPE, WARM};
+  root.PVH={home, priceOf, warm, deals, weekend, poland, nextFriday, addDays, NOT_EUROPE, WARM};
 })(typeof window!=='undefined'?window:this);
