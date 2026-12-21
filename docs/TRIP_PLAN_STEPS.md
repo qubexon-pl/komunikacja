@@ -28,7 +28,7 @@ Day chips as before; a day marked ready gets a tick. Each day is a journey:
   timeline then shows the legs with times (route along streets when available, otherwise "≈ szacunek").
   A place planned on one day is never offered for another day.
 * **Zmień kolejność lub usuń** opens the existing day editor (reorder, shortest order, take off the day).
-* **Dzień N gotowy — dalej: Dzień N+1** marks the day ready (`plan.days[day].ready`) and opens the next day;
+* **Dzień N gotowy - dalej: Dzień N+1** marks the day ready (`plan.days[day].ready`) and opens the next day;
   on the last day it finishes the plan.
 
 ## AI for one day

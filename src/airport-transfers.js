@@ -7,7 +7,7 @@
 // files are the reviewed source; on start they are copied into the database whenever their content changes, and
 // requests read the database copy.
 //
-// Live part, on demand: real connections from Transitous (see transitous.js) — after landing, before the return flight,
+// Live part, on demand: real connections from Transitous (see transitous.js) - after landing, before the return flight,
 // and every way into town with its next departures. Each answer is kept (memory and dbo.DataSnapshot), so a trip
 // opened by many people asks once.
 
@@ -330,7 +330,7 @@ function createAirportTransfers({ database = null, snapshots = null, fetchSource
   }
 
   // Every way from the airport to the destination (the city centre when the destination is the airport itself) after a
-  // landing at local `time`: rail and metro, buses and coaches, and a taxi — each with where to board, the next
+  // landing at local `time`: rail and metro, buses and coaches, and a taxi - each with where to board, the next
   // departures, how long it takes and the fare when we know it. Three questions to Transitous (any mode, rail only, bus
   // only), because the first answer keeps only the fastest few and would hide the cheap bus.
   async function options({ code, lat, lon, time, label = "" }) {

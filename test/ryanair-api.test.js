@@ -146,7 +146,7 @@ test("a trip search asks for the return leg too when only the chosen days were c
   assert.ok(asked.some((u) => u.includes("/KRK/LIS/cheapestPerDay?outboundMonthOfDate=2027-01-01")), "the two weeks before are asked");
 });
 
-test("Odśwież cenę: a failed request is not 'checked within 30 minutes' — the next press asks Ryanair again", async () => {
+test("Odśwież cenę: a failed request is not 'checked within 30 minutes' - the next press asks Ryanair again", async () => {
   let clock = Date.parse("2026-12-21T09:00:00Z"), fail = true, calls = 0;
   const fetchSource = async () => { calls += 1; if (fail) throw new Error("socket hang up"); return json({ fares: [{ outbound: { departureDate: "2027-01-10T16:05:00", arrivalDate: "2027-01-10T17:35:00", flightNumber: "FR2498", price: { value: 83.96, currencyCode: "PLN" } } }] }); };
   const r = createRyanairApi({ flights: { mergeRows: async (rows) => ({ stored: rows.length }) }, toPln: async (v) => v, fetchSource, now: () => clock, gapMs: 0, enabled: true });

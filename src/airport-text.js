@@ -2,7 +2,7 @@
 
 // The airport list describes the ways into town in words: "Arlanda Express ~18 min; SL commuter train (cheaper)" and
 // "SEK 129 coach / SEK 340 Arlanda Express". This turns such a description into separate options, each with its
-// typical time and its own price, so the app can list every one of them — also those missing from open timetables.
+// typical time and its own price, so the app can list every one of them - also those missing from open timetables.
 
 const CURRENCIES = new Set(["EUR", "GBP", "SEK", "NOK", "DKK", "CHF", "CZK", "HUF", "PLN", "RON", "BGN", "ISK", "ALL", "AMD", "AZN", "BAM", "EGP", "GEL",
   "ILS", "JOD", "MDL", "MAD", "MKD", "SAR", "RSD", "TRY", "AED", "USD"]);

@@ -72,8 +72,8 @@
         if(payment.status === 'COMPLETED'){
           box.querySelector('h2').textContent = 'Opłacone, dziękujemy!';
           box.querySelector('#pwNote').innerHTML = payment.kind === 'subscription'
-            ? `Abonament działa do ${esc(day(plan.subscriptionUntil))}. Możesz zapisać ${esc(trips(plan.subscriptionLeft))} w tym miesiącu — zapisz podróż jeszcze raz.`
-            : 'Możesz zapisać jedną podróż — zapisz ją jeszcze raz.';
+            ? `Abonament działa do ${esc(day(plan.subscriptionUntil))}. Możesz zapisać ${esc(trips(plan.subscriptionLeft))} w tym miesiącu - zapisz podróż jeszcze raz.`
+            : 'Możesz zapisać jedną podróż - zapisz ją jeszcze raz.';
           return;
         }
         if(payment.status === 'CANCELED'){

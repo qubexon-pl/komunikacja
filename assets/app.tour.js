@@ -26,7 +26,7 @@
       text:'Odznacz środki transportu, których nie chcesz. Przy lotach ustawisz też preferowane lotnisko i promień, w jakim go szukać.' },
     { title:'Sprawdź kierunki', open:()=>go('podroz','kierunki'),
       target:'#explore .explore-map-wrap, .view-tab[data-view="kierunki"], .bottom-nav [data-sub="kierunki"]',
-      text:'Mapa lotów tanich linii z polskich lotnisk. Kliknij kierunek, żeby zobaczyć ceny i dni lotów, albo lotnisko, żeby je dodać lub usunąć.' },
+      text:'Mapa lotów tanich linii z lotnisk w okolicy. Kliknij kierunek, żeby zobaczyć ceny i dni lotów, albo lotnisko, żeby je dodać lub usunąć.' },
     { title:'Komunikacja miejska', open:()=>go('podroz',''),
       target:'.view-tab[data-view="transit"], .bottom-nav [data-transit]',
       text:'Autobusy miejskie i podmiejskie na żywo, rozkłady jazdy i pociągi. Spóźnione pojazdy zaznaczamy na mapie.' },

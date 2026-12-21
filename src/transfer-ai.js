@@ -1,7 +1,7 @@
 "use strict";
 
 // "Z lotniska do noclegu / centrum" → "Plan AI": the best ways from the arrival airport to the hotel (or the centre),
-// step by step — which train or line, which direction, where to change, how long — plus tickets and practical tips,
+// step by step - which train or line, which direction, where to change, how long - plus tickets and practical tips,
 // as a well-informed local would explain it. The model answers from its own knowledge (no agent, no tools): it is the
 // same model the trip planner uses (src/llm.js, Admin → AI). Stops get coordinates so the app can draw them on the map:
 // the model's own when they are plausible (near the airport or the destination), otherwise looked up by name.

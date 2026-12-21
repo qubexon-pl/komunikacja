@@ -104,7 +104,7 @@ html.pg-viewing{overflow:hidden}
 /* Icons of the Moje podróże view tabs keep their size when the tabs are squeezed on a phone (Kalendarz lost its icon). */
 .mytrips-tabs .fav-filter > i{flex:none}
 
-/* 01 Moje zdjęcia on the Podróże page: one tile — title, free-space bar, counts. */
+/* 01 Moje zdjęcia on the Podróże page: one tile - title, free-space bar, counts. */
 #myphotos-sec{margin-top:36px}
 .mp-card{display:flex; align-items:center; gap:16px; width:100%; margin:0 0 8px; padding:16px 18px; border:1px solid var(--line); border-radius:20px; background:var(--bg-alt,#fff); color:var(--ink); box-shadow:var(--shadow-soft); text-align:left}
 .mp-card:hover{border-color:var(--grey,#9AA8BC)}

@@ -1,7 +1,7 @@
 "use strict";
 
 // A day of the date strip counts as checked only when every airline flying the route answered. Before: Ryanair paused
-// (HTTP 429) or failing while Wizz Air answered still marked the days checked for 12 hours, and the strip showed "—"
+// (HTTP 429) or failing while Wizz Air answered still marked the days checked for 12 hours, and the strip showed "-"
 // at a flight Ryanair sells (Kraków → Santorini, 2 June).
 const assert = require("node:assert/strict");
 const test = require("node:test");

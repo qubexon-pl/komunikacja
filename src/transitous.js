@@ -1,6 +1,6 @@
 "use strict";
 
-// Transitous (https://transitous.org) — a free, community-run journey planner built on open GTFS feeds, with live
+// Transitous (https://transitous.org) - a free, community-run journey planner built on open GTFS feeds, with live
 // delays where operators publish them. Everything in the app that asks it goes through one client: an honest
 // User-Agent, one request at a time with a gap between them, and callers keep the answers, so a city opened by many
 // travellers is asked about once.

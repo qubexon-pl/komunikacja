@@ -79,8 +79,8 @@ times stated as facts unless a tool gave them. The user message is JSON and is t
 |---|---|---|---|
 | `list_attractions` | `kind`: all / museum / sacral / castle / monument / park / square / building / area / sight | ref (`w:<id>`), name, kind, km from the stay, description, page views | Wikipedia/Wikidata list the app already loaded for the city (`/api/places/attractions`), sent by the browser |
 | `search_places` | `categories[]` (museum, sight, view, park, food, cafe, nightlife, beach, nature, family, shopping, activity), `lat`, `lon`, `radius_m` 300–5000 | up to 25 places: ref (`o:<osm id>`), name, kind, km, opening hours, cuisine, wheelchair | OpenStreetMap Overpass (`src/nearby.js`); a point more than 40 km from the city is refused |
-| `get_weather` | — | per day: min/max °C, rain chance and mm, wind | `src/trip-weather.js` |
-| `check_day` | `day`, `stops[] {ref, minutes}` | the shortest walking order from the stay with start times, walking km, end time, fits yes/no, closed / outside-hours problems, unknown refs | `fitDay` + `checkDay` in `src/route-fit.js` (straight line ×1.3, 4.5 km/h — an estimate) |
+| `get_weather` | - | per day: min/max °C, rain chance and mm, wind | `src/trip-weather.js` |
+| `check_day` | `day`, `stops[] {ref, minutes}` | the shortest walking order from the stay with start times, walking km, end time, fits yes/no, closed / outside-hours problems, unknown refs | `fitDay` + `checkDay` in `src/route-fit.js` (straight line ×1.3, 4.5 km/h - an estimate) |
 
 Places already in the plan come in the user message as `inPlan` with refs `k:<id>`.
 

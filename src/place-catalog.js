@@ -1,7 +1,7 @@
 "use strict";
 
 // Shared place catalogue (stage 7, dbo.Place): every place found for any traveller, kept once and reused. A place gets
-// a canonical key from its provider id — Wikidata "wd:Q…" first, OpenStreetMap "osm:n123" otherwise — and the same
+// a canonical key from its provider id - Wikidata "wd:Q…" first, OpenStreetMap "osm:n123" otherwise - and the same
 // place from the other provider is merged into it (same normalised name within 150 m), keeping the other id as alt_key.
 // Texts are per language. User plans keep only the key plus their own priority, notes and visit time.
 // Before `npm run db:migrate` the table is missing: every call answers "not available" and callers go to providers.

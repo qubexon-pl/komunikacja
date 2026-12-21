@@ -15,7 +15,7 @@ Uploads are resumable: the client sends chunks at explicit offsets, the server a
 bytes arrived (dbo.TripPhoto.received_bytes); after a dropped connection the client asks for that number and continues.
 ADLS keeps appended-but-unflushed data, and the file becomes readable only after the final flush.
 Access to ADLS uses the API app's Managed Identity (Storage Blob Data Contributor on the account, so it can create the
-users' containers) — no keys. When the identity has the role only on ADLS_FILE_SYSTEM (the original setup), creating a
+users' containers) - no keys. When the identity has the role only on ADLS_FILE_SYSTEM (the original setup), creating a
 user's container is refused (403); the photo then goes to that shared file system as users/u-<user guid>/<trip id>/…,
 the same layout one level down, so uploads keep working until the role is widened to the account. In Azure the account accepts traffic only through its private endpoint: the API app
 reaches it over VNet integration, and public network access is disabled.

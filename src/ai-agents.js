@@ -230,7 +230,7 @@ function createAiAgents({ read, save, now = Date.now, env = process.env, fetchSo
       // The feature hides the model's own error behind a message for travellers; the wrapper kept the real one.
       const after = stats[key].lastError;
       const real = after && after !== before ? after : null;
-      return { ok: false, step: error.contract ? "contract" : real?.step || stepOf(error), message: [error.message, real && real.message !== error.message ? real.message : ""].filter(Boolean).join(" — ").slice(0, 400), ms: now() - started };
+      return { ok: false, step: error.contract ? "contract" : real?.step || stepOf(error), message: [error.message, real && real.message !== error.message ? real.message : ""].filter(Boolean).join(" - ").slice(0, 400), ms: now() - started };
     }
   }
 

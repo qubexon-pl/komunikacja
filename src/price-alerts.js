@@ -232,13 +232,17 @@ function createPriceAlerts({ db, flights, collector = null, sources = {}, sendEm
       for (const alert of alerts) {
         const found = alertPrice(flights, alert);
         const price = found?.price ?? null;
-        if (price !== alert.lastPrice) await db.checked(alert.id, price);
+        // The check time follows the stored price: a new price, or the same price read again by the airline since the
+        // last record. Before, an unchanged price never moved last_checked_at, so a working alert looked stopped.
+        const readAt = Math.min(...[found?.out?.collectedAt, found?.back?.collectedAt].filter(Boolean).map((at) => Date.parse(at)).filter(Number.isFinite));
+        const reread = Number.isFinite(readAt) && (!alert.lastCheckedAt || readAt > Date.parse(alert.lastCheckedAt));
+        if (price !== alert.lastPrice || (price != null && reread)) await db.checked(alert.id, price);
         if (shouldNotify(alert, price) && ((sendEmail && alert.email) || sendPush)) {
           // Email and, on devices that allowed it, a push notification; either one counts as the user being told.
           let told = false;
           if (sendEmail && alert.email) {
             try {
-              await sendEmail({ to: alert.email, subject: `Cena lotu ${alert.from} → ${alert.to}: ${price} zł — podavo.voyage`, text: noticeText(alert, found, appUrl) });
+              await sendEmail({ to: alert.email, subject: `Cena lotu ${alert.from} → ${alert.to}: ${price} zł - podavo.voyage`, text: noticeText(alert, found, appUrl) });
               told = true;
             } catch (error) {
               console.error("Price alert email failed:", error.message);

@@ -1,6 +1,6 @@
 # Transport UI/UX redesign
 
-This is the working plan for the transport redesign: the brief ("Podavo.voyage — Transport UI/UX Redesign") and the concept mockups, applied to this codebase. The concepts are used for layout only. The visual style stays Podavo's: navy, interactive blue, amber for primary actions, the existing fonts and the Font Awesome / `oi` icons.
+This is the working plan for the transport redesign: the brief ("Podavo.voyage - Transport UI/UX Redesign") and the concept mockups, applied to this codebase. The concepts are used for layout only. The visual style stays Podavo's: navy, interactive blue, amber for primary actions, the existing fonts and the Font Awesome / `oi` icons.
 
 The work ships in small PRs, one phase or part of a phase at a time. Nothing is rebuilt from scratch.
 

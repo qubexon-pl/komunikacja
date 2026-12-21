@@ -1854,7 +1854,7 @@ body.explore-mode #exploreMap{height:clamp(420px,calc(100vh - 340px),760px)}
 .fl-nav{align-items:center}
 @media (max-width: 640px){ .fl-cost{align-items:flex-start; text-align:left; margin:0 0 8px; width:100%} .fl-nav{flex-wrap:wrap} }
 
-/* Pogoda po lewej, obok najlepsza podróż i inne uwagi — w jednym rzędzie */
+/* Pogoda po lewej, obok najlepsza podróż i inne uwagi - w jednym rzędzie */
 .stage-top{display:flex; flex-wrap:wrap; align-items:stretch; gap:12px; margin:6px 0 14px}
 .stage-top .trip-wx{margin:0; flex:0 1 auto}
 .stage-top > .trip-best,.stage-top > :not(.trip-wx){flex:1 1 260px; margin:0}
@@ -3345,7 +3345,7 @@ button.ctx-dep-open:focus-visible{outline:2px solid var(--btn, #2472C8); outline
   .journey-top .acc-compare tbody tr.acc-row th,.journey-top .acc-compare tbody tr.acc-row td{padding:3px 0}
 }
 
-/* Nocleg w planerze: czytelniej — wyraźny nagłówek, karta miasta z datami i nocami, przyciski jeden pod drugim na telefonie. */
+/* Nocleg w planerze: czytelniej - wyraźny nagłówek, karta miasta z datami i nocami, przyciski jeden pod drugim na telefonie. */
 .plan-stay{gap:12px; padding-top:16px}
 .plan-stay .stay-title h4{font-size:1.06rem; display:flex; align-items:center; gap:8px; color:var(--ink)}
 .plan-stay .stay-title h4 > i{color:#1D4E89}

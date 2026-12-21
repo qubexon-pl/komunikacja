@@ -1,6 +1,6 @@
 "use strict";
 
-// Hybrid day planner (docs/TRIP_DASHBOARD.md, stage 5). The model does what it is good at — understanding the
+// Hybrid day planner (docs/TRIP_DASHBOARD.md, stage 5). The model does what it is good at - understanding the
 // traveller's places and wishes, grouping places that make sense together, suggesting visit times, a few more places
 // from the list it is given, and explaining the choices. It never computes routes, travel times, prices, opening hours
 // or departures: the browser orders each day with the deterministic optimiser, adds real route times and checks the
@@ -27,7 +27,7 @@ of candidate places the traveller has not saved.
 Your job:
 - Group places into days so that places close to each other are on the same day and each day fits its available
   minutes (visits plus a realistic allowance for getting around; you do not need exact travel times).
-- Must-see places ("must") first, then "pref", then "opt". A place you cannot fit goes to "unassigned" — never drop one.
+- Must-see places ("must") first, then "pref", then "opt". A place you cannot fit goes to "unassigned" - never drop one.
 - A place with a booking must be on the booking's day.
 - You may change a visit time when the given one is clearly unrealistic (minutes, 15–300) and say why.
 - If a day has spare time, you may add up to 3 places per day ONLY from the candidates list (by their id).

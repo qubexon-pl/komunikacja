@@ -41,7 +41,7 @@ const avg = (s) => { const v = (s?.points || []).map((p) => p.average).filter((x
 const max = (s) => { const v = (s?.points || []).map((p) => p.maximum ?? p.average).filter((x) => typeof x === "number"); return v.length ? Math.max(...v) : null; };
 const sum = (s) => (s?.points || []).reduce((n, p) => n + (p.total ?? 0), 0);
 const hourly = (s, f) => (s?.points || []).map((p) => ({ at: p.at, value: p[f] ?? 0 }));
-const pct = (v) => (v === null || v === undefined ? "—" : `${Math.round(v)}%`);
+const pct = (v) => (v === null || v === undefined ? "-" : `${Math.round(v)}%`);
 
 // App Service plan sizes, and the next size up for each (same family first, then the next family).
 const SKUS = {
@@ -90,7 +90,7 @@ function advise(r) {
   }
   if (d) {
     if (/paused/i.test(d.status) && d.freeLimit && d.freeLimitBehavior !== "BillOverUsage") out.push({ level: "warn", text: "Baza jest wstrzymana po wykorzystaniu darmowego limitu na ten miesiąc. Aby działała bez przerw, ustaw „Continue using database for additional charges” albo poczekaj do 1. dnia miesiąca." });
-    else if (/paused/i.test(d.status)) out.push({ level: "info", text: "Baza jest uśpiona (auto-pause). Pierwsze żądanie ją obudzi — może to potrwać do minuty." });
+    else if (/paused/i.test(d.status)) out.push({ level: "info", text: "Baza jest uśpiona (auto-pause). Pierwsze żądanie ją obudzi - może to potrwać do minuty." });
     if ((d.cpuMax ?? 0) > 80) out.push({ level: "warn", text: `Baza dochodzi do ${pct(d.cpuMax)} procesora. Rozważ wyższy limit vCore.` });
     if ((d.storagePct ?? 0) > 80) out.push({ level: "warn", text: `Baza zajmuje ${pct(d.storagePct)} dostępnego miejsca. Zwiększ maksymalny rozmiar.` });
   }

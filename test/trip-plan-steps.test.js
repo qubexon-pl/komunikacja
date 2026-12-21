@@ -1,7 +1,7 @@
 "use strict";
 
 // Plan podróży w dwóch krokach: 1. Miejsca do zwiedzania (Odkrywaj · Zapytaj Podavo AI · Moje miejsca),
-// 2. Plan dni — podróż dnia: skąd → dokąd (czas dojścia od razu), dzień gotowy → następny dzień.
+// 2. Plan dni - podróż dnia: skąd → dokąd (czas dojścia od razu), dzień gotowy → następny dzień.
 const assert = require("node:assert/strict");
 const test = require("node:test");
 const fs = require("node:fs");
@@ -59,7 +59,7 @@ test("a day is a journey: from where, then where to with the travel time; planne
   assert.match(first, /fa-person-walking[^<]*<\/i> ≈ \d+ min · \d+ m/, "estimated walking time and distance");
   assert.match(PVP.nextStopHtml(p, D2, { from: p.places[1], fromLabel: "Rynek", first: false, mode: "car", days, t }), /fa-car-side/);
   assert.match(first, /data-jr-next=""[\s\S]*Ostatni dzień gotowy/, "the last day finishes the plan");
-  assert.match(PVP.nextStopHtml(p, D1, { first: false, fromLabel: "Wawel", days, t }), /data-jr-next="2026-12-11"[\s\S]*Dzień 1 gotowy — dalej: Dzień 2/);
+  assert.match(PVP.nextStopHtml(p, D1, { first: false, fromLabel: "Wawel", days, t }), /data-jr-next="2026-12-11"[\s\S]*Dzień 1 gotowy - dalej: Dzień 2/);
   p.places.forEach((x) => { x.day = D1; });
   assert.match(PVP.nextStopHtml(p, D2, { days, t }), /Wszystkie Twoje miejsca są już zaplanowane/);
   assert.equal(PVP.nextStopHtml(p, D2, { days, t, edit: false }), "");
@@ -153,7 +153,7 @@ test("place details from the timeline: facts we know, actions by mode", () => {
   assert.match(read("assets/app.js"), /g\('\[data-tl-open\]'\)/);
 });
 
-// Faza 4: tryb zwiedzania — statusy, jedna główna akcja, opóźnienie z propozycją do potwierdzenia, kontekstowa nawigacja.
+// Faza 4: tryb zwiedzania - statusy, jedna główna akcja, opóźnienie z propozycją do potwierdzenia, kontekstowa nawigacja.
 test("active sightseeing: statuses, one main action that follows the stop, delay and a confirmable proposal", () => {
   const { PVP } = load();
   const p = plan(PVP);

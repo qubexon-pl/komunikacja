@@ -1,4 +1,4 @@
-# ON/WARD missing asset supplement — PL/EN
+# ON/WARD missing asset supplement - PL/EN
 
 Original SVG graphics created for this package. No external stock assets. All banners are 1440 × 300, text-free, with illustration on the right for an HTML/CSS heading on the left.
 

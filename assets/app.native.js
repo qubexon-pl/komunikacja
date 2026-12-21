@@ -314,7 +314,7 @@
     if(!installed) return;
     const LIMIT = 80;                     // px of pull (after resistance) that reloads
     // Never from inside a sheet, a dialog or a map: a swipe there scrolls or pans, it must not reload the page
-    // (a reload throws away a half-filled form — e.g. the sightseeing plan in the city sheet).
+    // (a reload throws away a half-filled form - e.g. the sightseeing plan in the city sheet).
     const SKIP = '.leaflet-container, .maplibregl-map, .modal, .offcanvas, [role="dialog"], [data-pv-trap], .tp-sheet-layer, input, textarea, select, button, label, [contenteditable], [data-no-pull]';
     let startY = 0, startX = 0, pull = 0, active = false, el = null;
     const ui = () => {

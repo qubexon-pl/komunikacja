@@ -15,7 +15,9 @@
   const PL=(pl)=>pl;
   // Countries counted as Europe for "Weekend w Europie" (country names as in src/airports.js).
   const NOT_EUROPE=new Set(['Izrael','Azerbejdżan','Armenia','Gruzja','Egipt','Maroko','Jordania','Tunezja','Zjednoczone Emiraty Arabskie','Arabia Saudyjska','Kazachstan','Uzbekistan','Oman','Katar','Liban']);
-  const WARM_MIN=15;
+  // „Gdzie jest teraz ciepło?”: miejsce trafia tam tylko z prognozą co najmniej WARM.minMax °C (najwyższa temperatura)
+  // i szansą deszczu poniżej WARM.maxRain %. Bez takiego miejsca sekcji nie ma.
+  const WARM={minMax:18, maxRain:50};
   const PER=6;
 
   function day(d, t, o={day:'numeric', month:'short'}){
@@ -36,7 +38,7 @@
   /* ---------- picking what each section shows ---------- */
   const priced=d=>d && Number.isFinite(+d.flightPln) && d.outbound?.day;
   function warm(answer){
-    return (answer?.destinations||[]).filter(d=>priced(d) && d.weather && Number.isFinite(+d.weather.max) && d.weather.max>=WARM_MIN && d.country!=='Polska')
+    return (answer?.destinations||[]).filter(d=>priced(d) && d.weather && Number.isFinite(+d.weather.max) && +d.weather.max>=WARM.minMax && (d.weather.rainChance==null||+d.weather.rainChance<WARM.maxRain) && d.country!=='Polska')
       .sort((a,b)=>b.weather.max-a.weather.max || a.flightPln-b.flightPln).slice(0,PER);
   }
   function deals(answer, skip=new Set()){
@@ -97,13 +99,14 @@
         <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></button></li>`).join('')}</ul>`;
   }
 
-  /* data: {near, weekend, trips, recent} — near and weekend are /api/discover answers (or null while loading). */
+  /* data: {near, weekend, trips, recent} - near and weekend are /api/discover answers (or null while loading). */
   function home(data, o={}){
     const t=o.t||PL, out=[];
     const hot=warm(data.near), shown=new Set(hot.map(d=>d.code));
     const cheap=deals(data.near, shown), wk=weekend(data.weekend), pl=poland(data.near);
     const row=(list, set, weather)=>`<ol class="ph-cards">${list.map(d=>card(d,{...o, set, weather})).join('')}</ol>`;
-    const from=(data.near?.originAirports||[]).slice(0,3).map(a=>a.code).join(', ');
+    // Lotniska w podtytule: te, z których naprawdę odlatują pokazane loty (dawniej: trzy najbliższe, nawet bez lotu).
+    const from=[...new Set(cheap.map(d=>d.outbound?.from).filter(Boolean))].join(', ');
     if(hot.length) out.push(section('warm','sun',t('Gdzie jest teraz ciepło?','Where is it warm now?'),
       t('Prognoza na dni najtańszego lotu, tylko tam, gdzie już ją znamy.','Forecast for the days of the cheapest flight, only where it is already known.'), row(hot,'near',true), {foot:source(data.near,t), ai:true}));
     if(cheap.length) out.push(section('deals','tags',t('Okazje z Twojej okolicy','Deals near you'),
@@ -125,5 +128,5 @@
     return `${side.length?`<div class="ph-side">${side.join('')}</div>`:''}${out.join('')}`;
   }
 
-  root.PVH={home, warm, deals, weekend, poland, nextFriday, addDays, NOT_EUROPE, WARM_MIN};
+  root.PVH={home, warm, deals, weekend, poland, nextFriday, addDays, NOT_EUROPE, WARM};
 })(typeof window!=='undefined'?window:this);

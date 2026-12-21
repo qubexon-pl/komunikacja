@@ -1,8 +1,8 @@
 "use strict";
 
-// AI sightseeing plan for one city of a saved trip. Claude reads what the app already knows about the traveller —
+// AI sightseeing plan for one city of a saved trip. Claude reads what the app already knows about the traveller -
 // their travel preferences, the trip itself (dates, hotel, how they arrive), their other trips and the places they
-// already planned to visit — plus the weather forecast, and proposes a day-by-day plan of places to visit.
+// already planned to visit - plus the weather forecast, and proposes a day-by-day plan of places to visit.
 // Each place comes with an approximate position, so the trip page can route to it with the city transport planner.
 //
 // Needs ANTHROPIC_API_KEY. Without it the feature reports itself as unavailable and the app works as before.

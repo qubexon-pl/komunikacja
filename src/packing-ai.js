@@ -1,8 +1,8 @@
 "use strict";
 
 // "Przygotowanie do wyjazdu" → "Propozycje AI": what else to pack, based on the forecast at the destination for the
-// days of the trip (read here from Open-Meteo, not trusted from the browser) and the facts of the trip — country,
-// plane or car, coast, length of stay, group size, places in the sightseeing plan — minus what is already on the list.
+// days of the trip (read here from Open-Meteo, not trusted from the browser) and the facts of the trip - country,
+// plane or car, coast, length of stay, group size, places in the sightseeing plan - minus what is already on the list.
 // Uses the same LLM as "Zapytaj" (src/city-ask.js); without one the button is hidden. Nothing is saved here: the app
 // adds the items the traveller picks to trip.prep.
 
@@ -46,7 +46,7 @@ const num = (v) => (Number.isFinite(+v) && v !== "" && v !== null ? +v : null);
 function forecastDays(r) {
   return (Array.isArray(r?.days) ? r.days : []).slice(0, 16).map((d) => ({ day: d.day, min: Math.round(d.min), max: Math.round(d.max), rainChance: d.rainChance, rainMm: d.rainMm, windKmh: d.windKmh == null ? null : Math.round(d.windKmh) }));
 }
-// "12–19°C · deszcz możliwy w 2 z 5 dni" — one line the app shows above the suggestions.
+// "12–19°C · deszcz możliwy w 2 z 5 dni" - one line the app shows above the suggestions.
 function weatherLine(days, lang) {
   if (!days.length) return "";
   const lo = Math.min(...days.map((d) => d.min)), hi = Math.max(...days.map((d) => d.max));

@@ -19,6 +19,7 @@
   const nPhotos = (k) => en() ? `${k} ${k === 1 ? 'photo' : 'photos'}`
     : `${k} ${k === 1 ? 'zdjęcie' : k % 10 >= 2 && k % 10 <= 4 && (k % 100 < 12 || k % 100 > 14) ? 'zdjęcia' : 'zdjęć'}`;
   const pl3 = (k, one, few, many) => k === 1 ? one : k % 10 >= 2 && k % 10 <= 4 && (k % 100 < 12 || k % 100 > 14) ? few : many;
+  const gbNum = (n, d) => { const v = (n / 1024 ** 3).toFixed(d); return en() ? v : v.replace('.', ','); };
   const size = (n, d) => { const gb = n / 1024 ** 3, v = gb >= 1 ? `${gb.toFixed(d || 1)} GB` : `${Math.max(0, Math.round(n / 1024 ** 2))} MB`; return en() ? v : v.replace('.', ','); };
   const dayKey = (iso) => String(iso || '').slice(0, 10);
   const when = (iso, o) => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleDateString(en() ? 'en-GB' : 'pl-PL', o); };
@@ -26,8 +27,8 @@
   const tripLabel = (tid) => { const x = trip(tid); return x ? x.name : t('Podróż, której już nie ma', 'A trip that is gone'); };
   const all = () => (G.data && G.data.photos) || [];
   const byKey = (k) => all().find(x => x.key === k);
-  /* Wspomnienia on a computer (from 1024 px): a column beside the photos picks what they show — all photos, one trip's
-     album or the places the photos were taken at — with the free cloud space under it. Phones keep the one list. */
+  /* Wspomnienia on a computer (from 1024 px): a column beside the photos picks what they show - all photos, one trip's
+     album or the places the photos were taken at - with the free cloud space under it. Phones keep the one list. */
   const wide = () => !!(window.matchMedia && window.matchMedia('(min-width:1024px)').matches);
   const curView = () => (wide() ? G.view : 'all');
   // The photos the current view shows: all of them, or one trip's (an album of a trip that has no photos left shows all).
@@ -113,11 +114,13 @@
     let space = '', bar = '', tone = '', aria = '';
     if(G.data && G.data.signedIn){
       const u = G.data.usage && G.data.usage.limit ? G.data.usage : { used: list.filter(p => p.cloud).reduce((s, p) => s + (p.size || 0), 0), limit: QUOTA };
+      // The bar shows the used space (it filled up from the left with free space before, so an empty account looked full).
       const left = Math.max(0, u.limit - u.used), free = Math.max(0, Math.min(100, Math.round(100 * left / u.limit)));
+      const usedPct = Math.max(0, Math.min(100, 100 * u.used / u.limit)), shown = u.used > 0 ? Math.max(1, Math.round(usedPct)) : 0;
       tone = free <= 0 ? 'full' : free <= 10 ? 'warn' : '';
       space = free <= 0 ? t('Brak wolnego miejsca w chmurze. Usuń niepotrzebne zdjęcia.', 'No free cloud space left. Delete some photos.')
-        : t(`Masz jeszcze ${size(left, 2)} wolnego miejsca z ${size(u.limit)}`, `You still have ${size(left, 2)} of ${size(u.limit)} free`);
-      bar = `<span class="mp-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${free}" aria-label="${t('Wolne miejsce w chmurze', 'Free cloud space')}"><i style="width:${free}%"></i></span>`;
+        : t(`Wykorzystano ${gbNum(u.used, 2)} z ${gbNum(u.limit, 1)} GB`, `Used ${gbNum(u.used, 2)} of ${gbNum(u.limit, 1)} GB`);
+      bar = `<span class="mp-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(usedPct)}" aria-label="${t('Wykorzystane miejsce w chmurze', 'Cloud space used')}"><i style="width:${shown}%"></i></span>`;
       aria = ', ' + space;
     } else if(G.data) space = t('Zaloguj się, aby mieć kopię zdjęć w chmurze.', 'Sign in to keep a cloud copy of your photos.');
     else bar = `<span class="mp-bar is-loading"><i style="width:0%"></i></span>`;

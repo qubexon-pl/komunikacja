@@ -1,7 +1,7 @@
 "use strict";
 
 // Ryanair fares through its public fare finder and timetable, for personal non-commercial testing, in the same polite
-// form as the Wizz Air timetable (wizz-timetable.js), so it runs anywhere — also on Azure — without the desktop tracker:
+// form as the Wizz Air timetable (wizz-timetable.js), so it runs anywhere - also on Azure - without the desktop tracker:
 //  - the app's own User-Agent, no copied browser headers, cookies or tokens;
 //  - one request at a time with a gap between them;
 //  - a route and day is asked again after 30 minutes (each search and each scrolled date strip asks the API; only a

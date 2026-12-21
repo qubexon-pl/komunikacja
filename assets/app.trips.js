@@ -18,13 +18,13 @@
     if(x.plane) add('access', 'person-walking-luggage', t('Dojazd na lotnisko','To the airport'), x.access?'estimated':'missing', 'data-tp-step="go"', false);
     /* Dojazd z lotniska do noclegu to jeden punkt gotowości, choć w przebiegu bywa dwoma odcinkami: transfer
        (lotnisko → centrum) i dalej centrum → nocleg (PVD.stayLeg). Dawniej liczył się tylko pierwszy, więc gotowość
-       mówiła „zaplanowane”, a „Co dalej?” — że dojazdu do noclegu brakuje. Teraz oba odcinki dają jeden status. */
+       mówiła „zaplanowane”, a „Co dalej?” - że dojazdu do noclegu brakuje. Teraz oba odcinki dają jeden status. */
     if(x.xferNeeded) add('xfer', 'bus', x.stayLegMissing&&x.xfer?t('Dojazd do noclegu','Ride to your stay'):t('Transfer z lotniska','Airport transfer'), x.xfer&&!x.stayLegMissing?'planned':'missing', x.xfer&&x.stayLegMissing?'data-tp-step="stay"':'data-tp-step="xfer"', true, x.xfer&&x.stayLegMissing?t('brakuje odcinka do noclegu','the leg to your stay is missing'):'');
     if(x.nights>0) add('stay', 'bed', t('Nocleg','Stay'), x.hotel?(x.hotelKnown?'planned':'estimated'):'missing', 'data-tp-sheet="hotel"', true, x.hotel&&!x.hotelKnown?t('brak adresu na mapie','address not on the map'):'');
     if(x.roundTrip) add('return', x.plane?'plane-arrival':'rotate-left', t('Powrót','Return'), x.ret?'planned':'missing', 'data-tp-step="ret"');
     const d=x.docs||{}; add('docs', 'id-card', t('Dokumenty','Documents'), !d.total?'missing':d.done>=d.total?'confirmed':d.done?'estimated':'missing', 'data-tp-sheet="prep"', true, d.total?`${d.done}/${d.total}`:'');
     const k=x.tasks||{}; if(k.total) add('tasks', 'suitcase', t('Pakowanie','Packing'), k.done>=k.total?'confirmed':k.done?'estimated':'missing', 'data-tp-sheet="prep"', false, `${k.done}/${k.total}`);
-    // Punkt opcjonalny bez danych nie „wymaga uzupełnienia” — jest opcjonalny i nie blokuje gotowości.
+    // Punkt opcjonalny bez danych nie „wymaga uzupełnienia” - jest opcjonalny i nie blokuje gotowości.
     for(const i of items) if(!i.required && i.status==='missing') i.status='optional';
     const req=items.filter(i=>i.required), ok=req.filter(i=>ORDER[i.status]>=2).length;
     const top=req.find(i=>i.status==='missing')||req.find(i=>i.status==='estimated')||null;
@@ -33,7 +33,7 @@
 
   /* ---------- Grupy i kolejność ----------
      vm: {key, day, back, life:{state}, archived} → active (w trakcie i dzień wyjazdu/powrotu), upcoming (rosnąco),
-     archive (zakończone i zarchiwizowane ręcznie, od najnowszych). Podróż bez dat — w nadchodzących, na końcu. */
+     archive (zakończone i zarchiwizowane ręcznie, od najnowszych). Podróż bez dat - w nadchodzących, na końcu. */
   function group(vms){
     const active=[], upcoming=[], archive=[];
     for(const v of vms){ const s=v.life?.state;
@@ -79,7 +79,7 @@
   const isArchived=v=>!!(v.archived||v.life?.state==='COMPLETED');
   function menuHtml(v, open, t=PL){
     const it=(act, icon, label, danger=false)=>`<button type="button" role="menuitem" class="${danger?'danger':''}" data-mt-menu-act="${act}" data-mt-key="${esc(v.key)}"><i class="fa-solid fa-${icon}" aria-hidden="true"></i> ${esc(label)}</button>`;
-    // Archiwum: bez edycji — tylko zdjęcia i usuwanie (oraz przywrócenie podróży zarchiwizowanej ręcznie).
+    // Archiwum: bez edycji - tylko zdjęcia i usuwanie (oraz przywrócenie podróży zarchiwizowanej ręcznie).
     const items=v.shared?[it('open','arrow-up-right-from-square',t('Otwórz','Open')), it('duplicate','copy',t('Duplikuj jako moją','Duplicate as mine'))]
       :isArchived(v)?[it('photos','images',t('Zdjęcia','Photos')), ...(v.archived?[it('unarchive','box-open',t('Przywróć z archiwum','Restore from archive'))]:[]), it('delete','trash-can',t('Usuń podróż','Delete trip'),true)]
       :[it('edit','pen',t('Edytuj podróż','Edit trip')), ...(v.tid?[it('share','user-group',t('Udostępnij','Share'))]:[]), it('duplicate','copy',t('Duplikuj podróż','Duplicate trip')), v.archived?it('unarchive','box-open',t('Przywróć z archiwum','Restore from archive')):it('archive','box-archive',t('Archiwizuj','Archive')), it('delete','trash-can',t('Usuń podróż','Delete trip'),true)];
@@ -109,7 +109,7 @@
      current: today's cheapest price; previous: the price before the last change (from the alert's price history);
      target: the user's limit; toTarget: current − limit (below 0 means under the limit); sinceStart: current − the
      price on the day the alert was set; next: when the server checks again (last check + how often), null when the
-     travel day has passed (the server stops checking then). status: reached | watching | noprice | past. */
+     travel day has passed (the server stops checking then). status: reached | watching | stale (price older than two check intervals) | noprice | past. */
   function alertFacts(a, {today='', now=Date.now()}={}){
     const num=v=>v==null||v===''||!Number.isFinite(Number(v))?null:Math.round(Number(v));
     const pts=(a?.history||[]).filter(x=>x&&x.price!=null), current=num(a?.currentPrice), target=num(a?.maxPrice);
@@ -117,7 +117,10 @@
     const past=!!(a?.day && today && a.day<today);
     const scan=Date.parse(a?.lastScanAt||''), every=Number(a?.everyHours)||0;
     const next=past||!every?null:Number.isFinite(scan)?Math.max(scan+every*3600000, now):now;
-    const status=past?'past':current==null?'noprice':target!=null&&current<=target?'reached':'watching';
+    // Cena starsza niż dwa odstępy sprawdzania (np. 12 godz. przy „co 6 godz.”) nie jest aktualna: karta nie mówi wtedy
+    // „Obserwujemy”, tylko ostrzega i podaje datę ostatniej ceny.
+    const checkedAt=Date.parse(a?.priceCheckedAt||a?.lastCheckedAt||''), stale=!past&&current!=null&&every>0&&Number.isFinite(checkedAt)&&now-checkedAt>2*every*3600000;
+    const status=past?'past':current==null?'noprice':stale?'stale':target!=null&&current<=target?'reached':'watching';
     return {status, current, previous, target, toTarget:current!=null&&target!=null?current-target:null,
       sinceStart:current!=null&&first!=null&&first!==current?current-first:null, first, checked:a?.priceCheckedAt||a?.lastCheckedAt||null, next, points:pts.length};
   }

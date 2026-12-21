@@ -1,9 +1,9 @@
 /* Pulpit podróży (docs/TRIP_DASHBOARD.md): strona zapisanej podróży jako osobisty pulpit, który zmienia się z etapem
-   podróży — PLANNING, PRE_DEPARTURE, DEPARTURE_DAY, IN_PROGRESS, RETURN_DAY, COMPLETED.
+   podróży - PLANNING, PRE_DEPARTURE, DEPARTURE_DAY, IN_PROGRESS, RETURN_DAY, COMPLETED.
    Ten moduł nie zna DOM ani serwera: liczy etap (daty, strefa czasowa celu, ręczna poprawka), wybiera „Co dalej?”
    z faktów o podróży (bez AI) i składa HTML: bohater z malowanym obrazem celu, karta podróży w stylu karty
    pokładowej z rozwijanym przebiegiem, karta „Plan zwiedzania”, karty drugiego planu i wiersze pomocnicze.
-   Wszystkie akcje otwierają istniejące okna strony podróży (data-tp-sheet, data-tp-step, …) — nic nie jest dublowane. */
+   Wszystkie akcje otwierają istniejące okna strony podróży (data-tp-sheet, data-tp-step, …) - nic nie jest dublowane. */
 (function(root){
   'use strict';
   const PL=(pl)=>pl;
@@ -41,38 +41,86 @@
   /* „Co dalej?”: lista działań z faktów o podróży, najważniejsze pierwsze. Pierwsze jest kartą główną.
      facts: {state, hotel, stayNights, flight, xfer, xferNeeded, access, leave, explore:{collected, unassigned,
      plannedDays, today, todayDone}, photos, alert, alertPossible, shared} */
+  /* Powrót samolotem (dane z zapisu podróży, same daty i godziny lokalne, bez stref):
+       leave: najpóźniejszy wyjazd z noclegu na lotnisko = wylot − odprawa (CHECKIN) − dojazd z noclegu (transfer
+              z lotniska, w drugą stronę, plus odcinek centrum → nocleg);
+       home:  w domu = lądowanie + wyjście z lotniska (EXIT) + dojazd do domu. Dojazd do domu liczymy tą samą metodą co
+              w stronę lotniska: tyle, ile zajmuje droga z domu na lotnisko przed wylotem (wylot − odprawa − wyjście
+              z domu). Obie godziny to szacunek; bez danych o dojeździe zostają null. */
+  const RET_CHECKIN_MIN=120, RET_EXIT_MIN=30;
+  const clockAt=(day, clock)=>{ const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(day||''), c=/^(\d{1,2}):(\d{2})/.exec(clock||''); return m&&c?Date.UTC(+m[1], +m[2]-1, +m[3], +c[1], +c[2])/60000:null; };
+  const atClock=(min)=>{ const d=new Date(min*60000), p=n=>String(n).padStart(2,'0'); return {day:`${d.getUTCFullYear()}-${p(d.getUTCMonth()+1)}-${p(d.getUTCDate())}`, clock:`${p(d.getUTCHours())}:${p(d.getUTCMinutes())}`}; };
+  function returnPlan({outDay, outDep, leaveDay, leaveClock, retDay, retDep, retArrDay, retArr, xferMin=null, stayMin=0, checkinMin=RET_CHECKIN_MIN, exitMin=RET_EXIT_MIN}={}){
+    const dep=clockAt(retDay, retDep), land=clockAt(retArrDay||retDay, retArr);
+    // Lądowanie przed wylotem w zapisie z samą godziną: lot przez północ, ląduje następnego dnia.
+    const landing=dep!=null&&land!=null&&land<dep?land+1440:land;
+    const outAt=clockAt(outDay, outDep), left=clockAt(leaveDay, leaveClock);
+    const travel=outAt!=null&&left!=null?outAt-checkinMin-left:null, travelMin=travel!=null&&travel>0&&travel<=24*60?travel:null;
+    const ride=Number.isFinite(+xferMin)&&xferMin!=null&&+xferMin>0?+xferMin+(Number.isFinite(+stayMin)?+stayMin:0):null;
+    return {
+      landing:landing!=null?atClock(landing):null,
+      leave:dep!=null&&ride!=null?{...atClock(dep-checkinMin-ride), minutes:ride}:null,
+      home:landing!=null&&travelMin!=null?{...atClock(landing+exitMin+travelMin), minutes:exitMin+travelMin}:null,
+      travelMin, checkinMin, exitMin};
+  }
+
+  /* Nazwy lotnisk w miastach z kilkoma lotniskami („Rzym Fiumicino”, „Londyn Stansted”) → samo miasto. Cel podróży
+     to miasto, lotnisko pokazujemy tylko w szczegółach lotu. Lista odpowiada src/airports.js (test to pilnuje). */
+  const AIRPORT_CITY={"Warszawa Chopin": "Warszawa", "Warszawa Modlin": "Warszawa", "Londyn Stansted": "Londyn", "Londyn Luton": "Londyn", "Londyn Gatwick": "Londyn", "Bruksela Charleroi": "Bruksela", "Paryż Beauvais": "Paryż", "Paryż Orly": "Paryż", "Rzym Fiumicino": "Rzym", "Rzym Ciampino": "Rzym", "Mediolan Bergamo": "Mediolan", "Mediolan Malpensa": "Mediolan", "Wenecja Treviso": "Wenecja", "Frankfurt Hahn": "Frankfurt", "Sztokholm Arlanda": "Sztokholm", "Oslo Torp": "Oslo", "Stambuł Sabiha": "Stambuł", "Londyn Heathrow": "Londyn", "Londyn City": "Londyn", "Londyn Southend": "Londyn", "Glasgow Prestwick": "Glasgow", "Belfast City": "Belfast", "Paryż Charles de Gaulle": "Paryż", "Düsseldorf Weeze": "Düsseldorf", "Sztokholm Skavsta": "Sztokholm", "Sztokholm Bromma": "Sztokholm", "Sztokholm Västerås": "Sztokholm", "Oslo Rygge": "Oslo", "Hamburg Lubeka": "Hamburg", "Teneryfa Północ": "Teneryfa", "Mediolan Linate": "Mediolan"};
+  function cityName(label){
+    const s=String(label||'').replace(/\s*\([^)]*\)\s*$/,'').trim(), [head, ...rest]=s.split(',');
+    const city=AIRPORT_CITY[head.trim()];
+    return city?[city, ...rest].join(','):s;
+  }
+
   function nextActions(x, t=PL){
-    const a=[], add=(id, icon, title, sub, attrs, tone='')=>a.push({id, icon, title, sub, attrs, tone});
+    const a=[], add=(id, icon, title, sub, attrs, tone='')=>{ if(!a.some(y=>y.id===id)) a.push({id, icon, title, sub, attrs, tone}); };
     const ex=x.explore||{}, s=x.state;
     if(x.shared){ add('view','route',t('Zobacz przebieg podróży','See the journey'),'', 'data-dash-journey'); return a; }
+    /* Jedno źródło gotowości: przed wyjazdem lista zaczyna się od wymaganych punktów z PVT.readiness (te same, które
+       liczy pasek i karta w „Moich podróżach”), w tej samej kolejności: najpierw brakujące, potem szacunki. Pierwsze
+       działanie jest więc zawsze tym, co karta podróży pokazuje jako „Brakuje: …”. */
+    if(x.ready && (s==='PLANNING'||s==='PRE_DEPARTURE')){
+      const R=x.ready.items||[], req=[...R.filter(i=>i.required&&i.status==='missing'), ...R.filter(i=>i.required&&i.status==='estimated')];
+      for(const i of req){
+        const id=i.id==='stay'?'hotel':i.id==='xfer'&&/stay/.test(i.attrs||'')?'stay':i.id;
+        const tx={transport:[t('Zaplanuj dojazd','Plan getting there'), t('Lot albo przejazd do celu','A flight or a ride to your destination')],
+          xfer:[t('Zaplanuj dojazd z lotniska','Plan the airport transfer'), t('Jak dostać się z lotniska do noclegu','How to get from the airport to your stay')],
+          stay:[t('Zaplanuj dojazd do noclegu','Plan the ride to your stay'), x.stayFrom?t(`Z ${x.stayFrom} do noclegu`,`From ${x.stayFrom} to your stay`):''],
+          hotel:i.status==='estimated'?[t('Uzupełnij adres noclegu','Add the address of your stay'), t('Bez adresu nie policzymy dojazdów','Without an address we cannot work out the rides')]:[t('Dodaj nocleg','Add your stay'), t('Hotel lub adres - start dnia i dojazdy liczymy od niego','Hotel or address - days and rides start there')],
+          return:[t('Zaplanuj powrót','Plan the way back'), ''],
+          docs:i.status==='estimated'?[t(`Dokończ dokumenty (${i.note})`,`Finish the documents (${i.note})`), t('Odhacz to, co już masz','Tick what you already have')]:[t('Uzupełnij dokumenty','Add your documents'), t('Dowód lub paszport, bilety, ubezpieczenie','ID or passport, tickets, insurance')]}[id]||[i.label,''];
+        add(id, i.icon, tx[0], tx[1], i.attrs, id==='hotel'?'stay':'');
+      }
+    }
     if(s==='DEPARTURE_DAY'){
       if(x.leave) add('leave','person-walking-luggage',t(`Wyjdź z domu o ${x.leave}`,`Leave home at ${x.leave}`), x.accessTitle||t('Dojazd na lotnisko lub dworzec','Getting to the airport or station'), 'data-tp-step="go"', 'go');
       else add('journey','route',t('Sprawdź dzisiejszą podróż','Check today’s journey'), t('Godziny i kolejne etapy','Times and next stages'), 'data-dash-journey', 'go');
       if(x.xferNeeded && !x.xfer) add('xfer','bus',t('Zaplanuj dojazd z lotniska','Plan the airport transfer'), t('Autobus, pociąg albo taxi do noclegu','Bus, train or taxi to your stay'), 'data-tp-step="xfer"');
     }
     if(s==='IN_PROGRESS' && ex.today>0) add('explore', 'person-hiking', ex.todayDone?t('Kontynuuj zwiedzanie','Continue sightseeing'):t('Rozpocznij zwiedzanie','Start sightseeing'), ex.next?t(`Następne: ${ex.next}`,`Next: ${ex.next}`):'', 'data-dash-explore="today"', 'explore');
-    if(s==='RETURN_DAY' && x.hotel) add('checkout','door-open',t('Wymeldowanie z noclegu','Check out of your stay'), x.checkoutTime?t(`Do ${x.checkoutTime} — sprawdź pokój i klucze`,`By ${x.checkoutTime} — check the room and keys`):t('Sprawdź godzinę wymeldowania, pokój i klucze','Check the checkout time, the room and keys'), 'data-tp-sheet="hotel"', 'stay');
+    if(s==='RETURN_DAY' && x.hotel) add('checkout','door-open',t('Wymeldowanie z noclegu','Check out of your stay'), x.checkoutTime?t(`Do ${x.checkoutTime} - sprawdź pokój i klucze`,`By ${x.checkoutTime} - check the room and keys`):t('Sprawdź godzinę wymeldowania, pokój i klucze','Check the checkout time, the room and keys'), 'data-tp-sheet="hotel"', 'stay');
     if(s==='RETURN_DAY') add('return','plane-departure',t('Przygotuj powrót','Get ready to go home'), x.retTime?t(`Wylot ${x.retTime} · wymeldowanie i dojazd na lotnisko`,`Flight ${x.retTime} · checkout and getting to the airport`):t('Wymeldowanie i dojazd','Checkout and getting there'), 'data-tp-step="ret"', 'go');
     if(s==='COMPLETED'){ add('photos','images',t('Dodaj zdjęcia z podróży','Add your trip photos'), t('Wspomnienia w jednym miejscu','Memories in one place'), 'data-tp-sheet="photos"', 'memories'); return a; }
-    if(x.stayNights>0 && !x.hotel) add('hotel','bed',t('Dodaj nocleg','Add your stay'), t('Hotel lub adres — start dnia i dojazdy liczymy od niego','Hotel or address — days and rides start there'), 'data-tp-sheet="hotel"', 'stay');
+    if(x.stayNights>0 && !x.hotel) add('hotel','bed',t('Dodaj nocleg','Add your stay'), t('Hotel lub adres - start dnia i dojazdy liczymy od niego','Hotel or address - days and rides start there'), 'data-tp-sheet="hotel"', 'stay');
     if(x.xferNeeded && !x.xfer && s!=='DEPARTURE_DAY') add('xfer','bus',t('Zaplanuj dojazd z lotniska','Plan the airport transfer'), t('Jak dostać się z lotniska do noclegu','How to get from the airport to your stay'), 'data-tp-step="xfer"');
-    if(x.stayMissing && s!=='COMPLETED') add('stay','route',t('Zaplanuj dojazd do noclegu','Plan the ride to your stay'), x.stayFrom?t(`Z ${x.stayFrom} do noclegu — tego odcinka brakuje`,`From ${x.stayFrom} to your stay — this leg is missing`):t('Tego odcinka brakuje w przebiegu','This leg is missing from the journey'), 'data-tp-step="stay"');
-    if(!ex.collected) add('collect','compass',t('Zbierz atrakcje','Collect places to see'), t('Zapisz, co chcesz zobaczyć — dni przypiszesz później','Save what you want to see — assign days later'), 'data-dash-explore="attr"', 'explore');
+    if(x.stayMissing && s!=='COMPLETED') add('stay','route',t('Zaplanuj dojazd do noclegu','Plan the ride to your stay'), x.stayFrom?t(`Z ${x.stayFrom} do noclegu - tego odcinka brakuje`,`From ${x.stayFrom} to your stay - this leg is missing`):t('Tego odcinka brakuje w przebiegu','This leg is missing from the journey'), 'data-tp-step="stay"');
+    if(!ex.collected) add('collect','compass',t('Zbierz atrakcje','Collect places to see'), t('Zapisz, co chcesz zobaczyć - dni przypiszesz później','Save what you want to see - assign days later'), 'data-dash-explore="attr"', 'explore');
     else if(ex.unassigned) add('assign','calendar-days',t(`Przypisz ${ex.unassigned} ${ex.unassigned===1?'miejsce':ex.unassigned<5?'miejsca':'miejsc'} do dni`,`Assign ${ex.unassigned} place${ex.unassigned===1?'':'s'} to days`), t('„Rozplanuj na dni” zrobi to za Ciebie','“Spread over the days” can do it for you'), 'data-dash-explore="assign"', 'explore');
     if(s==='PLANNING' && x.alertPossible && !x.alert) add('alert','bell',t('Ustaw alert cenowy','Set a price alert'), t('Damy znać, gdy lot stanieje','We’ll tell you when the flight gets cheaper'), x.alertAttrs||'', 'alert');
     if((s==='PRE_DEPARTURE'||s==='DEPARTURE_DAY') && x.prep && x.prep.total && x.prep.done<x.prep.total && (s==='DEPARTURE_DAY'||x.daysLeft==null||x.daysLeft<=10)) add('pack','suitcase',t(`Dokończ pakowanie (${x.prep.done}/${x.prep.total})`,`Finish packing (${x.prep.done}/${x.prep.total})`), x.prep.docsLeft?t(`W tym dokumenty: ${x.prep.docsLeft}`,`Including documents: ${x.prep.docsLeft}`):'', 'data-tp-sheet="prep"', 'alert');
     if((s==='PRE_DEPARTURE'||s==='PLANNING') && x.prep && !x.prep.total) add('pack','suitcase',t('Przygotuj listę pakowania','Make a packing list'), t('Propozycja z tej podróży: dokumenty, ubrania, elektronika','A suggestion for this trip: documents, clothes, electronics'), 'data-tp-sheet="prep"');
-    if(s==='PRE_DEPARTURE' && x.daysLeft!=null && x.daysLeft<=7) add('check','list-check',t('Sprawdź przebieg podróży','Check the journey'), t(`Za ${x.daysLeft} ${x.daysLeft===1?'dzień':'dni'} — godziny, dojazdy, pogoda`,`In ${x.daysLeft} day${x.daysLeft===1?'':'s'} — times, rides, weather`), 'data-dash-journey');
+    if(s==='PRE_DEPARTURE' && x.daysLeft!=null && x.daysLeft<=7) add('check','list-check',t('Sprawdź przebieg podróży','Check the journey'), t(`Za ${x.daysLeft} ${x.daysLeft===1?'dzień':'dni'} - godziny, dojazdy, pogoda`,`In ${x.daysLeft} day${x.daysLeft===1?'':'s'} - times, rides, weather`), 'data-dash-journey');
     if(!a.length) add('plan','calendar-days',ex.plannedDays?t('Zobacz plan zwiedzania','See the sightseeing plan'):t('Zaplanuj zwiedzanie','Plan your sightseeing'), '', 'data-dash-explore="plan"', 'explore');
     return a;
   }
 
   // Obraz celu w stylu akwareli: zdjęcie z artykułu o mieście (Wikipedia, zapisane na serwerze 30 dni) przepuszczone
-  // przez filtr „malowania”; bez zdjęcia — ilustracja wybrana raz z nazwy (morze / góry / miasto). Nic nie jest generowane.
+  // przez filtr „malowania”; bez zdjęcia - ilustracja wybrana raz z nazwy (morze / góry / miasto). Nic nie jest generowane.
   function artUrl(img){ return /^https:\/\/upload\.wikimedia\.org\//.test(img||'')?img.replace(/\/(\d{2,4})px-/, '/960px-'):''; }
   function fallbackArt(name, coast){ const n=String(name||''); return coast?'coast':/(alp|tatr|zakopane|innsbruck|chamonix|mont|góry|gór|mountain|berg)/i.test(n)?'mountains':'city'; }
   // Zapasowy obraz bez zdjęcia: prosta malowana scena (morze / góry / miasto) w kolorach Podavo, zawsze taka sama
-  // dla tego samego celu (ziarno z nazwy) i trzymana w pamięci — nie powstaje od nowa przy każdym otwarciu.
+  // dla tego samego celu (ziarno z nazwy) i trzymana w pamięci - nie powstaje od nowa przy każdym otwarciu.
   const SCENES=new Map();
   function sceneSvg(kind, name){
     // A destination from the city catalogue gets its own landmark picture (assets/app.cityart.js).
@@ -98,7 +146,7 @@
     const pic=art?`<img class="dash-art" src="${esc(art)}" alt="" aria-hidden="true" loading="eager" decoding="async" referrerpolicy="no-referrer">`:`<img class="dash-art" src="${esc(sceneSvg(fallback, dest))}" alt="" aria-hidden="true">`;
     return `<section class="dash-hero" aria-label="${esc(t('Podróż','Trip'))}">${PAINT_FILTER}<div class="dash-art-wrap">${pic}</div>
       <div class="dash-hero-tx">
-        <div class="dash-state">${locked?`<span class="dash-chip is-static"><i class="fa-solid fa-box-archive" aria-hidden="true"></i> ${esc(t('Archiwum','Archive'))}</span>`:`<button type="button" class="dash-chip" data-dash-state aria-haspopup="true" title="${esc(t('Etap podróży — zmień, jeśli się nie zgadza','Trip stage — change it if it is wrong'))}"><i class="fa-solid fa-circle${manual?'-dot':''}" aria-hidden="true"></i> ${esc(t(st[0],st[1]))}${manual?` · ${esc(t('ręcznie','manual'))}`:''} <i class="fa-solid fa-chevron-down" aria-hidden="true"></i></button>`}${countdown?`<span class="dash-count">${esc(countdown)}</span>`:''}</div>
+        <div class="dash-state">${locked?`<span class="dash-chip is-static"><i class="fa-solid fa-box-archive" aria-hidden="true"></i> ${esc(t('Archiwum','Archive'))}</span>`:`<button type="button" class="dash-chip" data-dash-state aria-haspopup="true" title="${esc(t('Etap podróży - zmień, jeśli się nie zgadza','Trip stage - change it if it is wrong'))}"><i class="fa-solid fa-circle${manual?'-dot':''}" aria-hidden="true"></i> ${esc(t(st[0],st[1]))}${manual?` · ${esc(t('ręcznie','manual'))}`:''} <i class="fa-solid fa-chevron-down" aria-hidden="true"></i></button>`}${countdown?`<span class="dash-count">${esc(countdown)}</span>`:''}</div>
         ${name}
         <p class="dash-dest"><i class="fa-solid fa-location-dot" aria-hidden="true"></i> ${esc([dest, country].filter(Boolean).join(', '))}</p>
         <div class="dash-chips">${chips}</div>
@@ -109,7 +157,7 @@
     return `<div class="dash-statemenu" role="menu" aria-label="${esc(t('Etap podróży','Trip stage'))}">${STATES.map(s=>`<button type="button" role="menuitemradio" aria-checked="${s===current}" class="${s===current?'on':''}" data-dash-set-state="${s}">${esc(t(STATE_LABEL[s][0],STATE_LABEL[s][1]))}${s===auto?` <small>${esc(t('(z dat)','(from dates)'))}</small>`:''}</button>`).join('')}</div>`;
   }
 
-  // „Co dalej?” — pierwsza akcja jako duża karta, kolejne (do trzech) jako wiersze.
+  // „Co dalej?” - pierwsza akcja jako duża karta, kolejne (do trzech) jako wiersze.
   function nextHtml(actions, t=PL){
     if(!actions.length) return '';
     const [main, ...rest]=actions;
@@ -122,7 +170,7 @@
      Pod nią rozwijany pełny przebieg (istniejące etapy strony podróży). status: confirmed | estimated | missing */
   const STATUS={confirmed:['circle-check',['Potwierdzone','Confirmed']], scheduled:['clock',['Wg rozkładu','Scheduled']], estimated:['wave-square',['Szacunek','Estimate']], missing:['circle-question',['Brak danych','Not available']]};
   const badge=(s,t)=>{ const m=STATUS[s]||STATUS.missing; return `<span class="dash-st st-${esc(s)}"><i class="fa-solid fa-${m[0]}" aria-hidden="true"></i> ${esc(t(m[1][0],m[1][1]))}</span>`; };
-  /* Każdy odcinek to osobna karta jak w zakładkach: kafelek z ikoną, tytuł i data, strzałka — klik otwiera okno etapu
+  /* Każdy odcinek to osobna karta jak w zakładkach: kafelek z ikoną, tytuł i data, strzałka - klik otwiera okno etapu
      (x.step: klucz etapu w „Całym przebiegu”). Pod kartami wyróżniony pasek „Cały przebieg podróży”. */
   function journeyHtml({out=null, ret=null, leave='', leaveStatus='missing', mode='plane', flow='', open=false, locked=false, t=PL}){
     const modeIc=mode==='plane'?'plane':mode==='train'?'train':mode==='bus'?'bus':'car-side';
@@ -131,14 +179,14 @@
     const leg=(x,back)=>{ if(!x) return '';
       const tag=x.step?'button':'div', attrs=x.step?` type="button" data-tp-step="${esc(x.step)}" aria-haspopup="dialog"`:'';
       return `<${tag} class="dash-leg${back?' back':''}"${attrs}><span class="dash-leghead"><span class="dash-tile tone-${back?'nav':'stay'}"><i class="fa-solid fa-${ic(back)}" aria-hidden="true"></i></span><span class="dash-legtt"><b>${esc(title(back))}</b>${x.date?`<small>${esc(x.date)}</small>`:''}</span>${x.step?'<i class="fa-solid fa-chevron-right dash-chev" aria-hidden="true"></i>':''}</span>
-        <span class="dash-pass"><span><b>${esc(x.fromCode||'')}</b><small>${esc(x.from||'')}</small><em>${esc(x.dep||'—')}</em></span><span class="dash-pass-mid" aria-hidden="true"><span class="dash-pass-ic"><i class="fa-solid fa-${modeIc}"></i></span></span><span class="dash-r"><b>${esc(x.toCode||'')}</b><small>${esc(x.to||'')}</small><em>${esc(x.arr||'—')}</em></span></span>
+        <span class="dash-pass"><span><b>${esc(x.fromCode||'')}</b><small>${esc(x.from||'')}</small><em>${esc(x.dep||'-')}</em></span><span class="dash-pass-mid" aria-hidden="true"><span class="dash-pass-ic"><i class="fa-solid fa-${modeIc}"></i></span></span><span class="dash-r"><b>${esc(x.toCode||'')}</b><small>${esc(x.to||'')}</small><em>${esc(x.arr||'-')}</em></span></span>
         <span class="dash-legmeta">${x.carrier?`<span>${esc(x.carrier)}</span>`:'<span></span>'}${badge(x.status||'missing',t)}</span></${tag}>`; };
     return `<section class="dash-journey" aria-label="${esc(t('Podróż','Journey'))}"><h4 class="dash-h">${esc(t('Twoja podróż','Your journey'))}</h4>
       <div class="dash-passcard">${leave?`<p class="dash-leave"><span class="dash-tile tone-explore"><i class="fa-solid fa-person-walking-luggage" aria-hidden="true"></i></span><span>${esc(t(`Wyjście z domu: ${leave}`,`Leave home: ${leave}`))}</span> ${badge(leaveStatus,t)}</p>`:''}${leg(out,false)}${leg(ret,true)}</div>
       ${locked?'':`<details class="dash-flow" data-dash-flow ${open?'open':''}><summary><span class="dash-tile"><i class="fa-solid fa-route" aria-hidden="true"></i></span><span class="dash-flowtt"><b>${esc(t('Cały przebieg podróży','The whole journey'))}</b><small>${esc(t('Od wyjścia z domu do powrotu','From leaving home to coming back'))}</small></span><i class="fa-solid fa-chevron-right dash-chev" aria-hidden="true"></i></summary>${flow}</details>`}</section>`;
   }
 
-  // Plan zwiedzania — wyróżniona karta z ilustracją i liczbami z modułu Lokalne zwiedzanie.
+  // Plan zwiedzania - wyróżniona karta z ilustracją i liczbami z modułu Lokalne zwiedzanie.
   function exploreHtml({collected=0, plannedDays=0, unassigned=0, next='', state='PLANNING', today=0, todayDone=false, base='', t=PL}){
     const cta=state==='IN_PROGRESS'&&today?(todayDone?t('Kontynuuj zwiedzanie','Continue sightseeing'):t('Rozpocznij zwiedzanie','Start sightseeing')):collected||plannedDays?t('Zobacz plan','See the plan'):t('Zaplanuj zwiedzanie','Plan your sightseeing');
     const stat=(n,l)=>`<span><b>${n}</b><small>${esc(l)}</small></span>`;
@@ -156,7 +204,7 @@
   function supportHtml(rows, t=PL){
     return rows.length?`<section class="dash-support" aria-label="${esc(t('Więcej','More'))}"><h4 class="dash-h">${esc(t('Więcej','More'))}</h4><ul>${rows.map(r=>`<li><button type="button" class="${r.on?'on':''}" ${r.attrs}><span class="dash-tile"><i class="fa-solid fa-${esc(r.icon)}" aria-hidden="true"></i></span><span>${esc(r.title)}</span>${r.sub?`<small>${esc(r.sub)}</small>`:''}<i class="fa-solid fa-chevron-right dash-chev" aria-hidden="true"></i></button></li>`).join('')}</ul></section>`:'';
   }
-  // Kolejność sekcji zależy od etapu: najważniejsze wyżej, reszta niżej — nic nie znika.
+  // Kolejność sekcji zależy od etapu: najważniejsze wyżej, reszta niżej - nic nie znika.
   function order(state){
     return {PLANNING:['explore','cards','journey'], PRE_DEPARTURE:['journey','explore','cards'], DEPARTURE_DAY:['journey','cards','explore'], IN_PROGRESS:['explore','cards','journey'], RETURN_DAY:['journey','cards','explore'], COMPLETED:['cards','explore','journey']}[state]||['explore','cards','journey'];
   }
@@ -233,7 +281,7 @@
   function prepHtml(prep, {tab='pack', edit=true, t=PL}={}){
     const c=prepCount(prep), box=(x, key)=>`<label class="pr-item${x.d?' done':''}"><input type="checkbox" data-prep-toggle="${esc(key)}" ${x.d?'checked':''} ${edit?'':'disabled'}><span>${esc(x.t)}${x.x?`<small>${esc(x.x)}</small>`:''}</span>${edit?`<button type="button" class="pr-del" data-prep-del="${esc(key)}" aria-label="${esc(t(`Usuń: ${x.t}`,`Remove: ${x.t}`))}"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>`:''}</label>`;
     const tabs=`<div class="xa-seg pr-tabs" role="tablist"><button type="button" role="tab" data-prep-tab="pack" class="${tab==='pack'?'on':''}" aria-selected="${tab==='pack'}"><i class="fa-solid fa-suitcase" aria-hidden="true"></i> ${esc(t('Pakowanie','Packing'))}</button><button type="button" role="tab" data-prep-tab="docs" class="${tab==='docs'?'on':''}" aria-selected="${tab==='docs'}"><i class="fa-solid fa-id-card" aria-hidden="true"></i> ${esc(t('Dokumenty','Documents'))}${c.docsLeft?` <span class="xa-count">${c.docsLeft}</span>`:''}</button></div>`;
-    const body=tab==='docs'?`<div class="pr-group">${(prep.docs||[]).map((x,j)=>box(x,`d:${j}`)).join('')}${edit?`<form class="pr-add" data-prep-add="docs"><input name="t" maxlength="120" required placeholder="${esc(t('Dodaj dokument, np. bilet na prom','Add a document, e.g. ferry ticket'))}"><input name="x" maxlength="120" placeholder="${esc(t('Notatka, np. numer rezerwacji','Note, e.g. booking reference'))}"><button type="submit" class="btn-grad">${esc(t('Dodaj','Add'))}</button></form><p class="xa-note">${esc(t('Nie wpisuj tu numerów dokumentów ani kart — wystarczy, że wiesz, co zabrać.','Do not write document or card numbers here — a reminder is enough.'))}</p>`:''}</div>`
+    const body=tab==='docs'?`<div class="pr-group">${(prep.docs||[]).map((x,j)=>box(x,`d:${j}`)).join('')}${edit?`<form class="pr-add" data-prep-add="docs"><input name="t" maxlength="120" required placeholder="${esc(t('Dodaj dokument, np. bilet na prom','Add a document, e.g. ferry ticket'))}"><input name="x" maxlength="120" placeholder="${esc(t('Notatka, np. numer rezerwacji','Note, e.g. booking reference'))}"><button type="submit" class="btn-grad">${esc(t('Dodaj','Add'))}</button></form><p class="xa-note">${esc(t('Nie wpisuj tu numerów dokumentów ani kart - wystarczy, że wiesz, co zabrać.','Do not write document or card numbers here - a reminder is enough.'))}</p>`:''}</div>`
       :(prep.pack||[]).map((g,gi)=>`<fieldset class="pr-group"><legend>${esc(g.n)} <small>${(g.i||[]).filter(x=>x.d).length}/${(g.i||[]).length}</small></legend>${(g.i||[]).map((x,j)=>box(x,`p:${gi}:${j}`)).join('')}${edit?`<form class="pr-add" data-prep-add="p:${gi}"><input name="t" maxlength="120" required placeholder="${esc(t('Dodaj rzecz','Add an item'))}"><button type="submit" class="btn-ghost" aria-label="${esc(t('Dodaj','Add'))}"><i class="fa-solid fa-plus" aria-hidden="true"></i></button></form>`:''}</fieldset>`).join('');
     return `<section class="prep"><div class="run-prog pr-prog" role="progressbar" aria-valuemin="0" aria-valuemax="${c.total}" aria-valuenow="${c.done}"><span style="width:${c.total?Math.round(c.done/c.total*100):0}%"></span></div><p class="pr-sum">${esc(t(`Gotowe ${c.done} z ${c.total}`,`${c.done} of ${c.total} done`))}</p>${tabs}${body}${edit?`<button type="button" class="btn-ghost pr-reset" data-prep-suggest><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> ${esc(t('Dołóż propozycje dla tej podróży','Add suggestions for this trip'))}</button>`:''}</section>`;
   }
@@ -245,5 +293,5 @@
   function artRead(){ try{ return JSON.parse(root.localStorage?.getItem(ART_KEY)||'{}')||{}; }catch(e){ return {}; } }
   function artGet(key){ const v=artRead()[key]; return v&&Date.now()-v.at<ART_TTL?v:null; }
   function artPut(key, v){ try{ const all=artRead(); all[key]={...v, at:Date.now()}; const keys=Object.keys(all); if(keys.length>120) keys.sort((a,b)=>all[a].at-all[b].at).slice(0,keys.length-120).forEach(k=>delete all[k]); root.localStorage?.setItem(ART_KEY, JSON.stringify(all)); }catch(e){} }
-  root.PVD=Object.assign(root.PVD||{}, {km, legEstimate, stayLeg, flowTag, PAINT_FILTER, artKey, artGet, artPut, prepDefaults, prepMerge, prepCount, prepHtml, STATES, STATE_LABEL, tzOffset, todayAt, daysBetween, lifecycle, nextActions, artUrl, fallbackArt, sceneSvg, heroHtml, stateMenuHtml, nextHtml, journeyHtml, exploreHtml, secondaryHtml, supportHtml, order, esc});
+  root.PVD=Object.assign(root.PVD||{}, {returnPlan, cityName, AIRPORT_CITY, km, legEstimate, stayLeg, flowTag, PAINT_FILTER, artKey, artGet, artPut, prepDefaults, prepMerge, prepCount, prepHtml, STATES, STATE_LABEL, tzOffset, todayAt, daysBetween, lifecycle, nextActions, artUrl, fallbackArt, sceneSvg, heroHtml, stateMenuHtml, nextHtml, journeyHtml, exploreHtml, secondaryHtml, supportHtml, order, esc});
 })(typeof window!=='undefined'?window:globalThis);

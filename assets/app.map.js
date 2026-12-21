@@ -1,14 +1,14 @@
 /* Jeden komponent mapy dla Podavo.voyage (etap 8, docs/TRIP_DASHBOARD.md).
    Podkład: styl Podavo z OpenFreeMap rysowany przez MapLibre GL (app.mapstyle.js, most maplibre-gl-leaflet), a nad
-   nim warstwa Leaflet — znaczniki, trasy, okna — wspólna dla wszystkich map aplikacji. Ten moduł daje:
+   nim warstwa Leaflet - znaczniki, trasy, okna - wspólna dla wszystkich map aplikacji. Ten moduł daje:
    • rejestr map: każda mapa jest zapisana z kontenerem; mapa, której kontener zniknął ze strony (np. po
-     przerysowaniu), jest zamykana — z nią kontekst WebGL MapLibre (przeglądarka pozwala tylko na kilkanaście),
+     przerysowaniu), jest zamykana - z nią kontekst WebGL MapLibre (przeglądarka pozwala tylko na kilkanaście),
    • style tras według sposobu podróży (pieszo, autem, łódź/prom, komunikacja, lot) i weryfikacji (linia ciągła =
      trasa po drogach, przerywana = szacunek),
    • znaczniki z numerem, startem i wyróżnieniem wybranego punktu,
    • dopasowanie widoku z marginesami na nakładki (pasek narzędzi u góry, podsumowanie u dołu),
    • grupowanie gęstych punktów (klastry) bez dodatkowej biblioteki,
-   • „Moja lokalizacja” — tylko po zgodzie, kropka z dokładnością,
+   • „Moja lokalizacja” - tylko po zgodzie, kropka z dokładnością,
    • zwięzłe przyciski powiększenia i wymagane podpisy źródeł mapy. */
 (function(root){
   'use strict';
@@ -26,7 +26,7 @@
     m.attributionControl.setPrefix(false);
     if(interactive) L().control.zoom({position:'bottomright', zoomInTitle:'+', zoomOutTitle:'−'}).addTo(m);
     m.getContainer().classList.add('pv-map');
-    // persist: mapa przenoszona między widokami (np. mapa podróży) — zamyka ją jej właściciel, nie rejestr.
+    // persist: mapa przenoszona między widokami (np. mapa podróży) - zamyka ją jej właściciel, nie rejestr.
     return persist?m:track(m, name);
   }
 
@@ -43,7 +43,7 @@
   // Odcinki jednej trasy (każdy ze swoim sposobem) jako jedna grupa warstw.
   function drawRoute(layer, segments, {verified=true}={}){
     const out=[];
-    for(const s of segments||[]) if(Array.isArray(s.points)&&s.points.length>1){ const pl=L().polyline(s.points, routeStyle(s.mode, verified)); if(s.mode==='ferry') pl.bindTooltip('Łódź / prom — sprawdź godziny rejsów', {sticky:true}); pl.addTo(layer); out.push(pl); }
+    for(const s of segments||[]) if(Array.isArray(s.points)&&s.points.length>1){ const pl=L().polyline(s.points, routeStyle(s.mode, verified)); if(s.mode==='ferry') pl.bindTooltip('Łódź / prom - sprawdź godziny rejsów', {sticky:true}); pl.addTo(layer); out.push(pl); }
     return out;
   }
 

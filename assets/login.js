@@ -103,7 +103,7 @@ async function sendCode(button) {
   waitBeforeResend(sent.resendIn);
   // Development only (AUTH_EMAIL_CONSOLE): the server also returns the code, so it can be tried without e-mail.
   if (sent.devCode) document.getElementById("loginCode").value = sent.devCode;
-  showMessage(sent.devCode ? `Tryb deweloperski: kod ${sent.devCode} wpisano za Ciebie.` : "Kod jest w drodze — sprawdź pocztę (także folder spam).", "success");
+  showMessage(sent.devCode ? `Tryb deweloperski: kod ${sent.devCode} wpisano za Ciebie.` : "Kod jest w drodze - sprawdź pocztę (także folder spam).", "success");
   return button;
 }
 

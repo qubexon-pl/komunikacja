@@ -1,4 +1,4 @@
-# ON/WARD — AI Coding Agent Asset Implementation Guide
+# ON/WARD - AI Coding Agent Asset Implementation Guide
 
 ## Objective
 Integrate the supplied original SVG asset package into the existing ON/WARD travel planning web application (desktop, responsive mobile, PWA). Preserve existing functionality, routing, authentication, form fields, data fetching, weather values, labels and search logic. Change presentation only unless separately instructed. Do not rebuild the UI from an illustrative mockup.

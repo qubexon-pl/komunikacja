@@ -206,8 +206,8 @@
   function fillPayu(st) {
     $('puMode').value = st.mode || 'sandbox'; $('puPos').value = st.posId || ''; $('puClient').value = st.clientId || '';
     $('puSecret').value = ''; $('puSecond').value = '';
-    $('puSecret').placeholder = st.hasClientSecret ? 'zapisany — wklej nowy, aby zastąpić' : 'wklej client_secret';
-    $('puSecond').placeholder = st.hasSecondKey ? 'zapisany — wklej nowy, aby zastąpić' : 'wklej drugi klucz';
+    $('puSecret').placeholder = st.hasClientSecret ? 'zapisany - wklej nowy, aby zastąpić' : 'wklej client_secret';
+    $('puSecond').placeholder = st.hasSecondKey ? 'zapisany - wklej nowy, aby zastąpić' : 'wklej drugi klucz';
     $('payuState').innerHTML = st.configured
       ? `<span class="adm-badge ok">włączone</span> Płatności działają${st.sandbox ? ' w <b>sandboxie</b> (karty testowe PayU)' : ' na <b>produkcji</b>'}.`
       : '<span class="adm-badge">wyłączone</span> Uzupełnij wszystkie cztery pola, aby włączyć płatności.';
@@ -215,7 +215,7 @@
   }
   function paymentRow(p) {
     const what = p.kind === 'subscription' ? 'Abonament (miesiąc)' : 'Jedna podróż';
-    return `<tr><td class="small">${when(p.createdAt)}</td><td><b>${esc(p.name || p.email || '—')}</b><div class="text-soft small">${esc(p.email || '')}</div></td>
+    return `<tr><td class="small">${when(p.createdAt)}</td><td><b>${esc(p.name || p.email || '-')}</b><div class="text-soft small">${esc(p.email || '')}</div></td>
       <td class="small">${what}</td><td class="text-end">${zl(p.amount)}</td>
       <td><span class="adm-badge ${p.status === 'COMPLETED' ? 'ok' : p.status === 'CANCELED' ? 'bad' : ''}">${STATUS[p.status] || esc(p.status)}</span>${p.orderId ? `<div class="text-soft small" title="Zamówienie w PayU">${esc(p.orderId)}</div>` : ''}</td></tr>`;
   }
@@ -262,7 +262,7 @@
     document.querySelector('[data-llm="key"]').hidden = !cfg.key;
     $('llmKeyClearBox').hidden = !(cfg.clear && llmHasKey);
     document.querySelectorAll('[data-llm="tune"]').forEach((el) => { el.hidden = ['auto', 'off'].includes($('llmProvider').value); });
-    $('llmKey').placeholder = llmHasKey ? 'zapisany — wklej nowy, aby zastąpić' : 'wklej klucz';
+    $('llmKey').placeholder = llmHasKey ? 'zapisany - wklej nowy, aby zastąpić' : 'wklej klucz';
     $('llmHelp').textContent = cfg.help || '';
   }
   function fillLlm({ llm, active }) {
@@ -318,7 +318,7 @@
         <div class="col-sm-6"><label class="form-label small" for="ag-fa-${a.key}">Agent Foundry (nazwa, opcjonalnie)</label><input class="form-control" id="ag-fa-${a.key}" data-f="foundryAgent" maxlength="63" value="${esc(a.foundryAgent || '')}" placeholder="pusto = model z „Połączenie z modelem”" autocomplete="off" spellcheck="false"></div>
         <div class="col-sm-3"><label class="form-label small" for="ag-mt-${a.key}">Limit tokenów odpowiedzi</label><input class="form-control" id="ag-mt-${a.key}" data-f="maxOutputTokens" type="number" min="0" max="64000" step="100" value="${a.maxOutputTokens || ''}" placeholder="${a.key === 'agent' ? 'wg dni: ≤3 → 5000, więcej → 8000' : 'bez limitu'}"></div>
         <div class="col-sm-3"><label class="form-label small" for="ag-fv-${a.key}">Wersja agenta</label><input class="form-control" id="ag-fv-${a.key}" data-f="foundryVersion" inputmode="numeric" maxlength="6" value="${esc(a.foundryVersion || '')}" placeholder="najnowsza"></div>
-        <p class="col-12 small text-soft mb-0">${a.via === 'foundry' ? `<i class="fa-solid fa-cloud" aria-hidden="true"></i> Odpowiada agent Foundry <b>${a.sharedAgent ? esc(a.sharedAgent) : `${esc(a.foundryAgent)}${a.foundryVersion ? ` v${esc(a.foundryVersion)}` : ''}`}</b>${a.sharedFrom ? ` (z karty „${esc(a.sharedFrom)}”, bo model w „Połączenie z modelem” nie jest ustawiony)` : ''}${a.key === 'agent' ? '. Aplikacja najpierw sama zbiera atrakcje, miejsca i pogodę i podaje je agentowi, a kolejność i godziny przystanków liczy sama (agent z Foundry nie wywołuje narzędzi aplikacji).' : '.'}` : a.foundryAgent ? '<i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> Agent Foundry jest wpisany, ale brak adresu projektu — odpowiada model.' : 'Odpowiada model z „Połączenie z modelem”.'}</p>
+        <p class="col-12 small text-soft mb-0">${a.via === 'foundry' ? `<i class="fa-solid fa-cloud" aria-hidden="true"></i> Odpowiada agent Foundry <b>${a.sharedAgent ? esc(a.sharedAgent) : `${esc(a.foundryAgent)}${a.foundryVersion ? ` v${esc(a.foundryVersion)}` : ''}`}</b>${a.sharedFrom ? ` (z karty „${esc(a.sharedFrom)}”, bo model w „Połączenie z modelem” nie jest ustawiony)` : ''}${a.key === 'agent' ? '. Aplikacja najpierw sama zbiera atrakcje, miejsca i pogodę i podaje je agentowi, a kolejność i godziny przystanków liczy sama (agent z Foundry nie wywołuje narzędzi aplikacji).' : '.'}` : a.foundryAgent ? '<i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> Agent Foundry jest wpisany, ale brak adresu projektu - odpowiada model.' : 'Odpowiada model z „Połączenie z modelem”.'}</p>
         <div class="col-12"><label class="form-label small" for="ag-i-${a.key}">Dodatkowe instrukcje (opcjonalnie)</label><textarea class="form-control" id="ag-i-${a.key}" data-f="instructions" rows="2" maxlength="1000" placeholder="np. Proponuj też miejsca mniej znane turystom. Odpowiadaj krótko.">${esc(a.instructions)}</textarea></div>
       </div>
       <p class="small text-soft mt-2 mb-1">Od ${when(AG.since)}: ${st.calls} wywołań, ${st.ok} udanych, ${st.errors} błędów${st.avgMs !== null ? `, średnio ${secs(st.avgMs)}` : ''}${st.lastAt ? `, ostatnio ${when(st.lastAt)}` : ''}.</p>
@@ -331,13 +331,13 @@
   function fillAgents(r) {
     AG.since = r.since;
     $('agentsList').innerHTML = r.agents.map(agentCard).join('');
-    if (r.model) $('agentsModel').textContent = r.model.enabled ? `Model: ${r.model.label} · ${r.model.model}.` : r.agents.some((a) => a.via === 'foundry') ? 'Model nie jest ustawiony — karty bez własnego agenta Foundry korzystają z agenta Foundry z innej karty.' : 'Model nie jest ustawiony — agenci nie działają.';
+    if (r.model) $('agentsModel').textContent = r.model.enabled ? `Model: ${r.model.label} · ${r.model.model}.` : r.agents.some((a) => a.via === 'foundry') ? 'Model nie jest ustawiony - karty bez własnego agenta Foundry korzystają z agenta Foundry z innej karty.' : 'Model nie jest ustawiony - agenci nie działają.';
     if (r.foundry) {
       const f = r.foundry;
       $('fdEndpoint').value = f.fromPanel ? f.endpoint : ''; $('fdEndpoint').placeholder = !f.fromPanel && f.endpoint ? f.endpoint : 'https://zasob.services.ai.azure.com/api/projects/projekt';
       $('fdKey').value = ''; $('fdKeyClear').checked = false; $('fdKey').placeholder = f.hasPanelKey ? 'zapisany (wklej nowy, aby zastąpić)' : 'bez klucza';
       const authTxt = { 'service-principal': 'jednostka usługi (FOUNDRY_TENANT_ID, FOUNDRY_CLIENT_ID, FOUNDRY_CLIENT_SECRET), jak w Clean', 'api-key': 'klucz API', 'managed-identity': 'tożsamość zarządzana aplikacji (potrzebuje roli „Azure AI User” na projekcie)' }[f.auth] || f.auth;
-      $('fdStatus').textContent = f.endpoint ? `Projekt: ${f.endpoint}${f.fromPanel ? '' : ' (ze zmiennej środowiskowej)'}. Logowanie: ${authTxt}.` : 'Projekt Foundry nie jest ustawiony — agenci używają modelu z „Połączenie z modelem”.';
+      $('fdStatus').textContent = f.endpoint ? `Projekt: ${f.endpoint}${f.fromPanel ? '' : ' (ze zmiennej środowiskowej)'}. Logowanie: ${authTxt}.` : 'Projekt Foundry nie jest ustawiony - agenci używają modelu z „Połączenie z modelem”.';
     }
     $('agentsMeta').textContent = r.updatedAt ? `Ostatnia zmiana: ${when(r.updatedAt)}${r.updatedBy ? `, ${r.updatedBy}` : ''}` : 'Obowiązują ustawienia domyślne.';
   }
@@ -368,13 +368,13 @@
       await saveAgents();
       const r = await api('/api/admin/ai-agents/test', { method: 'POST', body: JSON.stringify({ agent: btn.dataset.agentTest }) });
       out.className = `adm-agent-result ${r.ok ? 'ok' : 'bad'}`;
-      out.innerHTML = `<p class="mb-1"><i class="fa-solid ${r.ok ? 'fa-circle-check' : 'fa-circle-xmark'}" aria-hidden="true"></i> <b>${r.ok ? 'Działa' : 'Nie działa'}</b> · ${secs(r.ms)} — ${esc(r.message)}</p>${!r.ok && r.step ? `<p class="small mb-0">${esc(STEP_HINT[r.step] || STEP_HINT.other)}</p>` : ''}`;
+      out.innerHTML = `<p class="mb-1"><i class="fa-solid ${r.ok ? 'fa-circle-check' : 'fa-circle-xmark'}" aria-hidden="true"></i> <b>${r.ok ? 'Działa' : 'Nie działa'}</b> · ${secs(r.ms)} - ${esc(r.message)}</p>${!r.ok && r.step ? `<p class="small mb-0">${esc(STEP_HINT[r.step] || STEP_HINT.other)}</p>` : ''}`;
     } catch (err) { out.className = 'adm-agent-result bad'; out.textContent = err.message; }
     finally { btn.disabled = false; }
   });
 
   /* ---------- infrastruktura ---------- */
-  const pctTxt = (v) => (v === null || v === undefined ? '—' : `${Math.round(v)}%`);
+  const pctTxt = (v) => (v === null || v === undefined ? '-' : `${Math.round(v)}%`);
   function bars(points, unit = '') {
     if (!points?.length) return '<p class="text-soft small">Brak danych.</p>';
     const top = Math.max(1, ...points.map((p) => p.value));
@@ -389,7 +389,7 @@
       <div class="adm-stats">${tile('Procesor średnio', pctTxt(r.plan.cpuAvg))}${tile('Procesor szczyt', pctTxt(r.plan.cpuMax))}${tile('Pamięć średnio', pctTxt(r.plan.memAvg))}${tile('Pamięć szczyt', pctTxt(r.plan.memMax))}</div>
       <p class="small text-soft mb-1">Procesor, co godzinę</p>${bars(r.plan.cpu, '%')}`);
     if (r.app) out.push(`<h3 class="adm-h3">Aplikacja · ${esc(r.resources.app)} (${esc(r.app.state)})</h3>
-      <div class="adm-stats">${tile('Żądania (24 h)', r.app.requests.toLocaleString('pl-PL'))}${tile('Błędy 5xx', r.app.errors5xx)}${tile('Średni czas odpowiedzi', r.app.responseAvgMs === null ? '—' : r.app.responseAvgMs + ' ms')}${tile('Ten proces', r.process.rssMb + ' MB', `działa ${Math.round(r.process.uptimeSec / 3600)} h · ${esc(r.process.node)}`)}</div>
+      <div class="adm-stats">${tile('Żądania (24 h)', r.app.requests.toLocaleString('pl-PL'))}${tile('Błędy 5xx', r.app.errors5xx)}${tile('Średni czas odpowiedzi', r.app.responseAvgMs === null ? '-' : r.app.responseAvgMs + ' ms')}${tile('Ten proces', r.process.rssMb + ' MB', `działa ${Math.round(r.process.uptimeSec / 3600)} h · ${esc(r.process.node)}`)}</div>
       <p class="small text-soft mb-1">Żądania, co godzinę</p>${bars(r.app.requestsHourly)}`);
     if (r.database) out.push(`<h3 class="adm-h3">Baza Azure SQL · ${esc(r.database.name || '')}</h3>
       <div class="adm-stats">${tile('Stan', esc(r.database.status))}${tile('Warstwa', esc(r.database.sku), r.database.freeLimit ? 'darmowy limit' : '')}${tile('Procesor szczyt', pctTxt(r.database.cpuMax), `średnio ${pctTxt(r.database.cpuAvg)}`)}${tile('Miejsce', pctTxt(r.database.storagePct))}</div>`);
@@ -412,8 +412,8 @@
   const PERF_PROFILE = { smoke: 'Szybki', standard: 'Standard', stress: 'Obciążenie', custom: 'Własny' };
   const PERF_HINT = { smoke: 'Sprawdzenie, czy wszystko odpowiada.', standard: 'Typowy ruch w ciągu dnia.', stress: 'Szczyt: gdzie zaczynają rosnąć czasy odpowiedzi.', custom: 'Własna liczba użytkowników i czas.' };
   const PERF_TARGET = {
-    local: { title: 'podavo.voyage — serwer', text: 'Aplikacja i baza danych, bez internetu. Najczystszy pomiar kodu i bazy.' },
-    public: { title: 'podavo.voyage — przez internet', text: 'Jak użytkownik: przez publiczny adres (Azure, HTTPS).' },
+    local: { title: 'podavo.voyage - serwer', text: 'Aplikacja i baza danych, bez internetu. Najczystszy pomiar kodu i bazy.' },
+    public: { title: 'podavo.voyage - przez internet', text: 'Jak użytkownik: przez publiczny adres (Azure, HTTPS).' },
   };
   const PERF_VERDICT = { ok: ['ok', 'Dobrze'], warn: ['warn', 'Do obserwacji'], bad: ['bad', 'Źle'], pending: ['warn', 'Trwa'] };
   const PERF_STATUS = { running: 'trwa', done: 'zakończony', stopped: 'zatrzymany', failed: 'błąd' };
@@ -449,14 +449,14 @@
     $('perfStart').hidden = running; $('perfStop').hidden = !running; $('perfStart').disabled = PERF.busy;
     renderPerfRun(info.current);
     $('perfHistory').innerHTML = !info.history.length ? '<p class="text-soft small">Jeszcze nie było testów.</p>'
-      : `<div class="table-responsive"><table class="table adm-table perf-table"><thead><tr><th>Kiedy</th><th>Co</th><th>Obciążenie</th><th class="num">Żądania</th><th class="num">Na sekundę</th><th class="num">p95</th><th class="num">Błędy</th><th class="num">CPU</th><th>Wynik</th></tr></thead><tbody>${info.history.map((h) => `<tr><td>${esc(whenShort(h.startedAt))}<small>${esc(h.by || '')}</small></td><td>${esc(PERF_TARGET[h.target]?.title || h.target)}</td><td>${esc(PERF_PROFILE[h.profile] || h.profile)} · ${h.users} × ${h.seconds} s</td><td class="num">${nf(h.requests)}</td><td class="num">${nf(h.rps)}</td><td class="num">${msTxt(h.p95)}</td><td class="num">${pctOf(h.errors, h.requests)}</td><td class="num">${h.cpu !== undefined ? `${h.cpu}%` : '—'}</td><td>${pill(h.verdict)}${h.status !== 'done' ? `<small>${PERF_STATUS[h.status] || h.status}</small>` : ''}</td></tr>`).join('')}</tbody></table></div>`;
+      : `<div class="table-responsive"><table class="table adm-table perf-table"><thead><tr><th>Kiedy</th><th>Co</th><th>Obciążenie</th><th class="num">Żądania</th><th class="num">Na sekundę</th><th class="num">p95</th><th class="num">Błędy</th><th class="num">CPU</th><th>Wynik</th></tr></thead><tbody>${info.history.map((h) => `<tr><td>${esc(whenShort(h.startedAt))}<small>${esc(h.by || '')}</small></td><td>${esc(PERF_TARGET[h.target]?.title || h.target)}</td><td>${esc(PERF_PROFILE[h.profile] || h.profile)} · ${h.users} × ${h.seconds} s</td><td class="num">${nf(h.requests)}</td><td class="num">${nf(h.rps)}</td><td class="num">${msTxt(h.p95)}</td><td class="num">${pctOf(h.errors, h.requests)}</td><td class="num">${h.cpu !== undefined ? `${h.cpu}%` : '-'}</td><td>${pill(h.verdict)}${h.status !== 'done' ? `<small>${PERF_STATUS[h.status] || h.status}</small>` : ''}</td></tr>`).join('')}</tbody></table></div>`;
   }
   function perfChart(run) {
     const pts = run.timeline || []; if (pts.length < 2) return '';
     const W = 640, H = 140, P = 24, maxReq = Math.max(1, ...pts.map((p) => p.requests)), maxP95 = Math.max(1, ...pts.map((p) => p.p95)), bw = (W - P * 2) / pts.length, x = (i) => P + i * bw;
     const line = pts.map((p, i) => `${i ? 'L' : 'M'}${(x(i) + bw / 2).toFixed(1)},${(H - P - (p.p95 / maxP95) * (H - P * 2)).toFixed(1)}`).join(' ');
     const bars = pts.map((p, i) => { const h = (p.requests / maxReq) * (H - P * 2), eh = (p.errors / maxReq) * (H - P * 2); return `<rect x="${x(i) + 1}" y="${H - P - h}" width="${Math.max(1, bw - 2)}" height="${h}" class="perf-bar" rx="2"/>${p.errors ? `<rect x="${x(i) + 1}" y="${H - P - eh}" width="${Math.max(1, bw - 2)}" height="${eh}" class="perf-err"/>` : ''}`; }).join('');
-    return `<figure class="perf-chart"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Przebieg testu: do ${maxReq} żądań na 5 s, p95 do ${msTxt(maxP95)}">${bars}<path d="${line}" class="perf-line"/><text x="${P}" y="14" class="perf-lbl">${maxReq} żądań / 5 s</text><text x="${W - P}" y="14" text-anchor="end" class="perf-lbl perf-lbl-line">p95 do ${msTxt(maxP95)}</text><text x="${P}" y="${H - 6}" class="perf-lbl">0 s</text><text x="${W - P}" y="${H - 6}" text-anchor="end" class="perf-lbl">${pts.at(-1).t} s</text></svg><figcaption class="small text-soft">Słupki: żądania co 5 s (czerwone — błędy). Linia: 95% odpowiedzi w tym czasie.</figcaption></figure>`;
+    return `<figure class="perf-chart"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Przebieg testu: do ${maxReq} żądań na 5 s, p95 do ${msTxt(maxP95)}">${bars}<path d="${line}" class="perf-line"/><text x="${P}" y="14" class="perf-lbl">${maxReq} żądań / 5 s</text><text x="${W - P}" y="14" text-anchor="end" class="perf-lbl perf-lbl-line">p95 do ${msTxt(maxP95)}</text><text x="${P}" y="${H - 6}" class="perf-lbl">0 s</text><text x="${W - P}" y="${H - 6}" text-anchor="end" class="perf-lbl">${pts.at(-1).t} s</text></svg><figcaption class="small text-soft">Słupki: żądania co 5 s (czerwone - błędy). Linia: 95% odpowiedzi w tym czasie.</figcaption></figure>`;
   }
   function renderPerfRun(run) {
     const box = $('perfRun'); box.hidden = !run; if (!run) return;
@@ -466,7 +466,7 @@
       ${live ? `<div class="perf-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(progress)}" aria-label="Postęp testu"><span style="width:${progress}%"></span></div>` : ''}
       ${run.note ? `<div class="adm-msg info"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> ${esc(run.note)}</div>` : ''}
       <div class="adm-stats perf-kpis">${tile('Żądania', nf(run.requests))}${tile('Na sekundę', nf(run.rps))}${tile('95% odpowiedzi w', msTxt(run.p95), `mediana ${msTxt(run.p50)} · 99%: ${msTxt(run.p99)}`)}${tile('Błędy', `<span class="${run.errors ? 'perf-bad' : ''}">${pctOf(run.errors, run.requests)}</span>`, `${nf(run.errors)} żądań`)}</div>
-      ${run.server ? `<p class="small perf-server">Serwer: CPU procesu <b>${run.server.cpuPercent}%</b> · opóźnienie pętli zdarzeń p99 <b>${run.server.loopP99Ms} ms</b> (max ${run.server.loopMaxMs} ms) · pamięć ${run.server.rssMb} MB${run.options.target === 'local' ? '<span class="text-soft"> — generator ruchu działa na tym samym serwerze, więc CPU obejmuje też jego pracę.</span>' : ''}</p>` : ''}
+      ${run.server ? `<p class="small perf-server">Serwer: CPU procesu <b>${run.server.cpuPercent}%</b> · opóźnienie pętli zdarzeń p99 <b>${run.server.loopP99Ms} ms</b> (max ${run.server.loopMaxMs} ms) · pamięć ${run.server.rssMb} MB${run.options.target === 'local' ? '<span class="text-soft"> - generator ruchu działa na tym samym serwerze, więc CPU obejmuje też jego pracę.</span>' : ''}</p>` : ''}
       ${perfChart(run)}
       <div class="table-responsive"><table class="table adm-table perf-table"><thead><tr><th>Adres</th><th class="num">Żądania</th><th class="num">Średnio</th><th class="num">Mediana</th><th class="num">95%</th><th class="num">99%</th><th class="num">Max</th><th class="num">Błędy</th><th>Kody</th></tr></thead><tbody>${run.endpoints.map((e) => `<tr><td>${esc(e.label)}</td><td class="num">${nf(e.count)}</td><td class="num">${msTxt(e.avg)}</td><td class="num">${msTxt(e.p50)}</td><td class="num">${msTxt(e.p95)}</td><td class="num">${msTxt(e.p99)}</td><td class="num">${msTxt(e.max)}</td><td class="num">${e.errors ? `<span class="perf-bad">${e.errors}</span>` : '<i class="fa-solid fa-check perf-ok" aria-label="brak"></i>'}</td><td class="small">${esc(Object.entries(e.codes).map(([c, n]) => `${c}×${n}`).join(' · '))}</td></tr>`).join('')}</tbody></table></div>`;
   }
@@ -481,7 +481,7 @@
     const shape = PERF.profile === 'custom' ? custom : info.profiles[PERF.profile];
     const ok = await confirmDialog({
       title: 'Uruchomić test wydajności?',
-      text: `${PERF_TARGET[PERF.target].title}: ${shape.users} równoczesnych użytkowników przez ${shape.seconds} s. Test tylko czyta dane, ale obciążenie jest prawdziwe — prawdziwi użytkownicy mogą odczuć spowolnienie. Najlepiej poza godzinami szczytu.`,
+      text: `${PERF_TARGET[PERF.target].title}: ${shape.users} równoczesnych użytkowników przez ${shape.seconds} s. Test tylko czyta dane, ale obciążenie jest prawdziwe - prawdziwi użytkownicy mogą odczuć spowolnienie. Najlepiej poza godzinami szczytu.`,
       confirmLabel: 'Uruchom test',
     });
     if (!ok) return;

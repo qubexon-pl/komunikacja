@@ -4,8 +4,8 @@
 
    Every app keeps only its own rows (AppCode) and replaces them whenever its calendar changes; it reads the other
    apps' rows and shows them read-only:
-     voyage  writes  trip (a booked trip, whole days), off (day off), busy (blocked day)    — src/shared-calendar.js
-     clean   writes  job (an agreed cleaning, its day), busy (a private event, with hours)  — server/sharedCalendar.ts
+     voyage  writes  trip (a booked trip, whole days), off (day off), busy (blocked day)    - src/shared-calendar.js
+     clean   writes  job (an agreed cleaning, its day), busy (a private event, with hours)  - server/sharedCalendar.ts
    Days are local (Europe/Warsaw). StartTime/EndTime are set only for events with hours (then on one day).
    Both apps already connect to podavo-mdm with read/write on schema mdm, so no new grants are needed.
    ============================================================================ */

@@ -1,6 +1,6 @@
 "use strict";
 
-// Stage 8: one map component — registry that closes maps whose container is gone (WebGL contexts), route styles by
+// Stage 8: one map component - registry that closes maps whose container is gone (WebGL contexts), route styles by
 // how a stretch is travelled, ferry stretches from the router, clustering, UI-aware fitting, and where it is used.
 const assert = require("node:assert/strict");
 const test = require("node:test");

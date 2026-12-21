@@ -207,7 +207,7 @@ function createAccounts({ mdm, local, deliver, codePepper = process.env.AUTH_COD
         SELECT 0 AS wait;`);
     const wait = r.recordset[0]?.wait || 0;
     if (wait > 0) return { email, resendIn: wait };
-    await deliver({ to: email, subject: "Kod logowania — podavo.voyage",
+    await deliver({ to: email, subject: "Kod logowania - podavo.voyage",
       text: `Twój kod logowania do podavo.voyage: ${code}\n\nKod jest ważny ${CODE_MINUTES} minut. To samo konto działa we wszystkich aplikacjach Podavo.\nJeśli to nie Ty, zignoruj tę wiadomość.` });
     return { email, resendIn: RESEND_SECONDS, ...(devCodes ? { devCode: code } : {}) };
   }
@@ -297,7 +297,7 @@ function createAccounts({ mdm, local, deliver, codePepper = process.env.AUTH_COD
     const row = r.recordset[0];
     return row && new Date(row.ExpiresAt) > new Date() ? { codeVerifier: row.CodeVerifier, returnTo: row.ReturnTo } : null;
   }
-  // Linked before, or matched by the verified e-mail (then linked), or a new account — as in Podavo.
+  // Linked before, or matched by the verified e-mail (then linked), or a new account - as in Podavo.
   async function signInWithGoogle({ subject, email: input, displayName }) {
     const email = normalizeEmail(input);
     const account = await inTransaction(async (tx) => {

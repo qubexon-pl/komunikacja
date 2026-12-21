@@ -5,7 +5,7 @@
    page (kind, layout, caption) and the book (format, bleed, safe margin, export resolution).
    Page kinds: photos (1, 2, 3 or 4 photos, or a photo with text), the destination illustration, the visited places
    (descriptions from the sightseeing plan) and a journey map (schematic: points and lines, no map tiles).
-   Export: a print-ready PDF — every page is drawn on a canvas at the chosen resolution, with the bleed around the trim
+   Export: a print-ready PDF - every page is drawn on a canvas at the chosen resolution, with the bleed around the trim
    size; the PDF sets MediaBox = BleedBox (trim + bleed) and TrimBox. Photos are cropped to their frames (cover), and
    photos below the minimum resolution are listed after the export. No new dependencies: the PDF is written here.
    The book is kept on this device (localStorage, one per trip). Photos come from TripPhotos (app.photos.js). */
@@ -142,7 +142,7 @@
       const fr = frames(pg.kind === 'cover' ? 'one' : pg.layout, s, !!pg.caption);
       inner = fr.map((f, k) => { const key = (pg.slots || [])[k], on = !small && B.page === i && B.slot === k;
         const tag = small ? 'span' : 'button';
-        return `<${tag} ${small ? '' : 'type="button"'} class="pb-frame${on ? ' sel' : ''}${key ? '' : ' empty'}" ${small ? '' : `data-pb-frame="${i}:${k}" aria-pressed="${on}" aria-label="${esc(t(`Ramka ${k + 1} na: ${pageName(pg, i)}`, `Frame ${k + 1} on ${pageName(pg, i)}`) + (key ? '' : ' — ' + t('pusta', 'empty')))}"`} style="left:${pct(f.x, s.w)};top:${pct(f.y, s.h)};width:${pct(f.w, s.w)};height:${pct(f.h, s.h)}">`
+        return `<${tag} ${small ? '' : 'type="button"'} class="pb-frame${on ? ' sel' : ''}${key ? '' : ' empty'}" ${small ? '' : `data-pb-frame="${i}:${k}" aria-pressed="${on}" aria-label="${esc(t(`Ramka ${k + 1} na: ${pageName(pg, i)}`, `Frame ${k + 1} on ${pageName(pg, i)}`) + (key ? '' : ' - ' + t('pusta', 'empty')))}"`} style="left:${pct(f.x, s.w)};top:${pct(f.y, s.h)};width:${pct(f.w, s.w)};height:${pct(f.h, s.h)}">`
           + (key && byKey(key) ? `<img data-pb-img="${esc(key)}" alt="" draggable="false">` : small ? '' : `<i class="fa-regular fa-image" aria-hidden="true"></i>`) + `</${tag}>`; }).join('');
       if(pg.caption){ const fy = pg.kind === 'cover' || pg.layout !== 'text' ? fr[fr.length - 1].y + Math.max(...fr.map(f => f.h)) : fr[0].y + fr[0].h; inner += `<p class="pb-cap${pg.kind === 'cover' ? ' pb-cap-title' : ''}" style="left:${pct(s.safe, s.w)};right:${pct(s.safe, s.w)};top:${pct(pg.layout === 'text' && pg.kind !== 'cover' ? fy + 4 : fy + 2, s.h)}">${esc(pg.caption)}</p>`; }
     }
@@ -287,7 +287,7 @@
         if(!cache.has(key)) cache.set(key, await fullImage(p));
         const im = cache.get(key); if(!im) continue;
         const iw = im.img.naturalWidth, ih = im.img.naturalHeight, cr = cover(iw, ih, f.w, f.h), d = effDpi(iw, ih, f.w, f.h);
-        if(d < s.minDpi) warn.push(t(`${pageName(pg, i)}, ramka ${k + 1}: ${d} dpi${im.full ? '' : ' (tylko podgląd — oryginału nie ma na tym urządzeniu ani w chmurze)'}`, `${pageName(pg, i)}, frame ${k + 1}: ${d} dpi${im.full ? '' : ' (preview only — the original is not on this device or in the cloud)'}`));
+        if(d < s.minDpi) warn.push(t(`${pageName(pg, i)}, ramka ${k + 1}: ${d} dpi${im.full ? '' : ' (tylko podgląd - oryginału nie ma na tym urządzeniu ani w chmurze)'}`, `${pageName(pg, i)}, frame ${k + 1}: ${d} dpi${im.full ? '' : ' (preview only - the original is not on this device or in the cloud)'}`));
         g.drawImage(im.img, cr.sx, cr.sy, cr.sw, cr.sh, o + f.x * px, o + f.y * px, f.w * px, f.h * px);
       }
       if(pg.caption){ const last = fr.reduce((m, f) => Math.max(m, f.y + f.h), 0); const big = pg.kind === 'cover'; text(pg.caption, s.safe, last + (big ? 3 : 2), s.w - 2 * s.safe, big ? 8 : layout === 'text' ? 4.2 : 4, big ? 800 : 400, '#173B70', 1.35, layout === 'text' ? 12 : 2); }
@@ -304,7 +304,7 @@
       const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `fotoksiazka-${String(B.ctx.title || 'podroz').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ł/g, 'l').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'podroz'}.pdf`;
       document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 30000);
       B.warn = warn;
-      if(typeof root.toast === 'function') root.toast(warn.length ? t(`PDF gotowy. ${warn.length} zdjęć ma za małą rozdzielczość — lista w panelu po prawej.`, `PDF ready. ${warn.length} photos are below the resolution — see the list on the right.`) : t('PDF do druku gotowy.', 'Print PDF ready.'));
+      if(typeof root.toast === 'function') root.toast(warn.length ? t(`PDF gotowy. ${warn.length} zdjęć ma za małą rozdzielczość - lista w panelu po prawej.`, `PDF ready. ${warn.length} photos are below the resolution - see the list on the right.`) : t('PDF do druku gotowy.', 'Print PDF ready.'));
     }catch(e){ console.warn('photo book export', e); if(typeof root.toast === 'function') root.toast(t('Nie udało się przygotować PDF. Spróbuj ponownie.', 'Could not make the PDF. Please try again.')); }
     finally{ for(const v of cache.values()) v && v.done(); B.busy = ''; paint(); }
   }

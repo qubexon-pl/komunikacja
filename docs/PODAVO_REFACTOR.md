@@ -1,6 +1,6 @@
 # Podavo.voyage: UI/UX refactor and Local Exploring
 
-Working plan for the brief "Podavo.voyage — UI/UX Refactoring and Local Exploring Implementation". The full plan, with the audit and the data model, is kept as a shared document in the project; this file is the copy that travels with the code. It continues [TRANSPORT_REDESIGN.md](./TRANSPORT_REDESIGN.md), whose first slice is already merged.
+Working plan for the brief "Podavo.voyage - UI/UX Refactoring and Local Exploring Implementation". The full plan, with the audit and the data model, is kept as a shared document in the project; this file is the copy that travels with the code. It continues [TRANSPORT_REDESIGN.md](./TRANSPORT_REDESIGN.md), whose first slice is already merged.
 
 The work ships as small PRs, one part of a phase at a time. Nothing is rewritten and no working integration is replaced.
 
