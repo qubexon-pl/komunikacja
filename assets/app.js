@@ -3089,7 +3089,7 @@ function xferEndPoint(xo, d){
   return d?.target?.lat!=null?[+d.target.lat,+d.target.lon]:null;
 }
 function hotelLegOf(P, f, xo, d){
-  const h=planStayHotel(P); if(!h || !xo || xo==='skip') return null;
+  const h=planStayHotel(P); if(!h || !xo || xo==='skip' || xferTargetOf(P).kind!=='centre') return null;
   const b=[+h.lat,+h.lon], checkin=(f.arrival||'').slice(0,10)||f.day;
   if(xo.kind==='taxi') return {hotel:h, checkin, door:true};
   const a=xferEndPoint(xo, d); if(!a) return {hotel:h, checkin};
@@ -3615,7 +3615,8 @@ function applyRestore(P){
   const F=P.flights, outs=F.outbound?.length?F.outbound:F.options||[];
   if(outs.some(f=>fareKey(f)===R.out)){
     P.selOut=R.out; if(R.ret && (F.inbound||[]).some(f=>fareKey(f)===R.ret)) P.selRet=R.ret;
-    P.flightStep=R.xfer?4:3; P.accessWanted=R.access||null; P.xferPick=R.xfer||null; P.saved=R.tid||null;
+    P.flightStep=R.xfer?5:3; P.accessWanted=R.access||null; P.xferPick=R.xfer||null; P.saved=R.tid||null;
+    if(R.xferTo) P.xferTo=R.xferTo; if(R.place?.lat!=null) P.xferPlace=R.place;
     if(P.xferPick==='ai'){ const A=FAV.items.find(x=>x.tid===R.tid)?.trip?.xferAi; P.xferAiOpt=A?.steps?.length?A:null; if(!P.xferAiOpt){ P.xferPick=null; P.flightStep=3; } }
     P.restore=null;
   } else if(!ASK_NOTES[P.fetch]){ P.restore=null; P.restoreMissed=true; }
@@ -3639,17 +3640,23 @@ function tripFlights(P){
       `<div class="fl-fresh"><span><i class="fa-solid fa-database" aria-hidden="true"></i> Ceny zapisane w bazie - przy każdej widać, kiedy była sprawdzona.</span>${document.body.classList.contains('guest')?'':'<button type="button" class="btn-ghost" data-ask-airlines><i class="fa-solid fa-rotate" aria-hidden="true"></i> Sprawdź aktualne ceny wszystkich lotów</button>'}</div>`+
       `<div class="fl-board"><h4 class="fl-board-title"><i class="fa-solid fa-plane-departure" aria-hidden="true"></i> Wylot · ${day(C.out.day)} <small>${C.outs.length} lotów</small></h4>${flightPickRows(P,C.outs,'out',C.out,C)}`+
       (P.round?`<h4 class="fl-board-title"><i class="fa-solid fa-plane-arrival" aria-hidden="true"></i> Powrót · ${day(P.round.back)} <small>${C.ins.length} lotów</small></h4>${flightPickRows(P,C.ins.filter(r=>flightLeavesAfter(C.out,r)),'ret',C.ret,C)}`:'')+
-      `</div>`+(ready?stepNav(0,2,'Dalej: dojazd na lotnisko'):'')+`</div>${hints}</div>`;
+      `</div>`+(ready?stepNav(0,2,L2('Dalej: dojazd na lotnisko','Next: getting to the airport')):'')+`</div>${hints}</div>`;
   }
   const options=P.access.get(offerKey(offer));
+  syncXferTarget(P);
   if(step===2){
     const o=pickedAccess(P,offer);
     return stepBar(P,offer)+chosenFlights(offer)+airportMismatch(offer,offer.ret)+
       (options==null?searching('Liczę dojazd na lotnisko…'):options.length?compareHtml(P,offer,options,o)+(o?accessDetails(P,offer,o):''):'<div class="empty-note">Nie znaleźliśmy dojazdu na lotnisko wybranymi środkami transportu. Zaznacz więcej opcji.</div>')+
-      stepNav(1,options?.length?3:0,destIsAirport(P,offer.to)?'Dalej: z lotniska do centrum':'Dalej: na miejscu');
+      stepNav(1,options?.length?3:0,L2('Dalej: na miejscu','Next: on arrival'));
   }
-  if(step===3) return stepBar(P,offer)+chosenFlights(offer)+cityStep(offer,P)+(P.xferPick?stepNav(2,4,'Dalej: plan podróży'):stepNav(2,0,'')+'<div class="empty-note cs-need">'+stateIll(assetPaths.airportTransfer,200,117)+'Wybierz sposób dojazdu albo „Pomiń - ktoś mnie odbierze”, aby zobaczyć cały plan podróży.</div>');
-  return stepBar(P,offer)+planSummaryCard(offer,P)+`<div class="plan-extra">${costSummary(tripCosts(P,offer))}${weatherTimeline(planWeatherPoints(P,offer), ()=>{ if(inPlan(P)) runPlan(false); })}</div>`+(S.multi&&S.multi.cur!=='save'?multiLegBar(P,'flight'):tripSaveBar(P,offer,airportOptions(P,offer)))+stepNav(3,0,'');
+  if(step===4) return stepBar(P,offer)+chosenFlights(offer)+sightsStepHtml(P,offer)+stepNav(3,5,P.sights?.size?L2('Dalej: powrót','Next: return'):L2('Pomiń zwiedzanie: powrót','Skip sightseeing: return'));
+  // Do hotelu bez wybranego noclegu (albo „Zmień nocleg”): najpierw wybór hotelu, potem sposoby dojazdu.
+  const needHotel=step===3 && (P.stayEdit || (P.xferTo==='hotel' && !xferHotel(P)));
+  if(needHotel) return stepBar(P,offer)+chosenFlights(offer)+xferTargetHtml(P,offer)+planStayBox('flight',P,{f:offer, d:airportOptions(P,offer,'centre')})+
+    `<div class="fl-nav"><button type="button" class="btn-ghost" data-flight-step="2"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> ${esc(L2('Wstecz','Back'))}</button>${xferHotel(P)?`<button type="button" class="btn-grad btn-next" data-stay-done>${esc(L2('Gotowe: dojazd do hotelu','Done: getting to the hotel'))} <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></button>`:''}</div>`;
+  if(step===3) return stepBar(P,offer)+chosenFlights(offer)+xferTargetHtml(P,offer)+cityStep(offer,P)+(P.xferPick==='skip'||pickedXferOpt(P,offer)?stepNav(2,4,L2('Dalej: zwiedzanie','Next: sightseeing')):stepNav(2,0,'')+'<div class="empty-note cs-need">'+stateIll(assetPaths.airportTransfer,200,117)+'Wybierz sposób dojazdu albo „Pomiń - ktoś mnie odbierze”, aby zobaczyć cały plan podróży.</div>');
+  return stepBar(P,offer)+returnHtml(P,offer,options)+planSummaryCard(offer,P)+`<div class="plan-extra">${costSummary(tripCosts(P,offer))}${weatherTimeline(planWeatherPoints(P,offer), ()=>{ if(inPlan(P)) runPlan(false); })}</div>`+(S.multi&&S.multi.cur!=='save'?multiLegBar(P,'flight'):tripSaveBar(P,offer,airportOptions(P,offer)))+stepNav(4,0,'');
 }
 /* ---------- Dojazd na lotnisko: kroki, trasa na mapie i Mapy Google ---------- */
 function accessLinks(P, f, o){
@@ -3868,13 +3875,31 @@ const XMODE={rail:['train','Pociąg / metro'], bus:['bus','Autobus'], taxi:['tax
 // i miejscem odjazdu; poniżej mapa komunikacji miasta z pojazdami na żywo i planer przejazdów po mieście.
 // Rozkłady i pojazdy: Transitous (otwarte dane GTFS, opóźnienia tam, gdzie przewoźnik je publikuje), pytany przez serwer.
 const XOPT=new Map();
-function airportOptions(P, f){
-  const p=P.dest?.points?.[0], pt=Array.isArray(p)?{lat:p[0], lon:p[1]}:p, time=f.arrival||'';
+/* Krok „Dojazd na miejscu”: dokąd jedziemy z lotniska - do hotelu z kroku „Nocleg”, do centrum miasta albo do innego
+   miejsca (adres wpisany przez użytkownika). P.xferTo: 'hotel' | 'centre' | 'place'; bez wyboru - hotel, jeśli jest. */
+function xferHotel(P){ const h=stayHotel(P,'dest'); return h&&h.lat!=null&&h.lon!=null&&Number.isFinite(+h.lat)&&Number.isFinite(+h.lon)?h:null; }
+function xferTargetOf(P){
+  const want=P.xferTo||(xferHotel(P)?'hotel':'centre');
+  if(want==='hotel'){ const h=xferHotel(P); if(h) return {kind:'hotel', lat:+h.lat, lon:+h.lon, label:h.name||'', address:h.address||''}; }
+  if(want==='place' && P.xferPlace?.lat!=null) return {kind:'place', lat:+P.xferPlace.lat, lon:+P.xferPlace.lon, label:P.xferPlace.label||'', address:P.xferPlace.label||''};
+  return {kind:'centre'};
+}
+const xferTargetKey=X=>X.kind==='centre'?'centre':`${X.kind}:${X.lat.toFixed(4)},${X.lon.toFixed(4)}`;
+// Zmiana celu (inny hotel, centrum, inne miejsce): wcześniej wybrany dojazd prowadził gdzie indziej, więc go zdejmujemy.
+function syncXferTarget(P){
+  const k=xferTargetKey(xferTargetOf(P));
+  if(P.xferKey && P.xferKey!==k && P.xferPick!=='skip'){ P.xferPick=null; P.xferAiOpt=null; }
+  P.xferKey=k;
+}
+// want='centre': dojazd do centrum niezależnie od wybranego celu (miasto noclegu, „centre” w zapisie podróży).
+function airportOptions(P, f, want){
+  const X=want==='centre'?{kind:'centre'}:xferTargetOf(P);
+  const p=P.dest?.points?.[0], pd=Array.isArray(p)?{lat:p[0], lon:p[1]}:p, pt=X.kind==='centre'?pd:{lat:X.lat, lon:X.lon}, time=f.arrival||'';
   if(!time) return null;
   const key=[f.to,time,pt?pt.lat.toFixed(3):'',pt?pt.lon.toFixed(3):''].join('|');
   if(!XOPT.has(key)){
     XOPT.set(key,{loading:true});
-    const q={code:f.to, time, label:P.to||''}; if(pt){ q.lat=pt.lat; q.lon=pt.lon; }
+    const q={code:f.to, time, label:X.kind==='centre'?(P.to||''):X.label}; if(pt){ q.lat=pt.lat; q.lon=pt.lon; }
     fetch('/api/airport-transfers/options?'+new URLSearchParams(q)).then(r=>r.ok?r.json():null)
       .then(d=>{ const v=d||{error:true}; XOPT.set(key,v); if(inPlan(P)) runPlan(false); retryOptions(P,key,v); })
       .catch(e=>{ console.warn('Dojazd z lotniska', e); const v={error:true}; XOPT.set(key,v); retryOptions(P,key,v); });
@@ -3894,17 +3919,18 @@ function destIsAirport(P, code){
   if(t && pt) return hav(pt,[t.airportLat,t.airportLon])<3000;
   return /lotnisk|airport|aeropuert|aeroport|flughafen/i.test(P.to||'');
 }
+// Kolejność planowania: lot → dojazd na lotnisko → na miejscu (hotel, centrum albo inne miejsce; Pod.AI) → zwiedzanie → powrót.
 function wizardSteps(P){
-  const code=P.destAirport, third=code&&destIsAirport(P,code)?'Z lotniska do centrum':'Na miejscu';
-  return [[1,'Loty','plane'],[2,'Dojazd na lotnisko','route'],[3,third,'map-location-dot'],[4,'Plan podróży','flag-checkered']];
+  return [[1,L2('Lot','Flight'),'plane'],[2,L2('Dojazd na lotnisko','To the airport'),'route'],[3,L2('Na miejscu','On arrival'),'map-location-dot'],[4,L2('Zwiedzanie','Sightseeing'),'landmark'],[5,L2('Powrót','Return'),'plane-arrival']];
 }
 // Krótka informacja pod krokiem: co zostało wybrane (lot i godzina, dojazd i wyjście, dojazd do centrum).
 function stepInfo(P, f, n){
   if(!f) return '';
   if(n===1) return `${f.from} ${clockOf(f.departure)||''} · ${fmtDay(f.day)}${f.ret?` · powrót ${fmtDay(f.ret.day)} ${clockOf(f.ret.departure)||''}`:''}`;
   if(n===2){ const o=pickedAccess(P,f); return o?`${o.title.replace(/ \+ samolot$/,'')}${o.leave?` · wyjście ${fmtDay(dayOfTs(o.leave))} ${fmtClock(o.leave)}`:''}`:''; }
-  if(n===3){ if(P.xferPick==='skip') return 'odbiór z lotniska'; const o=pickedXferOpt(P,f); return o?`${o.name||o.line}${o.minutes!=null?` · ok. ${fmtDuration(o.minutes)}`:''}`:''; }
-  if(n===4) return P.saved?'zapisano':`razem ${fareTotal(f)} zł + dojazdy`;
+  if(n===3){ if(P.xferPick==='skip') return L2('odbiór z lotniska','airport pickup'); const o=pickedXferOpt(P,f), X=xferTargetOf(P); return o?`${X.kind==='centre'?'':`${L2('do','to')} ${X.label} · `}${o.name||o.line}${o.minutes!=null?` · ok. ${fmtDuration(o.minutes)}`:''}`:''; }
+  if(n===4){ const k=P.sights?.size||0; return k?L2(`${k} ${k===1?'miejsce':k<5?'miejsca':'miejsc'}`,`${k} ${k===1?'place':'places'}`):L2('opcjonalnie','optional'); }
+  if(n===5) return P.saved?'zapisano':`razem ${fareTotal(f)} zł + dojazdy`;
   return '';
 }
 // Rozwinięte „Trasa krok po kroku” zostają rozwinięte, gdy plan odświeża się (np. co minutę z danymi na żywo).
@@ -3921,8 +3947,10 @@ function fareText(fr){
 /* Planer, krok „Na miejscu”: plan AI dojazdu z lotniska do celu (ten sam endpoint i model co na stronie podróży,
    POST /api/ai/transfer). Wybrany plan AI jest jednym z wyborów kroku (P.xferPick='ai', P.xferAiOpt) i trafia do
    zapisanej podróży jak inne dojazdy (trip.xfer) razem z przystankami, biletami i wskazówkami (trip.xferAi). */
-const PXAI=new Map(); // `${kod}|${cel}` → {busy, err, wish, data}
+const PXAI=new Map(), PXAI_AUTO=new Set(); // `${kod}|${cel}` → {busy, err, wish, data}
 function planXaiTarget(P, f, d){
+  const X=xferTargetOf(P);
+  if(X.kind!=='centre') return {kind:X.kind==='hotel'?'hotel':'centre', name:X.label, address:X.address||'', lat:X.lat, lon:X.lon, city:XFER.get(f.to)?.city||d?.city||''};
   const t=d?.target, p=P.dest?.points?.[0], pt=Array.isArray(p)?{lat:p[0], lon:p[1]}:p;
   const at=t?.lat!=null?t:pt?.lat!=null?{...pt, label:P.to||''}:null; if(!at) return null;
   const centre=destIsAirport(P, f.to);
@@ -3956,11 +3984,34 @@ function pickedXferOpt(P, f){
   if(P.xferPick==='ai') return aiXferOpt(P.xferAiOpt);
   return airportOptions(P,f)?.options?.find(x=>x.id===P.xferPick)||null;
 }
+// Wybór celu dojazdu z lotniska: hotel z kroku „Nocleg”, centrum miasta albo inne miejsce (adres).
+function xferTargetHtml(P, f){
+  const X=xferTargetOf(P), h=xferHotel(P), city=XFER.get(f.to)?.city||'', on=k=>X.kind===k||(k==='hotel'&&P.xferTo==='hotel')||(k==='place'&&P.xferTo==='place');
+  const b=(k, icon, label, sub, extra='')=>`<button type="button" class="xt-opt${on(k)?' on':''}" data-xfer-to="${k}" aria-pressed="${on(k)}" ${extra}><i class="fa-solid fa-${icon}" aria-hidden="true"></i><span><b>${esc(label)}</b><small>${esc(sub)}</small></span></button>`;
+  const hotel=b('hotel','bed',L2('Do hotelu','To the hotel'),h?h.name:L2('wybierz albo dodaj nocleg','choose or add a stay'));
+  const place=P.xferTo==='place'||X.kind==='place'?`<form class="xt-place" data-xfer-place-form><label class="visually-hidden" for="xtPlace">${esc(L2('Adres lub miejsce','Address or place'))}</label><input id="xtPlace" name="q" maxlength="160" value="${esc(P.xferPlace?.label||'')}" placeholder="${esc(L2(`np. adres, stadion, biuro${city?` w ${city}`:''}`,`e.g. an address, a stadium, an office${city?` in ${city}`:''}`))}"><button type="submit" class="btn-grad" ${P.xferPlaceBusy?'disabled aria-busy="true"':''}>${esc(P.xferPlaceBusy?L2('Szukam…','Searching…'):L2('Ustaw','Set'))}</button>${P.xferPlaceErr?`<small class="txt-red" role="alert">${esc(P.xferPlaceErr)}</small>`:''}</form>`:'';
+  const stay=X.kind==='hotel'&&h&&!P.stayEdit?`<div class="cs-stayline"><i class="fa-solid fa-bed" aria-hidden="true"></i> <span>${esc(L2('Nocleg','Stay'))}: <b>${esc(h.name)}</b>${h.address?` · ${esc(h.address)}`:''}</span><button type="button" class="btn-ghost" data-stay-edit>${esc(L2('Zmień nocleg','Change stay'))}</button></div>`:'';
+  return `<section class="xt" aria-label="${esc(L2('Dokąd jedziesz z lotniska','Where you go from the airport'))}"><h4><i class="fa-solid fa-location-crosshairs" aria-hidden="true"></i> ${esc(L2(`Dokąd jedziesz z lotniska ${f.to}?`,`Where are you going from ${f.to} airport?`))}</h4>
+    <div class="xt-opts" role="group">${hotel}${b('centre','city',L2('Do centrum','To the centre'),city||P.to||'')}${b('place','location-dot',L2('Inne miejsce','Another place'),X.kind==='place'?X.label:L2('wpisz adres','type an address'))}</div>${place}${stay}</section>`;
+}
+async function setXferPlace(P, f, q){
+  q=String(q||'').trim(); if(!q) return;
+  const city=XFER.get(f.to)?.city||'';
+  P.xferPlaceBusy=true; P.xferPlaceErr=''; runPlan(false);
+  const r=await fetch('/api/geocode?'+new URLSearchParams({q:city&&!q.toLowerCase().includes(city.toLowerCase())?`${q}, ${city}`:q, scope:'world'})).then(x=>x.ok?x.json():null).catch(()=>null);
+  const pl=r?.places?.[0], pt=pl?.points?.[0];
+  P.xferPlaceBusy=false;
+  if(pt){ P.xferPlace={label:q, lat:+pt[0], lon:+pt[1]}; P.xferTo='place'; }
+  else P.xferPlaceErr=L2('Nie znaleźliśmy tego miejsca. Wpisz dokładniejszy adres.','We could not find this place. Type a more exact address.');
+  if(inPlan(P)) runPlan(false);
+}
 function planXaiHtml(P, f, d){
   if(!FAV.user || !AIP.ask) return '';
   const target=planXaiTarget(P,f,d); if(!target) return '';
-  const A=PXAI.get(planXaiKey(f,target))||{}, D=A.data, chosen=P.xferPick==='ai'?P.xferAiOpt:null;
-  const head=`<div class="xai-top"><h5><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> ${esc(L2('Jak najlepiej dojechać - plan AI','The best way there - AI plan'))}</h5>
+  const key=planXaiKey(f,target), A=PXAI.get(key)||{}, D=A.data, chosen=P.xferPick==='ai'?P.xferAiOpt:null;
+  // Pod.AI liczy najlepszy dojazd sam, raz dla każdego celu (bez czekania na kliknięcie); potem „Zaplanuj ponownie”.
+  if(!PXAI.has(key) && !chosen && !PXAI_AUTO.has(key)){ PXAI_AUTO.add(key); setTimeout(()=>{ if(inPlan(P) && (P.flightStep||1)===3) planXaiAsk(P, f, ''); }, 0); }
+  const head=`<div class="xai-top"><h5><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> ${esc(L2('Pod.AI: najlepszy sposób dojazdu','Pod.AI: the best way there'))}</h5>
     <p>${esc(destIsAirport(P,f.to)?L2(`Z lotniska ${f.to} do centrum.`,`From ${f.to} airport to the centre.`):L2(`Z lotniska ${f.to} do: ${target.name}.`,`From ${f.to} airport to ${target.name}.`))}</p></div>
     <form class="xai-ask" data-pxai-form><label class="visually-hidden" for="pxaiWish">${esc(L2('Twoje życzenie','Your wish'))}</label><input id="pxaiWish" name="wish" maxlength="160" value="${esc(A.wish||'')}" placeholder="${esc(L2('np. najtaniej, z dużym bagażem, pociągiem','e.g. cheapest, with big luggage, by train'))}">
     <button type="submit" class="btn-grad" ${A.busy?'disabled aria-busy="true"':''}><i class="fa-solid fa-${A.busy?'spinner fa-spin':'route'}" aria-hidden="true"></i> ${esc(A.busy?L2('AI planuje…','AI is planning…'):D?L2('Zaplanuj ponownie','Plan again'):L2('Zaplanuj z AI','Plan with AI'))}</button></form>`;
@@ -4034,6 +4085,66 @@ function skipCard(P){
   return `<article class="cs-opt cs-skip ${on?'picked':''}"><div class="cs-title"><span class="cs-mode car"><i class="fa-solid fa-car-side" aria-hidden="true"></i></span><div><b>Pomiń - ktoś mnie odbierze</b><small>Bez dojazdu komunikacją z lotniska</small></div></div>
     <div class="cs-links"><button type="button" class="cs-pick ${on?'on':''}" data-cs-pick="skip" aria-pressed="${on}">${on?'<i class="fa-solid fa-circle-check" aria-hidden="true"></i> Wybrano':'<i class="fa-regular fa-circle" aria-hidden="true"></i> Wybierz'}</button></div></article>`;
 }
+/* ---------- Krok 4 „Zwiedzanie”: atrakcje miasta z Wikipedii (te same co w planie zwiedzania podróży). Wybrane miejsca
+   zapisują się z podróżą (trip.explore, bez dnia - dni ułożysz potem w planie podróży). Krok jest opcjonalny. ---------- */
+const PSIGHT=new Map(); // nazwa miasta|punkt → {busy, data, err}
+function sightsCity(P, f){
+  const dc=airportOptions(P,f,'centre'), t=dc?.target, p=P.dest?.points?.[0], pd=Array.isArray(p)?{lat:p[0], lon:p[1]}:p;
+  const at=t?.lat!=null?{lat:+t.lat, lon:+t.lon}:pd?.lat!=null?{lat:+pd.lat, lon:+pd.lon}:null; if(!at) return null;
+  return {label:t?.label||XFER.get(f.to)?.city||f.to, centre:at};
+}
+async function sightsLoad(P, c){
+  const key=`${c.label}|${c.centre.lat.toFixed(3)},${c.centre.lon.toFixed(3)}|${xpLang()}`; if(PSIGHT.get(key)?.busy || PSIGHT.get(key)?.data) return;
+  PSIGHT.set(key,{busy:true});
+  const q={lat:c.centre.lat.toFixed(4), lon:c.centre.lon.toFixed(4), lang:xpLang()}, name=String(c.label).split(',')[0];
+  const info=await fetch('/api/places/about?'+new URLSearchParams({...q, name})).then(r=>r.ok?r.json():{found:false}).catch(()=>({found:false}));
+  try{
+    const r=await fetch('/api/places/attractions?'+new URLSearchParams({...q, name, title:info?.found?info.title:''})), body=await r.json().catch(()=>({}));
+    if(!r.ok) throw new Error(body.error||'');
+    PSIGHT.set(key,{data:body, title:info?.found?info.title:''});
+  }catch(e){ PSIGHT.set(key,{err:e.message||L2('Atrakcje z Wikipedii są chwilowo niedostępne.','Attractions from Wikipedia are unavailable right now.')}); }
+  if(inPlan(P) && (P.flightStep||1)===4) runPlan(false);
+}
+function sightsStepHtml(P, f){
+  const c=sightsCity(P,f); if(!c) return `<div class="empty-note">${esc(L2('Nie znamy jeszcze położenia miasta.','We do not know where the city is yet.'))}</div>`;
+  const key=`${c.label}|${c.centre.lat.toFixed(3)},${c.centre.lon.toFixed(3)}|${xpLang()}`, st=PSIGHT.get(key);
+  if(!st) setTimeout(()=>sightsLoad(P,c),0);
+  P.sights=P.sights||new Map(); P.sightsKey=key;
+  const X=xferTargetOf(P), from=X.kind!=='centre'?{lat:X.lat, lon:X.lon, label:X.label}:null;
+  const chosen=[...P.sights.values()];
+  const list=st?.err||st?.data?window.PVX.attrListHtml({data:st?.data||null, kind:P.sKind||'', limit:P.sLimit||12, inPlan:new Set(P.sights.keys()), edit:true, err:st?.err||'', t:L2, pick:true, badges:true, from}):searching(L2('Szukam atrakcji w Wikipedii…','Looking for attractions on Wikipedia…'));
+  return `<section class="pz" data-pz aria-label="${esc(L2('Zwiedzanie','Sightseeing'))}"><div class="pz-head"><h4><i class="fa-solid fa-landmark" aria-hidden="true"></i> ${esc(L2(`Co chcesz zobaczyć w: ${st?.title||c.label}?`,`What do you want to see in ${st?.title||c.label}?`))}</h4>
+    <small>${esc(L2('Opcjonalnie. Wybrane miejsca zapiszą się z podróżą, a dni ułożysz w planie podróży.','Optional. The places you choose are saved with the trip; you arrange the days in the trip plan.'))}</small></div>
+    ${chosen.length?`<p class="pz-chosen"><i class="fa-solid fa-check" aria-hidden="true"></i> ${esc(L2('Wybrane','Chosen'))}: ${chosen.map(x=>esc(x.name)).join(', ')}</p>`:''}${list}</section>`;
+}
+function sightOf(P, id){ const st=PSIGHT.get(P.sightsKey); return st?.data?.attractions?.find(a=>String(a.id)===String(id))||null; }
+// Wybrane miejsca jako grupa planu zwiedzania podróży (ten sam kształt co w planie zwiedzania).
+function sightsForTrip(P, f, before){
+  const was=Array.isArray(before?.trip?.explore)?before.trip.explore:null;
+  if(!P.sights?.size) return was?{explore:was}:{};
+  const c=sightsCity(P,f), key=c?.label||f.to, items=[...P.sights.values()].slice(0,20);
+  return {explore:[...(was||[]).filter(g=>!(g.city===key && !g.day && !g.trip)), {city:key, items}]};
+}
+/* ---------- Krok 5 „Powrót”: z hotelu (centrum, innego miejsca) na lotnisko i z lotniska do domu ---------- */
+function returnHtml(P, f, options){
+  const r=f.ret; if(!r) return '';
+  const X=xferTargetOf(P), xo=pickedXferOpt(P,f), o=options?pickedAccess(P,f):null;
+  const ride=P.xferPick==='skip'?null:xo, mins=ride?.minutes??60;
+  // Godzina wyjścia w czasie lokalnym lotniska: odlot minus 2 godz. na lotnisku minus dojazd (bez dojazdu - ok. godziny).
+  const dc=clockOf(r.departure), m=dc?(+dc.slice(0,2))*60+(+dc.slice(3,5))-120-mins:null;
+  const leaveTx=m==null?'':`${m<0?fmtDay(addDays(r.day,-1))+' ':''}${String(Math.floor(((m%1440)+1440)%1440/60)).padStart(2,'0')}:${String(((m%60)+60)%60).padStart(2,'0')}`;
+  const where=X.kind==='hotel'?L2(`z hotelu ${X.label}`,`from ${X.label}`):X.kind==='place'?L2(`z: ${X.label}`,`from ${X.label}`):L2('z centrum','from the centre');
+  const rows=[
+    `<li><i class="fa-solid fa-plane-departure" aria-hidden="true"></i><div><b>${esc(L2(`Lot powrotny ${r.from} → ${r.to}`,`Return flight ${r.from} → ${r.to}`))}</b><small>${fmtDay(r.day)} ${esc(clockOf(r.departure)||'')} · ${esc(airlineOf(r).name)}</small></div></li>`,
+    `<li><i class="fa-solid fa-${ride?(XMODE[ride.kind]||XMODE.bus)[0]:'car-side'}" aria-hidden="true"></i><div><b>${esc(L2(`Na lotnisko ${r.from} ${where}`,`To ${r.from} airport ${where}`))}</b><small>${ride?esc(L2(`Tą samą drogą: ${ride.name||ride.line}${ride.minutes!=null?`, ok. ${fmtDuration(ride.minutes)}`:''}`,`The same way back: ${ride.name||ride.line}${ride.minutes!=null?`, about ${fmtDuration(ride.minutes)}`:''}`)):esc(L2('Taksówką albo z kimś, kto Cię odwiezie','By taxi or with someone who drives you'))}${leaveTx?` · ${esc(L2(`wyjdź najpóźniej ok. ${leaveTx.trim()} (2 godz. przed lotem)`,`leave by about ${leaveTx.trim()} (2 h before the flight)`))}`:''}</small></div></li>`,
+    `<li><i class="fa-solid fa-house" aria-hidden="true"></i><div><b>${esc(L2(`Z lotniska ${r.to} do domu`,`From ${r.to} airport home`))}</b><small>${o?.back?.steps?.length?esc(o.back.title||o.title||L2('ten sam sposób co na wylot','the same way as on departure')):o?esc(o.title.replace(/ \+ samolot$/,'')):esc(L2('wybierz dojazd w kroku 2','choose it in step 2'))}</small></div></li>`];
+  return `<section class="rt" aria-label="${esc(L2('Powrót','Return'))}"><h4><i class="fa-solid fa-plane-arrival" aria-hidden="true"></i> ${esc(L2('Powrót','Return'))}</h4><ol class="rt-list">${rows.join('')}</ol></section>`;
+}
+// Nocleg wybierasz w kroku 2; na końcu planu tylko krótka linia z przejściem do zmiany.
+function stayLineHtml(P){
+  const h=stayHotel(P,'dest');
+  return `<div class="cs-stayline"><i class="fa-solid fa-bed" aria-hidden="true"></i> <span>${h?`${esc(L2('Nocleg','Stay'))}: <b>${esc(h.name)}</b>${h.price!=null&&(!h.currency||h.currency==='PLN')?` · ${zl(h.price)}`:''}`:esc(L2('Bez noclegu w planie','No stay in the plan'))}</span><button type="button" class="btn-ghost" data-stay-edit>${esc(h?L2('Zmień nocleg','Change stay'):L2('Dodaj nocleg','Add a stay'))}</button></div>`;
+}
 // Na końcu planu: wybrany sposób dojazdu i dwa zapisy - w ulubionych (plan, jeszcze niepewny) albo jako moja podróż.
 function tripSaveBar(P, f, d){
   const pick=P.xferPick, opt=pickedXferOpt(P,f);
@@ -4043,7 +4154,7 @@ function tripSaveBar(P, f, d){
   const done=savedNote(P);
   return `<div class="cs-save">
     <div class="cs-choice"><i class="fa-solid fa-floppy-disk" aria-hidden="true"></i> Zapisz plan w ulubionych albo jako swoją podróż.</div>
-    ${planStayBox('flight',P,{f,d})}
+    ${stayLineHtml(P)}
     ${tripTitleField(P)}
     <div class="cs-save-btns">
       <button type="button" class="btn-ghost" data-trip-save="planned" ${ready?'':'disabled'}><i class="fa-regular fa-bookmark" aria-hidden="true"></i> Zapisz w ulubionych</button>
@@ -6018,6 +6129,7 @@ function warmTripOffline(id){
 function openTrip(id, opts={}){ setTimeout(()=>(window.requestIdleCallback||setTimeout)(()=>warmTripOffline(id)),1500); TRIPV.id=id; TRIPV.city=false; TRIPV.cityAt=undefined; TRIPV.step='go'; TRIPV.map=false; TRIPV.sheet=''; TRIPV.back=''; PEOPLE.invite=!!opts.invite; PEOPLE.open=!!opts.invite; PEOPLE.adding=!!opts.invite; goPage('podroz','trip'); }
 // Jak podróż wyglądała w chwili zapisu: loty, dojazd na lotnisko, wybrany dojazd do centrum, cel i lotnisko docelowe.
 function tripSnapshot(P, f, o, d){
+  const X=xferTargetOf(P), dc=X.kind==='centre'?d:airportOptions(P,f,'centre');
   const p=P.dest?.points?.[0], pt=Array.isArray(p)?{lat:p[0], lon:p[1]}:p, t=XFER.get(f.to);
   const pick=P.xferPick, opt=pickedXferOpt(P,f);
   const r4=v=>Math.round(v*1e4)/1e4, ap=code=>{ const q=airportPoint(P,code)||(code===f.from&&f.airport?[f.airport.lat,f.airport.lon]:code===f.to&&t?[t.airportLat,t.airportLon]:null); return q&&q[0]!=null?[r4(q[0]),r4(q[1])]:null; };
@@ -6034,8 +6146,8 @@ function tripSnapshot(P, f, o, d){
     access:o?{title:o.title||'', mode:o.id||'', leave:o.leave||null, arrive:o.arrive||null, steps:stepsOf(o.steps), backSteps:stepsOf(o.back?.steps)}:null,
     dest:{label:P.to, lat:pt?.lat??null, lon:pt?.lon??null}, home:{label:P.from, lat:home?r4(home[0]):null, lon:home?r4(home[1]):null},
     airport:{code:f.to, city:t?.city||d?.city||'', zone:d?.zone||t?.zone||'', lat:t?.airportLat??d?.airport?.lat??null, lon:t?.airportLon??d?.airport?.lon??null},
-    centre:d?.target?{label:d.target.label||'', lat:d.target.lat, lon:d.target.lon}:null,
-    xfer:xfer&&opt?.ai?{...xfer, ai:true, toHotel:false}:xfer,
+    centre:dc?.target?{label:dc.target.label||'', lat:dc.target.lat, lon:dc.target.lon}:d?.target&&X.kind==='centre'?{label:d.target.label||'', lat:d.target.lat, lon:d.target.lon}:null,
+    xfer:xfer?{...xfer, ...(opt?.ai?{ai:true}:{}), toHotel:X.kind==='hotel', ...(X.kind==='place'?{toPlace:{label:X.label, lat:X.lat, lon:X.lon}}:{})}:xfer,
     ...(opt?.ai&&P.xferAiOpt?{xferAi:{title:P.xferAiOpt.title, minMinutes:P.xferAiOpt.minMinutes, maxMinutes:P.xferAiOpt.maxMinutes, cost:P.xferAiOpt.cost, steps:P.xferAiOpt.steps,
       stops:P.xferAiOpt.steps.map(s=>({name:s.to, at:s.toAt||null, mode:s.mode})).slice(0,-1).filter(s=>s.at), tickets:P.xferAiOpt.tickets||[], tips:P.xferAiOpt.tips||[], at:P.xferAiOpt.at||null}}:{}),
     people:Math.max(1,P.people||1), costs:tripCosts(P,f), weather:planWeatherPoints(P,f), savedAt:new Date().toISOString(),
@@ -6048,7 +6160,7 @@ function saveMyTrip(P, status, title){
   const id=`f:${fareKey(f)}:${o?.id||''}`, before=FAV.items.find(x=>x.type==='trip' && x.id===id), sx=hotelLegSave(hotelLegOf(P,f,chosenXfer(P,f),d));
   const item={type:'trip', view:'podroz', id, tid:before?.tid||newTid(), status, from:P.from, to:P.to, title:(title ?? before?.title ?? '').trim().slice(0,80),
     name:o?`${o.title} · ${airlineOf(f).name}`:airlineOf(f).name, detail:f.ret?`${flightDetail(f)} · powrót ${fmtDay(f.ret.day)}`:flightDetail(f),
-    flight:tripFlight(f), plan:{out:fareKey(f), ret:f.ret?fareKey(f.ret):'', access:o?.id||'', xfer:P.xferPick}, trip:{...tripSnapshot(P,f,o,d), ...stayForTrip('flight',P,{f,d},before), ...(sx?{stayXfer:sx}:{})}};
+    flight:tripFlight(f), plan:{out:fareKey(f), ret:f.ret?fareKey(f.ret):'', access:o?.id||'', xfer:P.xferPick, ...(P.xferTo?{xferTo:P.xferTo}:{}), ...(P.xferTo==='place'&&P.xferPlace?{place:P.xferPlace}:{})}, trip:{...keepTripExtras(before||(S.editing?.tid?FAV.items.find(x=>x.type==='trip'&&x.tid===S.editing.tid):null)), ...tripSnapshot(P,f,o,d), ...stayForTrip('flight',P,{f,d},before), ...(sx?{stayXfer:sx}:{}), ...sightsForTrip(P,f,before||(S.editing?.tid?FAV.items.find(x=>x.type==='trip'&&x.tid===S.editing.tid):null))}};
   FAV.items=[...FAV.items.filter(x=>!(x.type==='trip' && x.id===id)), item].slice(-50);
   P.savedOk=null;
   saveFavorites().then(ok=>{ if(ok!==false && P.saved===item.tid){ P.savedOk=item.tid; runPlan(false); } }).catch(e=>console.warn('Nie zapisano podróży', e));
@@ -6057,6 +6169,9 @@ function saveMyTrip(P, status, title){
   toast(status==='booked'?'Zapisano w „Moje podróże”.':'Zapisano plan w ulubionych.');
   finishSaved(item.tid);
 }
+// Edycja zapisanej podróży nie gubi tego, czego planer nie liczy od nowa (plan zwiedzania, pakowanie, dokumenty, zdjęcia).
+const TRIP_FROM_PLANNER=['out','ret','total','access','dest','home','airport','centre','xfer','xferAi','people','costs','weather','savedAt','hotel','stopHotels','stayXfer','explore'];
+function keepTripExtras(before){ const T=before?.trip; return T?Object.fromEntries(Object.entries(T).filter(([k])=>!TRIP_FROM_PLANNER.includes(k))):{}; }
 // Moje podróże: oś czasu jak w ulubionych, bez cen do sprawdzania (bilety są już kupione).
 document.getElementById('myTripsPage')?.addEventListener('click', e=>{
   const tab=e.target.closest('[data-mytrips-tab]'); if(tab){ if(MYT.tab!==tab.dataset.mytripsTab){ MYT.tab=tab.dataset.mytripsTab; goPage('podroz','moje'); } return; }
@@ -6394,7 +6509,7 @@ function xferAiHtml(f, T){
   if(f.shared || !T.out || !FAV.user || !AIP.ask) return '';
   const A=XAI.get(tidOf(f))||{}, D=A.data, target=xferAiTarget(T), chosen=T.xferAi;
   if(!target) return '';
-  const head=`<div class="xai-top"><h5><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> ${esc(L2('Jak najlepiej dojechać - plan AI','The best way there - AI plan'))}</h5>
+  const head=`<div class="xai-top"><h5><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> ${esc(L2('Pod.AI: najlepszy sposób dojazdu','Pod.AI: the best way there'))}</h5>
     <p>${esc(target.kind==='hotel'?L2(`Z lotniska ${T.out.to} do: ${target.name}.`,`From ${T.out.to} airport to ${target.name}.`):L2(`Z lotniska ${T.out.to} do centrum.`,`From ${T.out.to} airport to the centre.`))}</p></div>
     <form class="xai-ask" data-xai-form><label class="visually-hidden" for="xaiWish">${esc(L2('Twoje życzenie','Your wish'))}</label><input id="xaiWish" name="wish" maxlength="160" value="${esc(A.wish||'')}" placeholder="${esc(L2('np. Stansted Expressem, najtaniej, z dużym bagażem','e.g. by Stansted Express, cheapest, with big luggage'))}">
     <button type="submit" class="btn-grad" ${A.busy?'disabled aria-busy="true"':''}><i class="fa-solid fa-${A.busy?'spinner fa-spin':'route'}" aria-hidden="true"></i> ${esc(A.busy?L2('AI planuje…','AI is planning…'):D?L2('Zaplanuj ponownie','Plan again'):L2('Zaplanuj z AI','Plan with AI'))}</button></form>`;
@@ -9791,6 +9906,7 @@ function staySlot(key){ return planStaySlots(STAY.kind, STAY.holder, STAY.ctx).f
 function setStayHotel(key, hotel){
   const H=STAY.holder; if(!H) return;
   H.stayHotels={...(H.stayHotels||{}), [key]:hotel};
+  if(STAY.kind==='flight' && key==='dest' && hotel){ H.stayEdit=false; H.xferTo='hotel'; }
   // W planie z lotem nocleg dopisuje się też do przebiegu podróży (dojazd pod hotel), więc rysujemy cały plan.
   if(STAY.kind==='flight' && key==='dest' && inPlan(H)) runPlan(false); else rerenderStay();
 }
@@ -9830,6 +9946,7 @@ document.getElementById('planResults').addEventListener('change', e=>{
   STAY.holder.stayNights={...(STAY.holder.stayNights||{}), [nn.dataset.stayNights]:v}; rerenderStay();
 });
 document.getElementById('planResults').addEventListener('submit', async e=>{
+  const xpf=e.target.closest('[data-xfer-place-form]'); if(xpf){ e.preventDefault(); const P=stageOf(xpf), f=P&&flightChoice(P)?.out; if(f) setXferPlace(P, f, xpf.q.value); return; }
   const pxf=e.target.closest('[data-pxai-form]'); if(pxf){ e.preventDefault(); const P=stageOf(pxf), f=P&&flightChoice(P)?.out; if(f) planXaiAsk(P, f, pxf.wish.value); return; }
   const form=e.target.closest('[data-stay-form]'); if(!form) return;
   e.preventDefault();
@@ -10993,6 +11110,17 @@ document.getElementById('planResults').addEventListener('click', e=>{
   const ex=e.target.closest('[data-expand]'); if(ex){ toggleCard(ex,stageOf(ex).open); return; }
   const cs=e.target.closest('[data-cs-sort]'); if(cs){ const P=stageOf(cs); P.csSort=cs.dataset.csSort; runPlan(false); return; }
   if(e.target.closest('[data-cs-retry]')){ for(const [k,v] of XOPT) if(v?.error||v?.note==='centre-unknown'||(v&&!v.loading&&!v.options?.length)) XOPT.delete(k); runPlan(false); return; }
+  const se=e.target.closest('[data-stay-edit]'); if(se){ const P=stageOf(se); if(!P) return; P.stayEdit=true; P.xferTo='hotel'; P.flightStep=3; runPlan(false); return; }
+  const sdn=e.target.closest('[data-stay-done]'); if(sdn){ const P=stageOf(sdn); if(!P) return; P.stayEdit=false; P.xferTo='hotel'; runPlan(false); return; }
+  const pz=e.target.closest('[data-pz]'); if(pz){ const P=stageOf(pz); if(!P) return; let b;
+    if((b=e.target.closest('[data-xp-add]'))){ const a=sightOf(P,b.dataset.xpAdd); if(a){ P.sights.set(String(a.id), {id:xpId(), wiki:a.id, name:a.title, lat:a.lat, lon:a.lon, kind:a.kind||'sight', min:PVX.visitMin(a), ...(a.url?{url:a.url}:{})}); runPlan(false); } return; }
+    if((b=e.target.closest('[data-xp-unadd]'))){ P.sights.delete(String(b.dataset.xpUnadd)); runPlan(false); return; }
+    if((b=e.target.closest('[data-xp-kind]'))){ P.sKind=b.dataset.xpKind; runPlan(false); return; }
+    if(e.target.closest('[data-xp-more]')){ P.sLimit=(P.sLimit||12)+12; runPlan(false); return; }
+    if(e.target.closest('[data-xp-retry]')){ PSIGHT.delete(P.sightsKey); runPlan(false); return; }
+    if((b=e.target.closest('[data-xa-open]'))){ const a=sightOf(P,b.dataset.xaOpen); if(a?.url) window.open(a.url,'_blank','noopener'); return; }
+  }
+  const xt=e.target.closest('[data-xfer-to]'); if(xt){ const P=stageOf(xt); if(!P) return; P.xferTo=xt.dataset.xferTo; P.xferPlaceErr=''; runPlan(false); if(P.xferTo==='place' && !P.xferPlace) setTimeout(()=>document.getElementById('xtPlace')?.focus(),0); return; }
   const cp=e.target.closest('[data-cs-pick]'); if(cp){ const P=stageOf(cp); P.xferPick=P.xferPick===cp.dataset.csPick?null:cp.dataset.csPick; P.saved=null; runPlan(false); return; }
   const xpk=e.target.closest('[data-pxai-pick]'); if(xpk){ const P=stageOf(xpk), C=flightChoice(P), f=C?.out, d=f&&airportOptions(P,f), tg=f&&planXaiTarget(P,f,d), D=tg&&PXAI.get(planXaiKey(f,tg))?.data, o=D?.options?.[+xpk.dataset.pxaiPick];
     if(!o) return; const same=P.xferPick==='ai'&&P.xferAiOpt?.title===o.title; P.xferPick=same?null:'ai'; P.xferAiOpt=same?null:{...o, tickets:D.tickets||[], tips:D.tips||[], at:D.at||null}; P.saved=null; runPlan(false); return; }
@@ -11018,7 +11146,7 @@ document.getElementById('planResults').addEventListener('click', e=>{
   const gs=e.target.closest('[data-ground-step]'); if(gs){ if(!S.plan) return; S.plan.groundStep=+gs.dataset.groundStep; runPlan(false); document.getElementById('planResults')?.scrollIntoView({behavior:'smooth', block:'start'}); return; }
   const gv=e.target.closest('[data-ground-save]'); if(gv){ saveGroundTrip(S.plan, gv.dataset.groundSave, gv.closest('.cs-save')?.querySelector('[data-trip-title]')?.value); return; }
   const to=e.target.closest('[data-trip-open]'); if(to){ e.preventDefault(); openTrip(to.dataset.tripOpen); return; }
-  const fs=e.target.closest('[data-flight-step]'); if(fs){ const P=stageOf(fs); P.flightStep=+fs.dataset.flightStep; if(P.flightStep<4) P.planOpen=undefined; runPlan(false); document.querySelector('[data-sec="plane"]')?.scrollIntoView({behavior:'smooth', block:'start'}); return; }
+  const fs=e.target.closest('[data-flight-step]'); if(fs){ const P=stageOf(fs); P.flightStep=+fs.dataset.flightStep; if(P.flightStep<5) P.planOpen=undefined; runPlan(false); document.querySelector('[data-sec="plane"]')?.scrollIntoView({behavior:'smooth', block:'start'}); return; }
   const of=e.target.closest('[data-open-flight]'); if(of){ const P=stageOf(of); P.planOpen=!P.planOpen; runPlan(false); return; }
   const pf=e.target.closest('[data-pick-flight]'); if(pf){ const P=stageOf(pf); if(pf.dataset.pickFlight==='out') P.selOut=pf.dataset.key; else P.selRet=pf.dataset.key; P.flightStep=1; runPlan(false); return; }
   const ad=e.target.closest('[data-alt-dest]'); if(ad){ const a=(stageOf(ad)?.flights?.alternatives||[]).find(x=>x.code===ad.dataset.altDest); if(a){ plTo.value=`${a.city} (${a.code})`; delete S.placeChoice.to; document.getElementById('planForm').requestSubmit(); } return; }

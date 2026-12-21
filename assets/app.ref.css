@@ -191,3 +191,29 @@ button.tw-sc-body:hover{background:var(--rf-soft)}
 .tw-daycol{min-width:0}
 .tw-sc-body{box-sizing:border-box}
 .tw-head .wx-chip:empty,.tw-head .tw-wx:has(> :empty:only-child){display:none}
+
+/* Planer, krok 3 „Dojazd na miejscu”: dokąd z lotniska (hotel, centrum, inne miejsce) */
+.xt{margin:4px 0 14px; padding:14px; border-radius:14px; background:var(--rf-card,#fff); border:1px solid var(--rf-line,#e3e8f0)}
+.xt h4{display:flex; align-items:center; gap:8px; margin:0 0 10px; font-size:1rem; font-weight:800} .xt h4 i{color:var(--rf-blue,#1f6fd6)}
+.xt-opts{display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px}
+.xt-opt{display:flex; align-items:center; gap:10px; min-height:56px; padding:10px 12px; text-align:left; border-radius:12px; border:1.5px solid var(--rf-line,#e3e8f0); background:var(--rf-card,#fff); color:var(--rf-ink,#14213d); cursor:pointer}
+.xt-opt i{width:32px; height:32px; flex:none; display:grid; place-items:center; border-radius:10px; background:var(--rf-soft,#eef4ff); color:var(--rf-blue,#1f6fd6)}
+.xt-opt span{display:flex; flex-direction:column; min-width:0} .xt-opt b{font-size:.92rem}
+.xt-opt small{color:var(--rf-muted,#5b6b82); font-size:.78rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.xt-opt.on{border-color:var(--rf-blue,#1f6fd6); background:var(--rf-soft,#eef4ff)} .xt-opt.on i{background:var(--rf-blue,#1f6fd6); color:#fff}
+.xt-opt.off{border-style:dashed} .xt-opt.off i{background:transparent; border:1px dashed var(--rf-line,#e3e8f0)}
+.xt-opt:focus-visible{outline:2px solid var(--rf-blue,#1f6fd6); outline-offset:2px}
+.xt-place{display:flex; flex-wrap:wrap; gap:8px; margin-top:10px} .xt-place input{flex:1 1 220px; height:44px; padding:0 12px; border-radius:10px; border:1px solid var(--rf-line,#e3e8f0); background:var(--rf-card,#fff); color:inherit}
+.xt-place .btn-grad{height:44px} .xt-place small{flex-basis:100%}
+.cs-stayline{display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; margin:10px 0; padding:10px 12px; border-radius:12px; background:var(--rf-soft,#eef4ff)}
+.cs-stayline i{color:var(--rf-blue,#1f6fd6)} .cs-stayline span{flex:1 1 200px} .cs-stayline .btn-ghost{min-height:40px}
+@media (max-width:640px){ .xt-opts{grid-template-columns:1fr} }
+/* Planer, krok 4 „Zwiedzanie” i krok 5 „Powrót” */
+.pz,.rt{margin:4px 0 14px; padding:14px; border-radius:14px; background:var(--rf-card,#fff); border:1px solid var(--rf-line,#e3e8f0)}
+.pz-head{display:flex; flex-direction:column; gap:2px; margin-bottom:10px} .pz-head h4,.rt h4{display:flex; align-items:center; gap:8px; margin:0; font-size:1rem; font-weight:800}
+.pz-head h4 i,.rt h4 i{color:var(--rf-blue,#1f6fd6)} .pz-head small{color:var(--rf-muted,#5b6b82)}
+.pz-chosen{margin:0 0 10px; padding:8px 10px; border-radius:10px; background:var(--rf-ok-bg,#e8f7ee); font-size:.88rem} .pz-chosen i{color:var(--rf-ok,#1a7f4b)}
+.rt-list{list-style:none; margin:10px 0 0; padding:0; display:grid; gap:8px}
+.rt-list li{display:flex; gap:10px; align-items:flex-start; padding:10px 12px; border-radius:12px; background:var(--rf-soft,#eef4ff)}
+.rt-list li>i{width:30px; height:30px; flex:none; display:grid; place-items:center; border-radius:9px; background:var(--rf-card,#fff); color:var(--rf-blue,#1f6fd6)}
+.rt-list b{display:block; font-size:.92rem} .rt-list small{color:var(--rf-muted,#5b6b82)}
