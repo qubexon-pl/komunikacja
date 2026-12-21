@@ -37,7 +37,7 @@ function loadSubpage({ city = null } = {}) {
 
 test("leaving the destinations page updates the title, banner and address on every page", () => {
   const go = loadSubpage();
-  assert.equal(go("podroz", "kierunki").title, "Sprawdź kierunki");
+  assert.equal(go("podroz", "kierunki").title, "Kierunki");
   for (const [view, sub, title] of [["podroz", "", "Zaplanuj podróż"], ["ztm", "", "Komunikacja: Rzeszów"], ["pks", "", "Podmiejskie: Rzeszów"],
     ["kolej", "", "Pociągi: Rzeszów"], ["ztm", "rozklad", "Rozkład jazdy: Rzeszów"], ["ztm", "linie", "Linie: Rzeszów"], ["podroz", "ulubione", "Ulubione"], ["podroz", "moje", "Moje podróże"]]) {
     const page = go(view, sub);

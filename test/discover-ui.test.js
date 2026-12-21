@@ -15,15 +15,16 @@ const PL = (pl) => pl;
 const fare = (from, to, day, pricePln, airline = "RYANAIR") => ({ airline, from, to, day, departure: `${day}T10:15`, pricePln });
 const dest = (over = {}) => ({ city: "Londyn Luton", country: "Wielka Brytania", code: "LTN", alsoAirports: ["STN"], flightPln: 238, groundPln: 9, totalPln: 247, days: 6, outbound: fare("RZE", "LTN", "2026-12-04", 119), ret: fare("LTN", "RZE", "2026-12-07", 119), weather: null, ...over });
 
-test("a discovery card shows the stored price, both flights and the drive as an estimate", () => {
+test("a discovery card (reference layout): total with the transfer as the main price, ticket and transfer below, both flights, Zaplanuj and O miejscu in one row", () => {
   const h = loadPVD().card(dest(), { t: PL });
-  assert.match(h, /238 zł/);
-  assert.match(h, /lot w obie strony/);
-  assert.match(h, /RZE → LTN/);
-  assert.match(h, /LTN → RZE/);
+  assert.match(h, /<div class="rf-dprice"><b>ok\. 247 zł<\/b><small>z dojazdem<\/small><\/div>/);
+  assert.match(h, /Bilet 238 zł \+ dojazd ok\. 9 zł \(w obie strony\)/);
+  assert.match(h, /RZE → LTN · Ryanair/);
+  assert.match(h, /LTN → RZE · Ryanair/);
   assert.match(h, /także STN/);
-  assert.match(h, /9 zł dojazd na lotnisko \(szacunek\)/);
-  assert.match(h, /data-disc-plan="LTN"/);
+  assert.match(h, /<div class="rf-dact"><button type="button" class="btn-grad disc-plan" data-disc-plan="LTN">Zaplanuj<\/button><button type="button" class="btn-ghost disc-about" data-disc-about="LTN">O miejscu<\/button><\/div>/);
+  const none = loadPVD().card(dest({ groundPln: 0, totalPln: 238 }), { t: PL });
+  assert.match(none, /<b>238 zł<\/b><small>bez dojazdu<\/small>/, "transfer unknown: the ticket price, labelled");
 });
 
 test("weather only from a forecast; otherwise the day the forecast will exist, never a guess", () => {
