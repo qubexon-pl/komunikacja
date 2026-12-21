@@ -1663,6 +1663,16 @@ async function serveTour(res, url, tour) {
   }
 }
 
+/** The app's shared model for features without their own agent card: the model set in Admin → AI → Połączenie,
+ *  or, when none is set, the shared Foundry agent (the first agent card with a Foundry agent). */
+function sharedModel(llm, aiAgents) {
+  const viaAgent = () => !llm?.enabled?.() && !!aiAgents?.fallback?.();
+  return {
+    enabled: () => !!(llm?.enabled?.() || aiAgents?.fallback?.()),
+    askJson: (ask) => (viaAgent() ? aiAgents.askShared(ask) : llm.askJson(ask)),
+  };
+}
+
 function createServer({ database, auth, fetchSource = fetch, geocode = createGeocoder({ fetchSource }), suggestStreets = createStreetSuggester({ fetchSource }), timetables = null, snapshots = null, plk = null, flights = null, collector = null, drive = createDrivingRouter({ fetchSource }), findPath = createPathRouter({ fetchSource }), tour = createTourRouter({ fetchSource }), walkDistances = createWalkTable({ fetchSource }), alerts = null, fareRates = createRates({ fetchSource }), wizz = null, pksFares = createPksFares({ fetchSource }), tripWeather = createTripWeather({ fetchSource, reverseName: typeof geocode?.reverse === "function" ? async (lat, lon) => (await geocode.reverse(lat, lon))?.locality || null : null }), transfers = null, cityTransit = null, ryanair = null, duffel = null, hotels = createHotels({ fetchSource }), aiPlanner = null, explorePlans = null, dayPlanner = null, placeCatalog = null, push = null, knowledge = createKnowledge({ fetchSource }), nearbyPlaces = createNearby({ fetchSource }), cityAttractions = createAttractions({ fetchSource }), cityAsk = null, packingAi = null, transferAi = null, planAgent = null, sharedSettings = null, adminUsers = null, plans = null, payments = null, llmSettings = null, llm = null, infra = null, aiAgents = null, photos = null, perf = null, staticRoot = ROOT }) {
   if (perf) isPerfTraffic = (header) => perf.isPerfRequest(header);
   // Database first: geocoding, driving routes, paths, walking times, weather, hotel and PKS prices are read from the
@@ -2559,7 +2569,9 @@ async function main() {
     infra,
     aiAgents,
     cityAsk: createCityAsk({ llm: aiAgents.wrap(llm, "ask") }),
-    transferAi: (() => { const geo = createGeocoder(); return createTransferAi({ llm, locate: async (q) => { const r = await geo(q, { world: true }); const p = r?.places?.[0]?.points?.[0]; return Array.isArray(p) ? p : null; } }); })(),
+    // Dojazd z lotniska: ten sam model co planowanie (Admin → AI), a bez niego wspólny agent Foundry, który odpowiada za
+    // całą aplikację (jak plan zwiedzania) - bez osobnego agenta dla tej funkcji.
+    transferAi: (() => { const geo = createGeocoder(); return createTransferAi({ llm: sharedModel(llm, aiAgents), locate: async (q) => { const r = await geo(q, { world: true }); const p = r?.places?.[0]?.points?.[0]; return Array.isArray(p) ? p : null; } }); })(),
     packingAi: createPackingAi({ llm: aiAgents.wrap(llm, "ask"), forecast: (() => { const weather = createTripWeather(); return (q) => weather.forecast(q); })() }),
     planAgent: createPlanAgent({
       llm: aiAgents.wrap(llm, "agent"),
@@ -2607,4 +2619,5 @@ if (require.main === module) {
   });
 }
 
-module.exports = { createServer, proxyGtfsSource, readJson, frameAncestors, inFrame };
+module.exports = {
+  sharedModel, createServer, proxyGtfsSource, readJson, frameAncestors, inFrame };

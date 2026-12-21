@@ -48,9 +48,9 @@ test("limits and validation", async () => {
   await assert.rejects(createTransferAi({ llm: { enabled: () => false } }).plan("u", {}), (e) => e.status === 503);
 });
 
-test("wired with the base model and shown in the transfer step, with map stops and 'Wybierz ten dojazd'", () => {
+test("wired with the shared model and shown in the transfer step, with map stops and 'Wybierz ten dojazd'", () => {
   const server = read("src/server.js");
-  assert.match(server, /transferAi: \(\(\) => \{ const geo = createGeocoder\(\); return createTransferAi\(\{ llm, locate:/, "the planner's model itself, not an agent");
+  assert.match(server, /transferAi: \(\(\) => \{ const geo = createGeocoder\(\); return createTransferAi\(\{ llm: sharedModel\(llm, aiAgents\), locate:/, "the planner's model, or the shared Foundry agent without one - no own agent");
   assert.match(server, /segments\[2\] === "transfer"\) \{\n\s+await serveTransferAi\(req, res, transferAi\);/);
   const app = read("assets/app.js");
   assert.match(app, /airLegBody\(T,f\)\)\+xferAiHtml\(f,T\)\);/);
