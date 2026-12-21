@@ -744,3 +744,107 @@ body.xa-map-full .xa-fab{display:none}
 .xai-info ul{margin:0; padding-left:20px; font-size:.84rem; line-height:1.45}
 @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) .xai{background:var(--bg)} :root:not([data-theme="light"]) .xai-best{background:#163A2A; color:#7FD3A6} }
 :root[data-theme="dark"] .xai{background:var(--bg)} :root[data-theme="dark"] .xai-best{background:#163A2A; color:#7FD3A6}
+
+/* ---------- Reorganizacja, faza 2: strona podróży ----------
+   Zakładki Przegląd · Plan · Budżet · Dokumenty i pakowanie (· Wspomnienia). Przegląd: lewa kolumna ok. 2/3 (Co zostało,
+   Przebieg podróży, Plan zwiedzania), prawa ok. 1/3 (karty: Nocleg, Budżet, Uczestnicy, Alert cenowy). Kolumny płyną
+   niezależnie. Telefon: jedna kolumna w kolejności z briefu. */
+.tw-tabs{display:flex; overflow-x:auto; scrollbar-width:none; -webkit-overflow-scrolling:touch}
+.tw-tabs::-webkit-scrollbar{display:none}
+.tw-tabs button{flex:1 0 auto; white-space:nowrap; padding:0 12px}
+@media (min-width:768px){ .tw-tabs{display:inline-flex; max-width:100%} .tw-tabs button{flex:0 0 auto; padding:0 16px} }
+@media (max-width:767.98px){ .tw-tabs button{flex-direction:row; gap:6px; min-height:44px; font-size:.84rem} }
+.tw-head .tw-share{width:auto; padding:0 14px 0 12px; border-radius:999px; gap:6px; display:inline-flex; align-items:center; font-weight:700; font-size:.88rem}
+@media (max-width:479.98px){ .tw-head .tw-share{width:44px; padding:0; justify-content:center} .tw-head .tw-share span{position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0)} }
+@media (min-width:1024px){ .tw-head{min-height:0; max-height:160px} .tw-head .tw-tx{padding-top:0} }
+.tw-head .tw-meta .wx-chip, .tw-head .tw-meta .wxc{color:inherit}
+
+.tw-ov2{display:flex; flex-direction:column; gap:var(--tw-gap,12px)}
+.tw-col{display:contents}
+.tw-o1{order:1} .tw-o2{order:2} .tw-o3{order:3; display:flex; flex-direction:column; gap:var(--tw-gap,12px)} .tw-o4{order:4}
+@media (min-width:1024px){
+  .tw-ov2{flex-direction:row; align-items:flex-start; gap:16px}
+  .tw-col{display:flex; flex-direction:column; gap:16px; min-width:0}
+  .tw-col-main{flex:2 1 0} .tw-col-side{flex:1 1 0; position:sticky; top:calc(var(--tw-top,56px) + var(--tw-bar,64px))}
+}
+
+/* Co zostało */
+.tw-left{display:flex; flex-direction:column; gap:10px}
+.tw-left-head{display:flex; align-items:baseline; justify-content:space-between; gap:8px}
+.tw-left-head .tw-h{margin:0}
+.tw-left-head small{color:var(--ink-soft); font-weight:700}
+.tw-left .tw-bar-track{display:block; height:8px; border-radius:999px; background:var(--soft,#EEF3F9); overflow:hidden}
+.tw-left .tw-bar-track>span{display:block; height:100%; background:var(--gold,#F2B544); border-radius:inherit}
+.tw-left-list{list-style:none; margin:0; padding:0; display:flex; flex-direction:column}
+.tw-left-row{display:flex; align-items:center; gap:10px; padding:8px 0; border-top:1px solid var(--line)}
+.tw-left-row:first-child{border-top:0}
+.tw-left-ic{width:28px; height:28px; flex:none; display:grid; place-items:center; border-radius:50%; background:var(--soft,#EEF3F9); color:var(--pv-accent)}
+.tw-left-row.miss .tw-left-ic{background:#FFF1E6; color:#B4530A}
+.tw-left-row .tw-rtx{flex:1; min-width:0}
+.tw-primary.sm{width:auto; min-height:40px; padding:0 16px; font-size:.9rem; flex:none}
+.tw-left-opt{margin:4px 0 0; color:var(--ink-soft); font-size:.82rem; font-weight:700}
+.tw-left-orow{display:flex; align-items:center; gap:10px; width:100%; min-height:44px; padding:6px 0; border:0; background:none; color:var(--ink); text-align:left; cursor:pointer}
+.tw-left-orow:focus-visible,.tw-route-row:focus-visible,.tw-sidecard:focus-visible,.tw-seg:focus-visible,.tw-maplink:focus-visible{outline:2px solid var(--pv-accent); outline-offset:2px; border-radius:10px}
+.tw-left-oic{width:28px; text-align:center; color:var(--ink-soft)}
+.tw-left.done{flex-direction:row; align-items:center; gap:10px}
+.tw-left.done small{margin-left:auto; color:var(--ink-soft)}
+.tw-left-ok{color:#16a34a; font-size:1.2rem}
+
+/* Przebieg podróży: pionowa lista */
+.tw-route-head{display:flex; align-items:center; justify-content:space-between; gap:8px}
+.tw-route-head .tw-h{margin:0}
+.tw-route-sec{margin:12px 0 4px; font-size:.75rem; font-weight:800; letter-spacing:.04em; text-transform:uppercase; color:var(--ink-soft)}
+.tw-route-list{list-style:none; margin:0; padding:0}
+.tw-route-row{display:flex; align-items:center; gap:12px; width:100%; min-height:44px; padding:6px 4px; border:0; border-radius:10px; background:none; color:var(--ink); text-align:left}
+button.tw-route-row{cursor:pointer}
+button.tw-route-row:hover{background:var(--soft,#EEF3F9)}
+.tw-route-time{width:52px; flex:none; font-weight:800; font-variant-numeric:tabular-nums}
+.tw-route-row .tw-rtx{flex:1; min-width:0}
+.tw-route-row .tw-rtx small{display:block; color:var(--ink-soft)}
+.tw-route-row.gap .tw-rtx b{color:#B4530A}
+.tw-route-row .tw-st{flex:none}
+
+/* Prawa kolumna: jedna karta na sprawę */
+.tw-sidecard{display:grid; grid-template-columns:1fr auto; gap:2px 8px; width:100%; text-align:left; color:var(--ink); border:1px solid var(--line)}
+button.tw-sidecard{cursor:pointer}
+button.tw-sidecard:hover{border-color:var(--pv-accent)}
+.tw-sc-k{font-size:.75rem; font-weight:800; letter-spacing:.04em; text-transform:uppercase; color:var(--ink-soft)}
+.tw-sidecard .tw-chev{grid-row:1/3; grid-column:2; align-self:center; color:var(--ink-soft)}
+.tw-sc-v{grid-column:1; font-size:1rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.tw-sc-s{grid-column:1; color:var(--ink-soft)}
+.tw-sbrief p{margin:4px 0 8px}
+
+/* Plan: Dni | Miejsca, oś dni z mapą obok */
+.tw-segs{display:inline-flex; gap:4px; padding:4px; margin-bottom:12px; border:1px solid var(--line); border-radius:12px; background:var(--tw-tabs-bg,#fff)}
+.tw-seg{min-height:40px; padding:0 16px; border:0; border-radius:9px; background:none; color:var(--ink-soft); font-weight:700; cursor:pointer}
+.tw-seg.on{background:var(--navy); color:#fff}
+.tw-plansplit{display:flex; flex-direction:column; gap:12px}
+.tw-planbar{display:flex; flex-wrap:wrap; gap:8px; order:-1}
+.tw-maplink{display:flex; align-items:center; gap:10px; width:100%; min-height:44px; padding:8px 12px; border:1px solid var(--line); border-radius:12px; background:var(--bg-alt,#fff); color:var(--ink); font-weight:700; text-align:left; cursor:pointer}
+.tw-maplink .tw-chev{margin-left:auto; color:var(--ink-soft)}
+.tw-planbar .tw-maplink{width:auto; flex:1 1 200px}
+@media (min-width:1024px){
+  .tw-plansplit{display:grid; grid-template-columns:minmax(0,1fr) minmax(320px,38%); align-items:start; gap:16px}
+  .tw-planaside{position:sticky; top:calc(var(--tw-top,56px) + var(--tw-bar,64px)); display:flex; flex-direction:column; gap:8px}
+  .tw-planmap{margin:0}
+  .tw-planmap .tp-map{height:min(60vh, 520px); border-radius:14px}
+}
+.tw-ti-item.compact .tw-tl-row{min-height:36px; padding-top:2px; padding-bottom:2px}
+.tw-ti-item.compact .tw-tl-tx b{font-weight:600; color:var(--ink-soft)}
+
+/* Budżet, Dokumenty i pakowanie, Wspomnienia */
+.tw-budget,.tw-docs,.tw-mem{display:flex; flex-direction:column; gap:12px; max-width:860px}
+.tw-docs .prep{background:var(--bg-alt,#fff); border:1px solid var(--line); border-radius:16px; padding:14px}
+.tw-seen{margin:0; padding-left:18px}
+/* Nagłówek: liczba nocy, osoby, odliczanie i pogoda w jednej linii (mieści się w 160 px na komputerze). */
+.tw-head .tw-meta{display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px}
+.tw-head .tw-meta .tw-status{margin:0}
+.tw-head .tw-wx:empty{display:none}
+@media (min-width:1024px){ .tw-head{max-height:none; height:160px} .tw-head .tw-tx{padding-bottom:14px} .tw-head .tw-title{font-size:1.6rem; margin:0} .tw-head .tw-where{margin:2px 0 4px} }
+.tw-head>.tw-bar{display:flex; align-items:center; gap:8px} /* the sticky tab bar shares the class; the header keeps its row */
+/* Menu ⋮ (6-7 pozycji) wychodzi poza niski nagłówek: nagłówek go nie przycina, obraz przycina się sam. */
+.tw-head{overflow:visible}
+.tw-head .tw-art-wrap{border-radius:inherit; overflow:hidden}
+.tw-head .tw-menu{z-index:40}
+.tw-head:has(.tw-menu),.tw-head:has(.dash-statemenu){z-index:1080}
+.tw-menu button.danger{color:#B42318; border-top:1px solid var(--line); border-radius:0 0 8px 8px; margin-top:4px}

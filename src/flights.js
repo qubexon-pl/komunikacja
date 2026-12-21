@@ -337,7 +337,7 @@ function createFlightStore({ database, file = process.env.FLIGHT_FARES_FILE || "
   let fares = [];
   // Writes to the stored fares go one after another. Each write builds the new list from the current one and then
   // rewrites the table (seconds); two writes at once (a Ryanair "Odśwież cenę" during a Wizz Air fill) both started from
-  // the same old list and the one finishing last threw the other's new prices away — "stored 1", old price on screen.
+  // the same old list and the one finishing last threw the other's new prices away - "stored 1", old price on screen.
   let writing = Promise.resolve();
   const serial = (job) => { const done = writing.then(job, job); writing = done.catch(() => {}); return done; };
   let lastModified = 0;

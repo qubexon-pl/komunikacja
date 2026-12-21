@@ -54,28 +54,33 @@ test("dates, nights and people read like the example header, in Polish and Engli
   assert.equal(PVW.peopleText(2, en), "2 people");
 });
 
-test("header: back arrow, share icon and ⋯ menu instead of big buttons; status and countdown on one chip", () => {
+test("header (reference layout): back arrow beside the name, one line of dates, nights and people, countdown pill, share and ⋮", () => {
   const { PVW } = load();
-  const h = PVW.headerHtml({ title: "Dubrownik 2027", dest: "", country: "Chorwacja", dates: "12–15 czerwca 2027", nights: 3, people: 5, stateLabel: "Przed wyjazdem", countdown: "Za 189 dni", art: "data:x",
+  const h = PVW.headerHtml({ title: "Dubrownik 2027", dest: "Dubrownik", country: "Chorwacja", dates: "12–15 czerwca 2027", nights: 3, people: 5, stateLabel: "Przed wyjazdem", countdown: "Za 189 dni", pill: "za 189 dni", art: "data:x",
     back: { href: "/my-trips", attrs: 'data-go-mytrips=""', label: "Wróć do Moich podróży" }, share: { attrs: "data-tp-share", label: "Udostępnij podróż" }, menu: [{ icon: "pen", label: "Zmień nazwę podróży", attrs: "data-dash-rename" }], menuOpen: true }, t);
-  assert.match(h, /aria-label="Wróć do Moich podróży"/);
-  assert.match(h, /fa-share-nodes/);
+  assert.match(h, /<a class="tw-icon tw-back" href="\/my-trips"[^>]*aria-label="Wróć do Moich podróży"/);
+  assert.match(h, /<h1 class="tw-title">Dubrownik 2027<\/h1>/);
+  assert.match(h, /<p class="tw-meta">12–15 czerwca 2027 · 3 noce · 5 osób<\/p>/);
+  assert.match(h, /<p class="tw-where">Dubrownik, Chorwacja<\/p>/);
+  assert.match(h, /<span class="tw-status">za 189 dni<\/span>/);
+  assert.match(h, /aria-label="Udostępnij podróż"/);
   assert.match(h, /data-tw-menu aria-haspopup="menu" aria-expanded="true"/);
   assert.match(h, /role="menu"/);
-  assert.match(h, /Chorwacja · 12–15 czerwca 2027/);
-  assert.match(h, /3 noce · 5 osób/);
-  assert.match(h, /Przed wyjazdem · Za 189 dni/);
-  assert.doesNotMatch(h, /Moje podróże<\/a>/, "no big 'Moje podróże' button");
 });
 
-test("tabs: four trip views, one selected, keyboard-reachable tablist; unknown tab falls back to the overview", () => {
+test("tabs (reorganization): Przegląd, Plan, Budżet, Dokumenty i pakowanie, Wspomnienia from the first day; old tabs land in the new places", () => {
   const { PVW } = load();
-  const html = PVW.tabsHtml("journey", t);
-  assert.equal((html.match(/role="tab"/g) || []).length, 4);
-  for (const l of ["Przegląd", "Podróż", "Zwiedzanie", "Więcej"]) assert.match(html, new RegExp(l));
-  assert.match(html, /aria-selected="true" tabindex="0" class="on" data-dash-tab="journey"/);
+  const html = PVW.tabsHtml("plan", t);
+  assert.equal((html.match(/role="tab"/g) || []).length, 4, "no Wspomnienia before the trip");
+  for (const l of ["Przegląd", "Plan", "Budżet", "Dokumenty i pakowanie"]) assert.match(html, new RegExp(l));
+  assert.doesNotMatch(html, /Więcej|Zwiedzanie|>Podróż</);
+  assert.match(html, /aria-selected="true" tabindex="0" class="on" data-dash-tab="plan"/);
+  assert.equal((PVW.tabsHtml("overview", t, { memories: true }).match(/role="tab"/g) || []).length, 5);
   assert.equal(PVW.tabOf("bogus"), "overview");
-  assert.match(PVW.tabsHtml("overview", en), /Overview.*Journey.*Sightseeing.*More/s);
+  assert.equal(PVW.tabOf("journey"), "plan"); assert.equal(PVW.subOf("journey"), "days");
+  assert.equal(PVW.tabOf("sights"), "plan"); assert.equal(PVW.subOf("sights"), "places");
+  assert.equal(PVW.tabOf("more"), "overview");
+  assert.match(PVW.tabsHtml("overview", en, { memories: true }), /Overview.*Plan.*Budget.*Documents and packing.*Memories/s);
 });
 
 test("one primary action follows the stage and real progress", () => {

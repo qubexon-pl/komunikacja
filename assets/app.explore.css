@@ -706,3 +706,10 @@ a.xa-mapbtn{display:grid; place-items:center; text-decoration:none}
   .shell:has(.xa-ws-on), .tp-dash:has(.xa-ws-on), .tw:has(.xa-ws-on){max-width:1480px}
   .xa-ws{grid-template-columns:minmax(300px, 340px) minmax(0,1fr)}
 }
+
+/* Faza 2 (Plan/Miejsca): „Wybierz” jako przycisk drugorzędny - lista 20 wypełnionych przycisków nie ma hierarchii.
+   Po pierwszym wyborze przyklejony pasek „Wybrano N · Rozłóż na dni” z jedyną główną akcją widoku. */
+.xa-add.pick:not(.on){background:transparent; color:var(--btn,#2878D0); border:1.5px solid currentColor}
+.xa-add.pick:not(.on):hover{background:var(--soft,#EEF3F9)}
+.xa-pickbar{position:sticky; top:calc(var(--tw-top,56px) + var(--tw-bar,64px)); z-index:15; display:flex; align-items:center; justify-content:space-between; gap:10px; margin:0 0 10px; padding:8px 8px 8px 14px; border:1px solid var(--line); border-radius:14px; background:var(--bg-alt,#fff); box-shadow:0 6px 16px -10px rgba(16,40,72,.35); font-weight:700}
+.xa-pickbar .btn-grad{min-height:40px; padding:0 14px}

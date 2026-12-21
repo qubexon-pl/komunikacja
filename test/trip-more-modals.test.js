@@ -7,11 +7,11 @@ const fs = require("node:fs");
 const path = require("node:path");
 const read = (f) => fs.readFileSync(path.join(__dirname, "..", f), "utf8");
 
-test("Transport i okolica opens as a trip window from Więcej, not as a view inside Zwiedzanie", () => {
+test("Transport i okolica opens as a trip window from the Plan tab (under the map), not as a view inside Zwiedzanie", () => {
   const app = read("assets/app.js");
   assert.match(app, /get transit\(\)\{ return \['bus',L2\('Transport i okolica','Transport and nearby'\)\]; \}/);
   assert.match(app, /if\(k==='transit'\) return TRIPV\.transitFn\?/);
-  assert.match(app, /title:L2\('Transport i okolica','Transport and nearby'\), sub:L2\('Komunikacja w mieście i miejsca w pobliżu'[^}]*attrs:'data-tp-sheet="transit"/);
+  assert.match(app, /link\('data-tp-sheet="transit"','bus',L2\('Transport i okolica','Transport and nearby'\)/);
   // every old way in (Transport in sightseeing mode, route to a place, W pobliżu) lands in the window
   assert.match(app, /if\(window\.PVW && XP\.tab==='more'\)\{ XP\.tab='plan';[^}]*TRIPV\.sheet='transit';/);
   assert.match(app, /if\(TRIPV\.city && !window\.PVW\) XP\.tab='more';/);
