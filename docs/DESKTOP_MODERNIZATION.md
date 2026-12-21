@@ -1,6 +1,6 @@
 # Podavo.voyage: desktop UX and UI modernization
 
-Working notes for the brief "Podavo.voyage — Desktop UX and UI Modernization". The audit and the plan are kept as a shared document in the project; this file is the copy that travels with the code. It follows [PODAVO_REFACTOR.md](./PODAVO_REFACTOR.md), whose shell, sheets and stepper this work builds on.
+Working notes for the brief "Podavo.voyage - Desktop UX and UI Modernization". The audit and the plan are kept as a shared document in the project; this file is the copy that travels with the code. It follows [PODAVO_REFACTOR.md](./PODAVO_REFACTOR.md), whose shell, sheets and stepper this work builds on.
 
 ## Principles
 
@@ -65,7 +65,7 @@ Each price card says one way or return and per person, and each row of cards say
 ## Phase 2b: search results
 
 - **Compact search summary** (from 1024 px). After a search, the planner folds into one line: route, date, one way or return, people, transport modes, and **Zmień wyszukiwanie**, which opens the full form again. A new search folds it again. `renderPlanSum()` runs from `updateBanner()`, so the summary follows the "Wyniki wyszukiwania" header and clears with Resetuj. Multi-stop trips and phones keep the full form.
-- **Transport comparison** (from 768 px). `compareModes(P,R)` adds one card per mode that has results: walk, bus, train, plane and car. Each card shows the time and cost already computed: train ticket estimate, flight price including the airport transfer, and car fuel. A missing figure shows "—". "Najszybciej" compares door-to-door times only, so flight time alone never wins it. Clicking a card scrolls to that mode's results. The row hides when only one mode has results, and at flight steps 2 and later.
+- **Transport comparison** (from 768 px). `compareModes(P,R)` adds one card per mode that has results: walk, bus, train, plane and car. Each card shows the time and cost already computed: train ticket estimate, flight price including the airport transfer, and car fuel. A missing figure shows "-". "Najszybciej" compares door-to-door times only, so flight time alone never wins it. Clicking a card scrolls to that mode's results. The row hides when only one mode has results, and at flight steps 2 and later.
 - The flight cost panel ("Lotniska", "Koszt lotów") already sat to the right of the flight list, so the flight step kept it.
 
 ## Phase 2c: Kierunki map workspace

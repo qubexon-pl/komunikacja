@@ -63,7 +63,7 @@ html.acct-open, html.acct-open body{overflow:hidden}
 .acct-seg button{min-width:44px; min-height:36px; border:0; border-radius:999px; background:transparent; color:var(--ink-soft,#5A6B82); font-weight:800; font-size:.8rem}
 .acct-seg button[aria-pressed="true"]{background:var(--bg-alt,#fff); color:var(--ink,#172B45); box-shadow:0 1px 3px rgba(23,59,112,.18)}
 
-/* Desktop: "Profil i ustawienia" — profile card on top, categories left, the chosen category right. */
+/* Desktop: "Profil i ustawienia" - profile card on top, categories left, the chosen category right. */
 .acct--wide{align-items:center; padding:32px}
 .acct--wide .acct-sheet{width:min(1040px,100%); height:auto; max-height:min(760px,calc(100vh - 64px)); border-radius:24px; overflow:hidden; box-shadow:0 30px 80px -30px rgba(13,24,40,.55); transform:translateY(8px)}
 .acct--wide.is-in .acct-sheet{transform:none}

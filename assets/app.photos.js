@@ -339,7 +339,7 @@
   }
 
   /* ---------- trip page section ---------- */
-  // The camera button only where there is a phone camera: the apps, and phones/tablets in the browser — not on a PC.
+  // The camera button only where there is a phone camera: the apps, and phones/tablets in the browser - not on a PC.
   const isNative = () => !!(window.ONWARD && window.ONWARD.native);
   const phone = () => isNative() || (matchMedia('(pointer: coarse)').matches && /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent));
   // Cloud photos are shown from their small preview (about 400 px, a few dozen KB, made by the server), never the

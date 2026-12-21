@@ -4,7 +4,7 @@
 //   ONWARD_ENV=production node scripts/build-web.mjs
 //
 // Reads ONWARD_API_BASE, GOOGLE_CLIENT_ID (web client id, also used by the Android SDK) and GOOGLE_IOS_CLIENT_ID from the
-// environment or from .env.<ONWARD_ENV> / .env. Only these public values are written into the app — never secrets.
+// environment or from .env.<ONWARD_ENV> / .env. Only these public values are written into the app - never secrets.
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';

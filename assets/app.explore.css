@@ -196,7 +196,7 @@ a.xa-mapbtn{display:grid; place-items:center; text-decoration:none}
 .gm-nokey>i{font-size:1.8rem; color:#1a73e8} .gm-nokey p{margin:0; max-width:420px}
 @media (max-width:767px){ .gm-frame{height:56vh} }
 
-/* ===== Lokalne zwiedzanie v2: Odkrywaj · Moje miejsca · Plan dni (app.places.js) — zwięźle, mobile-first ===== */
+/* ===== Lokalne zwiedzanie v2: Odkrywaj · Moje miejsca · Plan dni (app.places.js) - zwięźle, mobile-first ===== */
 .xp-tabs .xa-tab{display:inline-flex; align-items:center; gap:6px; font-size:.84rem}
 .xp-tabs .xa-tab i{font-size:.8rem; opacity:.8}
 .xp-savestate{display:flex; align-items:center; gap:6px; margin:0 0 8px; font-size:.74rem; color:var(--ink-soft)}
@@ -264,7 +264,7 @@ a.xa-mapbtn{display:grid; place-items:center; text-decoration:none}
 /* ===== Oś dnia (etap 3) i tryb zwiedzania (etap 4) ===== */
 .xp-split{display:grid; gap:12px}
 .xp-mapcol{min-width:0}
-/* Telefon i tablet: bez mapy pod osią dnia — mapa otwiera się pod miejscem, które klikniesz. */
+/* Telefon i tablet: bez mapy pod osią dnia - mapa otwiera się pod miejscem, które klikniesz. */
 @media (max-width:1023.98px){
   .xp-split>.xp-mapcol{display:none}
   /* „Mapa trasy” na cały ekran: kolumna mapy musi być widoczna, inaczej mapa ma 0×0 px i nic nie widać. */
@@ -670,7 +670,7 @@ a.xa-mapbtn{display:grid; place-items:center; text-decoration:none}
 
 .tr-go-row{align-items:stretch} .tr-go-row>.tr-askai{margin:0}
 .cp-drive{margin-top:8px}
-/* Zwiedzanie na szerokim ekranie (od 1360 px): trzy kolumny — miejsca · plan dnia · mapa. Telefon i tablet bez zmian. */
+/* Zwiedzanie na szerokim ekranie (od 1360 px): trzy kolumny - miejsca · plan dnia · mapa. Telefon i tablet bez zmian. */
 .xa-ws-side{display:none}
 @media (min-width:1360px){
   .xa-ws{display:grid; grid-template-columns:minmax(260px, 300px) minmax(0,1fr); gap:20px; align-items:start}

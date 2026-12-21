@@ -59,18 +59,18 @@
     const apps=[];
     if(shown($('cleanBtn'))){
       apps.push(`<li><span class="acct-row is-current" aria-current="true"><span class="acct-row__icon acct-app acct-app--voyage"><i class="fa-solid fa-map-location-dot" aria-hidden="true"></i></span><span class="acct-row__text"><strong>podavo.voyage</strong><small>${L('Tu jesteś','You are here')}</small></span><i class="fa-solid fa-check acct-row__chev" aria-hidden="true"></i></span></li>`);
-      apps.push(row({icon:'fa-solid fa-broom',label:'podavo.clean',hint:L('Przejdź — bez ponownego logowania','Switch — no second sign-in'),act:'cleanBtn',cls:'acct-row--clean'}));
+      apps.push(row({icon:'fa-solid fa-broom',label:'podavo.clean',hint:L('Przejdź - bez ponownego logowania','Switch - no second sign-in'),act:'cleanBtn',cls:'acct-row--clean'}));
     }
     if(shown($('groupBtn'))) apps.push(row({icon:'fa-solid fa-table-cells-large',label:L('Wszystkie aplikacje Podavo','All Podavo apps'),hint:L('Jedno konto we wszystkich aplikacjach','One account in every app'),act:'groupBtn'}));
     const adminLink=src.querySelector('.admin-link a');
     if(admin()&&adminLink) apps.push(row({icon:'fa-solid fa-sliders',label:L('Panel administratora','Admin panel'),hint:L('Użytkownicy, plany, agenci AI','Users, plans, AI agents'),act:'admin'}));
-    if(apps.length) c.push({key:'profile',label:L('Profil i aplikacje','Profile and apps'),icon:'fa-regular fa-user',html:section('profile',L('Aplikacje Podavo','Podavo apps'),apps,`<p class="acct-note">${L('Jedno konto — przechodzisz między aplikacjami bez ponownego logowania.','One account — move between apps without signing in again.')}</p>`)});
+    if(apps.length) c.push({key:'profile',label:L('Profil i aplikacje','Profile and apps'),icon:'fa-regular fa-user',html:section('profile',L('Aplikacje Podavo','Podavo apps'),apps,`<p class="acct-note">${L('Jedno konto - przechodzisz między aplikacjami bez ponownego logowania.','One account - move between apps without signing in again.')}</p>`)});
     // Wygląd i język
     const pl=!en();
     const lang=`<li class="acct-row acct-row--static"><span class="acct-row__icon"><i class="fa-solid fa-language" aria-hidden="true"></i></span><span class="acct-row__text"><strong>${L('Język','Language')}</strong><small>${L('Polski · PL','English · EN')}</small></span>`+
       `<span class="acct-seg" role="group" aria-label="${L('Zmień język','Change language')}"><button type="button" data-lang="pl" lang="pl" aria-pressed="${pl}">PL</button><button type="button" data-lang="en" lang="en" aria-pressed="${!pl}">EN</button></span></li>`;
     c.push({key:'look',label:L('Wygląd i język','Look and language'),icon:'fa-solid fa-palette',html:section('look',L('Wygląd i język','Look and language'),[
-      row({icon:dark()?'fa-solid fa-moon':'fa-regular fa-sun',label:L('Motyw','Theme'),hint:dark()?L('Ciemny — stuknij, aby zmienić na jasny','Dark — tap for light'):L('Jasny — stuknij, aby zmienić na ciemny','Light — tap for dark'),act:'themeBtn',chev:false}),
+      row({icon:dark()?'fa-solid fa-moon':'fa-regular fa-sun',label:L('Motyw','Theme'),hint:dark()?L('Ciemny - stuknij, aby zmienić na jasny','Dark - tap for light'):L('Jasny - stuknij, aby zmienić na ciemny','Light - tap for dark'),act:'themeBtn',chev:false}),
       lang])});
     // Bezpieczeństwo i logowanie
     if(!guest()){

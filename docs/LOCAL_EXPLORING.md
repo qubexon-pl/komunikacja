@@ -1,4 +1,4 @@
-# Local exploring — inspection and migration plan
+# Local exploring - inspection and migration plan
 
 Goal: turn the city sheet's sightseeing plan into **Discover → Collect → Assign to days → Configure → Optimise → Explore**,
 inside Voyage, reusing what already works. Delivered in stages; each stage ships on its own and keeps user data.
@@ -13,13 +13,13 @@ inside Voyage, reusing what already works. Delivered in stages; each stage ships
 | Routing | `src/driving.js`: `/api/path`, `/api/tour` (OSRM foot/car, ferry steps flagged), `/api/walk` | Works, stored 30 days. |
 | Public transport | `src/transitous.js`, `src/city-transit.js`, `src/airport-transfers.js`, Komunikacja screens | Works for journeys; not yet used inside a day plan. |
 | AI | `src/ai-planner.js` (`dbo.TripAiPlan`, Anthropic), `src/city-ask.js` | City plan generation and Q&A exist. |
-| Plan storage | `trip.explore` inside the saved trip JSON (`dbo.UserFavorites`) | One group per city/day. Saved-trip snapshot limits: 60 kB, 20 items per list, depth 8 — too small for a collection. |
+| Plan storage | `trip.explore` inside the saved trip JSON (`dbo.UserFavorites`) | One group per city/day. Saved-trip snapshot limits: 60 kB, 20 items per list, depth 8 - too small for a collection. |
 | UI | `assets/app.explore.js` (PVX: lists, plan, map html), `assets/app.js` (`xp*` handlers) | Tabs Atrakcje / Mój plan / Dojazdy; day chips, route map (Leaflet + OpenFreeMap via `pickBaseLayer`), Google Maps embed. |
 | Maps | Leaflet everywhere (`TRIPMAP`, `XPMAP`, picker), OpenFreeMap vector style via `app.mapstyle.js` | Several separate instances. |
 
 ## 2. Data model
 
-**User plan (new, stage 1)** — `dbo.ExplorePlan (user_id, plan_id, trip_tid, doc JSON, version, created_at, updated_at)`.
+**User plan (new, stage 1)** - `dbo.ExplorePlan (user_id, plan_id, trip_tid, doc JSON, version, created_at, updated_at)`.
 One document per plan (default: one per city of a trip; up to 12 per trip):
 
 ```
@@ -31,7 +31,7 @@ One document per plan (default: one per city of a trip; up to 12 per trip):
 Settings: `start, end, budget, startFrom/startLat/startLon/startName, endAt…, returnHome, mode, modes[], maxWalkKm,
 pace, meal/mealMin, rest, stepFree, transportBudget`. Day settings override trip defaults.
 
-**Shared catalogue (stage 4)** — `dbo.Place (place_key PK: 'wd:Q…' | 'osm:node/…' | 'geo:lat,lon:name', lat, lon,
+**Shared catalogue (stage 4)** - `dbo.Place (place_key PK: 'wd:Q…' | 'osm:node/…' | 'geo:lat,lon:name', lat, lon,
 category, image, visit_min, opening_hours, price, accessibility, source_url, source, fetched_at, refreshed_at)` and
 `dbo.PlaceText (place_key, lang, name, description)`. Filled from the attraction/nearby answers already stored;
 user plans reference `key` and keep their own priority/notes/duration.
@@ -49,7 +49,7 @@ user plans reference `key` and keep their own priority/notes/duration.
 
 | Stage | Scope | Acceptance criteria covered |
 |---|---|---|
-| **1 — this PR** | Plan document + `dbo.ExplorePlan` + `/api/explore-plans` (versioned, 409 on conflict), device copy, migration. Tabs **Odkrywaj / Moje miejsca / Plan dni** (Komunikacja reachable from the day). Collection without dates: priority, duration, notes, reservation day+time, visited, remove. Assign / move between days / reorder; "Rozplanuj na dni" (nearby places together, time-aware, preview first). Day head: time window, total incl. travel + meal + return, free time, conflicts (too long, late for a booking, booking on another day, >20 stops). **Day settings modal** with trip defaults. "Ułóż najkrótszą kolejność" (preview, bookings respected). Save status. | 1, 2, 3, 4 (times; start place), 6, 9 (never moved silently), 10 |
+| **1 - this PR** | Plan document + `dbo.ExplorePlan` + `/api/explore-plans` (versioned, 409 on conflict), device copy, migration. Tabs **Odkrywaj / Moje miejsca / Plan dni** (Komunikacja reachable from the day). Collection without dates: priority, duration, notes, reservation day+time, visited, remove. Assign / move between days / reorder; "Rozplanuj na dni" (nearby places together, time-aware, preview first). Day head: time window, total incl. travel + meal + return, free time, conflicts (too long, late for a booking, booking on another day, >20 stops). **Day settings modal** with trip defaults. "Ułóż najkrótszą kolejność" (preview, bookings respected). Save status. | 1, 2, 3, 4 (times; start place), 6, 9 (never moved silently), 10 |
 | 2 | **Timeline as the main view**: segments with mode, times, distance, source, verified/unverified; ferry as its own segment (never walk); public transport from Transitous/Komunikacja per segment; end location / return; breaks as items; timeline ↔ map selection sync; desktop split view (list left, map right); drag-and-drop on desktop. | 4 (end place), 7, 8, 12, 13 |
 | 3 | **Hybrid planner**: LLM proposes groups, durations and explanations from the collection; the deterministic optimiser orders and checks feasibility (opening hours where known, bookings, time window); plan all days / one day / remaining part of a day; conflicts with proposed fixes; diff preview before replacing. | 5, 9 |
 | 4 | **Shared catalogue** (`dbo.Place`), freshness indicator + "Odśwież informacje", TTL, request dedup, per-provider rate limit, retry with backoff, circuit breaker, stale-if-error. Discovery by accommodation, current location (permission), radius, categories incl. restaurants/shopping/beaches (OSM), custom place from address / pin / map link. | 11, 15 |

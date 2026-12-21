@@ -1,21 +1,21 @@
-# Trip workspace — saved trip dashboard and sightseeing redesign
+# Trip workspace - saved trip dashboard and sightseeing redesign
 
 The saved trip page (`/trip?id=…`) is a workspace with a compact destination header and four trip tabs. It replaces
 the long stacked dashboard of `docs/TRIP_DASHBOARD.md`; every window, action and piece of data stays the same.
 
 Builders: `assets/app.tripdash.js` (`PVW`, no DOM, no server) and `assets/app.tripdash.css`. The trip page in
-`assets/app.js` (`twWorkspace`, `twJourneyItems`) feeds them with facts of the open trip — nothing is hardcoded.
+`assets/app.js` (`twWorkspace`, `twJourneyItems`) feeds them with facts of the open trip - nothing is hardcoded.
 Texts use the app's `t(pl, en)` / `L2` mechanism.
 
 ## Phases
 
 | Phase | Status | Content |
 |---|---|---|
-| 1 — shared foundations | ✅ | `PVW` components (header, sticky header, tabs, readiness, tasks, primary action, journey summary, sightseeing summary, tool card, More groups, timeline), tokens reused from `--pv-*`, trip tabs. |
-| 2 — trip dashboard | ✅ | Compact header, compact readiness, task list, one flights card, tool cards, Więcej groups, journey timeline tab, sightseeing as a tab. |
-| 3 — sightseeing planner | ✅ | Planning progress, compact day selector, day summary, compact timeline, place details sheet, add-place sheet, free time. |
-| 4 — active sightseeing | ✅ | Dedicated sightseeing mode, progress, contextual navigation, photos, replanning. |
-| 5 — validation | ✅ | Layout, PL/EN, saved trips, persistence, AI proposals, incomplete data. |
+| 1 - shared foundations | ✅ | `PVW` components (header, sticky header, tabs, readiness, tasks, primary action, journey summary, sightseeing summary, tool card, More groups, timeline), tokens reused from `--pv-*`, trip tabs. |
+| 2 - trip dashboard | ✅ | Compact header, compact readiness, task list, one flights card, tool cards, Więcej groups, journey timeline tab, sightseeing as a tab. |
+| 3 - sightseeing planner | ✅ | Planning progress, compact day selector, day summary, compact timeline, place details sheet, add-place sheet, free time. |
+| 4 - active sightseeing | ✅ | Dedicated sightseeing mode, progress, contextual navigation, photos, replanning. |
+| 5 - validation | ✅ | Layout, PL/EN, saved trips, persistence, AI proposals, incomplete data. |
 
 ## Header and tabs
 
@@ -26,7 +26,7 @@ Texts use the app's `t(pl, en)` / `L2` mechanism.
   trip settings.
 * **Sticky bar** (`PVW.stickyHtml`): the trip tabs stick under the top bar; once the picture scrolls away the bar also
   shows the trip name, dates and stage, so the open trip is always clear. The full picture is never sticky.
-* **Tabs** (`PVW.tabsHtml`): Przegląd, Podróż, Zwiedzanie, Więcej — an underlined tablist (arrow keys, Home, End),
+* **Tabs** (`PVW.tabsHtml`): Przegląd, Podróż, Zwiedzanie, Więcej - an underlined tablist (arrow keys, Home, End),
   visually different from the app's bottom navigation. The chosen tab is kept per trip for the browser session
   (`sessionStorage['pv-tw-tab']`).
 
@@ -39,11 +39,11 @@ the action and sightseeing come first; after the trip the photo book, sightseein
 * **Readiness** (`PVW.readinessHtml`): "Gotowość podróży · 4 z 5 elementów przygotowanych", bar and percentage;
   "Sprawdź szczegóły" expands the items. One status vocabulary everywhere (`PVT.STATUS_TX`): Zaplanowane,
   Potwierdzone, Szacunek, Wymaga uzupełnienia, Opcjonalne, Nie dotyczy. Optional items never block.
-* **Tasks** (`PVW.tasksHtml`): `PVD.nextActions` (facts, no AI) as compact rows — icon, title, one line, chevron,
+* **Tasks** (`PVW.tasksHtml`): `PVD.nextActions` (facts, no AI) as compact rows - icon, title, one line, chevron,
   amber dot for journey gaps. With nothing left: "Twoja podróż jest gotowa!".
 * **Primary action** (`PVW.primaryAction`): Dokończ przygotowania / Zobacz plan podróży (before), Rozpocznij /
   Kontynuuj zwiedzanie / Kontynuuj podróż (during), Stwórz fotoksiążkę (after).
-* **Flights** (`PVW.journeySummaryHtml`): both directions in one card, times strongest; "Według rozkładu" only — the
+* **Flights** (`PVW.journeySummaryHtml`): both directions in one card, times strongest; "Według rozkładu" only - the
   app has no real-time flight data, so nothing is labelled live. Trips by train, bus or car show "Przejazd"; a trip
   with no saved journey points to the planner. The boarding-pass details stay in the stage windows.
 * **Sightseeing** (`PVW.sightsSummaryHtml`): white card with a gold edge, three metrics, "Pierwsze miejsce" before the
@@ -74,7 +74,7 @@ visited places (marked in sightseeing mode) and the rest of the plan, read-only.
 - **Day selector**: compact chips "Dzień 1 / 12 sob.", all visible up to 5 days, horizontally scrolled above that,
   sticky under the trip tabs on phones. A ready day has a check, a day with places but not ready has a dot.
 - **Day summary** (`PVP.dayPanelHtml`): title, "09:00–17:58 · 5 miejsc", three metrics (sightseeing, on the way,
-  free time — free time of 30 min or more is a button that plans it), conflicts, **one primary action** that follows
+  free time - free time of 30 min or more is a button that plans it), conflicts, **one primary action** that follows
   the day's state (Dokończ plan dnia → Rozpocznij zwiedzanie → Kontynuuj zwiedzanie) and an icon toolbar: route map,
   transport, AI assistant (only when available), edit plan, day settings.
 - **Compact timeline**: smaller markers, one-line moves, category icon and "45 min · do 09:48" per visit. When all
@@ -82,7 +82,7 @@ visited places (marked in sightseeing mode) and the rest of the plan, read-only.
   and camera icons appear only in sightseeing mode. Tapping a place opens its details.
 - **Place details** (`PVP.planPlaceSheetHtml`): category, day, photo and description when known, arrival / visit /
   getting there / area, and actions by mode (navigate, visit time, order, another day, remove; in sightseeing mode
-  also photo and "visited"). Nothing is invented — no opening hours when we do not have them.
+  also photo and "visited"). Nothing is invented - no opening hours when we do not have them.
 - **Add a place** (`PVP.addPlaceSheetHtml`): "+ Dodaj miejsce" opens a sheet with the reference point (last place of
   the day or the start) and tabs Moje miejsca / W pobliżu / Polecane AI. My places lists only places without a day,
   nearest first, with an estimated time and a "Daleko" warning above ~45 min on foot.
@@ -132,7 +132,7 @@ brakuje odcinka do noclegu" and opens the missing leg, on the dashboard and on t
 ## Validation (phase 5)
 
 - No sideways scrolling on any tab at 320, 360, 390, 430, 768, 1024 and 1440 px, and in sightseeing mode at 320/768.
-- Light, dark (also from the system setting — the workspace dark rules now follow `prefers-color-scheme` like
+- Light, dark (also from the system setting - the workspace dark rules now follow `prefers-color-scheme` like
   `app.css`), PL and EN.
 - Incomplete trip (no stay, no transfer, no return, no costs): readiness, tasks and tools show what is missing.
 - The Zwiedzanie tab opens on *Plan dni* when days are already planned, also when the plan loads after the first paint.

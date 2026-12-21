@@ -17,9 +17,9 @@ test("Podróże on phones starts with 01 Moje zdjęcia above 02 Moje podróże (
   assert.match(html, /<script src="\/assets\/app\.gallery\.js"><\/script>/);
 });
 
-test("01 shows a tile with all photos and the free cloud space", () => {
+test("01 shows a tile with all photos and the used cloud space", () => {
   assert.match(gallery, /data-mp-open/);
-  assert.match(gallery, /Masz jeszcze \$\{size\(left, 2\)\} wolnego miejsca/);
+  assert.match(gallery, /Wykorzystano \$\{gbNum\(u\.used, 2\)\} z/);
   assert.match(gallery, /class="mp-bar" role="progressbar"/);
   assert.doesNotMatch(gallery, /mp-recent/, "no photo previews on the tile");
   assert.match(photos, /api\('\/api\/photos\/usage'\)/, "the free space is shown even when the list could not be read");
@@ -70,7 +70,7 @@ test("a photo on the trip page opens the same full-screen viewer, walking throug
   assert.match(app, /TripPhotos\.mount\(box, f\.tid, \{title:tripName\(f\)\}\)/);
 });
 
-// Desktop modernization, Phase 5a: Wspomnienia on a computer — a column with views, trip albums and the free cloud space.
+// Desktop modernization, Phase 5a: Wspomnienia on a computer - a column with views, trip albums and the free cloud space.
 test("from 1024 px the gallery has a column with all photos, places in photos, trip albums and the cloud space", () => {
   assert.match(gallery, /const wide = \(\) => !!\(window\.matchMedia && window\.matchMedia\('\(min-width:1024px\)'\)\.matches\);/);
   assert.match(gallery, /const curView = \(\) => \(wide\(\) \? G\.view : 'all'\);/, "phones always show every photo");

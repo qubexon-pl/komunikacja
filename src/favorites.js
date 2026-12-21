@@ -20,8 +20,8 @@ function text(value) {
 }
 
 // What a saved trip looked like when it was saved (flights, the way to the airport, the chosen way into town), so its
-// page can be shown without planning again. It comes from the browser: plain data only — short strings, finite numbers,
-// small lists, a few levels deep — and at most MAX_SNAPSHOT characters.
+// page can be shown without planning again. It comes from the browser: plain data only - short strings, finite numbers,
+// small lists, a few levels deep - and at most MAX_SNAPSHOT characters.
 const MAX_SNAPSHOT = 60000; // steps to the airport, weather places, costs, a hotel; a trip in several legs holds each leg
 const MAX_DEPTH = 8; // trip → legs → leg → snapshot → access → steps → step → link
 function plain(value, depth = 0) {

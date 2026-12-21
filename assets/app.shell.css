@@ -897,6 +897,7 @@ body.trip-mode .hero-right{display:none !important}
 .al-status.st-ok{ background:#E3F4EC; color:#17663F; }
 .al-status.st-watch{ background:#E8F0FB; color:#1D4F8C; }
 .al-status.st-none{ background:var(--soft,#EEF2F7); color:var(--ink-soft); }
+.al-status.st-stale{ background:#FFF4D6; color:#7A4B00; }
 .al-status.st-past{ background:#F4ECE4; color:#7A4B1F; }
 .al-card .fav-card-edit, .al-card .fav-card-remove{ flex:none; position:static; }
 .al-stats{ display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px; }

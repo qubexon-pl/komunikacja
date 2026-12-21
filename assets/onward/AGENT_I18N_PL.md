@@ -1,14 +1,14 @@
-# ON/WARD — instrukcja wdrożenia dla agenta (PL/EN)
+# ON/WARD - instrukcja wdrożenia dla agenta (PL/EN)
 
 ## Cel
 Wdroż dwujęzyczny interfejs **pl-PL** i **en-GB** w istniejącej aplikacji ON/WARD. Zachowaj wszystkie działające funkcje, API, wyszukiwanie tras, autoryzację i responsywność. Zmiana dotyczy tłumaczeń i prezentacji, a nie logiki podróży.
 
 ## Pliki źródłowe
-- `i18n/pl-PL.json` — polskie etykiety, komunikaty, teksty dostępności.
-- `i18n/en-GB.json` — angielskie odpowiedniki o identycznych kluczach.
-- `AGENT_IMPLEMENTATION_GUIDE.md` — mapa użycia istniejących grafik SVG.
-- `manifest.json` — rzeczywiste nazwy plików graficznych.
-- `css/tokens.css` — kolory marki.
+- `i18n/pl-PL.json` - polskie etykiety, komunikaty, teksty dostępności.
+- `i18n/en-GB.json` - angielskie odpowiedniki o identycznych kluczach.
+- `AGENT_IMPLEMENTATION_GUIDE.md` - mapa użycia istniejących grafik SVG.
+- `manifest.json` - rzeczywiste nazwy plików graficznych.
+- `css/tokens.css` - kolory marki.
 
 ## Zasady obowiązkowe
 1. **Nie tłumacz nazwy ON/WARD**, kodów IATA (`RZE`, `STN`), kodów tras ani nazw własnych. Tłumacz wyłącznie teksty interfejsu. Nie osadzaj tłumaczeń na stałe w SVG.
@@ -57,4 +57,4 @@ W istniejącej aplikacji **najpierw sprawdź**, czy i18n już działa, i integru
 - Zachowaj wartości pogody, ceny i tras; zmienia się wyłącznie format i opis.
 - Sprawdź klucze w obu JSON, fallback dla brakujących tłumaczeń i brak surowych identyfikatorów kluczy w UI.
 - Przetestuj wyszukiwanie, filtry, zapis podróży, błędy API i puste wyniki.
-- Nie odwołuj się do zdjęć z moodboardów jako do plików w paczce — dostępne bannery to SVG.
+- Nie odwołuj się do zdjęć z moodboardów jako do plików w paczce - dostępne bannery to SVG.

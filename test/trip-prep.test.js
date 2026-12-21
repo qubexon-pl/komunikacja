@@ -1,6 +1,6 @@
 "use strict";
 
-// Stage 6: packing list and documents — suggestions from the trip's facts (no AI), merging without losing anything,
+// Stage 6: packing list and documents - suggestions from the trip's facts (no AI), merging without losing anything,
 // counting, the sheet, and "Co dalej?" before departure and on the return day.
 const assert = require("node:assert/strict");
 const test = require("node:test");

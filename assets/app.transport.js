@@ -5,7 +5,7 @@
 
    Honesty rules (docs/TRANSPORT_REDESIGN.md §8): a leg is "live" only when the operator sent a real-time
    prediction for it (`step.live`); otherwise it is labelled as scheduled. Nothing here invents delays,
-   platforms or prices — fields the source did not give are left out. */
+   platforms or prices - fields the source did not give are left out. */
 (function(root){
   'use strict';
   const esc=s=>String(s==null?'':s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -56,7 +56,7 @@
   function statusBadge(st, t=PL){
     if(!st) return '';
     const live=st.state!=='scheduled';
-    return `<span class="pvt-rt ${esc(st.state)}" title="${esc(live?t('Prognoza przewoźnika na żywo','Live prediction from the operator'):t('Brak danych na żywo — godzina z rozkładu','No live data — timetable time'))}">${live?'<i class="fa-solid fa-tower-broadcast" aria-hidden="true"></i> ':'<i class="fa-regular fa-clock" aria-hidden="true"></i> '}${esc(st.text)}</span>`;
+    return `<span class="pvt-rt ${esc(st.state)}" title="${esc(live?t('Prognoza przewoźnika na żywo','Live prediction from the operator'):t('Brak danych na żywo - godzina z rozkładu','No live data - timetable time'))}">${live?'<i class="fa-solid fa-tower-broadcast" aria-hidden="true"></i> ':'<i class="fa-regular fa-clock" aria-hidden="true"></i> '}${esc(st.text)}</span>`;
   }
   // Whole-trip status: from the first ride (the one you must catch); scheduled unless the operator sent a prediction.
   function tripStatus(trip, t=PL){

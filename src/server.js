@@ -194,7 +194,7 @@ function setSessionCookie(res, token) {
   const secure = isSecureRequest() ? "; Secure" : "";
   appendCookie(res, `${SESSION_COOKIE}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${SESSION_TTL_SECONDS}${secure}`);
   // The same session as a partitioned cookie (CHIPS): it is kept and sent only while Voyage is shown inside another
-  // site's page — Podavo (podavo.pl/voyage) — when Voyage runs on an address of its own (podavo-voyage.azurewebsites.net).
+  // site's page - Podavo (podavo.pl/voyage) - when Voyage runs on an address of its own (podavo-voyage.azurewebsites.net).
   // The Lax cookie above never reaches such a frame, so without this Voyage could not stay signed in there.
   if (secure) appendCookie(res, `${SESSION_COOKIE}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=None; Secure; Partitioned; Max-Age=${SESSION_TTL_SECONDS}`);
 }
@@ -532,7 +532,7 @@ async function refreshFare(req, res, collector, flights, asked, ryanair = null) 
 }
 
 // Fuel price used to compare driving with the train. FUEL_PRICE_PB95 / _ON / _LPG override the defaults.
-const FUEL_DEFAULTS = { pb95: 6.04, on: 7.74, lpg: null, date: "2026-11-10", source: "Ministerstwo Energii — maksymalna cena detaliczna" };
+const FUEL_DEFAULTS = { pb95: 6.04, on: 7.74, lpg: null, date: "2026-11-10", source: "Ministerstwo Energii - maksymalna cena detaliczna" };
 function fuelPrices(env = process.env) {
   const value = (name, fallback) => {
     const number = Number(String(env[name] || "").replace(",", "."));
@@ -707,7 +707,7 @@ async function serveExplorePlans(req, res, url, explorePlans, segments) {
 }
 
 // The trip dashboard in one request: the destination (Wikipedia article: picture for the painted hero, country, time
-// zone — stored 30 days, shared by everyone) and the summary of the traveller's sightseeing plans. Each part fails on
+// zone - stored 30 days, shared by everyone) and the summary of the traveller's sightseeing plans. Each part fails on
 // its own: a missing part is null and the dashboard shows what it has.
 async function serveTripDashboard(req, res, url, placeInfo, explorePlans) {
   const p = (k) => (url.searchParams.get(k) || "").trim();
@@ -1398,10 +1398,10 @@ function planError(res, error) {
 }
 // What answers now, for "Połączenie z modelem": the model, else the Foundry agent from "Agenci AI", else nothing.
 function activeModel(llm, aiAgents) {
-  if (llm?.enabled?.()) return { provider: llm.provider?.() || "none", label: llm.label?.() || "—", model: llm.model() };
+  if (llm?.enabled?.()) return { provider: llm.provider?.() || "none", label: llm.label?.() || "-", model: llm.model() };
   const shared = aiAgents?.fallback?.();
   if (shared) return { provider: "foundry-agent", label: shared.label, model: shared.model };
-  return { provider: llm?.provider?.() || "none", label: llm?.label?.() || "—", model: "" };
+  return { provider: llm?.provider?.() || "none", label: llm?.label?.() || "-", model: "" };
 }
 
 async function servePlans(req, res, url, segments, { plans, payments, llmSettings, llm, infra, aiAgents, agentFeatures }) {
@@ -1487,7 +1487,7 @@ async function servePlans(req, res, url, segments, { plans, payments, llmSetting
     }
     if (what === "ai-agents" && segments.length === 3) {
       if (!aiAgents) { json(res, 503, { error: "Agenci AI nie są dostępni na tym serwerze." }); return; }
-      if (req.method === "GET") json(res, 200, { ...aiAgents.report(llm), model: { label: llm?.label?.() || "—", model: llm?.enabled?.() ? llm.model() : "", enabled: Boolean(llm?.enabled?.()) } });
+      if (req.method === "GET") json(res, 200, { ...aiAgents.report(llm), model: { label: llm?.label?.() || "-", model: llm?.enabled?.() ? llm.model() : "", enabled: Boolean(llm?.enabled?.()) } });
       else if (req.method === "PUT") { const body = await readJson(req, 32 * 1024); await aiAgents.set(body.agents, req.user, body.foundry); json(res, 200, aiAgents.report(llm)); }
       else methodNotAllowed(res, "GET, PUT");
       return;

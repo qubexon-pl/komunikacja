@@ -154,7 +154,7 @@ test("search results compare the transport modes that have results, from the fig
   assert.match(fly, /data-cmp-sec="plane"[\s\S]*sam lot[\s\S]*z dojazdem na lotnisko[\s\S]*od 305 zł/);
   assert.doesNotMatch(fly, /Najszybciej/);
   // a missing figure shows a dash, never an invented one
-  assert.match(compare({ km: 1800, driving: null }, { ...none, modes: ["car"], flights: [{ totalPln: 0 }] }), /data-cmp-sec="plane"[\s\S]*?—[\s\S]*?—/);
+  assert.match(compare({ km: 1800, driving: null }, { ...none, modes: ["car"], flights: [{ totalPln: 0 }] }), /data-cmp-sec="plane"[\s\S]*?-[\s\S]*?-/);
   // shown from 768 px; phones keep the list
   assert.match(shell, /\.cmp-modes\{ display:none; \}/);
   assert.match(shell, /@media \(min-width:768px\)\{\s*\.cmp-modes\{ display:block;/);
@@ -272,7 +272,7 @@ test("journey timeline: days fold, statuses are counted in words, gaps are liste
   assert.match(css, /@media \(min-width:1200px\)\{\s*\.tw-jsplit\{ display:grid; grid-template-columns:minmax\(0,1fr\) 300px;/);
 });
 
-// Phase 4b: sightseeing workspace — places, day plan and map side by side from 1360 px; phones keep the two steps.
+// Phase 4b: sightseeing workspace - places, day plan and map side by side from 1360 px; phones keep the two steps.
 function loadPlaces() { const ctx = { URLSearchParams, encodeURIComponent }; for (const f of ["assets/app.explore.js", "assets/app.places.js"]) vm.runInNewContext(read(f), ctx); return ctx; }
 test("the sightseeing side column lists chosen places without a day, with one-click add to the open day", () => {
   const { PVP } = loadPlaces();
@@ -286,7 +286,7 @@ test("the sightseeing side column lists chosen places without a day, with one-cl
   assert.doesNotMatch(html, /data-ws-assign="b"|data-ws-assign="c"/, "planned and skipped places stay out");
   assert.match(html, /1\.5 godz\./);
   assert.match(html, /<span class="ws-n">2<\/span>/);
-  assert.match(html, /Dodaj do: Dzień 1 — Koloseum/);
+  assert.match(html, /Dodaj do: Dzień 1 - Koloseum/);
   assert.match(html, /<ol class="xa-list"><\/ol>/, "the Okolica list is passed through");
   const ro = PVP.wsSideHtml(plan, { day: "2027-04-07", edit: false });
   assert.doesNotMatch(ro, /data-ws-assign/, "a shared plan has no add buttons");
@@ -306,7 +306,7 @@ test("the sightseeing workspace shows only on the Plan dni tab of a wide screen 
   assert.match(css, /\.xa-ws-on \.ps-back\{display:none\}/);
 });
 
-// Phase 5b: Ulubione price alert cards — real numbers only (no made-up history), status and the next check.
+// Phase 5b: Ulubione price alert cards - real numbers only (no made-up history), status and the next check.
 function loadPVT() { const ctx = {}; vm.runInNewContext(read("assets/app.trips.js"), ctx); return ctx.PVT; }
 test("price alert facts come from the alert the server sent", () => {
   const { alertFacts } = loadPVT(), now = Date.parse("2026-12-10T10:00:00Z");

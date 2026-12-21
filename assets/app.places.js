@@ -1,6 +1,6 @@
 /* Lokalne zwiedzanie, etap 1 (docs/LOCAL_EXPLORING.md): Odkrywaj → Moje miejsca → Plan dni.
    Plan zwiedzania to dokument: zebrane miejsca (bez dnia albo przypisane do dnia, z kolejnością), ustawienia całej
-   podróży i ustawienia dni. Ten moduł nie zna DOM ani serwera — tylko model, liczenie dnia, porządkowanie trasy
+   podróży i ustawienia dni. Ten moduł nie zna DOM ani serwera - tylko model, liczenie dnia, porządkowanie trasy
    i HTML. app.js zapisuje dokument (serwer albo urządzenie) i odtwarza z niego dawne grupy trip.explore, z których
    korzystają mapa, trasa po drogach i etapy podróży.
    Uczciwość: czasy przejść i przejazdów pochodzą z trasy (PVX), gdy ją znamy; inaczej to szacunek i tak go opisujemy.
@@ -114,7 +114,7 @@
     while(rest.length){ rest.sort((a,b)=>dist(cur,a)-dist(cur,b)); cur=rest.shift(); seq.push(cur); }
     for(let improved=true, guard=0; improved && guard<50; guard++){ improved=false;
       for(let i=0;i<seq.length-1;i++) for(let j=i+1;j<seq.length;j++){ const next=[...seq.slice(0,i), ...seq.slice(i,j+1).reverse(), ...seq.slice(j+1)]; if(routeLen(next,start)+1e-9<routeLen(seq,start)){ seq.splice(0,seq.length,...next); improved=true; } } }
-    // Rezerwacje: wg godziny — przed pierwszym miejscem, które w kolejności „nie mieści się” przed nimi (proporcja dnia).
+    // Rezerwacje: wg godziny - przed pierwszym miejscem, które w kolejności „nie mieści się” przed nimi (proporcja dnia).
     const out=[...seq];
     for(const f of fixed){ const pos=Math.min(out.length, Math.round(out.length*Math.max(0,Math.min(1,((toMin(f.fixed.time)??720)-540)/480)))); out.splice(pos,0,f); }
     return [...out, ...loose].map(p=>p.id);
@@ -143,14 +143,14 @@
   }
 
   // ---------- HTML ----------
-  // dayTrip: wycieczka jednodniowa ma jeden dzień i bez „Moich miejsc” — Odkrywaj · Plan · Zapytaj.
+  // dayTrip: wycieczka jednodniowa ma jeden dzień i bez „Moich miejsc” - Odkrywaj · Plan · Zapytaj.
   function tabsHtml(tab, {saved=0, planned=0, ask=false, dayTrip=false, days=0, ready=0, unassigned=0, ai=false}={}, t=PL){
     if(!dayTrip) return progressHtml(tab, {saved, planned, ask, days, ready, unassigned, ai}, t);
     const tabs=[['attr',t('Odkrywaj','Discover'),0,'compass'],['plan',t('Plan','Plan'),planned,'calendar-days'],...(ask?[['ask',t('Zapytaj','Ask'),0,'comments']]:[])];
     return `<div class="xa-tabs xp-tabs mp-tabs" role="tablist" style="--n:${tabs.length}">${tabs.map(([k,l,n,i])=>`<button type="button" role="tab" class="xa-tab${k===tab?' on':''}" aria-selected="${k===tab}" data-xa-tab="${k}"><span class="mp-ti"><i class="fa-solid fa-${i}" aria-hidden="true"></i>${n?`<span class="xa-count">${n}</span>`:''}</span><span class="mp-tl">${esc(l)}</span></button>`).join('')}</div>`;
   }
-  /* Plan podróży w dwóch krokach: 1. Miejsca do zwiedzania (Odkrywaj · Zapytaj Podavo AI · Moje miejsca) — zbierasz
-     miejsca bez dni; 2. Plan dni — dzień po dniu układasz trasę: skąd, dokąd, czas przejścia liczy się sam. */
+  /* Plan podróży w dwóch krokach: 1. Miejsca do zwiedzania (Odkrywaj · Zapytaj Podavo AI · Moje miejsca) - zbierasz
+     miejsca bez dni; 2. Plan dni - dzień po dniu układasz trasę: skąd, dokąd, czas przejścia liczy się sam. */
   function stepsHtml(tab, {saved=0, planned=0, ask=false, days=0, ready=0}={}, t=PL){
     const one=tab!=='plan', step=(n,k,label,sub,on,icon)=>`<button type="button" class="ps-step${on?' on':''}" data-xa-tab="${k}" aria-current="${on?'step':'false'}"><span class="ps-n" aria-hidden="true">${n}</span><span class="ps-tx"><b>${esc(label)}</b><small>${esc(sub)}</small></span><i class="fa-solid fa-${icon} ps-ic" aria-hidden="true"></i></button>`;
     const steps=`<nav class="ps-steps" aria-label="${esc(t('Kroki planu podróży','Trip plan steps'))}">
@@ -168,14 +168,14 @@
     const s=stats.settings, i=days.findIndex(d=>d.value===day), title=s.title||'';
     const sum=[`<i class="fa-regular fa-clock" aria-hidden="true"></i> ${esc(s.start)}–${esc(clock(stats.end))}`, `${esc(t('plan','plan'))} ${esc(fmtMin(stats.total,t))} / ${esc(fmtMin(stats.avail,t))}`, stats.free>=0?`<span class="xp-free">${esc(t(`wolne ${fmtMin(stats.free,t)}`,`${fmtMin(stats.free,t)} free`))}</span>`:''].filter(Boolean).join(' · ');
     const extra=[stats.meal?t(`posiłek ${fmtMin(stats.meal,t)}`,`meal ${fmtMin(stats.meal,t)}`):'', stats.ret?t(`powrót ${fmtMin(stats.ret,t)}`,`return ${fmtMin(stats.ret,t)}`):''].filter(Boolean).join(' · ');
-    const cf=stats.conflicts.map(c=>c.kind==='time'?t(`Za dużo na ten dzień o ${fmtMin(c.over,t)} — przenieś miejsce na inny dzień, skróć zwiedzanie albo wydłuż dzień.`,`Too much for this day by ${fmtMin(c.over,t)} — move a place to another day, shorten visits or extend the day.`)
-      :c.kind==='late'?t(`${c.name}: spóźnienie na rezerwację o ${fmtMin(c.late,t)} — ułóż kolejność albo zacznij wcześniej.`,`${c.name}: late for the booking by ${fmtMin(c.late,t)} — reorder or start earlier.`)
+    const cf=stats.conflicts.map(c=>c.kind==='time'?t(`Za dużo na ten dzień o ${fmtMin(c.over,t)} - przenieś miejsce na inny dzień, skróć zwiedzanie albo wydłuż dzień.`,`Too much for this day by ${fmtMin(c.over,t)} - move a place to another day, shorten visits or extend the day.`)
+      :c.kind==='late'?t(`${c.name}: spóźnienie na rezerwację o ${fmtMin(c.late,t)} - ułóż kolejność albo zacznij wcześniej.`,`${c.name}: late for the booking by ${fmtMin(c.late,t)} - reorder or start earlier.`)
       :c.kind==='wrongday'?t(`${c.name} ma rezerwację na ${dayLabel(days,c.day,t)}.`,`${c.name} is booked for ${dayLabel(days,c.day,t)}.`)
       :t(`W jednym dniu mapa pokazuje do ${MAX_DAY} miejsc (masz ${c.n}).`,`The map shows up to ${MAX_DAY} places a day (you have ${c.n}).`));
     const prop=proposal?proposalHtml(proposal,t):'';
     const wait=edit&&waiting.length?`<details class="xp-waiting"><summary>${esc(t(`Nieprzypisane miejsca (${waiting.length})`,`Unassigned places (${waiting.length})`))}</summary><ul>${waiting.map(p=>`<li><span>${esc(p.name)}${p.priority==='must'?` <span class="xp-must">${esc(t('obowiązkowe','must'))}</span>`:''}</span><button type="button" class="btn-ghost" data-xp-assign-here="${esc(p.id)}"><i class="fa-solid fa-plus" aria-hidden="true"></i> ${esc(t('Do tego dnia','To this day'))}</button></li>`).join('')}</ul></details>`:'';
     return `<section class="xp-dayhead">
-        <div class="xp-dayttl"><h4>${esc(i>=0?t(`Dzień ${i+1}`,`Day ${i+1}`):'')}${title?` · ${esc(title)}`:''}</h4>${edit?`<span class="xp-ttlacts">${stats.count?`<button type="button" class="${stats.dayDone?'btn-grad xp-done on':'btn-ghost xp-done'}" data-day-done aria-pressed="${!!stats.dayDone}" title="${esc(stats.dayDone?t('Dzień zakończony — kliknij, aby cofnąć','Day done — click to undo'):t('Oznacz dzień jako zakończony','Mark the day as done'))}"><i class="fa-solid fa-${stats.dayDone?'circle-check':'check'}" aria-hidden="true"></i> ${esc(stats.dayDone?t('Zakończony','Done'):t('Gotowe','Done'))}</button>`:''}<button type="button" class="xa-mapbtn xp-gear" data-xp-settings aria-label="${esc(t('Ustawienia dnia','Day settings'))}"><i class="fa-solid fa-sliders" aria-hidden="true"></i></button></span>`:''}</div>
+        <div class="xp-dayttl"><h4>${esc(i>=0?t(`Dzień ${i+1}`,`Day ${i+1}`):'')}${title?` · ${esc(title)}`:''}</h4>${edit?`<span class="xp-ttlacts">${stats.count?`<button type="button" class="${stats.dayDone?'btn-grad xp-done on':'btn-ghost xp-done'}" data-day-done aria-pressed="${!!stats.dayDone}" title="${esc(stats.dayDone?t('Dzień zakończony - kliknij, aby cofnąć','Day done - click to undo'):t('Oznacz dzień jako zakończony','Mark the day as done'))}"><i class="fa-solid fa-${stats.dayDone?'circle-check':'check'}" aria-hidden="true"></i> ${esc(stats.dayDone?t('Zakończony','Done'):t('Gotowe','Done'))}</button>`:''}<button type="button" class="xa-mapbtn xp-gear" data-xp-settings aria-label="${esc(t('Ustawienia dnia','Day settings'))}"><i class="fa-solid fa-sliders" aria-hidden="true"></i></button></span>`:''}</div>
         <p class="xp-sum">${sum}${extra?`<br><small>${esc(extra)}</small>`:''}</p>
         ${cf.length?`<ul class="xp-conf" role="alert">${cf.map(x=>`<li><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> ${esc(x)}</li>`).join('')}</ul>`:''}
         ${edit&&stats.count&&!stats.dayDone?`<div class="xp-dayrow">${stats.dayDone?'':`<button type="button" class="btn-grad" data-run-start title="${esc(stats.runStarted?t('Kontynuuj zwiedzanie','Continue sightseeing'):t('Rozpocznij zwiedzanie','Start sightseeing'))}"><i class="fa-solid fa-person-hiking" aria-hidden="true"></i> ${esc(stats.runStarted?t('Kontynuuj','Continue'):t('Rozpocznij','Start'))}</button>`}${stats.count>1&&!stats.dayDone?`<button type="button" class="btn-ghost" data-xp-optimise title="${esc(t('Ułóż najkrótszą kolejność','Find the shortest order'))}"><i class="fa-solid fa-route" aria-hidden="true"></i> ${esc(t('Najkrócej','Shortest'))}</button>`:''}</div>`:''}
@@ -192,7 +192,7 @@
     const s=stats.settings, i=days.findIndex(d=>d.value===day), title=s.title||'';
     const sum=stats.count?[`<i class="fa-regular fa-clock" aria-hidden="true"></i> ${esc(s.start)}–${esc(clock(stats.end))}`, t(`zwiedzanie ${fmtMin(stats.visit,t)}`,`${fmtMin(stats.visit,t)} of visits`), stats.travel?t(`w drodze ${fmtMin(stats.travel,t)}`,`${fmtMin(stats.travel,t)} on the way`):'', stats.free>=0?`<span class="xp-free">${esc(t(`wolne ${fmtMin(stats.free,t)}`,`${fmtMin(stats.free,t)} free`))}</span>`:''].filter(Boolean).join(' · ')
       :`<i class="fa-regular fa-clock" aria-hidden="true"></i> ${esc(t(`Start o ${s.start} · na zwiedzanie ${fmtMin(stats.avail,t)}`,`Start at ${s.start} · ${fmtMin(stats.avail,t)} for sightseeing`))}`;
-    const cf=stats.conflicts.map(c=>c.kind==='time'?t(`Za dużo na ten dzień o ${fmtMin(c.over,t)} — zdejmij miejsce z dnia albo wydłuż dzień (zębatka).`,`Too much for this day by ${fmtMin(c.over,t)} — take a place off the day or make the day longer (gear).`)
+    const cf=stats.conflicts.map(c=>c.kind==='time'?t(`Za dużo na ten dzień o ${fmtMin(c.over,t)} - zdejmij miejsce z dnia albo wydłuż dzień (zębatka).`,`Too much for this day by ${fmtMin(c.over,t)} - take a place off the day or make the day longer (gear).`)
       :c.kind==='late'?t(`${c.name}: spóźnienie na rezerwację o ${fmtMin(c.late,t)}.`,`${c.name}: late for the booking by ${fmtMin(c.late,t)}.`)
       :c.kind==='wrongday'?t(`${c.name} ma rezerwację na ${dayLabel(days,c.day,t)}.`,`${c.name} is booked for ${dayLabel(days,c.day,t)}.`)
       :t(`W jednym dniu mapa pokazuje do ${MAX_DAY} miejsc (masz ${c.n}).`,`The map shows up to ${MAX_DAY} places a day (you have ${c.n}).`));
@@ -207,12 +207,12 @@
   }
   /* ---------- Plan zwiedzania, faza 3 (docs/TRIP_WORKSPACE.md) ----------
      Postęp planowania zamiast dwóch dużych kart kroków: w Planie dni jedna linia „✓ 17 miejsc wybrano · 4 z 4 dni
-     gotowe · Edytuj miejsca”, a gdy coś nie ma dnia — „3 miejsca bez przypisanego dnia” z przypisaniem ręcznym lub
+     gotowe · Edytuj miejsca”, a gdy coś nie ma dnia - „3 miejsca bez przypisanego dnia” z przypisaniem ręcznym lub
      automatycznym. W kroku 1 krótka linia „Krok 1 z 2” z przejściem do Planu dni i podzakładki jak dotąd. */
   function progressHtml(tab, {saved=0, ask=false, days=0, ready=0, unassigned=0, ai=false}={}, t=PL){
     const one=tab!=='plan';
     /* Plan dni zaczyna się od dni: nad nimi tylko powrót do szukania miejsc (bez linii z liczbą wybranych miejsc i bez
-       żółtej ramki „bez przypisanego dnia” — wybrane miejsca są w oknie „Dodaj miejsca do dnia”). */
+       żółtej ramki „bez przypisanego dnia” - wybrane miejsca są w oknie „Dodaj miejsca do dnia”). */
     if(!one) return `<button type="button" class="ps-back" data-xa-tab="attr"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> ${esc(t('Wróć do szukania miejsc','Back to finding places'))}</button>`;
     /* Krok 1 (Szukanie miejsc): jedna lista „Okolica” (najciekawsze i w okolicy razem, z oznaczeniami Obowiązkowe /
        Polecane), obok „Zapytaj AI”, a zamiast „Moich miejsc” wyraźny przycisk przejścia do „Planu dni”. */
@@ -226,19 +226,19 @@
      Nazwa dnia (albo „Dzień N”), godziny i liczba miejsc; trzy liczby z planu: zwiedzanie, w drodze, czas wolny (klik →
      propozycja na wolny czas). Data jest już w wyborze dnia, więc tu jej nie powtarzamy. Główna akcja zależy od stanu:
      Kontynuuj zwiedzanie (trwa), Dokończ plan dnia (dzień pusty albo niezatwierdzony), Rozpocznij zwiedzanie (gotowy). */
-  // „4h 15m”, „36 min” — zwięzły zapis w liczbach podsumowania dnia.
+  // „4h 15m”, „36 min” - zwięzły zapis w liczbach podsumowania dnia.
   const hm=m=>{ m=Math.max(0,Math.round(m)); return m<60?`${m} min`:`${Math.floor(m/60)}h${m%60?` ${String(m%60).padStart(2,'0')}m`:''}`; };
   function dayPanelHtml(plan, day, stats, {days=[], edit=true, t=PL, proposal=null, ai=false, aiBusy=false, next=''}={}){
     const s=stats.settings, i=days.findIndex(d=>d.value===day), title=s.title||(i>=0?t(`Dzień ${i+1}`,`Day ${i+1}`):'');
     // Dzień bez miejsc nie jest „gotowy” (np. po „Wyczyść dzień” w starszej wersji, która zostawiała status).
     const n=stats.count, ready=!!plan.days?.[day]?.ready && n>0;
-    const cf=stats.conflicts.map(c=>c.kind==='time'?t(`Za dużo na ten dzień o ${fmtMin(c.over,t)} — zdejmij miejsce z dnia albo wydłuż dzień.`,`Too much for this day by ${fmtMin(c.over,t)} — take a place off the day or make the day longer.`)
+    const cf=stats.conflicts.map(c=>c.kind==='time'?t(`Za dużo na ten dzień o ${fmtMin(c.over,t)} - zdejmij miejsce z dnia albo wydłuż dzień.`,`Too much for this day by ${fmtMin(c.over,t)} - take a place off the day or make the day longer.`)
       :c.kind==='late'?t(`${c.name}: spóźnienie na rezerwację o ${fmtMin(c.late,t)}.`,`${c.name}: late for the booking by ${fmtMin(c.late,t)}.`)
       :c.kind==='wrongday'?t(`${c.name} ma rezerwację na ${dayLabel(days,c.day,t)}.`,`${c.name} is booked for ${dayLabel(days,c.day,t)}.`)
       :t(`W jednym dniu mapa pokazuje do ${MAX_DAY} miejsc (masz ${c.n}).`,`The map shows up to ${MAX_DAY} places a day (you have ${c.n}).`));
     const free=Math.round(stats.free), freeOk=edit&&free>=30&&!stats.dayDone;
     const metric=(icon,label,val,attrs='',cls='')=>{ const tag=attrs?'button':'span'; return `<${tag} class="ds-m${cls}"${attrs?` type="button" ${attrs}`:''}><i class="fa-solid fa-${icon}" aria-hidden="true"></i><small>${esc(label)}</small><b>${esc(val)}</b></${tag}>`; };
-    const metrics=n?`<div class="ds-metrics">${metric('person-hiking',t('Zwiedzanie','Sightseeing'),hm(stats.visit))}${metric('route',t('W drodze','On the way'),stats.travel?hm(stats.travel):'—')}${metric('mug-hot',t('Czas wolny','Free time'),free>0?hm(free):t('brak','none'),freeOk?`data-xp-fill="${free}" aria-label="${esc(t(`Czas wolny ${fmtMin(free,t)} — zaplanuj`,`Free time ${fmtMin(free,t)} — plan it`))}"`:'',freeOk?' ds-free':free<0?' ds-over':'')}</div>`:'';
+    const metrics=n?`<div class="ds-metrics">${metric('person-hiking',t('Zwiedzanie','Sightseeing'),hm(stats.visit))}${metric('route',t('W drodze','On the way'),stats.travel?hm(stats.travel):'-')}${metric('mug-hot',t('Czas wolny','Free time'),free>0?hm(free):t('brak','none'),freeOk?`data-xp-fill="${free}" aria-label="${esc(t(`Czas wolny ${fmtMin(free,t)} - zaplanuj`,`Free time ${fmtMin(free,t)} - plan it`))}"`:'',freeOk?' ds-free':free<0?' ds-over':'')}</div>`:'';
     const primary=!edit?'':stats.runStarted?{a:'data-run-start', i:'person-hiking', l:t('Kontynuuj zwiedzanie','Continue sightseeing')}
       :!n?{a:'data-jr-add', i:'plus', l:t('Dokończ plan dnia','Finish the day plan')}
       :!ready?{a:`data-jr-next="${esc(next)}"`, i:'check', l:t('Dokończ plan dnia','Finish the day plan')}
@@ -253,7 +253,7 @@
       ${primary?`<button type="button" class="ds-primary" ${primary.a}><i class="fa-solid fa-${primary.i}" aria-hidden="true"></i> ${esc(primary.l)}</button>`:''}
       ${tools}${proposal?proposalHtml(proposal,t):''}</section>`;
   }
-  // Czas wolny jako element dnia (FreeTimeCard): odpoczynek albo coś w okolicy — propozycja do podglądu, nic bez zgody.
+  // Czas wolny jako element dnia (FreeTimeCard): odpoczynek albo coś w okolicy - propozycja do podglądu, nic bez zgody.
   function freeTimeHtml(free, {edit=true, t=PL}={}){
     if(!edit || free<30) return '';
     return `<section class="ft-card"><span class="ft-ic"><i class="fa-solid fa-mug-hot" aria-hidden="true"></i></span><span class="ft-tx"><b>${esc(t(`Czas wolny · ${hm(free)}`,`Free time · ${hm(free)}`))}</b><small>${esc(t('Odpocznij lub odkryj coś w okolicy.','Rest or discover something nearby.'))}</small></span><button type="button" class="xa-linkbtn" data-xp-fill="${Math.round(free)}">${esc(t('Zaplanuj czas wolny','Plan free time'))} <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></button></section>`;
@@ -263,8 +263,8 @@
     if(!edit) return '';
     return `${first?`<div class="jr-from"><span class="jr-step">1</span><span class="jr-ctx"><small>${esc(t('Skąd','From'))}</small><b>${esc(fromLabel||t('Nocleg','Your stay'))}</b></span><button type="button" class="xa-linkbtn" data-xp-settings>${esc(t('Zmień','Change'))}</button></div>`:''}<button type="button" class="ap-open" data-jr-add aria-haspopup="dialog"><i class="fa-solid fa-plus" aria-hidden="true"></i> ${esc(t('Dodaj miejsce','Add a place'))}</button>`;
   }
-  /* Okno „Dodaj miejsca do dnia” (AddPlaceSheet): wybrane miejsca z kroku 1 (Miejsca do zwiedzania) — bez dnia od
-     najbliższego punktu odniesienia (ostatnie miejsce dnia albo start), potem te z innych dni; więcej miejsc — przycisk do
+  /* Okno „Dodaj miejsca do dnia” (AddPlaceSheet): wybrane miejsca z kroku 1 (Miejsca do zwiedzania) - bez dnia od
+     najbliższego punktu odniesienia (ostatnie miejsce dnia albo start), potem te z innych dni; więcej miejsc - przycisk do
      Miejsc do zwiedzania. Planowanie (dawniej zakładka „Planuj z AI”) jest pod okrągłym przyciskiem w prawym dolnym rogu. */
   function addPlaceSheetHtml(plan, day, {from=null, fromLabel='', mode='walk', tab='mine', ai=false, t=PL, days=[]}={}){
     const di=days.findIndex(d=>d.value===day), dayNo=di>=0?di+1:0;
@@ -280,7 +280,7 @@
       const pool=unassigned(plan).filter(p=>!p.skipped).map(p=>({p, k:near(p)})).sort((a,b)=>(a.k??1e9)-(b.k??1e9));
       const other=plan.places.filter(p=>p.day&&p.day!==day&&!p.skipped&&!p.visited).map(p=>({p, k:near(p)}));
       const row=({p,k})=>{ const c=catInfo(catOf(p),t), walkMin=k!=null?legEst(k,'walk'):null, m=k!=null?legEst(k,mode):null, far=mode!=='car'&&walkMin!=null&&walkMin>45, oi=p.day?days.findIndex(d=>d.value===p.day):-1;
-        return `<li><label class="ap-row"><input type="checkbox" name="pid" value="${esc(p.id)}"><span class="mp-ic" style="--c:${c.col}"><i class="fa-solid fa-${c.icon}" aria-hidden="true"></i></span><span class="jr-ctx"><b>${esc(p.name)}</b><small>${esc(c.label)}${p.day?` · ${esc(oi>=0?t(`teraz: Dzień ${oi+1}`,`now: Day ${oi+1}`):p.day)}`:''}${m!=null?` · ≈ ${esc(fmtMin(m,t))} ${esc(mode==='car'?t('autem','by car'):t('pieszo','on foot'))} · ${esc(kmTx(k,t))}`:''}</small>${far?`<small class="ap-far"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> ${esc(t('Daleko — rozważ komunikację lub auto','Far — consider transport or a car'))}</small>`:''}</span><span class="ap-box" aria-hidden="true"><i class="fa-solid fa-check"></i></span></label></li>`; };
+        return `<li><label class="ap-row"><input type="checkbox" name="pid" value="${esc(p.id)}"><span class="mp-ic" style="--c:${c.col}"><i class="fa-solid fa-${c.icon}" aria-hidden="true"></i></span><span class="jr-ctx"><b>${esc(p.name)}</b><small>${esc(c.label)}${p.day?` · ${esc(oi>=0?t(`teraz: Dzień ${oi+1}`,`now: Day ${oi+1}`):p.day)}`:''}${m!=null?` · ≈ ${esc(fmtMin(m,t))} ${esc(mode==='car'?t('autem','by car'):t('pieszo','on foot'))} · ${esc(kmTx(k,t))}`:''}</small>${far?`<small class="ap-far"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> ${esc(t('Daleko - rozważ komunikację lub auto','Far - consider transport or a car'))}</small>`:''}</span><span class="ap-box" aria-hidden="true"><i class="fa-solid fa-check"></i></span></label></li>`; };
       const label=dayNo?t(`Dodaj do Dnia ${dayNo}`,`Add to Day ${dayNo}`):t('Dodaj do dnia','Add to the day');
       body=pool.length||other.length?`<form class="ap-pick" data-ap-form data-ap-label="${esc(label)}" onsubmit="return false">
         ${pool.length?`<div class="ap-listhead"><b>${esc(t('Bez dnia','Without a day'))}</b><button type="button" class="xa-linkbtn" data-ap-all>${esc(t('Zaznacz wszystkie','Select all'))}</button></div><ul class="ap-list">${pool.map(row).join('')}</ul>`:''}
@@ -307,13 +307,13 @@
       return `${move!=null?`<li class="sp-move"><i class="fa-solid fa-person-walking" aria-hidden="true"></i> ≈ ${esc(fmtMin(move,t))} · ${esc(kmTx(dist(stops[i-1],s),t))}</li>`:''}<li class="sp-stop"><span class="sp-n" aria-hidden="true">${i+1}</span><span class="mp-ic" style="--c:${c.col}"><i class="fa-solid fa-${c.icon}" aria-hidden="true"></i></span><span class="sp-tx"><b>${esc(s.name)}</b><small>${esc(c.label)}</small></span>
         ${edit?`<select class="sp-min" data-sub-min="${esc(s.id)}" aria-label="${esc(t(`Czas: ${s.name}`,`Time: ${s.name}`))}">${opts.map(m=>`<option value="${m}" ${m===Math.round(s.min||60)?'selected':''}>${esc(fmtMin(m,t))}</option>`).join('')}</select>
         <span class="sp-acts"><button type="button" class="sp-ic" data-sub-up="${esc(s.id)}" ${i?'':'disabled'} aria-label="${esc(t('Wyżej','Up'))}"><i class="fa-solid fa-arrow-up" aria-hidden="true"></i></button><button type="button" class="sp-ic" data-sub-down="${esc(s.id)}" ${i<stops.length-1?'':'disabled'} aria-label="${esc(t('Niżej','Down'))}"><i class="fa-solid fa-arrow-down" aria-hidden="true"></i></button><button type="button" class="sp-ic sp-del" data-sub-del="${esc(s.id)}" aria-label="${esc(t(`Usuń: ${s.name}`,`Remove: ${s.name}`))}"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></span>`:''}</li>`; };
-    const list=stops.length?`<ol class="sp-list">${stops.map(row).join('')}</ol><p class="sp-sum"><i class="fa-regular fa-clock" aria-hidden="true"></i> ${esc(t(`Razem ≈ ${fmtMin(total,t)} — tyle zajmie ${p.name} w planie dnia.`,`About ${fmtMin(total,t)} in total — the time ${p.name} takes in the day plan.`))}</p>`
+    const list=stops.length?`<ol class="sp-list">${stops.map(row).join('')}</ol><p class="sp-sum"><i class="fa-regular fa-clock" aria-hidden="true"></i> ${esc(t(`Razem ≈ ${fmtMin(total,t)} - tyle zajmie ${p.name} w planie dnia.`,`About ${fmtMin(total,t)} in total - the time ${p.name} takes in the day plan.`))}</p>`
       :`<p class="xa-note sp-empty">${esc(t('Ten plan jest jeszcze pusty. Dodaj punkty poniżej: atrakcje w okolicy albo własne.','This plan is still empty. Add stops below: sights nearby or your own.'))}</p>`;
     const sugg=(data?.attractions||[]).filter(a=>!have.has(a.id)).slice(0,12);
     const near=busy?`<p class="xa-note"><i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> ${esc(t('Szukamy atrakcji w okolicy…','Looking for sights nearby…'))}</p>`
       :err?`<p class="xa-note">${esc(err)}</p>`
       :sugg.length?`<ul class="sp-sugg">${sugg.map(a=>{ const c=catInfo(catOf({kind:a.kind, name:a.title}),t); return `<li><span class="mp-ic" style="--c:${c.col}"><i class="fa-solid fa-${c.icon}" aria-hidden="true"></i></span><span class="sp-tx"><b>${esc(a.title)}</b>${a.description?`<small>${esc(String(a.description).slice(0,90))}</small>`:''}</span>${edit?`<button type="button" class="btn-ghost sp-add" data-sub-add="${esc(a.id)}" aria-label="${esc(t(`Dodaj: ${a.title}`,`Add: ${a.title}`))}"><i class="fa-solid fa-plus" aria-hidden="true"></i></button>`:''}</li>`; }).join('')}</ul>`
-      :data?`<p class="xa-note">${esc(t('Nie znaleźliśmy atrakcji w okolicy — dodaj własny punkt.','No sights found nearby — add your own stop.'))}</p>`:'';
+      :data?`<p class="xa-note">${esc(t('Nie znaleźliśmy atrakcji w okolicy - dodaj własny punkt.','No sights found nearby - add your own stop.'))}</p>`:'';
     const own=edit?`<form class="sp-own" data-sub-own autocomplete="off" onsubmit="return false"><label class="cp-field"><span class="visually-hidden">${esc(t('Własny punkt','Your own stop'))}</span><input name="name" required maxlength="200" placeholder="${esc(t('np. restauracja, ulica, link z mapy','e.g. a restaurant, a street, a map link'))}"></label><button type="submit" class="btn-ghost"><i class="fa-solid fa-plus" aria-hidden="true"></i> ${esc(t('Dodaj','Add'))}</button></form>`:'';
     const body=`<p class="sp-lead"><i class="fa-solid fa-diagram-project" aria-hidden="true"></i> ${esc(t(`Osobny plan dla: ${p.name}${dayLabel?` (${dayLabel})`:''}. W planie dnia to jeden punkt; tu układasz, co zobaczysz na miejscu.`,`A separate plan for ${p.name}${dayLabel?` (${dayLabel})`:''}. In the day plan it is one stop; here you plan what to see there.`))}</p>
       <h5 class="sp-h">${esc(t('Plan na miejscu','Plan there'))}</h5>${list}
@@ -323,8 +323,8 @@
     return sheet(t(`Plan: ${p.name}`,`Plan: ${p.name}`), body, t, 'ap-sheet mp-full sp-sheet');
   }
   /* Szczegóły miejsca z osi dnia (DestinationDetails): rodzaj, opis, zdjęcie, okolica, planowane przyjście i czas,
-     dojście — tylko to, co wiemy (nic nie dopisujemy: bez godzin otwarcia, gdy ich nie mamy). Działania zależą od trybu:
-     planowanie — prowadź, czas wizyty, kolejność, inny dzień, usuń z planu; zwiedzanie — także zdjęcie i „odwiedzone”. */
+     dojście - tylko to, co wiemy (nic nie dopisujemy: bez godzin otwarcia, gdy ich nie mamy). Działania zależą od trybu:
+     planowanie - prowadź, czas wizyty, kolejność, inny dzień, usuń z planu; zwiedzanie - także zdjęcie i „odwiedzone”. */
   function planPlaceSheetHtml(p, {entry=null, move=null, days=[], t=PL, run=false, photos=false, nav=''}={}){
     const c=catInfo(catOf(p),t), i=days.findIndex(d=>d.value===p.day);
     const btn=(attrs,icon,label,extra='')=>`<button type="button" class="mp-act${extra}" ${attrs}><i class="fa-solid fa-${icon}" aria-hidden="true"></i> ${esc(label)}</button>`;
@@ -346,7 +346,7 @@
   }
   // Czas przejścia/przejazdu z odległości w linii prostej (szacunek, jak w osi dnia przed trasą po drogach).
   const legEst=(k, mode)=>mode==='car'?Math.max(2,Math.round(k*1.35/40*60)+3):Math.max(1,Math.round(k*1.25/4.8*60));
-  /* „Dokąd dalej?”: kolejny cel dnia. Do wyboru są tylko miejsca z „Moich miejsc” bez dnia — miejsce zaplanowane na
+  /* „Dokąd dalej?”: kolejny cel dnia. Do wyboru są tylko miejsca z „Moich miejsc” bez dnia - miejsce zaplanowane na
      inny dzień nie wraca na listę. Przy każdym szacunkowy czas dojścia z ostatniego punktu; po wybraniu oś dnia liczy
      trasę po drogach. Pierwszy krok dnia to „Skąd”: nocleg, centrum albo inne miejsce (ustawienia dnia). */
   function nextStopHtml(plan, day, {from=null, fromLabel='', first=true, mode='walk', days=[], edit=true, t=PL, limit=6, more=false}={}){
@@ -359,15 +359,15 @@
     const start=first?`<div class="jr-from"><span class="jr-step">1</span><span class="jr-ctx"><small>${esc(t('Skąd','From'))}</small><b>${esc(fromLabel||t('Nocleg','Your stay'))}</b></span><button type="button" class="xa-linkbtn" data-xp-settings>${esc(t('Zmień','Change'))}</button></div>`:'';
     const body=pool.length?`<ul class="jr-cands">${rows}</ul>${pool.length>shown.length?`<button type="button" class="xa-linkbtn jr-more" data-jr-more>${esc(t(`Pokaż wszystkie (${pool.length})`,`Show all (${pool.length})`))}</button>`:''}`
       :`<p class="xa-note jr-none">${esc(plan.places.length?t('Wszystkie Twoje miejsca są już zaplanowane. Dodaj kolejne w kroku 1.','All your places are planned. Add more in step 1.'):t('Najpierw wybierz miejsca do zwiedzania w kroku 1.','First choose places to visit in step 1.'))}</p><button type="button" class="btn-ghost" data-xa-tab="${plan.places.length?'mine':'attr'}"><i class="fa-solid fa-map-location-dot" aria-hidden="true"></i> ${esc(t('Krok 1: Miejsca do zwiedzania','Step 1: Places to visit'))}</button>`;
-    const done=`<div class="jr-done">${next?`<button type="button" class="btn-grad" data-jr-next="${esc(next.value)}"><i class="fa-solid fa-check" aria-hidden="true"></i> ${esc(t(`Dzień ${i+1} gotowy — dalej: Dzień ${i+2}`,`Day ${i+1} done — next: Day ${i+2}`))} <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></button>`
-      :`<button type="button" class="btn-grad" data-jr-next=""><i class="fa-solid fa-flag-checkered" aria-hidden="true"></i> ${esc(ready?t('Plan podróży gotowy','Trip plan ready'):t('Ostatni dzień gotowy — koniec planu','Last day done — finish the plan'))}</button>`}</div>`;
+    const done=`<div class="jr-done">${next?`<button type="button" class="btn-grad" data-jr-next="${esc(next.value)}"><i class="fa-solid fa-check" aria-hidden="true"></i> ${esc(t(`Dzień ${i+1} gotowy - dalej: Dzień ${i+2}`,`Day ${i+1} done - next: Day ${i+2}`))} <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></button>`
+      :`<button type="button" class="btn-grad" data-jr-next=""><i class="fa-solid fa-flag-checkered" aria-hidden="true"></i> ${esc(ready?t('Plan podróży gotowy','Trip plan ready'):t('Ostatni dzień gotowy - koniec planu','Last day done - finish the plan'))}</button>`}</div>`;
     return `<section class="jr-next" aria-label="${esc(t('Dokąd dalej?','Where next?'))}">${start}
       <div class="jr-to"><span class="jr-step">${first?2:'+'}</span><span class="jr-ctx"><small>${esc(first?t('Dokąd','To'):t(`Dokąd dalej? Z: ${fromLabel}`,`Where next? From: ${fromLabel}`))}</small><b>${esc(t('Wybierz z Moich miejsc','Pick from My places'))}</b></span></div>
       ${body}</section>${done}`;
   }
   // Przycisk planowania z AI: wszystkie dni, ten dzień, reszta dzisiejszego dnia.
   function aiButton(scope, busy, label, t=PL){ return `<button type="button" class="btn-ghost xp-ai" data-xp-ai="${scope}" ${busy?'disabled aria-busy="true"':''}><i class="fa-solid fa-${busy?'spinner fa-spin':'wand-magic-sparkles'}" aria-hidden="true"></i> ${esc(busy?t('AI układa plan…','AI is planning…'):label)}</button>`; }
-  // Propozycja zmian (kolejność dnia, rozplanowanie na dni) — pokazana przed zastosowaniem.
+  // Propozycja zmian (kolejność dnia, rozplanowanie na dni) - pokazana przed zastosowaniem.
   function proposalHtml(proposal, t=PL){
     return `<div class="xp-proposal" role="region" aria-label="${esc(proposal.title)}"><b>${esc(proposal.title)}</b>${proposal.intro?`<p>${esc(proposal.intro)}</p>`:''}<ol>${proposal.lines.map(l=>`<li>${esc(l)}</li>`).join('')}</ol>${proposal.note?`<small>${esc(proposal.note)}</small>`:''}<div class="xa-addform-btns"><button type="button" class="btn-grad" data-xp-apply>${esc(t('Zastosuj zmiany','Apply changes'))}</button><button type="button" class="btn-ghost" data-xp-discard>${esc(t('Zostaw jak jest','Keep as it is'))}</button></div></div>`;
   }
@@ -397,7 +397,7 @@
   }
   // Stan zapisu: „Zapisano”, „Zapisywanie…”, „Na tym urządzeniu” (bez konta albo serwer niedostępny), błąd.
   function saveHtml(state, t=PL){
-    const m={saving:['rotate fa-spin',t('Zapisywanie…','Saving…')], saved:['check',t('Zapisano','Saved')], local:['mobile-screen',t('Zapisano na tym urządzeniu','Saved on this device')], error:['triangle-exclamation',t('Nie zapisano — spróbujemy ponownie','Not saved — will retry')], conflict:['triangle-exclamation',t('Plan zmieniono na innym urządzeniu — wczytano nowszy','Changed on another device — loaded the newer one')]}[state];
+    const m={saving:['rotate fa-spin',t('Zapisywanie…','Saving…')], saved:['check',t('Zapisano','Saved')], local:['mobile-screen',t('Zapisano na tym urządzeniu','Saved on this device')], error:['triangle-exclamation',t('Nie zapisano - spróbujemy ponownie','Not saved - will retry')], conflict:['triangle-exclamation',t('Plan zmieniono na innym urządzeniu - wczytano nowszy','Changed on another device - loaded the newer one')]}[state];
     return m?`<p class="xp-savestate ${esc(state)}" role="status"><i class="fa-solid fa-${m[0]}" aria-hidden="true"></i> ${esc(m[1])}</p>`:'';
   }
 
@@ -412,7 +412,7 @@
   /* Oś dnia: start → [odcinek → zwiedzanie]… → (przerwa na posiłek) → powrót. Każdy odcinek ma rodzaj (pieszo, autem,
      łódź/prom), czas odjazdu i przyjazdu, długość, czas, źródło i to, czy jest sprawdzony (trasa po drogach) czy to
      szacunek. Przeprawa przez wodę nigdy nie jest „pieszo”: to odcinek „łódź/prom” bez potwierdzonego rozkładu.
-     legs[i] = {km, min, routed, ferry:{km}}; opts.now (minuty) — tryb zwiedzania: reszta dnia liczona od teraz,
+     legs[i] = {km, min, routed, ferry:{km}}; opts.now (minuty) - tryb zwiedzania: reszta dnia liczona od teraz,
      odwiedzone zostają ze swoimi godzinami. */
   function buildTimeline(plan, day, {legs=[], startLabel='', back=null, backKm=null, mode='walk', now=null}={}){
     const s=settingsFor(plan, day), list=dayPlaces(plan, day), pace=PACE[s.pace]||1, out=[];
@@ -447,7 +447,7 @@
     });
     if(s.returnHome && back!=null && list.length){ const far=mode!=='car'&&tooFar(backKm), bm=far?'transit':mode==='car'?'car':'walk', bmin=far?estMin(+backKm,'transit'):back;
       out.push({type:'move', mode:bm, i:-1, from:list[list.length-1]?.name, to:startLabel, dep:clock(t), arr:clock(t+bmin), km:backKm, min:bmin, verified:false, source:'', back:true, ...(far?{far:true}:{}), ...(t+bmin>=1440?{over:true}:{})}); t+=bmin; }
-    // Koniec dnia: minuty od północy (mogą przekroczyć 24:00 — wtedy plan się nie mieści i oś to pokazuje).
+    // Koniec dnia: minuty od północy (mogą przekroczyć 24:00 - wtedy plan się nie mieści i oś to pokazuje).
     out.push({type:'end', time:clock(t), at:t, ...(t>1440?{over:true}:{})});
     return out;
   }
@@ -471,7 +471,7 @@
   const camHtml=(id, name, t=PL, cls='tl-cam')=>`<button type="button" class="${cls}" data-xp-photo="${esc(id)}" data-xp-photo-name="${esc(name)}" aria-label="${esc(t(`Zrób zdjęcie: ${name}`,`Take a photo: ${name}`))}" title="${esc(t('Zdjęcie w tym miejscu','Photo at this place'))}"><i class="fa-solid fa-camera" aria-hidden="true"></i><span class="cam-n" data-photo-n="${esc(id)}" hidden></span></button>`;
   /* Oś dnia (zwarta, docs/TRIP_WORKSPACE.md → Faza 3): stała kolumna czasu po lewej, małe numerowane znaczniki,
      cienki łącznik, jeden wiersz dojścia („Pieszo · 6 min · 385 m”), nazwa miejsca najmocniejsza. Gdy wszystkie odcinki
-     są szacunkiem — jedno zdanie nad osią zamiast plakietki przy każdym; gdy tylko niektóre — plakietka tylko przy nich.
+     są szacunkiem - jedno zdanie nad osią zamiast plakietki przy każdym; gdy tylko niektóre - plakietka tylko przy nich.
      W planowaniu bez aparatu i bez dużych przycisków „Prowadź” (nawigacja jest w szczegółach miejsca); w trybie
      zwiedzania (run) mała ikona prowadzenia przy odcinku i aparat przy miejscu. Klik w miejsce: szczegóły (data-tl-open). */
   function timelineHtml(entries, {sel=-1, t=PL, edit=true, gdir=()=>'', run=false, photos=false}={}){
@@ -480,8 +480,8 @@
     // Ostrzeżenia nad osią: odcinki za daleko na pieszo i plan, który nie mieści się w jednym dniu.
     const far=moves.filter(m=>m.far), end=entries.find(e=>e.type==='end'), over=!!end?.over;
     const warn=far.length||over?`<p class="tl-warn" role="alert"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> <span>${[
-      far.length?esc(t(`Za daleko na pieszo: ${far.map(m=>m.back?'powrót':m.to).join(', ')} — liczymy dojazd komunikacją (szacunek). Sprawdź połączenie albo ustaw „Autem”.`,`Too far to walk: ${far.map(m=>m.back?'way back':m.to).join(', ')} — counted as a public transport ride (estimate). Check the connection or switch to “By car”.`)):'',
-      over?esc(t('Plan nie mieści się w jednym dniu (kończy się po północy) — przenieś część miejsc na inny dzień albo usuń te najdalsze.','The plan does not fit in one day (it ends after midnight) — move some places to another day or drop the farthest ones.')):''].filter(Boolean).join(' ')}</span></p>`:'';
+      far.length?esc(t(`Za daleko na pieszo: ${far.map(m=>m.back?'powrót':m.to).join(', ')} - liczymy dojazd komunikacją (szacunek). Sprawdź połączenie albo ustaw „Autem”.`,`Too far to walk: ${far.map(m=>m.back?'way back':m.to).join(', ')} - counted as a public transport ride (estimate). Check the connection or switch to “By car”.`)):'',
+      over?esc(t('Plan nie mieści się w jednym dniu (kończy się po północy) - przenieś część miejsc na inny dzień albo usuń te najdalsze.','The plan does not fit in one day (it ends after midnight) - move some places to another day or drop the farthest ones.')):''].filter(Boolean).join(' ')}</span></p>`:'';
     const row=e=>{
       if(e.type==='start') return `<li class="tl-pt tl-start"><span class="tl-time">${esc(e.time)}</span><span class="tl-dot"><i class="fa-solid fa-flag" aria-hidden="true"></i></span><span class="tl-body"><b>${esc(t('Start','Start'))}</b>${e.label?`<small>${esc(e.label)}</small>`:''}</span></li>`;
       if(e.type==='end') return `<li class="tl-pt tl-end${e.over?' tl-over':''}"><span class="tl-time">${esc(e.time)}${e.at>=1440?nextDay:''}</span><span class="tl-dot"><i class="fa-solid fa-house" aria-hidden="true"></i></span><span class="tl-body"><b>${esc(t('Koniec dnia','End of the day'))}</b></span></li>`;
@@ -502,7 +502,7 @@
   /* Szkic edycji (app.js trzyma go do „Zapisz zmiany”): kolejność, czasy zwiedzania, godziny przyjścia (zablokowane),
      sposób na odcinku, start dnia. entries = oś dnia ze szkicu (PVP.buildTimeline). Bez strzałek i koszy na wierzchu:
      uchwyt do przeciągania, numer, pełna nazwa, przyjście–wyjście, czas zwiedzania, menu „⋯”. Między miejscami zwięzłe
-     wiersze dojazdu (ikona, odległość, czas, ostrzeżenie, ›) — szczegóły w osobnym oknie. */
+     wiersze dojazdu (ikona, odległość, czas, ostrzeżenie, ›) - szczegóły w osobnym oknie. */
   const kmTxt=k=>k==null?'':k<1?`${Math.round(k*1000)} m`:`${(Math.round(k*10)/10)} km`;
   function editorHtml({dayLabel='', start='09:00', startFrom='home', starts=[], places=[], entries=[], menu='', days=[], day='', dirty=false, warn=[], sub=null, t=PL}={}){
     const vis=id=>entries.find(e=>e.type==='visit'&&e.id===id), mv=i=>entries.find(e=>e.type==='move'&&e.i===i);
@@ -511,7 +511,7 @@
       <div class="ed-cfg-row"><label class="xa-field"><span>${esc(t('Start o','Start at'))}</span><input type="time" step="300" data-ed-start value="${esc(start)}"></label><label class="xa-field ed-from"><span>${esc(t('Start z','Start from'))}</span>${startSel}</label></div></section>`;
     const seg=(i)=>{ const e=mv(i); if(!e) return '';
       const ic={walk:'person-walking', car:'car-side', ferry:'ferry', transit:'bus'}[e.mode]||'route', warn=e.mode==='ferry'||e.late||(!e.verified&&!e.scheduled);
-      return `<li class="ed-seg"><button type="button" data-ed-seg="${i}" aria-label="${esc(t(`Dojazd do: ${e.to}`,`Getting to: ${e.to}`))}"><i class="fa-solid fa-${ic}" aria-hidden="true"></i><span>${esc([kmTxt(e.km), `${e.min} min`].filter(Boolean).join(' · '))}${e.scheduled?` · ${esc(e.dep)}`:''}</span>${warn?`<i class="fa-solid fa-${e.mode==='ferry'||e.late?'triangle-exclamation':'wave-square'} ed-warn" aria-label="${esc(e.mode==='ferry'?t('przeprawa — sprawdź godziny','crossing — check times'):e.late?t('spóźnienie','late'):t('szacunek','estimate'))}"></i>`:''}<i class="fa-solid fa-chevron-right ed-chev" aria-hidden="true"></i></button></li>`; };
+      return `<li class="ed-seg"><button type="button" data-ed-seg="${i}" aria-label="${esc(t(`Dojazd do: ${e.to}`,`Getting to: ${e.to}`))}"><i class="fa-solid fa-${ic}" aria-hidden="true"></i><span>${esc([kmTxt(e.km), `${e.min} min`].filter(Boolean).join(' · '))}${e.scheduled?` · ${esc(e.dep)}`:''}</span>${warn?`<i class="fa-solid fa-${e.mode==='ferry'||e.late?'triangle-exclamation':'wave-square'} ed-warn" aria-label="${esc(e.mode==='ferry'?t('przeprawa - sprawdź godziny','crossing - check times'):e.late?t('spóźnienie','late'):t('szacunek','estimate'))}"></i>`:''}<i class="fa-solid fa-chevron-right ed-chev" aria-hidden="true"></i></button></li>`; };
     const card=(p,i)=>{ const v=vis(p.id)||{}, open=menu===p.id;
       const items=[['up','arrow-up',t('Przesuń wyżej','Move up'),i===0],['down','arrow-down',t('Przesuń niżej','Move down'),i===places.length-1],['time','clock',p.fixed?.day===day?t('Zmień lub zdejmij godzinę przyjścia','Change or clear arrival time'):t('Ustaw godzinę przyjścia','Set arrival time')],['from','location-dot',t('Inny start tego odcinka','Other start for this stretch')],['mode','route',t('Sposób dojazdu','How to get there')],['day','calendar-days',t('Przenieś na inny dzień','Move to another day')],['remove','calendar-minus',t('Usuń z planu dnia','Remove from the day plan')]];
       return `<li class="ed-card${open?' open':''}" data-ed-id="${esc(p.id)}"><span class="ed-handle" data-ed-handle aria-hidden="true"><i class="fa-solid fa-grip-vertical"></i></span><span class="ed-num">${i+1}</span>
@@ -532,7 +532,7 @@
     if(!e) return '';
     const st=e.scheduled?`<span class="dash-st st-confirmed">${esc(t(`Rozkład · ${e.source}`,`Timetable · ${e.source}`))}</span>`:e.verified?`<span class="dash-st st-scheduled">${esc(t('Trasa po drogach (OSRM)','Route along streets (OSRM)'))}</span>`:`<span class="dash-st st-estimated">${esc(t('Szacunek z odległości','Estimate from distance'))}</span>`;
     const stages=e.stages?.length?`<ol class="seg-stages">${e.stages.map(x=>`<li><b>${esc(x.kind==='walk'?t('Pieszo','Walk'):x.line||x.kind)}</b> ${esc([x.from, x.to].filter(Boolean).join(' → '))}${x.dep?` · ${esc(x.dep)}–${esc(x.arr||'')}`:''}</li>`).join('')}</ol>`:'';
-    const warn=[e.mode==='ferry'?t(`Przeprawa${e.ferryKm?` ${kmTxt(e.ferryKm)}`:''} łodzią lub promem — godzin rejsów nie znamy; sprawdź je przed wyjściem, poza sezonem kursy bywają rzadkie.`,'Boat or ferry crossing — departure times are not known; check them before you go, off-season they may be rare.'):'', e.late?t('Nie zdążysz na ten odjazd albo rezerwację — zacznij wcześniej albo zmień kolejność.','You will miss this departure or booking — start earlier or reorder.'):'', !e.verified&&!e.scheduled?t('To szacunek z odległości w linii prostej — trasa zostanie policzona po zapisaniu.','This is an estimate from straight-line distance — the route is calculated after saving.'):''].filter(Boolean);
+    const warn=[e.mode==='ferry'?t(`Przeprawa${e.ferryKm?` ${kmTxt(e.ferryKm)}`:''} łodzią lub promem - godzin rejsów nie znamy; sprawdź je przed wyjściem, poza sezonem kursy bywają rzadkie.`,'Boat or ferry crossing - departure times are not known; check them before you go, off-season they may be rare.'):'', e.late?t('Nie zdążysz na ten odjazd albo rezerwację - zacznij wcześniej albo zmień kolejność.','You will miss this departure or booking - start earlier or reorder.'):'', !e.verified&&!e.scheduled?t('To szacunek z odległości w linii prostej - trasa zostanie policzona po zapisaniu.','This is an estimate from straight-line distance - the route is calculated after saving.'):''].filter(Boolean);
     const a=(href,ic,l)=>href?`<a class="btn-ghost" href="${esc(href)}" target="_blank" rel="noopener"><i class="fa-solid fa-${ic}" aria-hidden="true"></i> ${esc(l)}</a>`:'';
     return `<div class="xp-modal seg-sheet" role="dialog" aria-modal="true" aria-label="${esc(t('Szczegóły dojazdu','Stretch details'))}"><div class="xp-modal-box">
       <div class="seg-head"><h4>${esc(e.from||'')} → ${esc(e.to||'')}</h4><button type="button" class="mt-dots" data-ed-seg-close aria-label="${esc(t('Zamknij','Close'))}"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>
@@ -550,14 +550,14 @@
     if(!cur) return `<section class="run run-done">${prog}<h4>${esc(t('Dzień zwiedzania zakończony','Sightseeing day done'))}</h4><p>${esc(t('Wszystkie miejsca odwiedzone albo pominięte.','All places visited or skipped.'))}</p><div class="run-acts"><button type="button" class="btn-grad" data-run-stop>${esc(t('Zakończ zwiedzanie','Finish sightseeing'))}</button></div></section>`;
     const nav=gdir&&mv?gdir(mv):'';
     return `<section class="run" aria-label="${esc(t('Zwiedzanie','Sightseeing'))}">${prog}
-      <div class="run-cur"><small>${esc(t('Teraz','Now'))}${e?` · ${esc(e.arrive)}–${esc(e.leave)}`:''}</small><h4>${esc(cur.name)}</h4>${mv?`<p class="run-mv"><i class="fa-solid fa-${MODE_IC[mv.mode]||'route'}" aria-hidden="true"></i> ${esc(t(`Dojście ${mv.min} min${mv.km!=null?` · ${kmTx(mv.km,t)}`:''}`,`Getting there ${mv.min} min${mv.km!=null?` · ${kmTx(mv.km,t)}`:''}`))}${mv.mode==='ferry'?` · ${esc(t('łódź/prom — sprawdź godziny','boat — check times'))}`:''}</p>`:''}${cur.note?`<p class="run-note">${esc(cur.note)}</p>`:''}
+      <div class="run-cur"><small>${esc(t('Teraz','Now'))}${e?` · ${esc(e.arrive)}–${esc(e.leave)}`:''}</small><h4>${esc(cur.name)}</h4>${mv?`<p class="run-mv"><i class="fa-solid fa-${MODE_IC[mv.mode]||'route'}" aria-hidden="true"></i> ${esc(t(`Dojście ${mv.min} min${mv.km!=null?` · ${kmTx(mv.km,t)}`:''}`,`Getting there ${mv.min} min${mv.km!=null?` · ${kmTx(mv.km,t)}`:''}`))}${mv.mode==='ferry'?` · ${esc(t('łódź/prom - sprawdź godziny','boat - check times'))}`:''}</p>`:''}${cur.note?`<p class="run-note">${esc(cur.note)}</p>`:''}
         <div class="run-acts">${nav?`<a class="btn-grad" href="${esc(nav)}" target="_blank" rel="noopener"><i class="fa-solid fa-diamond-turn-right" aria-hidden="true"></i> ${esc(t('Prowadź','Navigate'))}</a>`:''}<button type="button" class="btn-grad run-ok" data-run-visited="${esc(cur.id)}"><i class="fa-solid fa-check" aria-hidden="true"></i> ${esc(t('Odwiedzone','Visited'))}</button>${photos?`<button type="button" class="btn-ghost run-cam" data-xp-photo="${esc(cur.id)}" data-xp-photo-name="${esc(cur.name)}"><i class="fa-solid fa-camera" aria-hidden="true"></i> ${esc(t('Zdjęcie','Photo'))}<span class="cam-n" data-photo-n="${esc(cur.id)}" hidden></span></button>`:''}</div>
         <div class="run-more"><button type="button" class="btn-ghost" data-run-extend="${esc(cur.id)}">+15 min</button><button type="button" class="btn-ghost" data-run-break="15">${esc(t('Przerwa 15 min','Break 15 min'))}</button><button type="button" class="btn-ghost" data-run-break="30">${esc(t('Przerwa 30 min','Break 30 min'))}</button><button type="button" class="btn-ghost" data-run-skip="${esc(cur.id)}">${esc(t('Pomiń','Skip'))}</button><button type="button" class="btn-ghost" data-xp-add-open><i class="fa-solid fa-plus" aria-hidden="true"></i> ${esc(t('Dodaj miejsce','Add a place'))}</button></div></div>
       ${next?`<p class="run-next"><i class="fa-solid fa-forward" aria-hidden="true"></i> ${esc(t('Dalej','Next'))}: <b>${esc(next.name)}</b>${(()=>{ const n=entries.find(x=>x.type==='visit'&&x.id===next.id); return n?` · ${esc(n.arrive)}`:''; })()}</p>`:''}
       ${ai?aiButton('rest', aiBusy, t('Przelicz resztę dnia','Replan the rest of the day'), t):''}${proposal?proposalHtml(proposal,t):''}
       <button type="button" class="btn-ghost run-stop" data-run-stop>${esc(t('Wyjdź z trybu zwiedzania','Leave sightseeing mode'))}</button></section>`;
   }
-  /* Tryb zwiedzania (faza 4, ActiveSightseeingView): osobny widok w trakcie dnia — postęp, status każdego miejsca
+  /* Tryb zwiedzania (faza 4, ActiveSightseeingView): osobny widok w trakcie dnia - postęp, status każdego miejsca
      (Zaplanowane · W drodze · Na miejscu · Odwiedzone · Pominięte), karta następnego miejsca z jedną główną akcją,
      „za planem o X min” z propozycją zmian (zawsze do potwierdzenia) i kontekstowa nawigacja Plan · Mapa · Transport ·
      Asystent. Stan (start, „jestem na miejscu”, odwiedzone, pominięte, przerwy) jest w dokumencie planu. */
@@ -589,7 +589,7 @@
       `<button type="button" class="act-b" data-jr-add><i class="fa-solid fa-plus" aria-hidden="true"></i> ${esc(t('Dodaj','Add'))}</button>`].join('');
     const card=`<div class="act-card"><div class="act-ctop">${runStatusHtml(st,t)}${e?`<small>${esc(t(`Planowo ${e.arrive}–${e.leave}`,`Planned ${e.arrive}–${e.leave}`))}</small>`:''}</div>
       <h5><button type="button" class="act-name" data-tl-open="${esc(cur.id)}" aria-haspopup="dialog">${esc(cur.name)}</button></h5>
-      <p class="act-meta"><i class="fa-solid fa-${c.icon}" style="color:${c.col}" aria-hidden="true"></i> ${esc(c.label)}${mv&&!here?` · <i class="fa-solid fa-${MODE_IC[mv.mode]||'route'}" aria-hidden="true"></i> ${esc(t(`${mv.min} min${mv.km!=null?` · ${kmTx(mv.km,t)}`:''}`,`${mv.min} min${mv.km!=null?` · ${kmTx(mv.km,t)}`:''}`))}${mv.verified||mv.scheduled?'':' ≈'}`:''}${mv?.mode==='ferry'?` · ${esc(t('łódź/prom — sprawdź godziny','boat — check times'))}`:''}</p>
+      <p class="act-meta"><i class="fa-solid fa-${c.icon}" style="color:${c.col}" aria-hidden="true"></i> ${esc(c.label)}${mv&&!here?` · <i class="fa-solid fa-${MODE_IC[mv.mode]||'route'}" aria-hidden="true"></i> ${esc(t(`${mv.min} min${mv.km!=null?` · ${kmTx(mv.km,t)}`:''}`,`${mv.min} min${mv.km!=null?` · ${kmTx(mv.km,t)}`:''}`))}${mv.verified||mv.scheduled?'':' ≈'}`:''}${mv?.mode==='ferry'?` · ${esc(t('łódź/prom - sprawdź godziny','boat - check times'))}`:''}</p>
       ${cur.note?`<p class="run-note">${esc(cur.note)}</p>`:''}
       ${main}<div class="act-sec" role="group" aria-label="${esc(t('Inne działania','More actions'))}">${sec}</div></div>`;
     const replan=late>=15?`<div class="act-late" role="status"><p><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i> ${esc(t(`Reszta dnia skończy się ${fmtMin(late,t)} później, niż planowano.`,`The rest of the day ends ${fmtMin(late,t)} later than planned.`))}</p><div class="act-late-b"><button type="button" class="btn-ghost" data-run-replan><i class="fa-solid fa-scissors" aria-hidden="true"></i> ${esc(t('Zaproponuj zmiany','Suggest changes'))}</button>${ai?aiButton('rest', aiBusy, t('Przelicz plan','Replan'), t):''}</div></div>`:'';
@@ -629,7 +629,7 @@
     const views=`<div class="xa-seg disc-view" role="group" aria-label="${esc(t('Widok','View'))}"><button type="button" data-disc-view="list" class="${view!=='map'?'on':''}" aria-pressed="${view!=='map'}"><i class="fa-solid fa-list" aria-hidden="true"></i> ${esc(t('Lista','List'))}</button><button type="button" data-disc-view="map" class="${view==='map'?'on':''}" aria-pressed="${view==='map'}"><i class="fa-solid fa-map" aria-hidden="true"></i> ${esc(t('Mapa','Map'))}</button></div>`;
     const sel=open?data.places.find(p=>p.key===open):null;
     if(view==='map') return `${head}${fresh}${views}<div class="disc-mapwrap"><div class="disc-map" id="discMap" role="img" aria-label="${esc(t('Mapa miejsc w okolicy','Map of places nearby'))}"></div></div>${sel?`<ul class="xp-cards disc-sel">${card(sel)}</ul>`:''}<small class="xa-note">${esc(data.attribution||'')}</small>`;
-    return `${head}${fresh}${views}${data.places.length?`<ul class="xp-cards">${data.places.map(card).join('')}</ul>`:`<p class="xa-note">${esc(t('Nic tu nie znaleźliśmy — zwiększ promień albo wybierz inne rodzaje.','Nothing found — widen the radius or pick other kinds.'))}</p>`}<small class="xa-note">${esc(data.attribution||'')}</small>`;
+    return `${head}${fresh}${views}${data.places.length?`<ul class="xp-cards">${data.places.map(card).join('')}</ul>`:`<p class="xa-note">${esc(t('Nic tu nie znaleźliśmy - zwiększ promień albo wybierz inne rodzaje.','Nothing found - widen the radius or pick other kinds.'))}</p>`}<small class="xa-note">${esc(data.attribution||'')}</small>`;
   }
   // Własne miejsce z linku mapy albo współrzędnych: Google Maps (@lat,lon, ?q=lat,lon, !3d…!4d…), OpenStreetMap
   // (#map=z/lat/lon, mlat/mlon), Apple Maps (ll=), geo:lat,lon i „lat, lon”. Zwraca {lat, lon} albo null.
@@ -653,7 +653,7 @@
     [/pałac|palace|palazzo|ratusz|town hall|pomnik|monument|statue|fontann|fountain|brama|gate|łuk\b|arch\b/i,'monument'],[/plaż|beach|plaža|playa|spiaggia|zatok|\bbay\b|cove/i,'beach'],
     [/park|ogród|garden|wysp|island|otok|góra|mount|jezior|lake|wodospad|waterfall|rezerwat|forest/i,'nature'],[/punkt widokowy|viewpoint|widok|belvedere|panoram|lookout|mirador/i,'view'],
     [/ulic|street|plac\b|square|rynek|stradun|placa|piazza|deptak|promenad/i,'square']];
-  // Kategoria z rodzaju miejsca, a gdy go brak — z nazwy (katedra → kościół, mury/wieża → zamek, ulica → zabytek…).
+  // Kategoria z rodzaju miejsca, a gdy go brak - z nazwy (katedra → kościół, mury/wieża → zamek, ulica → zabytek…).
   const catOf=p=>{ if(PCAT[p.kind]) return p.kind; const n=String(p.name||''); const hit=NAME_CAT.find(([re])=>re.test(n)); return hit?hit[1]:'other'; };
   const catInfo=(k,t)=>{ const c=PCAT[k]; return c?{icon:c[0], col:c[1], label:t(c[2],c[3])}:{icon:'location-dot', col:'#5C7FA8', label:t('Inne','Other')}; };
   const DUR=[['short',t=>t('do 30 min','up to 30 min'),m=>m<=30],['mid',t=>t('30–90 min','30–90 min'),m=>m>30&&m<=90],['long',t=>t('ponad 1,5 h','over 1.5 h'),m=>m>90]];
@@ -672,7 +672,7 @@
     else list.sort((a,b)=>(a.day||'').localeCompare(b.day||'')||(a.order??0)-(b.order??0)||(b.added||0)-(a.added||0));
     return list;
   }
-  // Grupy: najpierw nieprzypisane, potem dni podróży po kolei (także puste — można do nich przypisać).
+  // Grupy: najpierw nieprzypisane, potem dni podróży po kolei (także puste - można do nich przypisać).
   function mpGroups(plan, days, list){
     const g=[{key:'none', day:'', title:null, items:list.filter(p=>!p.day)}];
     days.forEach((d,i)=>g.push({key:d.value, day:d.value, n:i+1, label:d.label, items:list.filter(p=>p.day===d.value)}));
@@ -690,7 +690,7 @@
       <span class="mp-tx"><b>${esc(p.name)}</b><small>${meta}</small></span>
       ${edit&&!selecting?`<button type="button" class="mp-more" data-mp-menu="${esc(p.id)}" aria-haspopup="dialog" aria-label="${esc(t(`Działania: ${p.name}`,`Actions: ${p.name}`))}"><i class="fa-solid fa-ellipsis-vertical" aria-hidden="true"></i></button>`:''}</li>`;
   }
-  // Moje miejsca (krok 1): wybrane miejsca bez dni — dni układa się w kroku 2 („Plan dni”). Tu: filtry, zaznaczanie
+  // Moje miejsca (krok 1): wybrane miejsca bez dni - dni układa się w kroku 2 („Plan dni”). Tu: filtry, zaznaczanie
   // do usunięcia, menu miejsca, własne miejsce (adres, link z mapy) i wycieczka jednodniowa do innego miasta.
   function collectionHtml(plan, {days=[], filter='all', f=MP_DEFAULT, sel=new Set(), selecting=false, edit=true, t=PL, save='', add=''}={}){
     const all=plan.places, none=all.filter(p=>!p.day).length, nf=mpActive(f);
@@ -729,7 +729,7 @@
       ${info?`<div class="mp-info">${info}</div>`:''}`, t, 'mp-place');
   }
   function daySheetHtml(plan, {days=[], current='', count=1, t=PL}={}){
-    return sheet(count>1?t(`Dzień dla ${placesWord(count,t)}`,`Day for ${placesWord(count,t)}`):t('Wybierz dzień','Choose a day'), `<ul class="mp-days">${days.map((d,i)=>{ const items=plan.places.filter(p=>p.day===d.value); return `<li><button type="button" class="mp-day${d.value===current?' on':''}" data-mp-day="${esc(d.value)}" ${d.value===current?'aria-current="true"':''}><b>${esc(t(`Dzień ${i+1}`,`Day ${i+1}`))}</b> <span>${esc(d.label)}</span><small>${esc(items.length?`${placesWord(items.length,t)} · ${fmtMin(sumMin(items),t)}`:t('brak miejsc','no places'))}</small></button></li>`; }).join('')}</ul>${days.length?'':`<p class="xa-note">${esc(t('Podróż nie ma jeszcze dni — ustaw daty podróży.','The trip has no days yet — set the trip dates.'))}</p>`}`, t);
+    return sheet(count>1?t(`Dzień dla ${placesWord(count,t)}`,`Day for ${placesWord(count,t)}`):t('Wybierz dzień','Choose a day'), `<ul class="mp-days">${days.map((d,i)=>{ const items=plan.places.filter(p=>p.day===d.value); return `<li><button type="button" class="mp-day${d.value===current?' on':''}" data-mp-day="${esc(d.value)}" ${d.value===current?'aria-current="true"':''}><b>${esc(t(`Dzień ${i+1}`,`Day ${i+1}`))}</b> <span>${esc(d.label)}</span><small>${esc(items.length?`${placesWord(items.length,t)} · ${fmtMin(sumMin(items),t)}`:t('brak miejsc','no places'))}</small></button></li>`; }).join('')}</ul>${days.length?'':`<p class="xa-note">${esc(t('Podróż nie ma jeszcze dni - ustaw daty podróży.','The trip has no days yet - set the trip dates.'))}</p>`}`, t);
   }
   function minSheetHtml(p, t=PL){
     return sheet(t('Czas zwiedzania','Visit time'), `<p class="mp-ssub">${esc(p.name)}</p><div class="mp-chips mp-mins">${[15,30,45,60,90,120,150,180,240,300].map(m=>`<button type="button" class="xa-kind${pmin(p)===m?' on':''}" data-mp-min="${m}" data-mp-pid="${esc(p.id)}" aria-pressed="${pmin(p)===m}">${esc(fmtMin(m,t))}</button>`).join('')}</div>`, t);
@@ -760,12 +760,12 @@
   // Przypisanie wielu miejsc naraz; zmieniony dzień ma nową kolejność, więc trasa liczy się od nowa.
   function assignMany(plan, ids, day){ for(const id of ids) assign(plan, id, day); return plan; }
 
-  /* Zwiedzanie na szerokim ekranie (od 1360 px): lewa kolumna obok Planu dni — wybrane miejsca bez dnia (jednym
+  /* Zwiedzanie na szerokim ekranie (od 1360 px): lewa kolumna obok Planu dni - wybrane miejsca bez dnia (jednym
      kliknięciem do wybranego dnia) i lista „Okolica” (atrakcje z Wikipedii, gotowy HTML z PVX.attrListHtml). */
   function wsSideHtml(plan, {day='', dayLabel='', edit=true, attr='', t=PL}={}){
     const pool=unassigned(plan||{places:[]}).filter(p=>!p.skipped);
     const mins=p=>Number(p.min)>0?`<small>${esc(Number(p.min)>=60?t(`${Math.round(p.min/6)/10} godz.`,`${Math.round(p.min/6)/10} h`):t(`${Math.round(p.min)} min`,`${Math.round(p.min)} min`))}</small>`:'';
-    const rows=pool.map(p=>`<li class="ws-row"><span class="ws-tx"><b>${esc(p.name)}</b>${mins(p)}</span>${edit&&day?`<button type="button" class="ws-add" data-ws-assign="${esc(p.id)}" aria-label="${esc(t(`Dodaj do: ${dayLabel||day} — ${p.name}`,`Add to ${dayLabel||day}: ${p.name}`))}" title="${esc(t(`Dodaj do: ${dayLabel||day}`,`Add to ${dayLabel||day}`))}"><i class="fa-solid fa-plus" aria-hidden="true"></i></button>`:''}</li>`).join('');
+    const rows=pool.map(p=>`<li class="ws-row"><span class="ws-tx"><b>${esc(p.name)}</b>${mins(p)}</span>${edit&&day?`<button type="button" class="ws-add" data-ws-assign="${esc(p.id)}" aria-label="${esc(t(`Dodaj do: ${dayLabel||day} - ${p.name}`,`Add to ${dayLabel||day}: ${p.name}`))}" title="${esc(t(`Dodaj do: ${dayLabel||day}`,`Add to ${dayLabel||day}`))}"><i class="fa-solid fa-plus" aria-hidden="true"></i></button>`:''}</li>`).join('');
     const free=`<section class="ws-sec ws-free" aria-labelledby="wsFreeH"><h5 id="wsFreeH"><i class="fa-regular fa-bookmark" aria-hidden="true"></i> ${esc(t('Wybrane bez dnia','Chosen, no day yet'))} <span class="ws-n">${pool.length}</span></h5>
       ${pool.length?`<ul class="ws-list">${rows}</ul>`:`<p class="xa-note">${esc(t('Wszystkie wybrane miejsca mają już dzień. Dodaj nowe z listy poniżej.','Every chosen place already has a day. Add more from the list below.'))}</p>`}</section>`;
     return `<aside class="xa-ws-side" aria-label="${esc(t('Miejsca do zwiedzania','Places to visit'))}">${free}<section class="ws-sec ws-attr" aria-labelledby="wsAttrH"><h5 id="wsAttrH"><i class="fa-solid fa-landmark" aria-hidden="true"></i> ${esc(t('Okolica','Nearby'))}</h5>${attr}</section></aside>`;

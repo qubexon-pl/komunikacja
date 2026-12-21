@@ -1,7 +1,7 @@
 "use strict";
 
 // City pictures: every destination flown from south-east Poland has its own landmark illustration, matched by
-// Polish, English or airport name, drawn as plain SVG (no filters/masks — those painted black on Android).
+// Polish, English or airport name, drawn as plain SVG (no filters/masks - those painted black on Android).
 const assert = require("node:assert/strict");
 const test = require("node:test");
 const fs = require("node:fs");

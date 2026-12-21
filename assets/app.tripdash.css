@@ -198,7 +198,7 @@ button.tw-tl-row:hover{background:var(--soft)}
 @media (prefers-reduced-motion: reduce){ .tw *{transition:none!important} }
 
 /* ======================= Faza 3: plan zwiedzania (Plan dni) ======================= */
-/* postęp planowania — jedna linia zamiast dwóch dużych kart kroków */
+/* postęp planowania - jedna linia zamiast dwóch dużych kart kroków */
 .ps-prog{display:flex; align-items:center; justify-content:space-between; gap:6px 12px; flex-wrap:wrap; margin:0 0 6px; font-size:.9rem; color:var(--ink)}
 .ps-progtx{display:inline-flex; align-items:center; gap:6px; font-weight:700}
 .ps-progtx > .fa-circle-check{color:var(--success,#199B70)}
@@ -252,7 +252,7 @@ button.ds-m{cursor:pointer}
 :root[data-theme="dark"] .ds-tool.ds-clear.armed{background:#3a2218; color:#FFB59A}
 :root[data-theme="dark"] .ds-tool.ds-ai{background:#3a3020; border-color:#5a4a2a}
 
-/* oś dnia — zwarta */
+/* oś dnia - zwarta */
 .tl-note{margin:0 0 6px; font-size:.8rem; color:var(--ink-soft)}
 .tl-note i{color:#B98A1E}
 .xp-tl.tl-compact li{grid-template-columns:44px 26px 1fr; gap:0 8px}
@@ -483,7 +483,7 @@ button.ds-m{cursor:pointer}
 .sp-own .cp-field{display:grid; gap:4px} .sp-own .cp-field span{font-size:.8rem; font-weight:700}
 .sp-own input{min-height:44px; padding:8px 12px; border:1.5px solid var(--line); border-radius:12px; background:var(--bg); color:var(--ink); width:100%}
 .sp-own .btn-ghost{min-height:44px; flex:0 0 auto}
-/* Telefon i tablet: wszystkie działania dnia widoczne naraz (dwa rzędy), bez przewijania paska w bok — „Wyczyść dzień”
+/* Telefon i tablet: wszystkie działania dnia widoczne naraz (dwa rzędy), bez przewijania paska w bok - „Wyczyść dzień”
    chowało się za prawą krawędzią. */
 @media (max-width:1023.98px){
   .ds-tools{display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); overflow:visible}

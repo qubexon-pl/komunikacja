@@ -2,7 +2,7 @@
 
 // Trip workspace (docs/TRIP_WORKSPACE.md): four trip tabs, compact header, one readiness calculation shared with
 // "Co dalej?", compact tasks and one primary action per stage, one flights card, tool cards, grouped "Więcej",
-// and the shared timeline. Everything is built from the trip's own facts — nothing is hardcoded.
+// and the shared timeline. Everything is built from the trip's own facts - nothing is hardcoded.
 const assert = require("node:assert/strict");
 const test = require("node:test");
 const fs = require("node:fs");
@@ -113,8 +113,8 @@ test("flights in one card with times strongest; journeys without flights and wit
   const { PVW } = load();
   const html = PVW.journeySummaryHtml({ mode: "plane", carrier: "Ryanair", out: { date: "sob., 12 cze", dep: "13:30", arr: "15:05", fromCode: "KRK", toCode: "DBV", from: "Kraków", to: "Dubrownik", step: "out", status: "scheduled" }, ret: { date: "wt., 15 cze", dep: "20:40", arr: "22:25", fromCode: "DBV", toCode: "KRK", step: "ret", status: "scheduled" } }, t);
   assert.match(html, /Loty · Ryanair/);
-  assert.match(html, /Lot tam — sob\., 12 cze/);
-  assert.match(html, /Lot powrotny — wt\., 15 cze/);
+  assert.match(html, /Lot tam - sob\., 12 cze/);
+  assert.match(html, /Lot powrotny - wt\., 15 cze/);
   assert.match(html, /<b class="tw-time">13:30<\/b>/);
   assert.match(html, /Według rozkładu/);
   assert.doesNotMatch(html, /na żywo|live/i, "no real-time claim without real-time data");

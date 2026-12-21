@@ -1,10 +1,10 @@
-# Komunikacja — Rzeszów
+# Komunikacja - Rzeszów
 
 Three-tier web application for Rzeszów public transport:
 
-1. **Frontend** — `index.html` and `assets/` provide the map, timetable search, vehicle status, train board, and settings.
-2. **Backend** — `src/server.js` serves the UI and transit data to everyone, keeps favourites on accounts, and exposes authentication, health, and GTFS APIs. Public endpoints that call outside services are rate limited per visitor.
-3. **Database** — Azure SQL stores user accounts, provider identities, hashed sessions, and the static GTFS timetable in normalized relational tables. Live vehicle positions remain transient and are refreshed from the public GTFS-Realtime feeds.
+1. **Frontend** - `index.html` and `assets/` provide the map, timetable search, vehicle status, train board, and settings.
+2. **Backend** - `src/server.js` serves the UI and transit data to everyone, keeps favourites on accounts, and exposes authentication, health, and GTFS APIs. Public endpoints that call outside services are rate limited per visitor.
+3. **Database** - Azure SQL stores user accounts, provider identities, hashed sessions, and the static GTFS timetable in normalized relational tables. Live vehicle positions remain transient and are refreshed from the public GTFS-Realtime feeds.
 
 ## Pages
 

@@ -71,7 +71,7 @@ function newTrips(before, after, entitled) {
 }
 
 // Where each new trip's entitlement comes from, in order: promotion/exempt, free trips, the subscription's trips this
-// month, paid single trips. Returns { grants: [{ tripId, source }], missing } — missing > 0 means the save is refused.
+// month, paid single trips. Returns { grants: [{ tripId, source }], missing } - missing > 0 means the save is refused.
 function allocate(ids, { pricing, exempt = false, usage }) {
   const grants = [];
   let free = Math.max(0, pricing.freeTrips - usage.free);
@@ -112,7 +112,7 @@ function createPlans({ pool, readSetting, saveSetting, adminEmails = process.env
     const hit = cache.get(key);
     if (hit && now() - hit.at < cacheMs) return hit.row;
     let row = null;
-    try { row = await readSetting(key); } catch (error) { console.warn(`plans: ${key} not readable —`, error.message); }
+    try { row = await readSetting(key); } catch (error) { console.warn(`plans: ${key} not readable -`, error.message); }
     cache.set(key, { at: now(), row });
     return row;
   }

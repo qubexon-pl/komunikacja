@@ -7,7 +7,7 @@
   'use strict';
   var EN=(function(){ try{ return (localStorage.getItem('rzbus.lang')||'').indexOf('en')===0; }catch(e){ return false; } })();
   var T=function(pl,en){ return EN?en:pl; };
-  // The Podavo group's loader — the same as Podavo Clean's (react/src/components/Loader.tsx there): messages from
+  // The Podavo group's loader - the same as Podavo Clean's (react/src/components/Loader.tsx there): messages from
   // every service, so switching between the apps looks like one app.
   var GROUP=EN?[
     'Getting your data ready… One moment.','Finding connections…','Sweeping the crumbs off the server…','Sorting out a place to stay…',

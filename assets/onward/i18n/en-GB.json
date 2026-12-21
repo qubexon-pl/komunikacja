@@ -22,7 +22,7 @@
     "feelsLike": "Feels like {temperature}°",
     "wind": "Wind {speed} km/h",
     "rain": "Rain {amount} mm",
-    "weatherDelay": "Rain expected — small delays possible."
+    "weatherDelay": "Rain expected - small delays possible."
   },
   "search": {
     "oneWay": "One way",
@@ -136,7 +136,7 @@
     "wind": "Wind"
   },
   "accessibility": {
-    "homeLogo": "ON/WARD — home",
+    "homeLogo": "ON/WARD - home",
     "languageSwitcher": "Change language",
     "searchTrip": "Search connections",
     "origin": "Trip origin",

@@ -1,4 +1,4 @@
-# ON/WARD — Extended Graphics Implementation Guide (PL / EN)
+# ON/WARD - Extended Graphics Implementation Guide (PL / EN)
 
 ## Scope
 Use these original SVG assets across the eight screenshot-matched pages. Existing application functionality, maps, live bus statuses, pricing, itinerary, weather, language choice and API responses MUST remain unchanged. These are illustrative assets, not live data.

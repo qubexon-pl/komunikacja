@@ -230,7 +230,7 @@ function createLlm({ env: realEnv = process.env, fetchSource = fetch, anthropic 
     if (p === "none") throw new Error(`${ask.name}: no model configured`);
     return p === "azure-openai" || p === "openai" ? askOpenAI(ask) : askClaude(ask);
   }
-  const label = () => ({ foundry: "Microsoft Foundry (Claude)", "azure-openai": "Azure OpenAI", openai: "OpenAI API", claude: "Claude API", none: "—" })[provider()];
+  const label = () => ({ foundry: "Microsoft Foundry (Claude)", "azure-openai": "Azure OpenAI", openai: "OpenAI API", claude: "Claude API", none: "-" })[provider()];
   return { askJson, runAgent, provider, model, enabled: () => provider() !== "none", label };
 }
 const refusal = (name) => Object.assign(new Error(`${name}: refusal`), { refusal: true });

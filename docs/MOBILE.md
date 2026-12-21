@@ -9,7 +9,7 @@ and inside native Android/iOS apps built with Capacitor. All three call the same
  Browser / PWA ──┐                 ┌── Azure SQL (Entra ID, Managed Identity)
  Android app  ───┼──► FastAPI (api/) ┤
  iOS app      ───┘   public, HTTPS   ├── ADLS Gen2 "trip-photos" (private, Managed Identity)
-                                     └──► Node server (src/) on 127.0.0.1 — endpoints not yet moved to FastAPI
+                                     └──► Node server (src/) on 127.0.0.1 - endpoints not yet moved to FastAPI
 ```
 
 **FastAPI (`api/`)** is the public entry point. It serves directly:
@@ -76,7 +76,7 @@ Android back button (closes a dialog or menu, then goes back, then exits), statu
 
 1. **Database** – create the photo table (adds `dbo.TripPhoto`, changes nothing else): `npm run db:migrate`.
    Then, as an Entra admin of the database, run `database/fastapi-permissions.sql` for the identity that runs FastAPI
-   (only the table rights FastAPI uses — no roles, no DDL).
+   (only the table rights FastAPI uses - no roles, no DDL).
 2. **Photo storage** – the deployed Node server answers `/api/photos` itself (`src/photos.js`); without
    `ADLS_ACCOUNT_URL` in Azure the cloud copy is off (503, photos stay on the phone). `/api/health` shows `"photos": "adls"`
    once it is on. a StorageV2 account with *hierarchical namespace* enabled, a private file system
@@ -105,12 +105,12 @@ npm run test:all                                         # Node tests + FastAPI 
 ```
 
 Simplest locally: `npm run dev:all` starts both (Node on :3000, FastAPI on :8000). Keep opening
-http://localhost:3000 — Node passes `/api/trips/*` (trip sharing, locations) on to FastAPI
+http://localhost:3000 - Node passes `/api/trips/*` (trip sharing, locations) on to FastAPI
 (`API_UPSTREAM`, default `http://127.0.0.1:8000`). With only `npm start`, the trip page says that
 sharing needs FastAPI.
 
 Production start command for FastAPI: `uvicorn app.main:app --host 0.0.0.0 --port 8000 --proxy-headers --workers 2`
-(working directory `api/`, ODBC Driver 18 installed — included in the App Service Python images).
+(working directory `api/`, ODBC Driver 18 installed - included in the App Service Python images).
 
 ## Building the apps
 
@@ -130,7 +130,7 @@ npm run ios:open          # Xcode on a Mac
   Capabilities*, replace the Google URL scheme in `Info.plist`, raise the version, *Product → Archive*, upload with
   Organizer. App Store Connect needs the privacy details (location, photos, contact info, identifiers) and a demo
   account for review.
-- Debug against a local backend: the app must reach the API over the network — use the computer's LAN address or a
+- Debug against a local backend: the app must reach the API over the network - use the computer's LAN address or a
   dev tunnel with HTTPS for `ONWARD_API_BASE` (Android emulator: `http://10.0.2.2:8000` works only in debug builds
   with cleartext allowed).
 

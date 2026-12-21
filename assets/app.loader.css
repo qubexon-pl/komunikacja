@@ -1,5 +1,5 @@
 /* Full-screen loader between Podavo apps (assets/app.loader.js). Painted scene on top, mark, title, rotating message,
-   indeterminate bar — the Podavo Clean loader's layout in podavo.voyage colours. */
+   indeterminate bar - the Podavo Clean loader's layout in podavo.voyage colours. */
 html.pv-sso .login-layout{visibility:hidden}
 .pvl{position:fixed; inset:0; z-index:2147483000; display:flex; flex-direction:column; background:#FBF6EC; color:#172B49;
   font-family:Archivo,system-ui,-apple-system,"Segoe UI",sans-serif; animation:pvl-in .25s ease-out}
@@ -54,7 +54,7 @@ html.pv-sso .login-layout{visibility:hidden}
 html.pv-embedded #installBtn, html.pv-embedded .install-item, html.pv-embedded #groupBtn{display:none !important}
 
 /* Inside Podavo's frame (app.embed.js): until the first page is ready (/sso and the first data load) Voyage shows an empty
-   screen in Podavo's background colour — Podavo's own loader covers the frame, so there is never a second loader. */
+   screen in Podavo's background colour - Podavo's own loader covers the frame, so there is never a second loader. */
 html.pv-embedded.pv-booting, html.pv-embedded.pv-booting body{background:#f3f6fa !important}
 html.pv-embedded.pv-booting body{visibility:hidden}
 html.pv-embedded.pv-booting .pvl{display:none !important}

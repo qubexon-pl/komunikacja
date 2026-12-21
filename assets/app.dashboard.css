@@ -1,4 +1,4 @@
-/* Pulpit podróży (app.dashboard.js). Kolory według rodzaju funkcji — te same tokeny w całym Podavo.voyage. */
+/* Pulpit podróży (app.dashboard.js). Kolory według rodzaju funkcji - te same tokeny w całym Podavo.voyage. */
 :root{
   --pv-navy:#173B65; --pv-gold:#F4C75E;
   --pv-explore-bg:#FFF5DE; --pv-stay-bg:#EAF2FA; --pv-nav-bg:#EAF3EB; --pv-budget-bg:#F4EFE8; --pv-memories-bg:#F1EDF8; --pv-alert-bg:#FCEDE5;
@@ -125,7 +125,7 @@
 .lp-saved{display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:10px; margin-top:10px; padding:10px 12px; border-radius:14px; background:color-mix(in srgb,#2E9E5B 8%,var(--bg-alt)); border:1px solid color-mix(in srgb,#2E9E5B 30%,var(--line))}
 .lp-saved div{display:grid} .lp-saved small{color:var(--ink-soft); font-size:.78rem}
 @media (max-width:420px){ .lp-opt{grid-template-columns:34px minmax(0,1fr)} .lp-go{display:none} .lp-saved{grid-template-columns:auto minmax(0,1fr)} .lp-saved .btn-ghost{grid-column:1/-1; justify-self:start} }
-/* Plan zwiedzania — wyróżniona karta */
+/* Plan zwiedzania - wyróżniona karta */
 .dash-explore{position:relative; display:grid; grid-template-columns:110px 1fr; gap:12px; align-items:center; padding:16px; border-radius:20px; background:linear-gradient(135deg,var(--pv-explore-bg),color-mix(in srgb,var(--pv-gold) 14%,var(--pv-explore-bg))); border:1px solid color-mix(in srgb,var(--pv-gold) 35%,transparent); color:var(--ink)}
 .dash-explore-ill{width:110px; height:auto}
 .dash-explore h4{margin:0; font-size:1.2rem; color:var(--pv-accent)}

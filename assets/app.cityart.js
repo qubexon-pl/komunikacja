@@ -1,6 +1,6 @@
 /* City pictures for podavo.voyage: one hand-composed flat illustration per destination, with the landmark that the
    city is known for (Rzym → Koloseum, Barcelona → Sagrada Família, Paryż → wieża Eiffla …), in Podavo colours.
-   Drawn here as plain SVG (no filters, no masks — those painted black on Android), built once per city and kept
+   Drawn here as plain SVG (no filters, no masks - those painted black on Android), built once per city and kept
    in memory. PVCA.url(name) → data: URL or '' when the city is not in the catalogue (then the old scene is used).
    Scene: viewBox 800×300, everything important within x 130–670 so it survives a phone crop. Local drawing
    coordinates: ground at y=0, up is negative, x=0 is the centre of the picture. */

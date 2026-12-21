@@ -60,7 +60,7 @@ test("discovery answers from the catalogue when it is fresh, asks the provider o
   const nearby = async () => { asked += 1; return { places: [] }; };
   const d = createDiscoverPlaces({ catalog, nearby });
   const r1 = await d.discover({ lat: 42.64, lon: 18.11, cats: ["history"] });
-  assert.equal(asked, 0, "fresh catalogue — no provider call");
+  assert.equal(asked, 0, "fresh catalogue - no provider call");
   assert.equal(r1.places.length, 9);
   await d.discover({ lat: 42.64, lon: 18.11, cats: ["history"], refresh: true });
   assert.equal(asked, 1, "refresh asks the provider");

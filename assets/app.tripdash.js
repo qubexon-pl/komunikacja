@@ -1,5 +1,5 @@
-/* Przestrzeń podróży (docs/TRIP_WORKSPACE.md): zapisana podróż jako cztery zakładki — Przegląd, Podróż, Zwiedzanie,
-   Więcej — pod zwartym nagłówkiem celu. Ten moduł nie zna DOM ani serwera: składa HTML z gotowych faktów, które
+/* Przestrzeń podróży (docs/TRIP_WORKSPACE.md): zapisana podróż jako cztery zakładki - Przegląd, Podróż, Zwiedzanie,
+   Więcej - pod zwartym nagłówkiem celu. Ten moduł nie zna DOM ani serwera: składa HTML z gotowych faktów, które
    app.js liczy z wybranej podróży (nic tu nie jest wpisane na sztywno ani zmyślone). Teksty przez t(pl, en), jak
    w całej aplikacji. Wspólne klocki: nagłówek (pełny i przyklejony), zakładki, gotowość, zadania, główna akcja,
    podsumowanie lotów, karta zwiedzania, kafelki narzędzi, grupy „Więcej” i oś czasu (ta sama w przebiegu podróży
@@ -18,7 +18,7 @@
   // ---------- daty ----------
   // „12–15 czerwca 2027”, „28 czerwca – 3 lipca 2027”, „30 grudnia 2026 – 2 stycznia 2027”; en: „12–15 June 2027”.
   function dateRange(day, back, lang='pl'){
-    // Brak albo zła data: „Termin do ustalenia” (nigdy „Invalid Date”); zły dzień powrotu — sam dzień wyjazdu.
+    // Brak albo zła data: „Termin do ustalenia” (nigdy „Invalid Date”); zły dzień powrotu - sam dzień wyjazdu.
     const ok=x=>{ const m=/^(\d{4}-\d{2}-\d{2})/.exec(String(x??'')); const v=m?Date.parse(m[1]+'T12:00:00Z'):NaN; return Number.isFinite(v)&&new Date(v).toISOString().slice(0,10)===m[1]?m[1]:''; };
     day=ok(day); back=ok(back);
     if(!day) return lang==='en'?'Date to be set':'Termin do ustalenia';
@@ -62,7 +62,7 @@
   function menuHtml(items, t=PL){
     return `<div class="tw-menu" role="menu" aria-label="${esc(t('Opcje podróży','Trip options'))}">${items.map(x=>`<button type="button" role="menuitem" class="${x.danger?'danger':''}" ${x.attrs}>${ic(x.icon)} ${esc(x.label)}</button>`).join('')}</div>`;
   }
-  // Przyklejony zwarty nagłówek (po przewinięciu obrazu) i zakładki podróży — jeden pasek, żeby nic na siebie nie wchodziło.
+  // Przyklejony zwarty nagłówek (po przewinięciu obrazu) i zakładki podróży - jeden pasek, żeby nic na siebie nie wchodziło.
   // primary: the overview's main action, shown on the same row as the tabs from 768 px (the phone keeps it in the page).
   function stickyHtml({title, sub='', back, tab='overview', primary=null}, t=PL){
     return `<div class="tw-sticky" data-tw-sticky>
@@ -91,7 +91,7 @@
   }
 
   // ---------- zadania „Co dalej?” ----------
-  // actions: z PVD.nextActions (z faktów, bez AI). Zwarta lista; cały wiersz jest przyciskiem. Bez zadań — potwierdzenie.
+  // actions: z PVD.nextActions (z faktów, bez AI). Zwarta lista; cały wiersz jest przyciskiem. Bez zadań - potwierdzenie.
   function tasksHtml(actions, {done=false, during=false}={}, t=PL){
     if(!actions.length) return done?`<section class="tw-card tw-done" role="status">${ic('circle-check')}<span><b>${esc(t('Twoja podróż jest gotowa!','Your trip is ready!'))}</b><small>${esc(t('Wszystko, co potrzebne, jest zaplanowane.','Everything you need is planned.'))}</small></span></section>`:'';
     const urgent=new Set(['leave','xfer','stay','hotel','checkout','return']);
@@ -102,8 +102,8 @@
 
   // ---------- główna akcja ----------
   /* Jedna wyróżniona akcja na ekranie, zależna od etapu i postępu:
-     przed wyjazdem — Dokończ przygotowania / Zobacz plan podróży; w podróży — Rozpocznij / Kontynuuj zwiedzanie /
-     Kontynuuj podróż; po powrocie — Stwórz fotoksiążkę. */
+     przed wyjazdem - Dokończ przygotowania / Zobacz plan podróży; w podróży - Rozpocznij / Kontynuuj zwiedzanie /
+     Kontynuuj podróż; po powrocie - Stwórz fotoksiążkę. */
   function primaryAction({state='PLANNING', tasks=[], explore={}, shared=false, locked=false}, t=PL){
     if(locked || state==='COMPLETED') return {id:'book', icon:'book-open', label:t('Stwórz fotoksiążkę','Make a photo book'), attrs:'data-tw-photobook'};
     if(shared) return {id:'journey', icon:'route', label:t('Zobacz plan podróży','See the travel plan'), attrs:'data-dash-tab="journey"'};
@@ -122,7 +122,7 @@
   // ---------- podsumowanie podróży (loty albo dojazd) ----------
   /* Jedna zwarta karta na oba kierunki: godziny są najmocniejsze, kody i miasta czytelne. Stan danych tylko z faktów:
      „Według rozkładu” (rozkład przewoźnika), nigdy „na żywo”, bo tu nie ma danych w czasie rzeczywistym.
-     j: {mode:'plane'|'train'|'bus'|'car', carrier, out, ret} — out/ret: {date, dep, arr, fromCode, toCode, from, to, step, status} */
+     j: {mode:'plane'|'train'|'bus'|'car', carrier, out, ret} - out/ret: {date, dep, arr, fromCode, toCode, from, to, step, status} */
   function journeySummaryHtml(j, t=PL){
     if(!j || (!j.out && !j.ret)) return `<section class="tw-card tw-jsum empty"><h4 class="tw-h">${esc(t('Podróż','Journey'))}</h4><p class="tw-muted">${esc(t('Nie ma jeszcze zapisanego dojazdu. Uzupełnij go w planerze.','No journey saved yet. Add it in the planner.'))}</p><button type="button" class="btn-ghost" data-tp-plan>${ic('pen')} ${esc(t('Edytuj w planerze','Edit in the planner'))}</button></section>`;
     const plane=j.mode==='plane', mic=plane?'plane':j.mode==='train'?'train':j.mode==='bus'?'bus':'car-side';
@@ -130,8 +130,8 @@
     const row=(x,back)=>{ if(!x) return '';
       const lbl=plane?(back?t('Lot powrotny','Return flight'):t('Lot tam','Outbound flight')):(back?t('Powrót','Return'):t('Tam','Outbound'));
       const tag=x.step?'button':'div';
-      return `<${tag} class="tw-leg"${x.step?` type="button" data-tp-step="${esc(x.step)}" aria-haspopup="dialog"`:''}><small class="tw-leg-l">${esc(lbl)}${x.date?` — ${esc(x.date)}`:''}</small>
-        <span class="tw-leg-r"><b class="tw-time">${esc(x.dep||'—')}</b><span class="tw-code" title="${esc(x.from||'')}">${esc(x.fromCode||x.from||'')}</span><span class="tw-arrow" aria-hidden="true">${ic(mic)}</span><span class="tw-code" title="${esc(x.to||'')}">${esc(x.toCode||x.to||'')}</span><b class="tw-time">${esc(x.arr||'—')}</b></span>
+      return `<${tag} class="tw-leg"${x.step?` type="button" data-tp-step="${esc(x.step)}" aria-haspopup="dialog"`:''}><small class="tw-leg-l">${esc(lbl)}${x.date?` - ${esc(x.date)}`:''}</small>
+        <span class="tw-leg-r"><b class="tw-time">${esc(x.dep||'-')}</b><span class="tw-code" title="${esc(x.from||'')}">${esc(x.fromCode||x.from||'')}</span><span class="tw-arrow" aria-hidden="true">${ic(mic)}</span><span class="tw-code" title="${esc(x.to||'')}">${esc(x.toCode||x.to||'')}</span><b class="tw-time">${x.arrDate?`<small class="tw-date">${esc(x.arrDate)}</small> `:''}${esc(x.arr||'-')}</b></span>
         ${plane&&(x.from||x.to)?`<small class="tw-cities">${esc(x.from||'')} → ${esc(x.to||'')}</small>`:''}</${tag}>`; };
     const st=[j.out,j.ret].filter(Boolean).every(x=>x.status==='scheduled')?t('Według rozkładu','Scheduled'):[j.out,j.ret].some(x=>x&&x.status==='missing')?t('Brak części danych','Some details missing'):t('Szacunek','Estimate');
     return `<section class="tw-card tw-jsum" aria-label="${esc(head)}"><h4 class="tw-h">${ic(mic,'tw-hi')} ${esc(head)}${j.carrier?` · ${esc(j.carrier)}`:''}</h4>
@@ -156,7 +156,7 @@
   function toolsHtml(cards, t=PL){ return cards.length?`<section class="tw-tools" aria-label="${esc(t('Narzędzia podróży','Travel tools'))}"><h4 class="tw-h">${esc(t('Narzędzia podróży','Travel tools'))}</h4><div class="tw-tool-grid">${cards.map(toolCardHtml).join('')}</div></section>`:''; }
 
   // ---------- Więcej ----------
-  // groups: [{title, rows:[{icon, title, sub, attrs, danger}]}] — usuwanie podróży tylko w „Ustawieniach podróży”.
+  // groups: [{title, rows:[{icon, title, sub, attrs, danger}]}] - usuwanie podróży tylko w „Ustawieniach podróży”.
   function moreHtml(groups, t=PL){
     return groups.filter(g=>g.rows.length).map(g=>`<section class="tw-card tw-group${g.danger?' danger':''}" aria-label="${esc(g.title)}"><h4 class="tw-h">${esc(g.title)}</h4><ul>${g.rows.map(r=>`<li><button type="button" class="tw-row${r.danger?' danger':''}" ${r.attrs}><span class="tw-ti tone-${esc(r.tone||'plain')}">${ic(r.icon)}</span><span class="tw-rtx"><b>${esc(r.title)}</b>${r.sub?`<small>${esc(r.sub)}</small>`:''}</span>${ic('chevron-right','tw-chev')}</button></li>`).join('')}</ul></section>`).join('');
   }
@@ -168,7 +168,7 @@
   const ST_IC={planned:'clock', scheduled:'clock', estimated:'wave-square', missing:'circle-exclamation', optional:'circle-minus', confirmed:'circle-check', done:'circle-check'};
   function timelineItemHtml(x){
     const tag=x.attrs?'button':'div';
-    // x.quick: szybka akcja obok wiersza (np. „Zmień lot”) — osobny przycisk, nie w środku wiersza-przycisku.
+    // x.quick: szybka akcja obok wiersza (np. „Zmień lot”) - osobny przycisk, nie w środku wiersza-przycisku.
     const quick=x.quick?`<button type="button" class="tw-tl-quick" ${x.quick.attrs}>${ic(x.quick.icon||'pen')} <span>${esc(x.quick.label)}</span></button>`:'';
     return `<li class="tw-ti-item${x.soft?' soft':''}${x.status==='missing'?' gap':''}${quick?' has-quick':''}"><${tag} class="tw-tl-row"${x.attrs?` type="button" ${x.attrs}`:''}><span class="tw-tl-time">${esc(x.time||'')}</span><span class="tw-tl-mark tone-${esc(x.tone||'stay')}">${ic(x.icon||'circle')}</span><span class="tw-tl-tx"><b>${esc(x.title)}</b>${x.place?`<small>${esc(x.place)}</small>`:''}${x.statusText?`<span class="tw-st st-${esc(x.status||'planned')}">${ic(ST_IC[x.status]||'clock')} ${esc(x.statusText)}</span>`:''}</span>${x.attrs?ic('chevron-right','tw-chev'):''}</${tag}>${quick}</li>`;
   }

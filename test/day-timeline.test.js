@@ -2,7 +2,7 @@
 
 // Local exploring stages 3–4: the day timeline (segments with mode, times, verification; ferries never on foot;
 // breaks, bookings, the way back), the split layout, and sightseeing mode (current/next, visited, skip, +15 min,
-// breaks, rest of the day from now) — with what the server keeps.
+// breaks, rest of the day from now) - with what the server keeps.
 const assert = require("node:assert/strict");
 const test = require("node:test");
 const fs = require("node:fs");
