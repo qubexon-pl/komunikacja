@@ -699,3 +699,26 @@ body.xa-map-full .xa-fab{display:none}
 .xa-aibusy{display:flex; align-items:center; gap:8px; margin:8px 0; color:var(--ink-soft); font-weight:600}
 .xa-aimodal .ag-form{margin-top:4px}
 #tripPage:has(.run.act) .xa-fab{display:none}
+
+/* Szybkie akcje przy etapach na osi „Podróż” (Zmień lot / nocleg / transfer / dojazd) */
+.tw-ti-item.has-quick{display:flex; align-items:center; gap:8px}
+.tw-ti-item.has-quick > .tw-tl-row{flex:1 1 auto; min-width:0}
+.tw-tl-quick{flex:none; display:inline-flex; align-items:center; gap:6px; min-height:36px; padding:0 12px; border:1px solid var(--line); border-radius:999px; background:var(--tw-tabs-bg,#fff); color:var(--navy); font-size:.8rem; font-weight:700; cursor:pointer}
+.tw-tl-quick:hover{background:var(--soft,#EEF3F9)}
+.tw-tl-quick:focus-visible{outline:2px solid var(--navy); outline-offset:2px}
+@media (max-width:479.98px){ .tw-tl-quick{padding:0 10px; font-size:.74rem; gap:4px; min-height:34px} }
+
+/* Okno „Zmień lot” */
+.qf .fl-fresh{display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between; margin-bottom:12px; font-size:.86rem; color:var(--ink-soft)}
+.qf-board{margin-bottom:14px} .qf-board h5{display:flex; align-items:center; gap:8px; margin:0 0 8px; font-size:.95rem; font-weight:800} .qf-board h5 small{color:var(--ink-soft); font-weight:600}
+.qf-list{list-style:none; margin:0; padding:0; display:grid; gap:6px}
+.qf-pick{width:100%; display:flex; align-items:center; gap:12px; padding:10px 12px; border:1px solid var(--line); border-radius:12px; background:#fff; text-align:left; cursor:pointer; color:inherit}
+.qf-row.on .qf-pick{border-color:var(--navy); box-shadow:0 0 0 2px rgba(23,59,112,.18); background:#F3F7FD}
+.qf-time{flex:1 1 auto; min-width:0; display:grid; gap:2px} .qf-time small,.qf-price small{color:var(--ink-soft); font-size:.76rem}
+.qf-price{display:grid; gap:2px; text-align:right}
+.qf-now{flex:none; font-size:.72rem; font-weight:700; padding:2px 8px; border-radius:999px; background:#EEF3F9; color:var(--navy)}
+.qf-foot{position:sticky; bottom:0; display:flex; flex-wrap:wrap; gap:10px; align-items:center; justify-content:space-between; padding:12px 0 4px; background:var(--tp-sheet-bg,#fff); border-top:1px solid var(--line)}
+.qf-foot .btn-grad{min-height:44px}
+.hotel-now{display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between; margin-bottom:12px; padding:10px 12px; border-radius:12px; background:#EEF5FF}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) .qf-pick{background:var(--bg)} :root:not([data-theme="light"]) .qf-row.on .qf-pick{background:#16304F} :root:not([data-theme="light"]) .hotel-now{background:#16304F} }
+:root[data-theme="dark"] .qf-pick{background:var(--bg)} :root[data-theme="dark"] .qf-row.on .qf-pick{background:#16304F} :root[data-theme="dark"] .hotel-now{background:#16304F}
