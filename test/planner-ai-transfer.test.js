@@ -30,7 +30,7 @@ test("the step shows the AI plan, every place that reads the chosen ride underst
   assert.match(app, /fetch\('\/api\/ai\/transfer',\{method:'POST'[\s\S]{0,200}airport:\{code:f\.to/);
   assert.equal((app.match(/airportOptions\(P,f\)\?\.options\?\.find\(x=>x\.id===P\.xferPick\)/g) || []).length, 1, "only pickedXferOpt resolves the id");
   assert.match(app, /if\(P\.xferPick==='ai'\) return aiXferOpt\(P\.xferAiOpt\);/);
-  assert.match(app, /xfer:xfer&&opt\?\.ai\?\{\.\.\.xfer, ai:true, toHotel:false\}:xfer,/);
+  assert.match(app, /xfer:xfer\?\{\.\.\.xfer, \.\.\.\(opt\?\.ai\?\{ai:true\}:\{\}\), toHotel:X\.kind==='hotel'/);
   assert.match(app, /\.\.\.\(opt\?\.ai&&P\.xferAiOpt\?\{xferAi:\{title:P\.xferAiOpt\.title/);
   assert.match(app, /if\(P\.xferPick==='ai'\)\{ const A=FAV\.items\.find\(x=>x\.tid===R\.tid\)\?\.trip\?\.xferAi;/);
   assert.match(app, /data-pxai-pick="\$\{i\}"/);
