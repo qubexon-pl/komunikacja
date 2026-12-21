@@ -61,7 +61,7 @@
     <div class="nav-links">
       <span class="nav-sep" aria-hidden="true"></span>
       <a class="nav-fav nav-trips" id="myTripsLink" href="/my-trips" title="Moje podróże"><i class="oi oi-suitcase" aria-hidden="true"></i> <span>Podróże</span><b class="nav-count" id="myTripsCount" hidden></b></a>
-      <a class="nav-fav" id="favLink" href="/favourites"><i class="oi oi-star" aria-hidden="true"></i> <span>Ulubione</span><b class="nav-count" id="favCount" hidden></b></a>
+      <a class="nav-fav" id="favLink" href="/favourites" title="Alerty i ulubione"><i class="oi oi-bell" aria-hidden="true"></i> <span>Alerty</span><b class="nav-count" id="favCount" hidden></b></a>
       <button class="nav-link-btn tour-btn" id="tourHelp" type="button" data-tour="help" title="Przewodnik po aplikacji" aria-label="Przewodnik po aplikacji"><i class="fa-regular fa-circle-question" aria-hidden="true"></i></button>
       <div class="lang-switch" role="group" aria-label="Zmień język"><button type="button" data-lang="pl" lang="pl" aria-pressed="true">PL</button><button type="button" data-lang="en" lang="en" aria-pressed="false">EN</button></div>
       <button class="nav-link-btn" id="alertsBtn" type="button"><i class="oi oi-bell" aria-hidden="true"></i> <span class="txt">Komunikaty</span> <span class="badge-num" id="alertsCount" hidden>0</span></button>
@@ -82,6 +82,7 @@
           <li class="group-item" hidden><span class="dropdown-item app-switch-row is-current" aria-current="true"><span class="app-switch-ico voyage"><i class="fa-solid fa-map-location-dot" aria-hidden="true"></i></span><span class="app-switch-txt"><b>podavo.voyage</b><small>Tu jesteś</small></span></span></li>
           <li class="group-item" hidden><a class="dropdown-item app-switch-row" id="cleanBtn" href="/api/auth/sso/clean?dalej=%2Fclean"><span class="app-switch-ico clean"><i class="fa-solid fa-broom" aria-hidden="true"></i></span><span class="app-switch-txt"><b>podavo.clean</b><small>Przejdź - bez ponownego logowania</small></span></a></li>
           <li class="group-item" hidden><a class="dropdown-item" id="groupBtn" href="/api/auth/sso/clean"><i class="fa-solid fa-table-cells-large ico" aria-hidden="true"></i> Wszystkie aplikacje Podavo</a></li>
+          <li class="account-only"><a class="dropdown-item" id="myPhotosLink" href="/my-trips#photos"><i class="fa-regular fa-images ico" aria-hidden="true"></i> Moje zdjęcia</a></li>
           <li><button class="dropdown-item" id="aboutBtn" type="button" data-bs-toggle="modal" data-bs-target="#aboutModal"><i class="fa-solid fa-circle-info ico" aria-hidden="true"></i> O aplikacji</button></li>
           <li><button class="dropdown-item" id="tourBtn" type="button"><i class="fa-regular fa-compass ico" aria-hidden="true"></i> Przewodnik po aplikacji</button></li>
           <li><button class="dropdown-item" id="themeBtn" type="button" title="Motyw">Motyw</button></li>
@@ -594,7 +595,7 @@
   <a data-go="podroz" data-sub="" href="/plan"><i class="oi oi-plane" aria-hidden="true"></i><span>Planuj</span></a>
   <a data-go="podroz" data-sub="kierunki" href="/destinations"><i class="oi oi-pin" aria-hidden="true"></i><span>Kierunki</span></a>
   <a data-proxy="myTripsLink" href="/my-trips"><i class="oi oi-suitcase" aria-hidden="true"></i><span>Podróże</span><b class="bn-count" data-count-of="myTripsCount" hidden></b></a>
-  <a data-proxy="favLink" href="/favourites"><i class="oi oi-star" aria-hidden="true"></i><span>Ulubione</span><b class="bn-count" data-count-of="favCount" hidden></b></a>
+  <a data-proxy="favLink" href="/favourites" title="Alerty i ulubione"><i class="oi oi-bell" aria-hidden="true"></i><span>Alerty</span><b class="bn-count" data-count-of="favCount" hidden></b></a>
   <a data-go="ztm" data-sub="" data-transit href="/buses"><i class="oi oi-bus" aria-hidden="true"></i><span>Komunikacja</span></a>
   <button class="side-toggle" id="sideToggle" type="button" aria-expanded="true" aria-controls="sideNav"><i class="fa-solid fa-angles-left" aria-hidden="true"></i><span>Zwiń menu</span></button>
 </nav>

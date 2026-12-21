@@ -56,7 +56,9 @@ test("card, row and menu: whole card opens the dashboard, controls are separate,
   assert.match(card, /class="mt-card nearest"/);
   assert.match(card, /data-mt-open="k1"/);
   assert.match(card, /Brakuje: transfer z lotniska/);
-  assert.match(card, /2 plany zwiedzania · 11 zapisanych miejsc · 2 zaplanowane dni/);
+  assert.match(card, /<p class="mt-transport">KRK → DBV · 06:10 · 3 osoby<\/p>/, "one structure: flight and people");
+  assert.match(card, /<span class="mt-of">4 z 5 gotowe<\/span>/);
+  assert.doesNotMatch(card, /mt-action|mt-explore/, "no extra buttons on single cards (reference layout)");
   assert.match(card, /za 4 dni/);
   assert.doesNotMatch(card, /Setaliste|ul\.|pogoda/i, "no addresses or weather on the card");
   const menu = PVT.cardHtml(vmx, { menu: true, t });
@@ -86,8 +88,8 @@ test("archive: a finished or archived trip offers only photos and delete (and re
 
 test("price alerts: each alert has a Kup bilet link to the airline for its route and days", () => {
   const app = read("assets/app.js");
-  assert.match(app, /\$\{alertBuyHtml\(a\)\}<\/div>`;/);
-  assert.match(app, /function alertBuyHtml\(a\)\{[\s\S]*?alertTicketUrl\(a,x\)/);
+  assert.match(app, /<div class="al-actions">\$\{alertBuyHtml\(a, F\.status==='reached'\)\}/, "Kup bilet is the filled button once the limit is met");
+  assert.match(app, /function alertBuyHtml\(a, primary=false\)\{[\s\S]*?alertTicketUrl\(a,x\)/);
 });
 
 test("the app: three views remembered, one summary request, shared artwork cache, confirmation before delete", () => {

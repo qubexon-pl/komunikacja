@@ -353,3 +353,111 @@ html body:not(.pv-trip-dash)[data-banner] > .hero.hero, html body:not(.pv-trip-d
 body.explore-mode #explore{align-items:stretch !important}
 #explore .rf-filter .explore-search{box-sizing:border-box; min-width:0}
 #explore .rf-filter > *{min-width:0} #explore .rf-filter select{width:100%; min-width:0; box-sizing:border-box}
+
+/* ================================================================
+   Podróże (wzór pages/Podroze) i Alerty i ulubione (pages/Alerty): bez białej karty-opakowania i bez nagłówka
+   „01 …” (tytuł jest w nagłówku strony); widok i „Nowa podróż” w jednym rzędzie, „Nadchodzące · N podróże”,
+   karty w dwóch kolumnach. Moje zdjęcia mają własną stronę (z menu profilu), więc nie ma ich pod listą podróży.
+   ================================================================ */
+body.mytrips-mode main.shell > .mytrips-part, body.fav-mode main.shell > .fav-part{padding:0 !important; background:transparent !important; box-shadow:none !important; border-radius:0 !important}
+body.mytrips-mode main.shell > .sec-head, body.fav-mode main.shell > .sec-head{display:none !important}
+body.mytrips-mode #myphotos-sec, body.mytrips-mode #myPhotosPage{display:none !important}
+body.mytrips-mode main.shell, body.fav-mode main.shell{margin-top:20px !important}
+#myTripsPage .mt-views{display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:0 0 20px}
+#myTripsPage .mt-views .fav-filter{min-height:44px; padding:0 18px; border:1px solid var(--rf-line); border-radius:99px; background:var(--rf-card); color:var(--rf-ink); font-weight:600}
+#myTripsPage .mt-views .fav-filter i{display:none}
+#myTripsPage .mt-views .fav-filter.on{background:var(--rf-soft); border-color:var(--rf-blue); color:var(--rf-navy)}
+#myTripsPage .mt-new{margin-left:auto; min-height:46px; padding:0 20px; border-radius:13px}
+.mt-hrow{display:flex; align-items:baseline; justify-content:space-between; gap:8px; margin:0 0 14px}
+.mt-hrow .mt-h{margin:0; font-size:1.3rem; font-weight:800; color:var(--rf-ink)}
+.mt-n{color:var(--rf-muted); font-weight:600}
+#myTripsPage .mt-grid{display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,420px),1fr)); gap:16px; justify-content:stretch}
+#myTripsPage .mt-card{max-width:none; width:auto; margin:0; border:1px solid var(--rf-line); border-radius:var(--rf-r); background:var(--rf-card); box-shadow:none; overflow:hidden}
+#myTripsPage .mt-card.nearest{border-color:var(--rf-line); box-shadow:none}
+#myTripsPage .mt-art{height:150px}
+#myTripsPage .mt-art img{width:100%; height:100%; object-fit:cover}
+#myTripsPage .mt-count{left:16px; bottom:12px; top:auto; background:var(--rf-gold); color:#14284a; border-radius:99px; padding:4px 12px; font-weight:700}
+#myTripsPage .mt-body{padding:16px 20px 18px; background:var(--rf-card)}
+#myTripsPage .mt-head h3{font-size:1.2rem; font-weight:700; color:var(--rf-ink); margin:0}
+#myTripsPage .mt-dest{margin:4px 0 8px; color:var(--rf-muted)}
+#myTripsPage .mt-dest i{display:none}
+#myTripsPage .mt-when{margin:0; font-weight:600; color:var(--rf-ink)}
+#myTripsPage .mt-transport{margin:2px 0 0; color:var(--rf-muted)}
+#myTripsPage .mt-foot{display:flex; align-items:center; justify-content:space-between; gap:10px; margin-top:14px}
+#myTripsPage .mt-ready{border:0; border-radius:99px; padding:3px 11px; font-size:.82rem; font-weight:600; background:var(--rf-soft); color:var(--rf-navy)}
+#myTripsPage .mt-ready.st-missing{background:var(--rf-warn-bg); color:var(--rf-warn-ink)}
+#myTripsPage .mt-ready.st-estimated{background:var(--rf-est-bg); color:var(--rf-est-ink)}
+#myTripsPage .mt-ready.ok{background:var(--rf-ok-bg); color:var(--rf-ok-ink)}
+.mt-of{color:var(--rf-muted); font-weight:500}
+#myTripsPage .mt-archive details{background:var(--rf-card); border:1px solid var(--rf-line); border-radius:var(--rf-r); padding:16px 22px}
+#myTripsPage .mt-archive summary{font-size:1.15rem; font-weight:700; color:var(--rf-ink); cursor:pointer}
+#myTripsPage .mt-archive details[open] .mt-grid{margin-top:16px}
+#myTripsPage :focus-visible{outline:3px solid var(--rf-gold); outline-offset:2px}
+
+/* Alerty i ulubione (wzór pages/Alerty) */
+body.fav-mode #favFilters{display:flex; flex-wrap:wrap; gap:8px; margin:0 0 20px}
+body.fav-mode #favFilters .fav-filter{min-height:44px; padding:0 18px; border:1px solid var(--rf-line); border-radius:99px; background:var(--rf-card); color:var(--rf-ink); font-weight:600}
+body.fav-mode #favFilters .fav-filter.on{background:var(--rf-soft); border-color:var(--rf-blue); color:var(--rf-navy)}
+.al-hrow{display:flex; align-items:center; justify-content:space-between; gap:10px; margin:0 0 14px}
+.al-hrow .fav-group-title{margin:0; font-size:1.3rem; font-weight:800; color:var(--rf-ink)}
+.al-grid{display:grid !important; grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr)); gap:16px}
+.rf-alert{display:flex; flex-direction:column; gap:10px; padding:20px 22px !important; border:1px solid var(--rf-line) !important; border-radius:var(--rf-r) !important; background:var(--rf-card) !important; box-shadow:none !important}
+.rf-alert .al-top{display:flex; flex-direction:column; align-items:flex-start; gap:4px}
+.rf-alert .al-name{font-size:1.15rem; font-weight:700; color:var(--rf-ink)}
+.rf-alert .al-line{color:var(--rf-muted)}
+.rf-alert .al-status{border-radius:99px; padding:3px 11px; font-size:.82rem; font-weight:600; background:var(--rf-soft); color:var(--rf-navy)}
+.rf-alert .al-status.st-ok{background:var(--rf-ok-bg); color:var(--rf-ok-ink)}
+.rf-alert .al-status.st-stale{background:var(--rf-warn-bg); color:var(--rf-warn-ink)}
+.rf-alert .al-nums{display:flex; align-items:flex-end; justify-content:space-between; gap:10px}
+.rf-alert .al-nums small{display:block; color:var(--rf-muted)}
+.rf-alert .al-now{font-size:2.1rem; font-weight:800; letter-spacing:-.6px; color:var(--rf-ink); line-height:1.1}
+.rf-alert .al-now.old{color:var(--rf-muted)}
+.rf-alert .al-lim{text-align:right}
+.rf-alert .al-lim b{font-size:1.15rem}
+.rf-alert .al-note{margin:0; padding:10px 14px; border-radius:12px; background:#f1f5fa; color:var(--rf-ink); font-weight:600}
+.rf-alert .al-note.ok{background:var(--rf-ok-bg); color:var(--rf-ok-ink)}
+.rf-alert .al-note.warn{background:var(--rf-warn-bg); color:var(--rf-warn-sub); font-weight:500}
+.rf-alert .al-details summary{color:var(--rf-blue); font-weight:600; cursor:pointer; min-height:32px}
+.rf-alert .al-actions{display:flex; gap:8px; margin-top:auto}
+.rf-alert .fav-alert-buy{flex:1; display:inline-flex; align-items:center; justify-content:center; gap:6px; min-height:46px; border-radius:13px; font-weight:700}
+.rf-alert .fav-alert-buy small{display:none}
+.rf-alert .fav-alert-buy.btn-ghost{border:1px solid #c9d6e8; color:var(--rf-blue)}
+.rf-alert .al-ic{width:46px; height:46px; flex:none; border:1px solid #c9d6e8; border-radius:13px; background:var(--rf-card); color:var(--rf-blue)}
+.rf-alert :focus-visible{outline:3px solid var(--rf-gold); outline-offset:2px}
+body.fav-mode .fav-group{margin-bottom:24px}
+.al-grid > *{max-width:none !important; width:auto !important; margin:0 !important}
+.rf-alert .fav-alert-buy{flex-direction:column; gap:0; line-height:1.15}
+.rf-alert .fav-alert-buy small{display:block; font-weight:500; font-size:.72rem; opacity:.85}
+.rf-alert .fav-alert-buy i{display:none}
+#myTripsPage .mt-head{margin:0; min-height:0; align-items:center}
+
+/* ================================================================
+   Komunikacja (wzór pages/Komunikacja): miasto po lewej i rodzaj komunikacji po prawej, pod nimi pasek zakładek
+   (Szukaj połączenia, Rozkład jazdy, Linie) na całą szerokość, niebieski przycisk szukania jak na innych stronach,
+   statystyki pojazdów jedną linią pod mapą.
+   ================================================================ */
+#transitTabs:not([hidden]){display:grid !important; grid-template-columns:auto minmax(0,1fr); align-items:center; gap:14px 16px; margin:0 0 20px; padding:0 !important; background:none !important; border:0 !important; box-shadow:none !important; min-height:0 !important}
+#transitTabs > *{grid-column:1/-1; min-width:0}
+#transitTabs > .tx-city{grid-column:1; justify-self:start}
+#transitTabs > .tx-modes{grid-column:2; justify-self:end; display:flex; gap:8px; background:none; border:0; padding:0; box-shadow:none}
+#transitTabs .tx-mode{min-height:44px; padding:0 18px; border:1px solid var(--rf-line); border-radius:99px; background:var(--rf-card); color:var(--rf-ink); font-weight:600; box-shadow:none}
+#transitTabs .tx-mode.on{background:var(--rf-soft); border-color:var(--rf-blue); color:var(--rf-navy)}
+#transitTabs > .tx-subs{display:flex; gap:4px; padding:5px; background:var(--rf-card); border:1px solid var(--rf-line); border-radius:16px; justify-content:flex-start; overflow-x:auto}
+#transitTabs .tx-sub{flex:none; min-height:44px; padding:0 20px; border:0; border-radius:12px; background:transparent; color:var(--rf-muted); font-weight:600; box-shadow:none}
+#transitTabs .tx-sub i{display:none}
+#transitTabs .tx-sub.on{background:var(--rf-navy); color:#fff; font-weight:700}
+#transitTabs :focus-visible{outline:3px solid var(--rf-gold); outline-offset:2px}
+@media (max-width:639.98px){ #transitTabs:not([hidden]){grid-template-columns:1fr} #transitTabs > .tx-modes{grid-column:1; justify-self:start} }
+.cp-form .cp-go{background:var(--rf-blue) !important; color:#fff !important; border-radius:13px}
+section.ctx{display:flex; flex-direction:column; gap:14px}
+section.ctx > .ctx-head{order:0}
+section.ctx > .ctx-head h3, section.ctx > .ctx-head small{display:none}
+section.ctx > .ctx-head{justify-content:flex-end; margin:0}
+section.ctx > .ctx-filter{order:1}
+section.ctx > .city-slot{order:2}
+section.ctx > .ctx-stats{order:3; display:flex !important; flex-wrap:wrap; align-items:center; gap:8px 28px; padding:16px 24px; background:var(--rf-card); border:1px solid var(--rf-line); border-radius:var(--rf-r)}
+section.ctx > .ctx-stats > div{display:flex; flex-direction:row-reverse; align-items:baseline; gap:6px; padding:0; border:0; background:none; box-shadow:none; min-height:0}
+section.ctx > .ctx-stats .num{font-size:1.25rem; font-weight:800; color:var(--rf-ink)}
+section.ctx > .ctx-stats .lbl{font-size:.92rem; color:var(--rf-muted); text-transform:lowercase; font-weight:500}
+section.ctx > .ctx-stats .is-red .num{color:#b4361b}
+.rf-alert .fav-alert-buy.btn-grad, .rf-alert .fav-alert-buy.btn-grad small{color:#fff}
