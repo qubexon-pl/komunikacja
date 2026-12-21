@@ -234,3 +234,13 @@ button.tw-sc-body:hover{background:var(--rf-soft)}
 .xp-sugg-when{display:block; margin-top:2px; color:var(--rf-ink,#14213d)} .xp-sugg-when i{color:var(--rf-gold,#f2b33d)}
 .xp-sugg-acts{display:flex; flex-wrap:wrap; gap:6px} .xp-sugg-acts .btn-grad,.xp-sugg-acts .btn-ghost{min-height:40px}
 .xa-chat-more{align-self:flex-start; min-height:40px}
+/* Atrakcje na telefonie: „Wybierz” / „Wybrano” jako sam okrągły przycisk z plusem albo ptaszkiem (nazwa zostaje
+   w aria-label), żeby tytuł i opis miejsca miały całą szerokość. */
+@media (max-width:599.98px){
+  .xa-row .xa-add{width:44px; height:44px; min-height:44px; padding:0; border-radius:50%; display:grid; place-items:center; font-size:1rem}
+  .xa-row .xa-add>span{display:none}
+}
+/* Plan → Dni: „Rozpocznij zwiedzanie” pod paskiem dnia */
+.tw-runbtn{display:inline-flex; align-items:center; gap:8px; min-height:44px; margin:8px 0 4px 12px; padding:0 16px; border:0; border-radius:999px; background:var(--rf-blue,#1f6fd6); color:#fff; font-weight:800; cursor:pointer}
+.tw-runbtn:focus-visible{outline:3px solid var(--rf-gold); outline-offset:2px}
+@media (max-width:599.98px){ .tw-runbtn{margin-left:4px} }
