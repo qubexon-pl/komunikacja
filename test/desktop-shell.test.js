@@ -213,9 +213,10 @@ test("trip overview (reorganization): one card per item on the right, no W skró
   const ctx = { root: {} };
   vm.runInNewContext(read("assets/app.tripdash.js"), Object.assign(ctx, { window: ctx.root, globalThis: ctx.root }));
   const PVW = ctx.root.PVW;
-  const card = PVW.sideCardHtml({ icon: "bed", title: "Nocleg", value: "Hilton", sub: "13.01-15.01", attrs: 'data-tp-sheet="hotel"' });
-  assert.match(card, /^<button class="tw-card tw-sidecard tone-plain" type="button" data-tp-sheet="hotel">/);
-  assert.match(PVW.sideCardHtml({ icon: "user-group", title: "Uczestnicy", value: "1 osoba" }), /^<div class="tw-card tw-sidecard/, "no action, no button");
+  const card = PVW.sideCardHtml({ title: "Nocleg", value: "Hilton", sub: "13.01-15.01", attrs: 'data-tp-sheet="hotel"' });
+  assert.match(card, /<button class="tw-sc-body" type="button" data-tp-sheet="hotel">/);
+  const people = PVW.sideCardHtml({ title: "Uczestnicy", value: "1 osoba", action: { label: "Zaproś", attrs: "data-tp-share" } });
+  assert.match(people, /<div class="tw-sc-body">[\s\S]*<button type="button" class="tw-btn" data-tp-share>Zaproś<\/button>/, "an action is its own button");
   const app = read("assets/app.js"), ws = app.slice(app.indexOf("function twWorkspace("), app.indexOf("const TP_SHEETS="));
   for (const t of ["'Nocleg','Stay'", "'Budżet','Budget'", "'Uczestnicy','Participants'", "'Alert cenowy','Price alert'"]) assert.ok(ws.includes(`title:L2(${t})`), t);
   assert.doesNotMatch(ws, /PVW\.contextHtml|PVW\.toolsHtml/);

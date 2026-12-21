@@ -43,25 +43,30 @@
      h: {title, dest, country, dates, nights, people, stateLabel, countdown, art, back:{href, attrs, label}, share, menu,
          menuOpen, stateMenu, renaming, locked, manual} */
   function headerHtml(h, t=PL){
+    // Układ z wzoru: granatowe tło, obraz celu po prawej (z łukiem), strzałka wstecz obok nazwy, jedna linia
+    // „daty · noce · osoby”, pigułka odliczania („za 23 dni”, w podróży „dzień 2 z 3”), Udostępnij i ⋮ jako białe koła.
     const pic=`<img class="tw-art" src="${esc(h.art)}" alt="" aria-hidden="true" decoding="async" referrerpolicy="no-referrer">`;
-    const meta=[h.nights?nightsText(h.nights,t):'', h.people?peopleText(h.people,t):''].filter(Boolean).join(' · ');
-    const where=[h.country||'', h.dates||''].filter(Boolean).join(' · ');
+    const line=[h.dates||'', h.nights?nightsText(h.nights,t):'', h.people?peopleText(h.people,t):''].filter(Boolean).join(' · ');
     const name=h.renaming?`<form class="dash-rename tw-rename" data-dash-rename-form><input name="title" maxlength="80" value="${esc(h.title)}" aria-label="${esc(t('Nazwa podróży','Trip name'))}" required><button type="submit" class="btn-grad">${esc(t('Zapisz','Save'))}</button><button type="button" class="btn-ghost" data-dash-rename-cancel>${esc(t('Anuluj','Cancel'))}</button></form>`
-      :`<h3 class="tw-title">${esc(h.title)}</h3>`;
-    const status=`<span class="tw-status${h.manual?' manual':''}">${h.locked?ic('box-archive'):''}${esc(h.stateLabel)}${h.countdown?` · ${esc(h.countdown)}`:''}</span>`;
+      :`<h1 class="tw-title">${esc(h.title)}</h1>`;
+    const pill=h.pill||[h.stateLabel, h.countdown].filter(Boolean).join(' · ');
+    const status=pill?`<span class="tw-status${h.manual?' manual':''}">${h.locked?ic('box-archive'):''}${esc(pill)}</span>`:'';
     return `<section class="tw-head" aria-label="${esc(t('Podróż','Trip'))}">${root.PVD?.PAINT_FILTER||''}<div class="tw-art-wrap">${pic}</div>
-      <div class="tw-bar">
-        <a class="tw-icon" href="${esc(h.back.href)}" ${h.back.attrs||''} aria-label="${esc(h.back.label)}" title="${esc(h.back.label)}">${ic('arrow-left')}</a>
-        <span class="tw-grow"></span>
-        ${h.share?`<button type="button" class="tw-icon tw-share" ${h.share.attrs} title="${esc(h.share.label)}">${ic('share-nodes')}<span>${esc(h.share.short||h.share.label)}</span></button>`:''}
-        ${h.menu?`<button type="button" class="tw-icon" data-tw-menu aria-haspopup="menu" aria-expanded="${!!h.menuOpen}" aria-label="${esc(t('Więcej opcji podróży','More trip options'))}" title="${esc(t('Więcej opcji','More options'))}">${ic('ellipsis-vertical')}</button>`:''}
+      <div class="tw-hrow">
+        <a class="tw-icon tw-back" href="${esc(h.back.href)}" ${h.back.attrs||''} aria-label="${esc(h.back.label)}" title="${esc(h.back.label)}">${ic('arrow-left')}</a>
+        <div class="tw-tx">${name}
+          ${line?`<p class="tw-meta">${esc(line)}</p>`:''}
+          ${h.dest?`<p class="tw-where">${esc([h.dest, h.country].filter(Boolean).join(', '))}</p>`:''}
+          <div class="tw-pillrow">${status}${h.extra?`<span class="tw-wx">${h.extra}</span>`:''}</div>
+        </div>
+        <div class="tw-hact">
+          ${h.share?`<button type="button" class="tw-icon tw-share light" ${h.share.attrs} aria-label="${esc(h.share.label)}" title="${esc(h.share.label)}">${ic('arrow-up-from-bracket')}</button>`:''}
+          ${h.menu?`<button type="button" class="tw-icon light" data-tw-menu aria-haspopup="menu" aria-expanded="${!!h.menuOpen}" aria-label="${esc(t('Więcej opcji podróży','More trip options'))}" title="${esc(t('Więcej opcji','More options'))}">${ic('ellipsis-vertical')}</button>`:''}
+        </div>
       </div>
       ${h.menuOpen&&h.menu?menuHtml(h.menu, t):''}
       ${h.stateMenu||''}
-      <div class="tw-tx">${name}
-        ${where||h.dest?`<p class="tw-where">${esc([h.dest&&h.dest!==h.title?h.dest:'', where].filter(Boolean).join(' · '))}</p>`:''}
-        <p class="tw-meta">${meta?`<span>${esc(meta)}</span>`:''}${status}${h.extra?`<span class="tw-wx">${h.extra}</span>`:''}</p>
-      </div>${h.source?`<a class="dash-credit" href="${esc(h.source.url)}" target="_blank" rel="noopener">${esc(t('Zdjęcie: Wikipedia','Photo: Wikipedia'))}</a>`:''}</section>`;
+      ${h.source?`<a class="dash-credit" href="${esc(h.source.url)}" target="_blank" rel="noopener">${esc(t('Zdjęcie: Wikipedia','Photo: Wikipedia'))}</a>`:''}</section>`;
   }
   function menuHtml(items, t=PL){
     return `<div class="tw-menu" role="menu" aria-label="${esc(t('Opcje podróży','Trip options'))}">${items.map(x=>`<button type="button" role="menuitem" class="${x.danger?'danger':''}" ${x.attrs}>${ic(x.icon)} ${esc(x.label)}</button>`).join('')}</div>`;
@@ -207,58 +212,120 @@
   }
 
   // ---------- Przegląd: Co zostało ----------
-  /* Jedno miejsce na to, czego brakuje (zastępuje „Dokończ przygotowania”, „Gotowość podróży” i „Do przygotowania”).
-     Wymagane punkty z PVT.readiness liczą się do postępu; opcjonalne (dojazd na lotnisko, pakowanie, miejsca do
-     zobaczenia) nie. Każdy wiersz otwiera miejsce, gdzie się go uzupełnia. Wypełniony przycisk ma tylko pierwszy
-     brakujący wymagany punkt (jedna główna akcja na widok). Komplet: jedna linia „Wszystko gotowe”.
-     optional: [{icon, label, note, attrs}] */
-  function remainingHtml(R, optional=[], t=PL){
+  /* Układ z wzoru (pages/Main): postęp jako odcinki (po jednym na wymagany punkt), pierwszy brak jako wyróżnione pole
+     „Brakuje: …” z jedynym wypełnionym przyciskiem widoku, kolejne braki jako wiersze, potem „Opcjonalnie”.
+     Komplet: jedna linia „Wszystko gotowe” (z odliczaniem). R: PVT.readiness; optional: [{label, attrs}];
+     hint: {id: podpowiedź pod brakiem}; soon: np. „wyjazd za 3 dni”. */
+  function remainingHtml(R, optional=[], t=PL, {hint={}, soon=''}={}){
     if(!R) return '';
-    const pct=R.of?Math.round(R.ready/R.of*100):100, head=t('Co zostało','What’s left');
-    if(R.done) return `<section class="tw-card tw-left done" aria-label="${esc(head)}" role="status">${ic('circle-check','tw-left-ok')}<b>${esc(t('Wszystko gotowe','All set'))}</b><small>${esc(t(`${R.ready} z ${R.of} gotowe`,`${R.ready} of ${R.of} ready`))}</small></section>`;
+    const head=t('Co zostało','What’s left');
+    if(R.done) return `<section class="tw-card tw-left done" aria-label="${esc(head)}" role="status"><span class="tw-left-ok">${ic('check')}</span><span class="tw-rtx"><b>${esc(t('Wszystko gotowe','All set'))}</b><small>${esc([t(`${R.ready} z ${R.of}`,`${R.ready} of ${R.of}`), soon].filter(Boolean).join(' · '))}</small></span></section>`;
     const todo=R.items.filter(i=>i.required && (i.status==='missing'||i.status==='estimated'));
-    const row=(i, first)=>`<li class="tw-left-row${i.status==='missing'?' miss':''}"><span class="tw-left-ic">${ic(i.status==='missing'?'circle-exclamation':i.icon)}</span><span class="tw-rtx"><b>${esc(i.label)}</b>${i.note?`<small>${esc(i.note)}</small>`:''}</span>${first?`<button type="button" class="tw-primary sm" ${i.attrs}>${esc(t('Uzupełnij','Complete'))}</button>`:`<button type="button" class="tw-link" ${i.attrs}>${esc(t('Uzupełnij','Complete'))} ${ic('chevron-right')}</button>`}</li>`;
     const first=todo.find(i=>i.status==='missing')||todo[0];
+    const word=i=>String(i.label||'').toLowerCase();
+    const segs=Array.from({length:R.of}, (_,k)=>`<span class="${k<R.ready?'on':''}"></span>`).join('');
+    const callout=first?`<div class="tw-callout"><div class="tw-callout-tx"><b>${esc(first.status==='missing'?t(`Brakuje: ${word(first)}`,`Missing: ${word(first)}`):t(`Do sprawdzenia: ${word(first)}`,`To check: ${word(first)}`))}</b>${hint[first.id]||first.note?`<small>${esc(hint[first.id]||first.note)}</small>`:''}</div><button type="button" class="tw-btn primary" ${first.attrs}>${esc(t('Uzupełnij','Complete'))}</button></div>`:'';
+    const rest=todo.filter(i=>i!==first).map(i=>`<button type="button" class="tw-optrow" ${i.attrs}><span>${esc(i.status==='missing'?t(`Brakuje: ${word(i)}`,`Missing: ${word(i)}`):t(`Do sprawdzenia: ${word(i)}`,`To check: ${word(i)}`))}${i.note?` <small>${esc(i.note)}</small>`:''}</span>${ic('chevron-right')}</button>`).join('');
     const opt=optional.filter(Boolean);
     return `<section class="tw-card tw-left" aria-label="${esc(head)}">
-      <div class="tw-left-head"><h4 class="tw-h">${esc(head)}</h4><small>${esc(t(`${R.ready} z ${R.of} gotowe`,`${R.ready} of ${R.of} ready`))}</small></div>
-      <span class="tw-bar-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}" aria-label="${esc(t('Gotowość','Readiness'))}"><span style="width:${pct}%"></span></span>
-      <ul class="tw-left-list">${todo.map(i=>row(i, i===first)).join('')}</ul>
-      ${opt.length?`<p class="tw-left-opt">${esc(t('Opcjonalnie:','Optional:'))}</p><ul class="tw-left-list opt">${opt.map(o=>`<li><button type="button" class="tw-left-orow" ${o.attrs}>${ic(o.icon,'tw-left-oic')}<span class="tw-rtx"><b>${esc(o.label)}</b>${o.note?`<small>${esc(o.note)}</small>`:''}</span>${ic('chevron-right','tw-chev')}</button></li>`).join('')}</ul>`:''}
+      <div class="tw-cardhead"><h2 class="tw-ch">${esc(head)}</h2><span class="tw-chs">${esc(t(`${R.ready} z ${R.of} gotowe`,`${R.ready} of ${R.of} ready`))}</span></div>
+      <div class="tw-segbar" role="img" aria-label="${esc(t(`Gotowe ${R.ready} z ${R.of}`,`${R.ready} of ${R.of} ready`))}">${segs}</div>
+      ${callout}${rest?`<div class="tw-optlist">${rest}</div>`:''}
+      ${opt.length?`<p class="tw-optlabel">${esc(t('Opcjonalnie','Optional'))}</p><div class="tw-optlist">${opt.map(o=>`<button type="button" class="tw-optrow" ${o.attrs}><span>${esc(o.label)}</span>${ic('chevron-right')}</button>`).join('')}</div>`:''}
     </section>`;
   }
 
-  // ---------- Przegląd: przebieg podróży (pionowa lista) ----------
-  /* sections: [{label, rows:[{time, title, place, statusText, status, attrs}]}]; wiersz z attrs otwiera szczegóły.
-     Godzina liczona przez aplikację bez wartości → „--:--”. */
+  // ---------- Wiersze przebiegu (Przegląd i Plan/Dni) ----------
+  /* Wspólny wiersz: godzina | ikona | tytuł z jedną linią pod spodem | etykieta stanu. Wiersz z attrs otwiera
+     szczegóły; quick: mała akcja obok (np. „Zmień lot”). Godzina liczona przez aplikację bez wartości → „--:--”. */
+  const chipOf=r=>r.statusText?`<span class="tw-chip st-${esc(r.status||'planned')}">${esc(r.statusText)}</span>`:'';
+  function stepRowHtml(r){
+    const tag=r.attrs?'button':'div';
+    const body=`<span class="tw-step-time">${esc(r.time||(r.calc?'--:--':''))}</span><span class="tw-step-ic">${ic(r.icon||'circle')}</span><span class="tw-step-main"><span class="tw-step-tx"><b>${esc(r.title)}</b>${r.sub?`<small>${esc(r.sub)}</small>`:''}</span>${chipOf(r)}</span>`;
+    const quick=r.quick?`<button type="button" class="tw-step-quick" ${r.quick.attrs}>${ic(r.quick.icon||'pen')} <span>${esc(r.quick.label)}</span></button>`:'';
+    return `<li class="tw-step${r.status==='missing'?' gap':''}${quick?' has-quick':''}"><${tag} class="tw-step-row"${r.attrs?` type="button" ${r.attrs}`:''}>${body}</${tag}>${quick}</li>`;
+  }
+  const bandHtml=(label, right)=>`<h3 class="tw-band"><span>${esc(label)}</span>${right?`<span class="tw-band-r">${esc(right)}</span>`:''}</h3>`;
+
+  // ---------- Przegląd: przebieg podróży ----------
+  // sections: [{label, right, rows:[{time, icon, title, sub, status, statusText, attrs, calc}]}]
   function routeHtml(sections, {more=null}={}, t=PL){
-    const list=(sections||[]).filter(s=>s.rows.length);
-    if(!list.length) return `<section class="tw-card tw-route empty"><h4 class="tw-h">${esc(t('Przebieg podróży','Journey'))}</h4><p class="tw-muted">${esc(t('Nie ma jeszcze zapisanego dojazdu. Uzupełnij go w planerze.','No journey saved yet. Add it in the planner.'))}</p><button type="button" class="btn-ghost" data-tp-plan>${ic('pen')} ${esc(t('Edytuj w planerze','Edit in the planner'))}</button></section>`;
-    const row=r=>{ const tag=r.attrs?'button':'div';
-      return `<li><${tag} class="tw-route-row${r.status==='missing'?' gap':''}"${r.attrs?` type="button" ${r.attrs}`:''}><span class="tw-route-time">${esc(r.time||(r.calc?'--:--':''))}</span><span class="tw-rtx"><b>${esc(r.title)}</b>${r.place?`<small>${esc(r.place)}</small>`:''}</span>${r.statusText?`<span class="tw-st st-${esc(r.status||'planned')}">${esc(r.statusText)}</span>`:''}</${tag}></li>`; };
-    return `<section class="tw-card tw-route" aria-label="${esc(t('Przebieg podróży','Journey'))}">
-      <div class="tw-route-head"><h4 class="tw-h">${esc(t('Przebieg podróży','Journey'))}</h4>${more?`<button type="button" class="tw-link" ${more}>${esc(t('Cały plan','Full plan'))} ${ic('chevron-right')}</button>`:''}</div>
-      ${list.map(s=>`<h5 class="tw-route-sec">${esc(s.label)}</h5><ol class="tw-route-list">${s.rows.map(row).join('')}</ol>`).join('')}</section>`;
+    const list=(sections||[]).filter(s=>s.rows.length), head=t('Przebieg podróży','Journey');
+    if(!list.length) return `<section class="tw-card tw-route empty"><h2 class="tw-ch">${esc(head)}</h2><p class="tw-muted">${esc(t('Nie ma jeszcze zapisanego dojazdu. Uzupełnij go w planerze.','No journey saved yet. Add it in the planner.'))}</p><button type="button" class="tw-btn" data-tp-plan>${ic('pen')} ${esc(t('Edytuj w planerze','Edit in the planner'))}</button></section>`;
+    return `<section class="tw-card tw-route" aria-label="${esc(head)}">
+      <div class="tw-cardhead"><h2 class="tw-ch">${esc(head)}</h2>${more?`<button type="button" class="tw-more" ${more}>${esc(t('Zobacz cały plan','See the full plan'))} ${ic('chevron-right')}</button>`:''}</div>
+      ${list.map(s=>`<div class="tw-sec">${bandHtml(s.label, s.right)}<ol class="tw-steps">${s.rows.map(stepRowHtml).join('')}</ol></div>`).join('')}</section>`;
   }
 
-  // ---------- Przegląd: karta w prawej kolumnie ----------
-  // Jedna karta na sprawę (Nocleg, Budżet, Uczestnicy, Alert cenowy): nagłówek, wartość, linia pod spodem, „>”.
-  function sideCardHtml({icon, title, value, sub='', attrs='', tone='plain'}){
+  // ---------- Plan: dni ----------
+  // days: [{label, right, rows, add:attrs|null, empty:text}]
+  function dayPlanHtml(days, t=PL){
+    return `<section class="tw-card tw-days" aria-label="${esc(t('Plan dzień po dniu','Day by day plan'))}">${days.map(d=>`<div class="tw-sec">${bandHtml(d.label, d.right)}
+      ${d.rows.length?`<ol class="tw-steps">${d.rows.map(stepRowHtml).join('')}</ol>`:`<p class="tw-free">${esc(d.empty||t('Czas wolny - nic nie zaplanowano','Free time - nothing planned'))}</p>`}
+      ${d.add?`<button type="button" class="tw-addplace" ${d.add}>${ic('plus')} ${esc(t('Dodaj miejsce','Add a place'))}</button>`:''}</div>`).join('')}</section>`;
+  }
+
+  // ---------- Przegląd: karty w prawej kolumnie ----------
+  /* Jedna karta na sprawę: etykieta, wartość, linia pod spodem i (opcjonalnie) akcja z prawej. attrs: cała karta
+     prowadzi dalej; action: {label, attrs} - osobny przycisk (np. „Zaproś”, „Włącz”). art: obrazek u góry (Nocleg). */
+  function sideCardHtml({title, value, sub='', attrs='', action=null, big=false, art=''}){
     const tag=attrs?'button':'div';
-    return `<${tag} class="tw-card tw-sidecard tone-${esc(tone)}"${attrs?` type="button" ${attrs}`:''}><span class="tw-sc-k">${ic(icon)} ${esc(title)}</span>${attrs?ic('chevron-right','tw-chev'):''}<b class="tw-sc-v">${value}</b>${sub?`<small class="tw-sc-s">${sub}</small>`:''}</${tag}>`;
+    const inner=`<span class="tw-sc-tx"><span class="tw-sc-k">${esc(title)}</span><b class="tw-sc-v${big?' big':''}">${value}</b>${sub?`<small class="tw-sc-s">${sub}</small>`:''}</span>`;
+    return `<section class="tw-card tw-sidecard${art?' has-art':''}">${art}${attrs?`<${tag} class="tw-sc-body" type="button" ${attrs}>${inner}</${tag}>`:`<div class="tw-sc-body">${inner}${action?`<button type="button" class="tw-btn" ${action.attrs}>${esc(action.label)}</button>`:''}</div>`}</section>`;
   }
 
-  // ---------- Przegląd: plan zwiedzania (zawsze ostatni) ----------
+  // ---------- Plan zwiedzania (ostatnia karta w prawej kolumnie) ----------
   function sightsBriefHtml({collected=0, plannedDays=0, locked=false}, t=PL){
     const head=t('Plan zwiedzania','Sightseeing plan');
-    if(!collected) return `<section class="tw-card tw-sbrief" aria-label="${esc(head)}"><h4 class="tw-h">${esc(head)}</h4><p class="tw-muted">${esc(t('Brak zapisanych miejsc','No places saved'))}</p>${locked?'':`<button type="button" class="btn-ghost" data-dash-tab="plan" data-tw-sub="places">${ic('plus')} ${esc(t('Dodaj miejsca','Add places'))}</button>`}</section>`;
-    return `<section class="tw-card tw-sbrief" aria-label="${esc(head)}"><h4 class="tw-h">${esc(head)}</h4><p><b>${esc(t(`${collected} ${plural(collected,'miejsce','miejsca','miejsc')}`,`${collected} place${collected===1?'':'s'}`))}</b> · ${esc(t(`${plannedDays} ${plural(plannedDays,'dzień','dni','dni')} z planem`,`${plannedDays} day${plannedDays===1?'':'s'} planned`))}</p><button type="button" class="tw-link" data-dash-tab="plan" data-tw-sub="places">${esc(locked?t('Zobacz odwiedzone miejsca','See visited places'):t('Zobacz miejsca','See places'))} ${ic('chevron-right')}</button></section>`;
+    if(!collected) return `<section class="tw-card tw-sbrief" aria-label="${esc(head)}"><h2 class="tw-ch sm">${esc(head)}</h2><p class="tw-muted">${esc(t('Nie masz jeszcze zapisanych miejsc.','No places saved yet.'))}</p>${locked?'':`<button type="button" class="tw-btn" data-dash-tab="plan" data-tw-sub="places">${esc(t('Dodaj miejsca','Add places'))}</button>`}</section>`;
+    return `<section class="tw-card tw-sbrief" aria-label="${esc(head)}"><h2 class="tw-ch sm">${esc(head)}</h2><p><b>${esc(t(`${collected} ${plural(collected,'miejsce','miejsca','miejsc')}`,`${collected} place${collected===1?'':'s'}`))}</b> · ${esc(t(`${plannedDays} ${plural(plannedDays,'dzień','dni','dni')} z planem`,`${plannedDays} day${plannedDays===1?'':'s'} planned`))}</p><button type="button" class="tw-btn" data-dash-tab="plan" data-tw-sub="places">${esc(locked?t('Zobacz odwiedzone miejsca','See visited places'):t('Zobacz miejsca','See places'))}</button></section>`;
   }
 
   // ---------- Plan: przełącznik Dni / Miejsca ----------
   function planSwitchHtml(sub, places=0, t=PL){
-    const b=(id,label)=>`<button type="button" role="tab" class="tw-seg${sub===id?' on':''}" aria-selected="${sub===id}" data-dash-tab="plan" data-tw-sub="${id}">${esc(label)}</button>`;
-    return `<div class="tw-segs" role="tablist" aria-label="${esc(t('Widok planu','Plan view'))}">${b('days',t('Dni','Days'))}${b('places',t(`Miejsca ${places}`,`Places ${places}`))}</div>`;
+    const b=(id,label)=>`<button type="button" role="tab" class="tw-pill${sub===id?' on':''}" aria-selected="${sub===id}" data-dash-tab="plan" data-tw-sub="${id}">${esc(label)}</button>`;
+    return `<div class="tw-pills" role="tablist" aria-label="${esc(t('Widok planu','Plan view'))}">${b('days',t('Dni','Days'))}${b('places',t(`Miejsca · ${places}`,`Places · ${places}`))}</div>`;
+  }
+
+  // ---------- Budżet ----------
+  /* Szacowany koszt z kosztów zapisanych w podróży (costs.rows: {group, icon, label, note, value}). Pasek dzieli sumę
+     na grupy (Nocleg, Loty, Dojazdy…); każda grupa to wiersz z kwotą. Nic nie jest dopisywane ani zmyślane. */
+  const BUDGET_TONES=['#173a70','#1f6bc4','#6f9fd8','#f3b94d','#6bb3a4','#c9733a'];
+  function budgetHtml(costs, {people=1, fmt=(n)=>String(n)}={}, t=PL){
+    const rows=costs?.rows||[];
+    const groups=[...new Set(rows.map(r=>r.group))].map((g,k)=>{ const list=rows.filter(r=>r.group===g), sum=list.reduce((s,r)=>s+(r.value||0),0);
+      return {g, sum, tone:BUDGET_TONES[k%BUDGET_TONES.length], icon:list[0]?.icon||'wallet', sub:list.map(r=>r.label).filter(Boolean).slice(0,3).join(', '), unknown:list.some(r=>r.value==null)}; });
+    const total=costs?.total||0, n=people||1;
+    const bar=total?`<div class="tw-stack" role="img" aria-label="${esc(t('Podział kosztów','Cost split'))}">${groups.filter(x=>x.sum>0).map(x=>`<span style="flex:${x.sum} 1 0;background:${x.tone}"></span>`).join('')}</div>`:'';
+    return `<section class="tw-card tw-budget-main" aria-label="${esc(t('Szacowany koszt','Estimated cost'))}">
+      <div class="tw-cardhead"><h2 class="tw-ch sm">${esc(t('Szacowany koszt','Estimated cost'))}</h2><span class="tw-chip st-estimated">${esc(costs?.missing?t('Część cen nieznana','Some prices unknown'):t('Szacunek','Estimate'))}</span></div>
+      <p class="tw-bigsum">${esc(costs?.missing?t('od ','from '):t('ok. ','about '))}${esc(fmt(total))} zł</p>
+      <p class="tw-muted">${esc(t(`za całą podróż, ${n===1?'1 osoba':`${n} ${plural(n,'osoba','osoby','osób')}`}`,`for the whole trip, ${n} ${n===1?'person':'people'}`))}${n>1?esc(t(` · ok. ${fmt(Math.round(total/n))} zł na osobę`,` · about ${fmt(Math.round(total/n))} zł per person`)):''}</p>
+      ${bar}
+      <ul class="tw-blist">${groups.map(x=>`<li><span class="tw-dot" style="background:${x.tone}"></span>${ic(x.icon,'tw-bic')}<span class="tw-step-tx"><b>${esc(x.g)}</b>${x.sub?`<small>${esc(x.sub)}</small>`:''}</span><b class="tw-bval">${x.unknown&&!x.sum?'-':`${esc(fmt(x.sum))} zł`}</b></li>`).join('')}</ul>
+    </section>`;
+  }
+
+  // ---------- Dokumenty i pakowanie ----------
+  /* Dwie kolumny jak we wzorze (pages/Dokumenty): Dokumenty (wymagane do gotowości) i Lista pakowania (opcjonalna).
+     Lista to ta sama lista z odhaczaniem co dotąd (prep: {docs, pack}); te same atrybuty data-prep-*, więc
+     zapisywanie, dodawanie i usuwanie działają bez zmian. Pierwszy nieodhaczony dokument jest wyróżniony. */
+  function docsPackHtml(prep, {edit=true}={}, t=PL){
+    const docs=prep?.docs||[], left=docs.filter(x=>!x.d), pack=prep?.pack||[], all=pack.flatMap(g=>g.i||[]);
+    const box=(x, key)=>`<li class="tw-check${x.d?' done':''}"><label><input type="checkbox" data-prep-toggle="${esc(key)}" ${x.d?'checked':''} ${edit?'':'disabled'}><span class="tw-step-tx"><b>${esc(x.t)}</b>${x.x?`<small>${esc(x.x)}</small>`:''}</span></label>${edit?`<button type="button" class="tw-x" data-prep-del="${esc(key)}" aria-label="${esc(t(`Usuń: ${x.t}`,`Remove: ${x.t}`))}">${ic('xmark')}</button>`:''}</li>`;
+    const firstLeft=docs.findIndex(x=>!x.d);
+    const callout=firstLeft>=0?`<div class="tw-callout"><div class="tw-callout-tx"><b>${esc(docs[firstLeft].t)}</b><small>${esc(docs[firstLeft].x||t('Zaznacz, gdy będziesz to mieć.','Tick it once you have it.'))}</small></div>${edit?`<button type="button" class="tw-btn primary" data-prep-toggle="d:${firstLeft}">${esc(t('Mam','I have it'))}</button>`:''}</div>`:'';
+    const docAdd=edit?`<form class="tw-addform" data-prep-add="docs"><input name="t" maxlength="120" required placeholder="${esc(t('Dodaj dokument, np. bilet na prom','Add a document, e.g. ferry ticket'))}" aria-label="${esc(t('Nazwa dokumentu','Document name'))}"><input name="x" maxlength="120" placeholder="${esc(t('Notatka, np. numer rezerwacji','Note, e.g. booking reference'))}" aria-label="${esc(t('Notatka','Note'))}"><button type="submit" class="tw-btn">${ic('plus')} ${esc(t('Dodaj dokument','Add a document'))}</button></form><p class="tw-note">${esc(t('Nie wpisuj tu numerów dokumentów ani kart - wystarczy, że wiesz, co zabrać.','Do not write document or card numbers here - a reminder is enough.'))}</p>`:'';
+    const docsCard=`<section class="tw-card tw-docs-card" aria-label="${esc(t('Dokumenty','Documents'))}">
+      <div class="tw-cardhead"><h2 class="tw-ch sm">${esc(t('Dokumenty','Documents'))}</h2>${docs.length?(left.length?`<span class="tw-chip st-missing">${esc(t(`Brakuje ${left.length}`,`${left.length} missing`))}</span>`:`<span class="tw-chip st-confirmed">${esc(t('Komplet','All set'))}</span>`):''}</div>
+      ${callout}${docs.length?`<ul class="tw-checks">${docs.map((x,j)=>j===firstLeft?'':box(x,`d:${j}`)).join('')}</ul>`:`<p class="tw-muted">${esc(t('Lista dokumentów jest pusta. Dodaj, co trzeba zabrać.','The document list is empty. Add what you need to take.'))}</p>`}
+      ${docAdd}</section>`;
+    const packCard=`<section class="tw-card tw-pack-card" aria-label="${esc(t('Lista pakowania','Packing list'))}">
+      <div class="tw-cardhead"><h2 class="tw-ch sm">${esc(t('Lista pakowania','Packing list'))}</h2><span class="tw-chs">${esc(t(`${all.filter(x=>x.d).length} z ${all.length}`,`${all.filter(x=>x.d).length} of ${all.length}`))}</span></div>
+      <p class="tw-muted">${esc(t('Opcjonalna, nie wpływa na gotowość podróży.','Optional, does not affect trip readiness.'))}</p>
+      ${pack.map((g,gi)=>`<div class="tw-pgroup"><h3 class="tw-psub">${esc(g.n)}</h3><ul class="tw-checks">${(g.i||[]).map((x,j)=>box(x,`p:${gi}:${j}`)).join('')}</ul>${edit?`<form class="tw-addform inline" data-prep-add="p:${gi}"><input name="t" maxlength="120" required placeholder="${esc(t('Dodaj rzecz','Add an item'))}" aria-label="${esc(t(`Dodaj rzecz: ${g.n}`,`Add an item: ${g.n}`))}"><button type="submit" class="tw-btn" aria-label="${esc(t('Dodaj rzecz','Add an item'))}">${ic('plus')} ${esc(t('Dodaj rzecz','Add an item'))}</button></form>`:''}</div>`).join('')}
+      ${edit?`<button type="button" class="tw-btn ghost" data-prep-suggest>${ic('wand-magic-sparkles')} ${esc(t('Dołóż propozycje dla tej podróży','Add suggestions for this trip'))}</button>`:''}</section>`;
+    return `<div class="tw-2col">${docsCard}${packCard}</div>`;
   }
 
   /* „W skrócie” (Phase 3, desktop): uczestnicy, budżet, alert cenowy i pogoda w celu, w jednej karcie obok zadań.
@@ -271,5 +338,5 @@
     return `<section class="tw-card tw-ctx" aria-label="${esc(t('W skrócie','At a glance'))}"><h4 class="tw-h">${esc(t('W skrócie','At a glance'))}</h4><ul class="tw-ctx-list">${list.map(row).join('')}</ul></section>`;
   }
 
-  root.PVW={TABS, OLD_TABS, subOf, remainingHtml, routeHtml, sideCardHtml, sightsBriefHtml, planSwitchHtml, contextHtml, journeyAsideHtml, TAB_IDS, tabOf, dateRange, nightsText, peopleText, headerHtml, menuHtml, stickyHtml, tabsHtml, readinessHtml, tasksHtml, primaryAction, primaryHtml, journeySummaryHtml, sightsSummaryHtml, toolCardHtml, toolsHtml, moreHtml, timelineItemHtml, timelineHtml, groupByDay};
+  root.PVW={TABS, OLD_TABS, subOf, remainingHtml, routeHtml, stepRowHtml, dayPlanHtml, budgetHtml, docsPackHtml, sideCardHtml, sightsBriefHtml, planSwitchHtml, contextHtml, journeyAsideHtml, TAB_IDS, tabOf, dateRange, nightsText, peopleText, headerHtml, menuHtml, stickyHtml, tabsHtml, readinessHtml, tasksHtml, primaryAction, primaryHtml, journeySummaryHtml, sightsSummaryHtml, toolCardHtml, toolsHtml, moreHtml, timelineItemHtml, timelineHtml, groupByDay};
 })(typeof window!=='undefined'?window:globalThis);
