@@ -6297,6 +6297,64 @@ function tripXferCard(T){
     ${more('xfer-steps',`<i class="fa-solid fa-list-ol" aria-hidden="true"></i> Trasa krok po kroku (${x.steps?.length||0})`,x.steps?.length?csSteps(x.steps):'')}`;
 }
 function tripXferLinks(){ return ''; }
+/* ---------- Plan AI dojazdu z lotniska (POST /api/ai/transfer, src/transfer-ai.js): ten sam model co planowanie podróży,
+   z własnej wiedzy (bez narzędzi). Kilka sposobów krok po kroku — pociąg, linia i kierunek, gdzie przesiadka, ile minut —
+   bilety i wskazówki. „Pokaż na mapie” rysuje przystanki na mapie podróży, „Wybierz ten dojazd” zapisuje go w podróży
+   (transfer na osi, przystanki na mapie). ---------- */
+const XAI=new Map(); // tid → {busy, err, data, wish}
+const XAI_MODE={rail:'rail', metro:'metro', tram:'tram', bus:'bus', coach:'bus', ferry:'ferry', taxi:'taxi', walk:'walk'};
+function xferAiTarget(T){
+  const h=T.hotel;
+  if(h?.lat!=null) return {kind:'hotel', name:h.name||'', address:h.address||'', lat:h.lat, lon:h.lon, city:T.airport?.city||''};
+  const c=ptOf(T.centre)||ptOf(T.dest); return c?{kind:'centre', name:T.centre?.label||T.dest?.label||'', lat:c[0], lon:c[1], city:T.airport?.city||''}:null;
+}
+function xferAiHtml(f, T){
+  if(f.shared || !T.out || !FAV.user || !AIP.ask) return '';
+  const A=XAI.get(tidOf(f))||{}, D=A.data, target=xferAiTarget(T), chosen=T.xferAi;
+  if(!target) return '';
+  const head=`<div class="xai-top"><h5><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> ${esc(L2('Jak najlepiej dojechać — plan AI','The best way there — AI plan'))}</h5>
+    <p>${esc(target.kind==='hotel'?L2(`Z lotniska ${T.out.to} do: ${target.name}.`,`From ${T.out.to} airport to ${target.name}.`):L2(`Z lotniska ${T.out.to} do centrum.`,`From ${T.out.to} airport to the centre.`))}</p></div>
+    <form class="xai-ask" data-xai-form><label class="visually-hidden" for="xaiWish">${esc(L2('Twoje życzenie','Your wish'))}</label><input id="xaiWish" name="wish" maxlength="160" value="${esc(A.wish||'')}" placeholder="${esc(L2('np. Stansted Expressem, najtaniej, z dużym bagażem','e.g. by Stansted Express, cheapest, with big luggage'))}">
+    <button type="submit" class="btn-grad" ${A.busy?'disabled aria-busy="true"':''}><i class="fa-solid fa-${A.busy?'spinner fa-spin':'route'}" aria-hidden="true"></i> ${esc(A.busy?L2('AI planuje…','AI is planning…'):D?L2('Zaplanuj ponownie','Plan again'):L2('Zaplanuj z AI','Plan with AI'))}</button></form>`;
+  const step=s=>{ const [ic]=XMODE[XAI_MODE[s.mode]]||XMODE.bus;
+    return `<li class="xai-step"><span class="cs-mode ${esc(XAI_MODE[s.mode]||'bus')}"><i class="fa-solid fa-${ic}" aria-hidden="true"></i></span><div><b>${esc(s.from)} → ${esc(s.to)}</b>
+      <small>${[s.line?`<span class="xai-line">${esc(s.line)}</span>`:'', s.direction?esc(L2(`kierunek ${s.direction}`,`towards ${s.direction}`)):'', s.minutes!=null?esc(L2(`ok. ${s.minutes} min`,`about ${s.minutes} min`)):''].filter(Boolean).join(' · ')}</small>${s.howto?`<p>${esc(s.howto)}</p>`:''}</div></li>`; };
+  const card=(o,i)=>{ const on=chosen && chosen.title===o.title, range=o.minMinutes!=null?(o.maxMinutes&&o.maxMinutes!==o.minMinutes?`${o.minMinutes}–${o.maxMinutes} min`:`${o.minMinutes} min`):'';
+    return `<article class="xai-opt${on?' on':''}"><header><b>${i===0?`<span class="xai-best">${esc(L2('Polecane','Recommended'))}</span> `:''}${esc(o.title)}</b><small>${[range, o.cost].filter(Boolean).map(esc).join(' · ')}</small></header>
+      <ol class="xai-steps">${o.steps.map(step).join('')}</ol>
+      <div class="xai-acts"><button type="button" class="btn-ghost" data-xai-map="${i}"><i class="fa-solid fa-map-location-dot" aria-hidden="true"></i> ${esc(L2('Pokaż na mapie','Show on the map'))}</button>${on?`<span class="xai-chosen"><i class="fa-solid fa-check" aria-hidden="true"></i> ${esc(L2('Wybrany dojazd','Chosen ride'))}</span>`:`<button type="button" class="btn-grad" data-xai-pick="${i}"><i class="fa-solid fa-check" aria-hidden="true"></i> ${esc(L2('Wybierz ten dojazd','Choose this ride'))}</button>`}</div></article>`; };
+  const list=(title, icon, items)=>items?.length?`<section class="xai-info"><h6><i class="fa-solid fa-${icon}" aria-hidden="true"></i> ${esc(title)}</h6><ul>${items.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></section>`:'';
+  const body=A.busy&&!D?`<ul class="xp-cards tr-skel" aria-busy="true">${'<li class="xp-card sk"><span></span><span></span></li>'.repeat(3)}</ul>`
+    :D?`${D.summary?`<p class="xai-sum">${esc(D.summary)}</p>`:''}${D.options.map(card).join('')}${list(L2('Bilety i płatność','Tickets and payment'),'ticket',D.tickets)}${list(L2('Wskazówki','Tips'),'lightbulb',D.tips)}<small class="ai-foot">${esc(L2('Plan AI z ogólnej wiedzy — sprawdź rozkład i ceny u przewoźnika przed podróżą.','AI plan from general knowledge — check timetables and prices with the operator before you travel.'))}</small>`
+    :chosen?`<p class="xai-sum">${esc(L2(`Wybrany: ${chosen.title}.`,`Chosen: ${chosen.title}.`))}</p>`:'';
+  return `<section class="xai" aria-label="${esc(L2('Plan AI dojazdu z lotniska','AI airport transfer plan'))}">${head}${A.err?`<p class="tr-msg err" role="alert">${esc(A.err)}</p>`:''}${body}</section>`;
+}
+async function xferAiAsk(f, wish){
+  const T=f.trip, key=tidOf(f), target=xferAiTarget(T); if(!T?.out || !target) return;
+  const A={...(XAI.get(key)||{}), busy:true, err:'', wish:String(wish||'').trim()}; XAI.set(key, A); renderTripPage();
+  const air=T.out.toPoint||ptOf(T.airport), arr=String(T.out.arr||'').replace('~','');
+  try{
+    const r=await fetch('/api/ai/transfer',{method:'POST', credentials:'same-origin', headers:{'Content-Type':'application/json'}, body:JSON.stringify({
+      airport:{code:T.out.to, name:T.out.toLabel||'', city:T.airport?.city||'', lat:air?.[0], lon:air?.[1]}, target, arrival:arr?`${T.out.arrDay||T.out.day}T${arr}`:'',
+      people:Math.max(1,T.people||1), wish:A.wish, lang:xpLang()})});
+    const b=await r.json().catch(()=>({})); if(!r.ok) throw new Error(b.error||L2('AI jest chwilowo niedostępne.','AI is unavailable right now.'));
+    XAI.set(key, {...A, busy:false, data:b});
+  }catch(e){ XAI.set(key, {...A, busy:false, err:e.message||L2('Brak połączenia.','No connection.')}); }
+  if(findTrip(TRIPV.id)===f) renderTripPage();
+}
+// Wybrany sposób zostaje w podróży: na osi jako transfer z lotniska, a jego przystanki na mapie podróży.
+function xferAiPick(f, i){
+  const T=f.trip, D=XAI.get(tidOf(f))?.data, o=D?.options?.[i]; if(!T || !o) return;
+  const target=xferAiTarget(T), main=o.steps.find(s=>s.mode!=='walk')||o.steps[0];
+  const stops=o.steps.map(s=>({name:s.to, at:s.toAt||null, mode:s.mode})).slice(0,-1).filter(s=>s.at);
+  f.trip={...T, xferAi:{title:o.title, minMinutes:o.minMinutes, maxMinutes:o.maxMinutes, cost:o.cost, steps:o.steps, stops, tickets:D.tickets||[], tips:D.tips||[], at:D.at},
+    xfer:{name:o.title, kind:XAI_MODE[main.mode]||'bus', minutes:o.maxMinutes??o.minMinutes??null, transfers:Math.max(0,o.steps.filter(s=>s.mode!=='walk').length-1), fare:o.cost||'', board:main.from||'', alight:main.to||'',
+      steps:o.steps.map(s=>({kind:XAI_MODE[s.mode]||'bus', line:s.line||'', from:s.from||'', to:s.to||'', dep:'', arr:'', text:s.howto||''})), toHotel:target?.kind==='hotel', ai:true, timetable:false,
+      boardAt:main.fromAt&&o.steps[0]!==main?[main.fromAt[0], main.fromAt[1]]:null}};
+  TRIPV.xaiPreview=null;
+  saveFavorites().catch(e=>console.warn('Nie zapisano podróży', e)); renderTripPage();
+  toast(L2(`Wybrano dojazd: ${o.title}.`,`Ride chosen: ${o.title}.`));
+}
 function tripFlightRows(T){
   const row=(x,label)=>x?`<div class="tp-flight"><span class="tp-flight-l">${label}</span><b>${esc(x.from)} ${esc(x.dep)} → ${esc(x.to)} ${esc(x.arr)}</b><small>${longDay(x.day,{weekday:'short', day:'numeric', month:'long'})} · ${esc(x.airlineName||x.airline)}${x.price!=null?` · ${x.price} zł`:''}</small>${x.booking?`<a href="${esc(x.booking)}" target="_blank" rel="noopener">u przewoźnika <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i></a>`:''}</div>`:'';
   return row(T.out,'Wylot')+row(T.ret,'Powrót');
@@ -6437,7 +6495,7 @@ function tripStepPanel(T, f, price){
   if(step==='out' && T.out) return box('plane-departure','Wylot', flightBox(T.out,'Wylot','out')+price);
   if(step==='arr' && T.out) return box('plane-arrival',`Przylot: ${esc(T.out.toLabel)}`, `<div class="tp-line"><div><b>${esc(T.out.arr)} · ${longDay(T.out.arrDay||T.out.day,{weekday:'short', day:'numeric', month:'long'})}</b><small>${esc(T.out.toLabel)}</small></div><span class="tp-icons">${T.out.toPoint?iconMap('out-to','Lotnisko na mapie'):''}${iconLink(gPlace(T.out.toPoint,T.out.toLabel+' airport'),'diamond-turn-right','Lotnisko w Google Maps')}</span></div>
       <div class="tp-where">${wxChip(T.out.toPoint||centre,T.out.arrDay||T.out.day)} <small>pogoda w dniu przylotu</small></div>`);
-  if(step==='xfer') return box('map-location-dot',T.xfer?.toHotel?L2(`Z lotniska ${esc(T.airport?.code||'')} do noclegu`,`From ${esc(T.airport?.code||'the airport')} to your stay`):`Z lotniska ${esc(T.airport?.code||'')} do centrum`, T.xfer?tripXferCard(T)+(T.xfer.self&&!f.shared?`<div class="tp-where"><button type="button" class="btn-ghost" data-lp-change="air"><i class="fa-solid fa-pen" aria-hidden="true"></i> ${L2('Zmień dojazd','Change the ride')}</button></div>`:''):airLegBody(T,f));
+  if(step==='xfer') return box('map-location-dot',T.xfer?.toHotel?L2(`Z lotniska ${esc(T.airport?.code||'')} do noclegu`,`From ${esc(T.airport?.code||'the airport')} to your stay`):`Z lotniska ${esc(T.airport?.code||'')} do centrum`, (T.xfer?tripXferCard(T)+(T.xfer.self&&!f.shared?`<div class="tp-where"><button type="button" class="btn-ghost" data-lp-change="air"><i class="fa-solid fa-pen" aria-hidden="true"></i> ${L2('Zmień dojazd','Change the ride')}</button></div>`:''):airLegBody(T,f))+xferAiHtml(f,T));
   if(step==='stay') return box('route', L2('Dojazd do noclegu','Ride to your stay'), stayLegBody(T,f));
   if(step==='hotel') return box('hotel','Nocleg', hotelSection(f,T));
   if(step==='ret' && T.ret) return box('plane-departure','Powrót', flightBox(T.ret,'Powrót','ret')+price);
@@ -9553,7 +9611,7 @@ function mountTripMap(f, T){
   if(!TRIPMAP.map){ TRIPMAP.map=PVMap.create(TRIPMAP.el,{name:'trip', maxZoom:18, persist:true}); TRIPMAP.map.attributionControl.setPrefix(false); TRIPMAP.layer=L.layerGroup().addTo(TRIPMAP.map); }
   pickBaseLayer(TRIPMAP.map, TRIPMAP);
   setTimeout(()=>TRIPMAP.map.invalidateSize(),0);
-  const key=`${tidOf(f)}|${T.hotel?.name||''}|${T.hotel?.lat||''}|${hotelPoint(T)?'h':''}|${T.savedAt||''}`; if(TRIPMAP.key===key) return;
+  const key=`${tidOf(f)}|${T.hotel?.name||''}|${T.hotel?.lat||''}|${hotelPoint(T)?'h':''}|${T.savedAt||''}|${TRIPV.xaiPreview?.tid===TRIPV.id?TRIPV.xaiPreview.option.title:''}|${T.xferAi?.title||''}`; if(TRIPMAP.key===key) return;
   TRIPMAP.key=key; TRIPMAP.layer.clearLayers(); TRIPMAP.marks={};
   const pts=[], P=(x)=>Array.isArray(x)&&x[0]!=null?x:x?.lat!=null?[x.lat,x.lon]:null;
   const mark=(name,p,icon,color,label)=>{ if(!p) return; pts.push(p); TRIPMAP.marks[name]=L.marker(p,{icon:L.divIcon({className:'tp-pin', html:`<span style="background:${color}"><i class="fa-solid fa-${icon}" aria-hidden="true"></i></span>`, iconSize:[28,28], iconAnchor:[14,14]})}).bindPopup(`<b>${esc(label)}</b>`).addTo(TRIPMAP.layer); };
@@ -9583,9 +9641,21 @@ function mountTripMap(f, T){
   if(dep&&arr) line(dep,arr,{pts:exploreArc(dep,arr,1), mode:'flight'});
   // Transfer z lotniska: dojście do przystanku pieszo, dalej po drogach — do hotelu, gdy go znamy (i cienko z hotelu
   // do centrum), a bez hotelu do centrum. Żadnych linii prostych, gdy trasa jest dostępna.
+  // Plan AI dojazdu: przystanki po kolei (podgląd z „Pokaż na mapie” albo wybrany dojazd) — odcinki pieszo po chodnikach,
+  // reszta jako linia komunikacji między przystankami.
+  const xai=TRIPV.xaiPreview?.tid===TRIPV.id?TRIPV.xaiPreview.option:T.xferAi;
+  const xs=(xai?.steps||[]).filter(s=>Array.isArray(s.toAt)||Array.isArray(s.fromAt));
+  if(xs.length){
+    let prev=arr;
+    xai.steps.forEach((s,k)=>{ const to=Array.isArray(s.toAt)?s.toAt:null; if(!to) return;
+      if(k<xai.steps.length-1) mark('xai'+k,to,'location-dot','#1a7f4b',`${s.to}${s.line?` · ${s.line}`:''}`);
+      line(prev,to,s.mode==='walk'?{mode:'walk', road:'walk'}:s.mode==='taxi'?{mode:'car', road:'car'}:{mode:'transit'}); prev=to; });
+    if(hotel && centre && xai===T.xferAi) line(hotel,centre,{mode:'back', road:'car'});
+  } else {
   line(arr,board,{mode:'walk', road:'walk'});
   if(hotel){ line(board||arr,hotel,{mode:T.xfer&&!/car|taxi|rent/i.test(String(T.xfer?.kind||''))?'transit':'car', road:'car'}); line(hotel,centre,{mode:'back', road:'car'}); }
   else line(board||arr,centre,{mode:'car', road:'car'});
+  }
   TRIPMAP.pts=pts;
   if(pts.length) TRIPMAP.map.fitBounds(L.latLngBounds(pts),{padding:[30,30], maxZoom:13}); else TRIPMAP.map.setView([50,15],4);
   setTimeout(()=>{ if(TRIPMAP.el?.isConnected && pts.length){ TRIPMAP.map.invalidateSize(); TRIPMAP.map.fitBounds(L.latLngBounds(pts),{padding:[30,30], maxZoom:13}); } }, 260);
@@ -9768,6 +9838,8 @@ document.getElementById('tripPage').addEventListener('click', e=>{
   if(e.target.closest('[data-tp-map-hide]')){ hideTripPageMap(); return; }
   if(e.target.closest('[data-tp-map-show]')){ showTripPageMap(); return; }
   if(e.target.closest('[data-tp-hotel-search]')){ searchHotels(f); return; }
+  const xm=e.target.closest('[data-xai-map]'); if(xm){ const o=XAI.get(tidOf(f))?.data?.options?.[+xm.dataset.xaiMap]; if(o){ TRIPV.xaiPreview={tid:TRIPV.id, option:o}; TRIPMAP.key=''; openTripSheet('map'); } return; }
+  const xp=e.target.closest('[data-xai-pick]'); if(xp){ xferAiPick(f, +xp.dataset.xaiPick); return; }
   const ha=e.target.closest('[data-tp-hotel-add]'); if(ha){ const st=HOT.get(tidOf(f)), h=st?.hotels?.find(x=>String(x.id)===ha.dataset.tpHotelAdd), q=hotelQuery(f.trip); if(h){ setTripHotel(f,{...h, checkin:q?.checkin||'', checkout:q?.checkout||''}); toast(`Dodano hotel: ${h.name}.`); } return; }
   if(e.target.closest('[data-tp-hotel-remove]')){ askConfirm(L2('Usunąć hotel z tej podróży?','Remove the hotel from this trip?'), {detail:f.trip?.hotel?.name||'', ok:L2('Usuń hotel','Remove hotel'), danger:true}).then(ok=>{ if(!ok) return; const {hotel, ...rest}=f.trip; f.trip=rest; saveFavorites().catch(err=>console.warn('Nie zapisano', err)); TRIPMAP.key=''; renderTripPage(); }); return; }
   const rf=e.target.closest('[data-fav-refresh]'); if(rf){ const fl=savedFlight(f); if(fl) refreshSavedPrice(rf.dataset.favRefresh, fl).then(()=>{ if(S.sub==='trip') renderTripPage(); }); return; }
@@ -9837,6 +9909,7 @@ document.getElementById('tripPage').addEventListener('submit', async e=>{
   if(e.target.closest('[data-xp-from-form]')){ e.preventDefault(); const f=findTrip(TRIPV.id), form=e.target.closest('form'); if(f) xpFromCustom(f, form.dataset.xpFromForm, form); return; }
   if(e.target.closest('[data-xp-add-form]')){ e.preventDefault(); const f=findTrip(TRIPV.id); if(f) xpAddManual(f, e.target.closest('form')); return; }
   if(e.target.closest('[data-xp-ask-form]')){ e.preventDefault(); const f=findTrip(TRIPV.id); if(f) xpAsk(f, e.target.closest('form').q.value); return; }
+  const xf=e.target.closest('[data-xai-form]'); if(xf){ e.preventDefault(); const f2=findTrip(TRIPV.id); if(f2?.trip) xferAiAsk(f2, xf.wish.value); return; }
   const form=e.target.closest('[data-tp-hotel-form]'); if(!form) return;
   e.preventDefault();
   const f=findTrip(TRIPV.id); if(!f?.trip) return;

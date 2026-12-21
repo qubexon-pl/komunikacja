@@ -699,3 +699,25 @@ body.xa-map-full .xa-fab{display:none}
 .xa-aibusy{display:flex; align-items:center; gap:8px; margin:8px 0; color:var(--ink-soft); font-weight:600}
 .xa-aimodal .ag-form{margin-top:4px}
 #tripPage:has(.run.act) .xa-fab{display:none}
+
+/* Plan AI dojazdu z lotniska (okno etapu „Z lotniska do noclegu / centrum”) */
+.xai{margin-top:16px; padding:14px; border-radius:14px; background:#fff; border:1px solid var(--line)}
+.xai-top h5{display:flex; align-items:center; gap:8px; margin:0 0 4px; font-size:1rem; font-weight:800} .xai-top h5 i{color:#8B5CF6}
+.xai-top p{margin:0 0 10px; color:var(--ink-soft); font-size:.86rem}
+.xai-ask{display:flex; gap:8px; flex-wrap:wrap} .xai-ask input{flex:1 1 220px; min-height:44px; padding:0 12px; border:1px solid var(--line); border-radius:12px; font:inherit}
+.xai-ask .btn-grad{min-height:44px; display:inline-flex; align-items:center; gap:6px}
+.xai-sum{margin:12px 0 8px; font-size:.9rem}
+.xai-opt{margin-top:10px; padding:12px; border:1px solid var(--line); border-radius:14px}
+.xai-opt.on{border-color:#1a7f4b; box-shadow:0 0 0 2px rgba(26,127,75,.15)}
+.xai-opt header{display:grid; gap:2px; margin-bottom:8px} .xai-opt header small{color:var(--ink-soft)}
+.xai-best{display:inline-block; padding:1px 8px; border-radius:999px; background:#E8F6EE; color:#1a7f4b; font-size:.72rem; font-weight:800; vertical-align:2px}
+.xai-steps{list-style:none; margin:0; padding:0; display:grid; gap:10px}
+.xai-step{display:grid; grid-template-columns:32px 1fr; gap:10px; align-items:start}
+.xai-step b{font-size:.9rem} .xai-step small{display:block; color:var(--ink-soft); font-size:.78rem; margin-top:2px} .xai-step p{margin:4px 0 0; font-size:.84rem; line-height:1.4}
+.xai-line{font-weight:700; color:var(--navy)}
+.xai-acts{display:flex; flex-wrap:wrap; gap:8px; margin-top:12px} .xai-acts>*{min-height:40px; display:inline-flex; align-items:center; gap:6px}
+.xai-chosen{color:#1a7f4b; font-weight:700; font-size:.86rem}
+.xai-info{margin-top:12px} .xai-info h6{display:flex; gap:6px; align-items:center; margin:0 0 6px; font-size:.88rem; font-weight:800}
+.xai-info ul{margin:0; padding-left:20px; font-size:.84rem; line-height:1.45}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) .xai{background:var(--bg)} :root:not([data-theme="light"]) .xai-best{background:#163A2A; color:#7FD3A6} }
+:root[data-theme="dark"] .xai{background:var(--bg)} :root[data-theme="dark"] .xai-best{background:#163A2A; color:#7FD3A6}
