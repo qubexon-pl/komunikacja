@@ -460,3 +460,4 @@ section.ctx > .ctx-stats > div{display:flex; flex-direction:row-reverse; align-i
 section.ctx > .ctx-stats .num{font-size:1.25rem; font-weight:800; color:var(--rf-ink)}
 section.ctx > .ctx-stats .lbl{font-size:.92rem; color:var(--rf-muted); text-transform:lowercase; font-weight:500}
 section.ctx > .ctx-stats .is-red .num{color:#b4361b}
+.rf-alert .fav-alert-buy.btn-grad, .rf-alert .fav-alert-buy.btn-grad small{color:#fff}
