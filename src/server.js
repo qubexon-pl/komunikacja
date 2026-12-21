@@ -41,6 +41,7 @@ const { createNearby } = require("./nearby");
 const { createAttractions } = require("./attractions");
 const { createCityAsk } = require("./city-ask");
 const { createPackingAi } = require("./packing-ai");
+const { createTransferAi } = require("./transfer-ai");
 const { createLlm } = require("./llm");
 const { createLlmSettings } = require("./llm-settings");
 const { createAiAgents } = require("./ai-agents");
@@ -635,6 +636,20 @@ async function servePksPrice(res, url, pksFares) {
 // AI sightseeing plan of a saved trip's city (src/ai-planner.js): GET the last one, POST to propose a new one.
 // GET /api/ai/style and PUT /api/ai/style read and save the traveller's preferences used for it.
 // "Zapytaj" in the city exploration plan (src/city-ask.js): POST a question, get an answer and places to add.
+// "Z lotniska do noclegu" → "Plan AI" (src/transfer-ai.js): the airport, the hotel or centre and the arrival time in,
+// ways with steps, stops (with coordinates for the map), tickets and tips out.
+async function serveTransferAi(req, res, transferAi) {
+  if (req.method !== "POST") { res.setHeader("Allow", "POST"); json(res, 405, { error: "Method not allowed." }); return; }
+  if (!transferAi?.enabled()) { json(res, 503, { error: "Plan AI nie jest włączony na tym serwerze." }); return; }
+  try {
+    requireSameOrigin(req);
+    json(res, 200, await transferAi.plan(req.user.id, await readJson(req, 32 * 1024)));
+  } catch (error) {
+    const status = error.expose ? error.status : [400, 403, 413].includes(error.statusCode) ? error.statusCode : 502;
+    if (status === 502 && !error.expose) console.error("Airport transfer AI failed:", error.message);
+    json(res, status, { error: status === 502 && !error.expose ? "AI jest chwilowo niedostępne. Spróbuj ponownie za chwilę." : error.message });
+  }
+}
 // "Przygotowanie do wyjazdu" → "Propozycje AI" (src/packing-ai.js): POST the trip facts, get items to add.
 async function servePackingAi(req, res, packingAi) {
   if (req.method !== "POST") { res.setHeader("Allow", "POST"); json(res, 405, { error: "Method not allowed." }); return; }
@@ -1648,7 +1663,7 @@ async function serveTour(res, url, tour) {
   }
 }
 
-function createServer({ database, auth, fetchSource = fetch, geocode = createGeocoder({ fetchSource }), suggestStreets = createStreetSuggester({ fetchSource }), timetables = null, snapshots = null, plk = null, flights = null, collector = null, drive = createDrivingRouter({ fetchSource }), findPath = createPathRouter({ fetchSource }), tour = createTourRouter({ fetchSource }), walkDistances = createWalkTable({ fetchSource }), alerts = null, fareRates = createRates({ fetchSource }), wizz = null, pksFares = createPksFares({ fetchSource }), tripWeather = createTripWeather({ fetchSource, reverseName: typeof geocode?.reverse === "function" ? async (lat, lon) => (await geocode.reverse(lat, lon))?.locality || null : null }), transfers = null, cityTransit = null, ryanair = null, duffel = null, hotels = createHotels({ fetchSource }), aiPlanner = null, explorePlans = null, dayPlanner = null, placeCatalog = null, push = null, knowledge = createKnowledge({ fetchSource }), nearbyPlaces = createNearby({ fetchSource }), cityAttractions = createAttractions({ fetchSource }), cityAsk = null, packingAi = null, planAgent = null, sharedSettings = null, adminUsers = null, plans = null, payments = null, llmSettings = null, llm = null, infra = null, aiAgents = null, photos = null, perf = null, staticRoot = ROOT }) {
+function createServer({ database, auth, fetchSource = fetch, geocode = createGeocoder({ fetchSource }), suggestStreets = createStreetSuggester({ fetchSource }), timetables = null, snapshots = null, plk = null, flights = null, collector = null, drive = createDrivingRouter({ fetchSource }), findPath = createPathRouter({ fetchSource }), tour = createTourRouter({ fetchSource }), walkDistances = createWalkTable({ fetchSource }), alerts = null, fareRates = createRates({ fetchSource }), wizz = null, pksFares = createPksFares({ fetchSource }), tripWeather = createTripWeather({ fetchSource, reverseName: typeof geocode?.reverse === "function" ? async (lat, lon) => (await geocode.reverse(lat, lon))?.locality || null : null }), transfers = null, cityTransit = null, ryanair = null, duffel = null, hotels = createHotels({ fetchSource }), aiPlanner = null, explorePlans = null, dayPlanner = null, placeCatalog = null, push = null, knowledge = createKnowledge({ fetchSource }), nearbyPlaces = createNearby({ fetchSource }), cityAttractions = createAttractions({ fetchSource }), cityAsk = null, packingAi = null, transferAi = null, planAgent = null, sharedSettings = null, adminUsers = null, plans = null, payments = null, llmSettings = null, llm = null, infra = null, aiAgents = null, photos = null, perf = null, staticRoot = ROOT }) {
   if (perf) isPerfTraffic = (header) => perf.isPerfRequest(header);
   // Database first: geocoding, driving routes, paths, walking times, weather, hotel and PKS prices are read from the
   // stored answers and only asked from the outside service when nothing fresh is stored.
@@ -2170,6 +2185,10 @@ function createServer({ database, auth, fetchSource = fetch, geocode = createGeo
           await servePlanAgent(req, res, planAgent);
           return;
         }
+        if (segments[1] === "ai" && segments.length === 3 && segments[2] === "transfer") {
+          await serveTransferAi(req, res, transferAi);
+          return;
+        }
         if (segments[1] === "ai" && segments.length === 3 && segments[2] === "packing") {
           await servePackingAi(req, res, packingAi);
           return;
@@ -2540,6 +2559,7 @@ async function main() {
     infra,
     aiAgents,
     cityAsk: createCityAsk({ llm: aiAgents.wrap(llm, "ask") }),
+    transferAi: (() => { const geo = createGeocoder(); return createTransferAi({ llm, locate: async (q) => { const r = await geo(q, { world: true }); const p = r?.places?.[0]?.points?.[0]; return Array.isArray(p) ? p : null; } }); })(),
     packingAi: createPackingAi({ llm: aiAgents.wrap(llm, "ask"), forecast: (() => { const weather = createTripWeather(); return (q) => weather.forecast(q); })() }),
     planAgent: createPlanAgent({
       llm: aiAgents.wrap(llm, "agent"),
