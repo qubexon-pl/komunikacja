@@ -4879,6 +4879,9 @@ async function loadTripFlights(P){
   // Ceny pobrane wcześniej z API przewoźników są zapisane w bazie: gdy wybrany dzień (i dzień powrotu) ma zapisane loty,
   // pokazujemy je („Zapisane · z dnia …”) bez pytania przewoźników — także po kliknięciu dnia na pasku. Przewoźników
   // pytamy tylko o dni bez zapisanych lotów; aktualne ceny pobiera przycisk „Aktualizuj” albo „Sprawdź aktualne ceny”.
+  // Edycja zapisanej podróży („Edytuj w planerze”): ceny z zapisu i z bazy, bez pytania przewoźników od nowa. Zapisany lot
+  // wraca na listę z ceną z zapisu, nawet gdy w bazie już go nie ma; aktualne ceny — przycisk „Sprawdź aktualne ceny”.
+  if(P.restore && !P.asked && inPlan(P)){ savedTripFares(P); P.asked=true; P.fetch='saved'; }
   if(P.flights && !P.asked && inPlan(P)){
     // Zapisane loty tylko z części lotnisk w promieniu (np. z Rzeszowa, a z Krakowa i Katowic jeszcze nic): pokazujemy
     // zapisane i dopytujemy przewoźników o pozostałe lotniska, żeby lista objęła wszystkie lotniska z wybranego promienia.
@@ -4891,6 +4894,20 @@ async function loadTripFlights(P){
   }
   if(scanYear(P)) return;
   if(inPlan(P)) runPlan(false);
+}
+// Lot zapisanej podróży jako pozycja listy (klucz z plan.out/plan.ret, godziny i cena z zapisu), gdy bazy już go nie ma.
+function savedFareOf(key, leg, at){
+  const [airline, flightNumber, from, to, day, departure]=String(key||'').split('|');
+  if(!airline || !from || !to || !day || !leg) return null;
+  const arr=String(leg.arr||'').replace('~',''), arrDay=leg.arrDay||day;
+  return {airline, flightNumber, from, to, day, departure:departure||(leg.dep?`${day}T${leg.dep}:00`:''), arrival:arr?`${arrDay}T${arr}:00`:'', pricePln:leg.price??null, priceUnknown:leg.price==null, currency:'PLN', collectedAt:at||'', bookingUrl:leg.booking||'', fromLabel:leg.fromLabel, toLabel:leg.toLabel, savedTrip:true};
+}
+function savedTripFares(P){
+  const R=P.restore, f=R?.tid?FAV.items.find(x=>x.tid===R.tid):null, T=f?.trip; if(!T?.out) return;
+  const F=P.flights||(P.flights={options:[], outbound:[], inbound:[], days:[], originAirports:[]});
+  if(!F.outbound?.length) F.outbound=(F.options||[]).map(o=>{ const {ret, returns, ...out}=o; return out; });
+  const o=savedFareOf(R.out, T.out, T.savedAt); if(o && !F.outbound.some(x=>fareKey(x)===R.out)) F.outbound.unshift(o);
+  if(P.round && R.ret){ F.inbound=F.inbound||[]; const r=savedFareOf(R.ret, T.ret, T.savedAt); if(r && !F.inbound.some(x=>fareKey(x)===R.ret)) F.inbound.unshift(r); }
 }
 // Bazy nie wypełniamy z wyprzedzeniem, więc gdy na te dni nie ma lotów, pytamy Ryanair i Wizz Air
 // o trasy z najbliższych lotnisk, z których w ogóle da się dolecieć do celu — tylko o wybrane dni.
@@ -7123,6 +7140,14 @@ function twWorkspace(v){
       <div class="tw-side">${readyShown?`<div class="tw-slot"${o('ready')}>${PVW.readinessHtml(R, {open:!!TW.ready.get(tid), labels:TW_READY_TX}, L2)}</div>`:''}<div class="tw-slot"${o('tasks')}>${PVW.tasksHtml(locked||st==='COMPLETED'?[]:tasks.filter(a=>!(prim&&a.attrs===prim.attrs&&prim.id!=='prep')), {done:readyShown&&R.done, during:!['PLANNING','PRE_DEPARTURE'].includes(st)}, L2)}</div>${ctx?`<div class="tw-slot tw-ctx-slot" style="order:3">${ctx}</div>`:''}<div class="tw-slot"${o('tools')}>${PVW.toolsHtml(tools, L2)}</div></div></div>`;
   } else if(tab==='journey'){
     const items=twJourneyItems(f, T, ex);
+    // Szybkie akcje przy etapach: zmiana lotu, noclegu, dojazdu czy transferu bez przechodzenia przez cały planer.
+    if(!locked && !f.shared && st!=='COMPLETED') for(const x of items){
+      const a=x.attrs||'', q=(icon,label,attrs)=>{ x.quick={icon, label, attrs}; };
+      if(/data-tp-step="(out|ret)"/.test(a) && T.out) q('arrows-rotate', L2('Zmień lot','Change flight'), 'data-tp-sheet="flight" aria-haspopup="dialog"');
+      else if(/data-tp-sheet="hotel"/.test(a) && x.icon==='hotel') q('arrows-rotate', L2('Zmień nocleg','Change stay'), 'data-tp-sheet="hotel" data-tp-hotel-change aria-haspopup="dialog"');
+      else if(/data-tp-step="xfer"/.test(a)) q('arrows-rotate', L2('Zmień transfer','Change transfer'), 'data-tp-step="xfer" aria-haspopup="dialog"');
+      else if(/data-tp-step="go"/.test(a) && T.out) q('arrows-rotate', L2('Zmień dojazd','Change ride'), 'data-tp-step="go" aria-haspopup="dialog"');
+    }
     // W trakcie i po podróży pozycje z minionych dni są „Zakończone” (poza tym, czego wciąż brakuje).
     if(['IN_PROGRESS','RETURN_DAY','COMPLETED'].includes(st)||locked){ const today=ymdOf(0); for(const x of items) if(validDay(x.day) && x.day<today && x.status!=='missing'){ x.status='done'; x.statusText=L2('Zakończone','Completed'); } }
     const groups=PVW.groupByDay(items, d=>{ const x=validDay(d)?longDay(d,{weekday:'long', day:'numeric', month:'long'}):L2('Termin do ustalenia','Date to be set'); return x.charAt(0).toUpperCase()+x.slice(1); });
@@ -7151,7 +7176,7 @@ function twWorkspace(v){
   }
   return `<div class="tw is-${tab} dash-${st.toLowerCase()}" data-tw>${head}${sticky}<div class="tw-panel" id="tw-panel" role="tabpanel" aria-labelledby="tw-tab-${tab}">${body}</div></div>`;
 }
-const TP_SHEETS={get transit(){ return ['bus',L2('Transport i okolica','Transport and nearby')]; }, get cost(){ return ['wallet',L2('Koszt podróży','Trip cost')]; }, get photos(){ return ['images',L2('Zdjęcia z podróży','Trip photos')]; }, get hotel(){ return ['bed',L2('Nocleg','Stay')]; }, get map(){ return ['map',L2('Mapa podróży','Trip map')]; }, get city(){ return ['landmark',L2('Plan zwiedzania','Sightseeing plan')]; }, get prep(){ return ['suitcase',L2('Przygotowanie do wyjazdu','Getting ready')]; }};
+const TP_SHEETS={get flight(){ return ['plane',L2('Zmień lot','Change flight')]; }, get transit(){ return ['bus',L2('Transport i okolica','Transport and nearby')]; }, get cost(){ return ['wallet',L2('Koszt podróży','Trip cost')]; }, get photos(){ return ['images',L2('Zdjęcia z podróży','Trip photos')]; }, get hotel(){ return ['bed',L2('Nocleg','Stay')]; }, get map(){ return ['map',L2('Mapa podróży','Trip map')]; }, get city(){ return ['landmark',L2('Plan zwiedzania','Sightseeing plan')]; }, get prep(){ return ['suitcase',L2('Przygotowanie do wyjazdu','Getting ready')]; }};
 function tripTools(f, T, costs, cityBox){
   const tool=(key,sub,extra='')=>{ const [icon,label]=TP_SHEETS[key], on=TRIPV.sheet===key||(key==='hotel'&&TRIPV.sheet==='step'&&TRIPV.step==='hotel');
     return `<button type="button" class="tp-tool ${on?'on':''}" data-tp-sheet="${key}" aria-haspopup="dialog"><span class="tp-tool-ic"><i class="fa-solid fa-${icon}" aria-hidden="true"></i></span><span class="tp-tool-tx"><b>${label}</b><small${extra}>${sub}</small></span></button>`; };
@@ -7183,6 +7208,7 @@ function tripSheetBody(f, T, flow, stepPanel, costs, cityBox){
   if(k==='photos') return '<section class="tp-photos" id="tripPhotos" aria-live="polite"></section>';
   if(k==='map') return `<section class="tp-map-box tp-map-sheet">${gmToggle(TRIPV.gview)}${TRIPV.gview==='google'?tripGoogleHtml(T):'<div class="tp-map-slot"></div>'}<small class="text-soft">${L2('Kliknij etap podróży, a potem „Na mapie”, aby pokazać go na mapie.','Open a stage and press “On the map” to show it here.')}</small></section>`;
   if(k==='city') return cityBox;
+  if(k==='flight') return quickFlightHtml(f, T);
   // Transport i okolica (z zakładki „Więcej”, z trybu zwiedzania i z planu dnia): ten sam panel co dawniej w Zwiedzaniu.
   if(k==='transit') return TRIPV.transitFn?`<div class="tp-transit">${TRIPV.transitFn(true)}</div>`:'';
   if(k==='prep'){ if(FAV.user && AIP.enabled===null) aiInit(); return PVD.prepHtml(prepOf(f,T), {tab:DASH.prepTab||'pack', edit:!f.shared, t:L2})+prepAiHtml(f); }
@@ -9394,13 +9420,101 @@ document.addEventListener('toggle', e=>{
 }, true);
 // Sekcje z formularzem rysują się w wielu miejscach (strona podróży, planer), więc nowe formularze łapiemy obserwatorem.
 new MutationObserver(muts=>{ if(muts.some(m=>m.addedNodes.length)) mountHotelForms(); }).observe(document.body, {childList:true, subtree:true});
+/* ---------- Szybka zmiana lotu (oś „Podróż” → „Zmień lot”) bez przechodzenia przez planer: loty z bazy na te same
+   dni i trasę, zapisane ceny („z dnia …”), aktualne ceny na żądanie. Zmiana podmienia lot w podróży, jego cenę w kosztach
+   i klucz planu; gdy zmienia się lotnisko, dojazd albo transfer związany z poprzednim lotniskiem trzeba wybrać od nowa. ---------- */
+const QFL={tid:'', data:null, loading:false, err:'', asking:false, out:'', ret:''};
+function quickFlightLegs(T){ return [T.out?{dir:'out', leg:T.out}:null, T.ret?{dir:'ret', leg:T.ret}:null].filter(Boolean); }
+async function loadQuickFlights(f){
+  const T=f.trip, a=ptOf(T.home), b=ptOf(T.centre)||ptOf(T.dest)||T.out?.toPoint;
+  Object.assign(QFL, {tid:tidOf(f), loading:true, err:'', data:null, out:f.plan?.out||'', ret:f.plan?.ret||''}); renderTripPage();
+  if(!a || !b || !T.out?.day){ Object.assign(QFL, {loading:false, err:L2('Ta podróż nie ma zapisanego miejsca startu albo celu.','This trip has no saved start or destination.')}); renderTripPage(); return; }
+  try{
+    const r=await fetch(`/api/flights/options?origin=${pointParam(a)}&dest=${pointParam(b)}&date=${T.out.day}${T.ret?.day?`&back=${T.ret.day}`:''}&radius=${flightRadius()}&prefer=${preferredAirport()}`);
+    const F=r.ok?await r.json():null; if(!F) throw new Error('');
+    F.outbound=F.outbound?.length?F.outbound:(F.options||[]).map(o=>{ const {ret, returns, ...out}=o; return out; });
+    F.inbound=F.inbound||[];
+    // Lot z zapisu zawsze na liście (z ceną z dnia zapisu), także gdy bazy już go nie ma.
+    const o=savedFareOf(f.plan?.out, T.out, T.savedAt); if(o && !F.outbound.some(x=>fareKey(x)===o && fareKey(o))) if(!F.outbound.some(x=>fareKey(x)===fareKey(o))) F.outbound.unshift(o);
+    const rr=T.ret?savedFareOf(f.plan?.ret, T.ret, T.savedAt):null; if(rr && !F.inbound.some(x=>fareKey(x)===fareKey(rr))) F.inbound.unshift(rr);
+    QFL.data=F;
+  }catch(e){ QFL.err=L2('Nie udało się wczytać lotów. Spróbuj za chwilę.','Could not load flights. Try again in a moment.'); }
+  QFL.loading=false; if(findTrip(TRIPV.id)===f) renderTripPage();
+}
+async function askQuickFlights(f){
+  const T=f.trip, a=ptOf(T.home), b=ptOf(T.centre)||ptOf(T.dest)||T.out?.toPoint; if(!a||!b||QFL.asking) return;
+  QFL.asking=true; renderTripPage(); const since=Date.now();
+  try{
+    const r=await fetch('/api/flights/trip',{method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({origin:pointParam(a), dest:pointParam(b), date:T.out.day, back:T.ret?.day||'', prefer:preferredAirport(), radius:flightRadius()})});
+    const body=await r.json().catch(()=>({}));
+    if(r.status===202 || r.status===409){ for(let i=0;i<90;i++){ await new Promise(res=>setTimeout(res,2000)); const st=await fetch('/api/flights/status').then(x=>x.json()).catch(()=>null); if(!st?.running){ missedNote(missedNames(body,st,since)); break; } } }
+    else if(r.status===503) toast(L2('Na tym serwerze nie da się teraz zapytać przewoźników.','The airlines cannot be asked from this server right now.'));
+  }catch(e){ console.warn('Aktualne ceny lotów', e); }
+  QFL.asking=false; const keep={out:QFL.out, ret:QFL.ret}; await loadQuickFlights(f); Object.assign(QFL, keep); renderTripPage();
+}
+function quickFlightHtml(f, T){
+  if(QFL.tid!==tidOf(f) || (!QFL.data && !QFL.loading && !QFL.err)){ setTimeout(()=>loadQuickFlights(f),0); return `<div class="empty-note">${esc(L2('Wczytuję loty…','Loading flights…'))}</div>`; }
+  if(QFL.loading) return `<ul class="xp-cards tr-skel" aria-busy="true">${'<li class="xp-card sk"><span></span><span></span></li>'.repeat(4)}</ul>`;
+  if(QFL.err) return `<p class="tr-msg err" role="alert">${esc(QFL.err)}</p>`;
+  const F=QFL.data, n=Math.max(1,T.people||1), outs=F.outbound||[], ins=F.inbound||[];
+  const cur={out:f.plan?.out||'', ret:f.plan?.ret||''}, pickOut=outs.find(x=>fareKey(x)===QFL.out)||outs.find(x=>fareKey(x)===cur.out);
+  const when=x=>x.savedTrip?L2('cena z zapisu podróży','price from when you saved'):x.collectedAt?L2(`sprawdzono ${fmtDay(String(x.collectedAt).slice(0,10))}`,`checked ${fmtDay(String(x.collectedAt).slice(0,10))}`):'';
+  const row=(x,dir)=>{ const k=fareKey(x), on=(dir==='out'?QFL.out:QFL.ret)===k, was=cur[dir]===k;
+    return `<li class="qf-row${on?' on':''}"><button type="button" class="qf-pick" data-qfl-pick="${dir}" data-qfl-key="${esc(k)}" aria-pressed="${on}">
+      <span class="qf-time"><b>${esc(clockOf(x.departure)||'—')} → ${esc(arrivalOf(x)||'—')}</b><small>${esc(x.from)} → ${esc(x.to)} · ${esc(airlineOf(x).name)}</small></span>
+      <span class="qf-price"><b>${x.pricePln!=null?`${Math.round(x.pricePln)} zł`:'—'}</b><small>${esc(when(x))}</small></span>${was?`<span class="qf-now">${esc(L2('obecny','current'))}</span>`:''}</button></li>`; };
+  const okIns=pickOut?ins.filter(r=>flightLeavesAfter(pickOut,r)):ins;
+  const sum=(o,r)=>o?.pricePln==null?null:Math.round((o.pricePln+(r?.pricePln||0))*n);
+  const oldOut=outs.find(x=>fareKey(x)===cur.out), oldRet=ins.find(x=>fareKey(x)===cur.ret), newRet=okIns.find(x=>fareKey(x)===QFL.ret)||(T.ret?null:undefined);
+  const changed=QFL.out!==cur.out || (T.ret && QFL.ret!==cur.ret), ready=!!pickOut && (!T.ret || !!newRet);
+  const before=sum(oldOut,oldRet)??(T.total!=null?T.total*n:null), after=ready?sum(pickOut,newRet):null, diff=before!=null&&after!=null?after-before:null;
+  const box=(dir, list, title, day)=>`<section class="qf-board"><h5><i class="fa-solid fa-plane-${dir==='out'?'departure':'arrival'}" aria-hidden="true"></i> ${esc(title)} · ${esc(fmtDay(day))} <small>${list.length}</small></h5>${list.length?`<ul class="qf-list">${list.map(x=>row(x,dir)).join('')}</ul>`:`<p class="tw-muted">${esc(L2('Brak zapisanych lotów na ten dzień — sprawdź aktualne ceny.','No saved flights for this day — check current prices.'))}</p>`}</section>`;
+  return `<div class="qf">
+    <div class="fl-fresh"><span><i class="fa-solid fa-database" aria-hidden="true"></i> ${esc(L2('Ceny zapisane w bazie — przy każdej widać, kiedy była sprawdzona.','Prices saved in the database — each shows when it was checked.'))}</span><button type="button" class="btn-ghost" data-qfl-ask ${QFL.asking?'disabled aria-busy="true"':''}><i class="fa-solid fa-${QFL.asking?'spinner fa-spin':'rotate'}" aria-hidden="true"></i> ${esc(QFL.asking?L2('Pytam przewoźników…','Asking the airlines…'):L2('Sprawdź aktualne ceny','Check current prices'))}</button></div>
+    ${box('out', outs, L2('Wylot','Outbound'), T.out.day)}${T.ret?box('ret', okIns, L2('Powrót','Return'), T.ret.day):''}
+    <div class="qf-foot"><span>${changed&&after!=null?`${esc(L2('Razem','Total'))}${n>1?` (${n} ${esc(L2('os.','people'))})`:''}: <b>${after} zł</b>${diff?` <b class="${diff<0?'txt-ok':'txt-red'}">${diff<0?'':'+'}${diff} zł</b>`:''}`:esc(changed?L2('Wybierz też lot powrotny.','Pick a return flight too.'):L2('Wybierz inny lot z listy.','Pick another flight from the list.'))}</span>
+      <button type="button" class="btn-grad" data-qfl-save ${changed&&ready?'':'disabled'}><i class="fa-solid fa-check" aria-hidden="true"></i> ${esc(L2('Zapisz zmianę lotu','Save the flight change'))}</button></div></div>`;
+}
+function quickFlightSave(f){
+  const F=QFL.data, T=f.trip; if(!F||!T) return;
+  const o=(F.outbound||[]).find(x=>fareKey(x)===QFL.out), r=T.ret?(F.inbound||[]).find(x=>fareKey(x)===QFL.ret):null; if(!o || (T.ret && !r)) return;
+  const apPt=code=>{ const a=(FL.data?.airports||[]).find(x=>x.code===code); return a?.lat!=null?[Math.round(a.lat*1e4)/1e4, Math.round(a.lon*1e4)/1e4]:null; };
+  const leg=(x, old)=>({from:x.from, to:x.to, fromLabel:x.fromLabel||(old?.from===x.from?old.fromLabel:x.from), toLabel:x.toLabel||(old?.to===x.to?old.toLabel:x.to), day:x.day, arrDay:(x.arrival||'').slice(0,10)||x.day,
+    fromPoint:old?.from===x.from?old.fromPoint:apPt(x.from), toPoint:old?.to===x.to?old.toPoint:apPt(x.to), dep:clockOf(x.departure)||'', arr:arrivalOf(x)||'', airline:x.airline||'', airlineName:airlineOf(x).name, price:x.pricePln!=null?Math.round(x.pricePln):null, booking:x.bookingUrl&&x.bookingUrl.length<=300?x.bookingUrl:''});
+  const before=T.out, next={...T, out:leg(o, T.out), ...(r?{ret:leg(r, T.ret)}:{})};
+  next.total=Math.round((o.pricePln||0)+(r?.pricePln||0));
+  const n=Math.max(1,T.people||1);
+  if(T.costs?.rows){
+    const rows=T.costs.rows.filter(x=>x.group!=='Loty');
+    const fl=[{group:'Loty', icon:'plane-departure', label:`Wylot ${o.from} → ${o.to} · ${airlineOf(o).name}`, value:o.pricePln!=null?Math.round(o.pricePln*n*100)/100:null, note:n>1&&o.pricePln!=null?`${n} × ${zl(o.pricePln)}`:''}];
+    if(r) fl.push({group:'Loty', icon:'plane-arrival', label:`Powrót ${r.from} → ${r.to} · ${airlineOf(r).name}`, value:r.pricePln!=null?Math.round(r.pricePln*n*100)/100:null, note:n>1&&r.pricePln!=null?`${n} × ${zl(r.pricePln)}`:''});
+    const all=[...fl, ...rows];
+    next.costs={...T.costs, rows:all, total:Math.round(all.reduce((s2,x)=>s2+(x.value||0),0)), missing:all.some(x=>x.value==null)};
+  }
+  // Inne lotnisko: dojazd na lotnisko albo transfer z poprzedniego lotniska nie pasują — do wyboru od nowa.
+  const lost=[];
+  if(before?.from!==o.from && next.access){ next.access=null; lost.push(L2('dojazd na lotnisko','the ride to the airport')); }
+  if(before?.to!==o.to){ if(next.xfer){ next.xfer=null; lost.push(L2('transfer z lotniska','the airport transfer')); } next.airport={...(T.airport||{}), code:o.to, lat:null, lon:null}; }
+  f.trip=next; f.plan={...(f.plan||{}), out:fareKey(o), ret:r?fareKey(r):''};
+  try{ f.flight=tripFlight({...o, ret:r||null}); }catch(e){}
+  saveFavorites().catch(e=>console.warn('Nie zapisano podróży', e));
+  QFL.tid=''; closeTripSheet(); renderTripPage();
+  toast(L2(`Zmieniono lot${lost.length?` — wybierz od nowa: ${lost.join(' i ')}`:''}.`, `Flight changed${lost.length?` — choose again: ${lost.join(' and ')}`:''}.`));
+}
+/* Szybka zmiana noclegu: obecny hotel zostaje, dopóki nie wybierzesz innego z wyszukiwarki (albo nie dodasz ręcznie). */
+const HOTCHG=new Set();
 function hotelSection(f, T){
-  const h=T.hotel, q=hotelQuery(T), st=HOT.get(tidOf(f));
+  const h=T.hotel, q=hotelQuery(T), st=HOT.get(tidOf(f)), changing=h&&HOTCHG.has(tidOf(f));
+  if(changing && !st && q) setTimeout(()=>searchHotels(f).then(()=>renderTripPage()),0);
+  if(changing) return `<div class="hotel-now"><span><i class="fa-solid fa-bed" aria-hidden="true"></i> ${esc(L2('Obecnie','Now'))}: <b>${esc(h.name)}</b></span><button type="button" class="btn-ghost" data-tp-hotel-keep>${esc(L2('Zostaw ten hotel','Keep this hotel'))}</button></div>`+hotelSearchHtml(f, T, q, st);
   if(h){
     const p=h.lat!=null?[h.lat,h.lon]:null, centre=T.xfer?.boardAt?null:(T.centre?.lat!=null?[T.centre.lat,T.centre.lon]:null), from=T.out?.toPoint;
-    return `<div class="hotel-chosen">${hotelCard(h, `${p?mapBtn('hotel'):''}${linkBtn(gPlace(p, `${h.name}, ${h.address||T.airport?.city||''}`),'location-dot','Google Maps')}${linkBtn(gDir(from,p,'transit'),'diamond-turn-right','Z lotniska do hotelu')}${h.url?linkBtn(h.url,'arrow-up-right-from-square','Booking.com'):''}<button type="button" class="btn-ghost" data-tp-hotel-remove><i class="fa-regular fa-trash-can" aria-hidden="true"></i> Usuń z podróży</button>`)}
+    return `<div class="hotel-chosen">${hotelCard(h, `${p?mapBtn('hotel'):''}${linkBtn(gPlace(p, `${h.name}, ${h.address||T.airport?.city||''}`),'location-dot','Google Maps')}${linkBtn(gDir(from,p,'transit'),'diamond-turn-right','Z lotniska do hotelu')}${h.url?linkBtn(h.url,'arrow-up-right-from-square','Booking.com'):''}<button type="button" class="btn-grad" data-tp-hotel-change><i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i> ${esc(L2('Zmień nocleg','Change the stay'))}</button><button type="button" class="btn-ghost" data-tp-hotel-remove><i class="fa-regular fa-trash-can" aria-hidden="true"></i> Usuń z podróży</button>`)}
       <small class="text-soft">${h.checkin?`Pobyt ${fmtDay(h.checkin)} – ${fmtDay(h.checkout)}`:''}${h.manual?' · dodany ręcznie':' · cena z Booking.com przy dodaniu'}</small></div>`;
   }
+  return hotelSearchHtml(f, T, q, st);
+}
+function hotelSearchHtml(f, T, q, st){
   if(!q) return '<div class="empty-note">Brak miejsca lub dat podróży do szukania hotelu.</div>';
   let body='', search='';
   if(!st) search=`<button type="button" class="btn-grad" data-tp-hotel-search><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i> Szukaj hotelu w ${esc(q.city||'mieście')} · ${fmtDay(q.checkin)} – ${fmtDay(q.checkout)}</button>`;
@@ -9830,6 +9944,7 @@ document.getElementById('tripPage').addEventListener('click', e=>{
   const nr=e.target.closest('[data-near-route]'); if(nr){ const c=aiCity(f); if(c) nearRoute(f,c,nr.dataset.nearRoute); return; }
   const na=e.target.closest('[data-near-about]'); if(na){ const c=aiCity(f), p=c&&NEAR.data.get(nearKey(c))?.places?.find(x=>x.id===na.dataset.nearAbout); if(p) openAbout({name:String(p.wikipedia).replace(/^[a-z]{2,3}:/,''), lat:p.lat, lon:p.lon}); return; }
   if(e.target.closest('[data-tp-about]')){ const c=f.trip?tripCities(f.trip,f)[0]:null; if(c?.centre) openAbout({name:c.label, lat:c.centre.lat, lon:c.centre.lon}); return; }
+  if(e.target.closest('[data-tp-sheet][data-tp-hotel-change]')) HOTCHG.add(tidOf(f)); // „Zmień nocleg” na osi: okno noclegu od razu w trybie zmiany
   const sh=e.target.closest('[data-tp-sheet]'); if(sh){ if(sh.dataset.xpTour){ XP.tab='plan'; TRIPV.city=false; XP.openCity=sh.dataset.xpTour; if(sh.dataset.xpTourDay) XP.days.set(`${TRIPV.id}|${sh.dataset.xpTour}`, sh.dataset.xpTourDay); } openTripSheet(sh.dataset.tpSheet); return; }
   if(e.target.closest('[data-tp-sheet-close]') || e.target.matches('[data-tp-sheet-layer]')){ closeTripSheet(); return; }
   if(e.target.closest('[data-tp-sheet-back]')){ openTripSheet(TRIPV.back||''); return; }
@@ -9840,7 +9955,13 @@ document.getElementById('tripPage').addEventListener('click', e=>{
   if(e.target.closest('[data-tp-hotel-search]')){ searchHotels(f); return; }
   const xm=e.target.closest('[data-xai-map]'); if(xm){ const o=XAI.get(tidOf(f))?.data?.options?.[+xm.dataset.xaiMap]; if(o){ TRIPV.xaiPreview={tid:TRIPV.id, option:o}; TRIPMAP.key=''; openTripSheet('map'); } return; }
   const xp=e.target.closest('[data-xai-pick]'); if(xp){ xferAiPick(f, +xp.dataset.xaiPick); return; }
-  const ha=e.target.closest('[data-tp-hotel-add]'); if(ha){ const st=HOT.get(tidOf(f)), h=st?.hotels?.find(x=>String(x.id)===ha.dataset.tpHotelAdd), q=hotelQuery(f.trip); if(h){ setTripHotel(f,{...h, checkin:q?.checkin||'', checkout:q?.checkout||''}); toast(`Dodano hotel: ${h.name}.`); } return; }
+  if(e.target.closest('[data-tp-hotel-change]')){ HOTCHG.add(tidOf(f)); renderTripPage(); return; }
+  if(e.target.closest('[data-tp-hotel-keep]')){ HOTCHG.delete(tidOf(f)); renderTripPage(); return; }
+  // Szybka zmiana lotu
+  const qp=e.target.closest('[data-qfl-pick]'); if(qp){ if(qp.dataset.qflPick==='out'){ QFL.out=qp.dataset.qflKey; const o=QFL.data?.outbound?.find(x=>fareKey(x)===QFL.out), r=QFL.data?.inbound?.find(x=>fareKey(x)===QFL.ret); if(o&&r&&!flightLeavesAfter(o,r)) QFL.ret=''; } else QFL.ret=qp.dataset.qflKey; renderTripPage(); return; }
+  if(e.target.closest('[data-qfl-ask]')){ askQuickFlights(f); return; }
+  if(e.target.closest('[data-qfl-save]')){ quickFlightSave(f); return; }
+  const ha=e.target.closest('[data-tp-hotel-add]'); if(ha){ HOTCHG.delete(tidOf(f)); const st=HOT.get(tidOf(f)), h=st?.hotels?.find(x=>String(x.id)===ha.dataset.tpHotelAdd), q=hotelQuery(f.trip); if(h){ setTripHotel(f,{...h, checkin:q?.checkin||'', checkout:q?.checkout||''}); toast(`Dodano hotel: ${h.name}.`); } return; }
   if(e.target.closest('[data-tp-hotel-remove]')){ askConfirm(L2('Usunąć hotel z tej podróży?','Remove the hotel from this trip?'), {detail:f.trip?.hotel?.name||'', ok:L2('Usuń hotel','Remove hotel'), danger:true}).then(ok=>{ if(!ok) return; const {hotel, ...rest}=f.trip; f.trip=rest; saveFavorites().catch(err=>console.warn('Nie zapisano', err)); TRIPMAP.key=''; renderTripPage(); }); return; }
   const rf=e.target.closest('[data-fav-refresh]'); if(rf){ const fl=savedFlight(f); if(fl) refreshSavedPrice(rf.dataset.favRefresh, fl).then(()=>{ if(S.sub==='trip') renderTripPage(); }); return; }
   const fa=e.target.closest('[data-fav-alert]'); if(fa){ const fl=savedFlight(f); if(fl) openAlertDialog({...fl, price:FAVP.get(fa.dataset.favAlert)?.price??f.flight?.price??null, label:tripName(f)}); }
@@ -9912,7 +10033,7 @@ document.getElementById('tripPage').addEventListener('submit', async e=>{
   const xf=e.target.closest('[data-xai-form]'); if(xf){ e.preventDefault(); const f2=findTrip(TRIPV.id); if(f2?.trip) xferAiAsk(f2, xf.wish.value); return; }
   const form=e.target.closest('[data-tp-hotel-form]'); if(!form) return;
   e.preventDefault();
-  const f=findTrip(TRIPV.id); if(!f?.trip) return;
+  const f=findTrip(TRIPV.id); if(!f?.trip) return; HOTCHG.delete(tidOf(f));
   const name=form.hname.value.trim(), address=form.address.value.trim(), price=form.price.value!==''?Number(form.price.value):null, url=form.url.value.trim();
   if(!name) return;
   const picked=hotelFormPoint('tp', address);

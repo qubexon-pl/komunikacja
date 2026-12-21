@@ -194,21 +194,25 @@ function createRyanairApi({ flights, toPln, fetchSource = fetch, enabled = proce
     if (!enabled) throw Object.assign(new Error("Zapytania do Ryanair są wyłączone (RYANAIR_API=off)."), { status: 503 });
     if (!IATA.test(from) || !IATA.test(to) || !TIME.test(time)) throw Object.assign(new Error("Nieprawidłowy lot."), { status: 400 });
     const key = `${from}|${to}|${time}`;
-    if (now() - (askedTimes.get(key) || 0) < TIME_FRESH_MS) return { stored: 0, found: 0, fresh: true };
-    askedTimes.set(key, now());
+    // "Asked within 30 minutes" counts only an answer Ryanair actually gave (a price, or "not sold"). The mark used to be
+    // set before asking, so a request that failed (paused after HTTP 429, a timeout) left it, and for 30 minutes every
+    // "Odśwież cenę" said "checked" while the days-old price stayed on screen.
+    if (now() - (askedTimes.get(key) || 0) < TIME_FRESH_MS) return { stored: 0, found: 0, fresh: true, checkedAt: new Date(askedTimes.get(key)).toISOString() };
+    if (now() < pausedUntil) throw Object.assign(new Error(`Ryanair chwilowo nie odpowiada (przerwa po zbyt wielu zapytaniach). Spróbuj po ${new Date(pausedUntil).toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Warsaw" })}.`), { status: 429 });
     if (askedTimes.size > 20000) askedTimes.clear();
     plan(1);
+    const answered = (result) => { askedTimes.set(key, now()); return result; };
     return run(async () => {
       const day = time.slice(0, 10), clock = (m) => shiftClock(time, m).slice(11, 16);
       const body = await get(`${FARES_URL}?${new URLSearchParams({ departureAirportIataCode: from, arrivalAirportIataCode: to, outboundDepartureDateFrom: day, outboundDepartureDateTo: day, outboundDepartureTimeFrom: clock(-5), outboundDepartureTimeTo: clock(5), currency: "PLN", market: "pl-pl" })}`);
       const hit = (body?.fares || []).map((f) => f.outbound).find((o) => String(o?.departureDate || "").slice(0, 16) === time && o.price?.value > 0);
       // Not offered any more (sold out, or sales closed): the old stored price must not stay on screen.
-      if (!hit) { const r = await flights.mergeRows([], { drop: [{ airline: "RYANAIR", from, to, day, departure: time }] }); return { stored: 0, found: 0, unsold: true, removed: r.removed || 0 }; }
+      if (!hit) { const r = await flights.mergeRows([], { drop: [{ airline: "RYANAIR", from, to, day, departure: time }] }); return answered({ stored: 0, found: 0, unsold: true, removed: r.removed || 0 }); }
       const rows = await priced([{ airline: "RYANAIR", from, to, day, departure: time, arrival: String(hit.arrivalDate || "").slice(0, 16) || null,
         flightNumber: hit.flightNumber ? hit.flightNumber.replace(/^FR\s*/, "FR ") : null, price: hit.price.value, currency: hit.price.currencyCode || "PLN",
         priceType: "exact", source: "ryanair.api.time", collectedAt: new Date(now()).toISOString() }]);
       const result = await flights.mergeRows(rows, { departures: true });
-      return { stored: result.stored, found: 1 };
+      return answered({ stored: result.stored, found: 1 });
     });
   }
 

@@ -237,15 +237,17 @@ function createWizzTimetable({ flights, toPln, fetchSource = fetch, version: ini
   async function priceForTime({ from, to, time }) {
     if (!enabled) throw Object.assign(new Error("Zapytania do Wizz Air są wyłączone (WIZZ_API=off)."), { status: 503 });
     if (!IATA.test(from) || !IATA.test(to) || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(time) || !DAY.test(time.slice(0, 10))) throw Object.assign(new Error("Nieprawidłowy lot."), { status: 400 });
-    if (fresh(`${from}|${to}|${time}`, TIME_FRESH_MS)) return { stored: 0, found: 0, fresh: true };
-    return run([{ from, to, start: shiftTime(time, -5), end: shiftTime(time, 35) }], (rows) => {
+    const key = `${from}|${to}|${time}`;
+    if (fresh(key, TIME_FRESH_MS)) return { stored: 0, found: 0, fresh: true };
+    // A failed request must not count as "asked within 30 minutes" (the old price would stay with "already checked").
+    return Promise.resolve(run([{ from, to, start: shiftTime(time, -5), end: shiftTime(time, 35) }], (rows) => {
       const sameDay = rows.filter((row) => row.from === from && row.to === to && row.departure && row.day === time.slice(0, 10));
       const hit = sameDay.find((row) => row.departure === time);
       const own = hit && (hit.priceType === "exact" || sameDay.length === 1);
       // The departure is gone from the answer: not on sale any more, so its stored price goes.
       if (!hit) return flights.mergeRows([], { drop: [{ airline: "WIZZ", from, to, day: time.slice(0, 10), departure: time }] }).then((r) => ({ ...r, unsold: true }));
       return flights.mergeRows(own ? [{ ...hit, priceType: "exact" }] : [], { departures: true });
-    }, "wizz.api.time");
+    }, "wizz.api.time")).catch((error) => { asked.delete(key); throw error; });
   }
 
   // The first flight on each route after a day, up to a year ahead: the timetable in 30-day steps (one request each),
