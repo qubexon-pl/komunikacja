@@ -7416,9 +7416,17 @@ function twWorkspace(v){
       // „+ Dodaj miejsce” na dniach na miejscu; pusty dzień to jedna linia „Czas wolny - nic nie zaplanowano”.
       const tripDays=xpTripDays(f), total=tripDays.length, canAdd=!!(cityBox&&!locked&&!f.shared);
       const groups=PVW.groupByDay(items, d=>{ const x=validDay(d)?longDay(d,{weekday:'long', day:'numeric', month:'long'}):L2('Termin do ustalenia','Date to be set'); return x.charAt(0).toUpperCase()+x.slice(1); });
-      const days=groups.map(g=>{ const i=tripDays.findIndex(x=>x.value===g.day);
-        const rows=g.items.filter(x=>!(/data-tw-day=/.test(x.attrs||'') && x.soft)).map(x=>twStepRow(x, T, {}));
-        return {label:g.label, right:i>=0?L2(`dzień ${i+1} z ${total}`,`day ${i+1} of ${total}`):validDay(g.day)&&T.ret&&g.day>T.ret.day?L2('powrót','return'):'', rows, add:canAdd&&i>=0?`data-tw-day="${esc(g.day)}"`:null}; });
+      // Dzień ze zwiedzaniem: każde miejsce osobno (z aparatem - zdjęcie trafia do zdjęć podróży przy tym miejscu)
+      // i przycisk „Rozpocznij zwiedzanie” (tryb zwiedzania dnia: kolejne miejsca, nawigacja, „jestem na miejscu”, zdjęcia).
+      const c3=dashCity(f,T), splan=c3&&window.PVP&&!f.shared?expPlan(f, localKey(c3)):null, cam=xpPhotosOn(f)&&!locked;
+      const placeRows=day=>(splan?PVP.dayPlaces(splan, day):[]).map(p=>({time:p.time||'', icon:p.visited?'circle-check':p.skipped?'forward':'location-dot', title:p.name,
+        sub:[p.min?L2(`ok. ${fmtDuration(p.min)} na miejscu`,`about ${fmtDuration(p.min)} there`):'', p.visited?L2('odwiedzone','visited'):''].filter(Boolean).join(' · '),
+        attrs:`data-tw-day="${esc(day)}"`, ...(cam?{quick:{icon:'camera', label:L2('Zdjęcie','Photo'), attrs:`data-xp-photo="${esc(p.id)}" data-xp-photo-name="${esc(p.name)}" aria-label="${esc(L2(`Zrób zdjęcie: ${p.name}`,`Take a photo: ${p.name}`))}"`}}:{})}));
+      const days=groups.map(g=>{ const i=tripDays.findIndex(x=>x.value===g.day), places=i>=0?placeRows(g.day):[];
+        const rows=g.items.filter(x=>!(/data-tw-day=/.test(x.attrs||'') && x.soft)).flatMap(x=>places.length&&x.icon==='person-hiking'&&/data-tw-day=/.test(x.attrs||'')?places:[twStepRow(x, T, {})]);
+        const r=splan?.days?.[g.day]?.run, going=!!(r?.started&&!r.done);
+        return {label:g.label, right:i>=0?L2(`dzień ${i+1} z ${total}`,`day ${i+1} of ${total}`):validDay(g.day)&&T.ret&&g.day>T.ret.day?L2('powrót','return'):'', rows, add:canAdd&&i>=0?`data-tw-day="${esc(g.day)}"`:null,
+          ...(places.length&&canAdd?{run:`data-tw-run="${esc(g.day)}"`, runLabel:going?L2('Kontynuuj zwiedzanie','Continue sightseeing'):r?.done?L2('Zwiedzanie jeszcze raz','Sightseeing again'):L2('Rozpocznij zwiedzanie','Start sightseeing')}:{})}; });
       const list=items.length?`<div class="tw-daycol"><p class="tw-muted tw-note">${L2('Godziny lotów są według rozkładu przewoźnika, a dojazdy to szacunek - nie potwierdzone rezerwacje.','Flight times follow the airline timetable; rides are estimates, not confirmed bookings.')}</p>${PVW.dayPlanHtml(days, L2)}</div>`
         :`<section class="tw-card"><p class="tw-muted">${L2('Ta podróż nie ma jeszcze zapisanego przebiegu.','This trip has no saved journey yet.')}</p></section>`;
       // Mapa obok (od 1024 px, przyklejona): trasa, nocleg i zapisane miejsca; pod nią w tej samej karcie Transport
@@ -10210,6 +10218,11 @@ document.getElementById('tripPage').addEventListener('click', e=>{
   if(tb){ const tab=tb.dataset.dashTab; if(tab==='sights' && f.trip && !tb.closest('.tw-tabs')){ XP.tab='plan'; } if(PVW.tabOf(tab)==='docs' && tb.dataset.twSub){ DASH.prepTab=tb.dataset.twSub; twSetTab(f, tab); } else twSetTab(f, tab, tb.dataset.twSub||''); renderTripPage(); twScrollTop(); if(tb.closest('.tw-tabs') && e.detail===0) setTimeout(()=>document.getElementById('tw-tab-'+PVW.tabOf(tab))?.focus({preventScroll:true}),30); return; }
   if(e.target.closest('[data-tw-menu]')){ TW.menu=!TW.menu; DASH.menu=false; renderTripPage(); return; }
   const tr=e.target.closest('[data-tw-ready]'); if(tr){ TW.ready.set(tidOf(f), !TW.ready.get(tidOf(f))); renderTripPage(); return; }
+  const twr=e.target.closest('[data-tw-run]'); if(twr && f.trip){ const c=aiCity(f); if(!c) return; const key=localKey(c), day=twr.dataset.twRun;
+    XP.days.set(`${TRIPV.id}|${key}`, day); XP.tab='plan'; twSetTab(f,'sights');
+    expChange(f,c,pl=>{ pl.days[day]={...(pl.days[day]||{})}; const r=pl.days[day].run={...(pl.days[day].run||{})}; delete r.paused; if(!r.started||r.done){ r.started=Date.now(); delete r.done; } });
+    renderTripPage(); setTimeout(()=>document.querySelector('#tripPage .run')?.scrollIntoView({behavior:'smooth', block:'start'}),60); return; }
+  const twph=e.target.closest('#tripPage .tw-days [data-xp-photo]'); if(twph && f.trip){ if(xpPhotosOn(f)) xpTakePhoto(f, twph.dataset.xpPhoto, twph.dataset.xpPhotoName||''); return; }
   const twd=e.target.closest('[data-tw-day]'); if(twd && f.trip){ const c=aiCity(f); if(c) XP.days.set(`${TRIPV.id}|${localKey(c)}`, twd.dataset.twDay); XP.tab='plan'; twSetTab(f,'sights'); renderTripPage(); twScrollTop(); return; }
   // Fotoksiążka: na komputerze (od 1024 px) edytor stron z eksportem PDF do druku; na telefonie jak dotąd galeria zdjęć.
   if(e.target.closest('[data-tw-photobook]') && window.PVBook && matchMedia('(min-width:1024px)').matches && f.tid && !f.shared){ PVBook.open(photoBookCtx(f)); return; }

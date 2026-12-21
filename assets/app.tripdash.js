@@ -260,7 +260,9 @@
   // ---------- Plan: dni ----------
   // days: [{label, right, rows, add:attrs|null, empty:text}]
   function dayPlanHtml(days, t=PL){
-    return `<section class="tw-card tw-days" aria-label="${esc(t('Plan dzień po dniu','Day by day plan'))}">${days.map(d=>`<div class="tw-sec">${bandHtml(d.label, d.right)}
+    // d.run: „Rozpocznij zwiedzanie” dnia (tryb zwiedzania z aparatem przy każdym miejscu); d.runLabel - np. „Kontynuuj zwiedzanie”.
+    const runBtn=d=>d.run?`<button type="button" class="tw-runbtn" ${d.run}>${ic('person-hiking')} <span>${esc(d.runLabel||t('Rozpocznij zwiedzanie','Start sightseeing'))}</span></button>`:'';
+    return `<section class="tw-card tw-days" aria-label="${esc(t('Plan dzień po dniu','Day by day plan'))}">${days.map(d=>`<div class="tw-sec">${bandHtml(d.label, d.right)}${runBtn(d)}
       ${d.rows.length?`<ol class="tw-steps">${d.rows.map(stepRowHtml).join('')}</ol>`:`<p class="tw-free">${esc(d.empty||t('Czas wolny - nic nie zaplanowano','Free time - nothing planned'))}</p>`}
       ${d.add?`<button type="button" class="tw-addplace" ${d.add}>${ic('plus')} ${esc(t('Dodaj miejsce','Add a place'))}</button>`:''}</div>`).join('')}</section>`;
   }
