@@ -1,7 +1,7 @@
 /* ON/WARD service worker (served as /sw.js): the app shell works offline, and the signed-in user's own data
    (account, favourites with saved trips and itineraries, photos, trip weather) is readable offline.
    Live data and map tiles are not kept: an old bus position or price shown as current would mislead. */
-const VERSION = 'onward-v148';
+const VERSION = 'onward-v149';
 const SHELL = `${VERSION}-shell`;
 const API = 'onward-api'; // cleared at logout by the page
 // No '/login': with PODAVO_GROUP_URL it redirects to podavo.pl, and a redirect in the list makes the install fail.
@@ -43,6 +43,27 @@ async function networkFirst(request, cacheName, fallbackUrl){
   }
 }
 
+async function versionedFirst(request){
+  const cache = await caches.open(SHELL);
+  const hit = await cache.match(request);
+  if(hit) return hit;
+  try{
+    const response = await fetch(request);
+    if(response.ok){
+      // One copy per file: the older versions of it go.
+      const path = new URL(request.url).pathname;
+      const old = (await cache.keys()).filter((k) => { const u = new URL(k.url); return u.pathname === path && u.search; });
+      await Promise.all(old.map((k) => cache.delete(k)));
+      await cache.put(request, response.clone());
+    }
+    return response;
+  }catch(error){
+    const copy = await cache.match(request, { ignoreSearch: true }); // offline: the copy kept without a version
+    if(copy) return copy;
+    throw error;
+  }
+}
+
 async function staleWhileRevalidate(request){
   const cache = await caches.open(SHELL);
   const hit = await cache.match(request);
@@ -63,7 +84,10 @@ self.addEventListener('fetch', (event) => {
     if(OFFLINE_API.some((p) => url.pathname === p || url.pathname.startsWith(p + '/') || url.pathname.startsWith(p + '?'))) event.respondWith(networkFirst(request, API));
     return; // other API calls always go to the network
   }
-  // The app's own files change with every update: always from the server, the copy is only for offline use.
+  // A script or style named with its version (?v=…, added by the server to the pages) never changes: from the copy
+  // here when there is one, so the app opens without a round trip per file.
+  if(same && url.pathname.startsWith('/assets/') && url.searchParams.has('v')){ event.respondWith(versionedFirst(request)); return; }
+  // The app's other files change with every update: always from the server, the copy is only for offline use.
   if(same && url.pathname.startsWith('/assets/')){ event.respondWith(networkFirst(request, SHELL)); return; }
   if(CDN.includes(url.hostname)) event.respondWith(staleWhileRevalidate(request)); // versioned libraries
 });

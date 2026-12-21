@@ -1026,3 +1026,30 @@ test("other requests from this server's own address pass the origin check too (V
   assert.equal(other.status, 403);
   assert.notEqual(own.status, 403);
 });
+
+test("pages name their scripts and styles with a version, and a versioned file is kept by the browser for good", async (t) => {
+  const baseUrl = await startServer(t, {});
+  const cookie = { headers: { Cookie: "rzbus_session=test-session" } };
+  const page = await fetch(`${baseUrl}/plan`, cookie);
+  const html = await page.text();
+  const app = html.match(/src="(\/assets\/app\.js\?v=[a-z0-9-]+)"/);
+  assert.ok(app, "app.js carries ?v=");
+  assert.match(html, /href="\/assets\/app\.css\?v=[a-z0-9-]+"/);
+  assert.match(html, /src="https:\/\/cdn\.jsdelivr\.net\/npm\/bootstrap@5\.3\.3\/dist\/js\/bootstrap\.bundle\.min\.js"/, "other sites untouched");
+  assert.equal(page.headers.get("cache-control"), "no-cache", "the page itself is always checked");
+  const again = await fetch(`${baseUrl}/plan`, { headers: { ...cookie.headers, "If-None-Match": page.headers.get("etag") } });
+  assert.equal(again.status, 304);
+  const versioned = await fetch(`${baseUrl}${app[1]}`);
+  assert.equal(versioned.status, 200);
+  assert.equal(versioned.headers.get("cache-control"), "public, max-age=31536000, immutable");
+  assert.equal((await fetch(`${baseUrl}/assets/app.js`)).headers.get("cache-control"), "no-cache");
+  assert.equal((await fetch(`${baseUrl}/assets/app.js?v=old`)).headers.get("cache-control"), "no-cache", "a stale version is not kept");
+  const login = await (await fetch(`${baseUrl}/login`)).text();
+  assert.match(login, /src="\/assets\/login\.js\?v=[a-z0-9-]+" defer/);
+});
+
+test("the service worker answers versioned scripts and styles from its copy", () => {
+  const sw = fs.readFileSync(path.join(__dirname, "..", "assets", "app.sw.js"), "utf8");
+  assert.match(sw, /url\.searchParams\.has\('v'\)\)\{ event\.respondWith\(versionedFirst\(request\)\)/);
+  assert.match(sw, /cache\.match\(request, \{ ignoreSearch: true \}\)/);
+});

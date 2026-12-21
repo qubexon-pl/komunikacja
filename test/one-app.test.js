@@ -106,11 +106,12 @@ test("the sign-in page and a failed ticket say podavo:signin-needed, to Podavo's
   assert.match(server, /if \(!user && group && inFrame\(req\)\) \{\n\s+serveStatic\(res, "\/login"/);
 });
 
-test("app.js marks the first page ready only after the session, favourites and (Komunikacja) live data, drawn", () => {
+test("app.js marks the first page ready after the session and a short wait for favourites, drawn; not after live data", () => {
   const app = read("assets/app.js");
-  assert.match(app, /const pageData=\[sessionUser, favsReady, S\.agency==='podroz'\?null:liveFirst\]\.filter\(Boolean\);/);
+  assert.match(app, /const pageData=\[sessionUser, Promise\.race\(\[favsReady, new Promise\(r=>setTimeout\(r, PV_FAVS_WAIT_MS\)\)\]\)\];/);
+  assert.match(app, /const PV_FAVS_WAIT_MS=600;/);
   assert.match(app, /requestAnimationFrame\(\(\)=>requestAnimationFrame\(r\)\)\)\)\s*\.then\(\(\)=>window\.PVEMBED\.ready\(\)\);/);
-  assert.match(app, /catch\(e\)\{ console\.warn\('RT niedostępny', e\); \}\n  liveFirstDone\(\);/);
+  assert.doesNotMatch(app, /liveFirst/);
 });
 
 test("Voyage may be framed only by the Podavo group page; pages load the embed script first", () => {

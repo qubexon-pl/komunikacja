@@ -11733,8 +11733,6 @@ async function tick(manual){
     if(failCount>=3 && S.mode==='live' && S.vehicles.size===0){ S.mode='demo'; demoRefresh(); renderAll(); setKicker('demo','Demo — źródło niedostępne'); }
   }finally{ busy=false; setTimeout(()=>rb.classList.remove('spinning'), 400); }
 }
-// Pierwsza odpowiedź danych na żywo (albo jej brak): wtedy strona komunikacji ma co pokazać (PVEMBED.ready niżej).
-let liveFirstDone=()=>{}; const liveFirst=new Promise(r=>{ liveFirstDone=r; });
 let bootId=0;
 async function boot(){
   const my=++bootId;
@@ -11742,7 +11740,7 @@ async function boot(){
   for(const m of markers.values()) map.removeLayer(m); markers.clear();
   S.vehicles=new Map(); S.tripUpdates=new Map(); S.alerts=[]; renderStats(); renderLateList();
   document.querySelectorAll('.thrLbl').forEach(x=>x.textContent=CFG.threshold);
-  if(CFG.demo){ S.mode='demo'; hideOverlay(); await tick(true); drawVectorBase(); restartTimer(); liveFirstDone(); return; }
+  if(CFG.demo){ S.mode='demo'; hideOverlay(); await tick(true); drawVectorBase(); restartTimer(); return; }
   S.mode='loading'; setKicker('loading','Łączenie…');
   showOverlay('Łączenie z ZTM Rzeszów…');
   const loadTimetable = () => loadStatic(t=>{ if(my===bootId) showOverlay(t); },()=>{
@@ -11764,7 +11762,6 @@ async function boot(){
   let rtOk=false;
   try{ S.mode='live'; await refreshLive(); rtOk=true; S.lastOk=nowSec(); renderAll(); hideOverlay(); setKicker('live','Na żywo · '+fmtClockS(S.feedTs)); }
   catch(e){ console.warn('RT niedostępny', e); }
-  liveFirstDone();
   if(my!==bootId) return;
   if(!rtOk){
     S.mode='demo'; hideOverlay(); demoRefresh(); renderAll(); drawVectorBase(); setKicker('demo','Demo — brak dostępu do danych na żywo');
@@ -11783,11 +11780,14 @@ async function boot(){
 document.addEventListener('visibilitychange', ()=>{ if(!document.hidden) tick(false); });
 openPage(pageFromLocation(), false);
 boot();
-/* Inside Podavo's frame (app.embed.js): Podavo hides its single loader on the first podavo:path, so that goes out only
-   when the page opened after /sso has its data and is drawn — the session and the account's favourites/trips, plus the
-   first live vehicles on the Komunikacja pages — and after two frames, so it is on screen. */
+/* Inside Podavo's frame (app.embed.js): Podavo hides its single loader on the first podavo:path, so that goes out
+   when the page opened after /sso knows the session and is drawn (after two frames, so it is on screen). The account's
+   favourites/trips get a short moment to arrive (the copy kept in this browser is already drawn); live vehicles are not
+   waited for: they fill in on the map with "Łączenie…" in the header, as outside the frame. Waiting for both used to
+   keep Podavo's loader up for seconds. */
+const PV_FAVS_WAIT_MS=600;
 if(window.PVEMBED?.embedded){
-  const pageData=[sessionUser, favsReady, S.agency==='podroz'?null:liveFirst].filter(Boolean);
+  const pageData=[sessionUser, Promise.race([favsReady, new Promise(r=>setTimeout(r, PV_FAVS_WAIT_MS))])];
   Promise.allSettled(pageData)
     .then(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))))
     .then(()=>window.PVEMBED.ready());
