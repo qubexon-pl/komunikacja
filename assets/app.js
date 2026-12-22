@@ -1303,6 +1303,13 @@ async function pushAction(kind){
   }catch(e){ PUSHUI.note=e.message||L2('Coś poszło nie tak.','Something went wrong.'); }
   PUSHUI.busy=false; PUSHUI.state=await PVPUSH.state(); fillAlerts();
 }
+// Powiadomienie o osiągniętej cenie: jedna krótka wiadomość. Historia cen i wykres są na karcie alertu w Ulubionych.
+function alertNote(a){
+  const line=a.airline||a.priceAirline||'', url=line&&a.day>=ymdOf(0)?alertTicketUrl(a,line):'';
+  return `<div class="al-note"><i class="fa-solid fa-circle-check" aria-hidden="true"></i><div class="al-note-tx"><b>${esc(L2(`Cena na celu: ${Math.round(a.currentPrice)} zł`,`Price on target: ${Math.round(a.currentPrice)} zł`))}</b>
+    <small>${esc(alertName(a))} · ${esc(alertWhen(a))} · ${esc(L2(`Twój limit ${Math.round(a.maxPrice)} zł`,`your limit ${Math.round(a.maxPrice)} zł`))}</small></div>
+    <span class="al-note-act">${url?`<a class="btn-ghost" href="${esc(url)}" target="_blank" rel="noopener">${esc(L2('Kup bilet','Buy ticket'))}</a>`:''}<button type="button" class="btn-ghost" data-alert-edit="${esc(a.id)}">${esc(L2('Zmień alert','Edit alert'))}</button></span></div>`;
+}
 // Moje alerty cenowe w panelu komunikatów: tylko te, w których cena spadła do oczekiwanej (reszta jest w Ulubionych).
 function myAlertsHtml(){
   if(document.body.classList.contains('guest') || !ALERTS.loaded) return '';
@@ -1310,7 +1317,7 @@ function myAlertsHtml(){
   if(!hit.length) return '';
   const title=`<h5 class="section-title mb-2"><i class="fa-solid fa-bell" aria-hidden="true"></i> ${L2('Cena osiągnięta','Price reached')} <small>${hit.length}</small></h5>`;
   const rest=ALERTS.list.length-hit.length;
-  return `<section class="my-alerts">${title}<div class="my-alerts-list">${hit.map(alertCard).join('')}</div>
+  return `<section class="my-alerts">${title}<div class="my-alerts-list">${hit.map(alertNote).join('')}</div>
     <button type="button" class="btn-ghost my-alerts-all" data-alerts-fav><i class="fa-solid fa-star" aria-hidden="true"></i> ${rest?L2(`Wszystkie alerty (${ALERTS.list.length}) w Ulubionych`,`All alerts (${ALERTS.list.length}) in Favourites`):L2('Zobacz w Ulubionych','See in Favourites')}</button></section>`;
 }
 document.getElementById('alertsBody').addEventListener('click', e=>{
@@ -3322,7 +3329,7 @@ function alertButton(f){
 }
 function alertFromFare(f){
   const read=[f.collectedAt, f.ret?.collectedAt].map(x=>Date.parse(x||'')).filter(Number.isFinite);
-  return {from:f.from, to:f.to, day:f.day, back:f.ret?.day||'', airline:f.placeholder?'':f.airline, price:f.placeholder?null:fareTotal(f), checkedAt:!f.placeholder&&read.length?new Date(Math.min(...read)).toISOString():null, label:`${f.fromLabel||f.from} → ${f.toLabel||f.to}`};
+  return {from:f.from, to:f.to, day:f.day, back:f.ret?.day||'', outTime:f.placeholder?'':clockOf(f.departure), backTime:f.placeholder||f.ret?.placeholder?'':clockOf(f.ret?.departure), airline:f.placeholder?'':f.airline, price:f.placeholder?null:fareTotal(f), checkedAt:!f.placeholder&&read.length?new Date(Math.min(...read)).toISOString():null, label:`${f.fromLabel||f.from} → ${f.toLabel||f.to}`};
 }
 /* ---------- Alerty cenowe ---------- */
 const ALERTS={list:[], loaded:false, draft:null};
@@ -3335,11 +3342,34 @@ async function loadAlerts(){
   document.getElementById('favLink').classList.toggle('has-alert', ALERTS.list.some(a=>a.reached));
   renderAlertsBtn();
   if(S.sub==='ulubione') renderFavorites(); else if(S.sub==='trip') renderTripPage();
+  alignAlerts();
+}
+// Alert dla lotu (trasa, dni i godziny). Alert z innymi godzinami tego samego dnia to alert na inny lot; alert bez godzin
+// (ustawiony, zanim je zapisywaliśmy) pasuje do każdego lotu tych dni.
+function alertFor(fl){
+  const same=ALERTS.list.filter(x=>x.from===fl.from && x.to===fl.to && x.day===fl.day && (x.back||'')===(fl.back||''));
+  return same.find(x=>x.outTime && x.outTime===fl.outTime && (x.backTime||'')===(fl.backTime||'')) || same.find(x=>!x.outTime||!fl.outTime) || null;
+}
+// „13.01 17:35 – 15.01 13:30”: dni alertu z godzinami wybranych lotów.
+function alertWhen(a){ return `${fmtDay(a.day)}${a.outTime?' '+a.outTime:''}${a.back?` – ${fmtDay(a.back)}${a.backTime?' '+a.backTime:''}`:''}`; }
+/* Alerty bez godzin sprawdzały najtańszy lot dnia zamiast wybranego. Jeśli jest zapisana podróż na tę trasę i te dni,
+   alert dostaje godziny jej lotów (raz na otwarcie aplikacji; bez aktualizacji bazy serwer zostawia go bez zmian). */
+const ALERT_ALIGNED=new Set();
+async function alignAlerts(){
+  let changed=false;
+  for(const a of ALERTS.list){
+    if(a.outTime || ALERT_ALIGNED.has(a.id)) continue;
+    const t=alertTrip(a), fl=t&&savedFlight(t); if(!fl?.outTime || t.shared || (a.back||'')!==(fl.back||'')) continue;
+    ALERT_ALIGNED.add(a.id);
+    try{ const r=await fetch('/api/alerts/'+encodeURIComponent(a.id),{method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify({outTime:fl.outTime, backTime:fl.backTime, airline:fl.airline||a.airline})}); if(r.ok && (await r.json()).alert?.outTime) changed=true; }
+    catch(e){ console.warn('Alert cenowy', e); }
+  }
+  if(changed) await loadAlerts();
 }
 // Bilety na stronie przewoźnika dla trasy i dni alertu (z powrotem, gdy alert jest na lot w obie strony).
-function alertTicketUrl(a, airline){
-  if(airline==='RYANAIR') return 'https://www.ryanair.com/pl/pl/trip/flights/select?'+new URLSearchParams({adults:1, teens:0, children:0, infants:0, dateOut:a.day, ...(a.back?{dateIn:a.back}:{}), isReturn:String(!!a.back), originIata:a.from, destinationIata:a.to});
-  if(airline==='WIZZ') return `https://www.wizzair.com/pl-pl/booking/select-flight/${encodeURIComponent(a.from)}/${encodeURIComponent(a.to)}/${a.day}/${a.back||'null'}/1/0/0/null`;
+function alertTicketUrl(a, airline, adults=1){
+  if(airline==='RYANAIR') return 'https://www.ryanair.com/pl/pl/trip/flights/select?'+new URLSearchParams({adults, teens:0, children:0, infants:0, dateOut:a.day, ...(a.back?{dateIn:a.back}:{}), isReturn:String(!!a.back), originIata:a.from, destinationIata:a.to});
+  if(airline==='WIZZ') return `https://www.wizzair.com/pl-pl/booking/select-flight/${encodeURIComponent(a.from)}/${encodeURIComponent(a.to)}/${a.day}/${a.back||'null'}/${adults}/0/0/null`;
   return '';
 }
 // Kiedy sprawdzono cenę: „dziś 18:55”, „wczoraj 07:10” albo data.
@@ -3364,25 +3394,25 @@ function alertSpark(a){
   const label=L2(`Zmiany ceny: od ${Math.round(pts[0].price)} zł do ${Math.round(pts.at(-1).price)} zł, najniżej ${Math.round(Math.min(...pts.map(p=>p.price)))} zł`,`Price changes: from ${Math.round(pts[0].price)} zł to ${Math.round(pts.at(-1).price)} zł, lowest ${Math.round(Math.min(...pts.map(p=>p.price)))} zł`);
   return `<figure class="at-spark"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}" preserveAspectRatio="none">${lim}<path d="${d}" fill="none" stroke="var(--navy)" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>${pts.map(p=>`<circle cx="${x(p.at).toFixed(1)}" cy="${y(p.price).toFixed(1)}" r="2.6" fill="var(--navy)"/>`).join('')}</svg><figcaption>${esc(L2(`${pts.length} zmian ceny · najniżej ${Math.round(Math.min(...pts.map(p=>p.price)))} zł · zielona linia: Twój limit`,`${pts.length} price changes · lowest ${Math.round(Math.min(...pts.map(p=>p.price)))} zł · green line: your limit`))}</figcaption></figure>`;
 }
-// Ramka w oknie alertu: dzisiejsza najniższa cena, kiedy ją sprawdziliśmy i link do biletów u przewoźnika.
+// Ramka w oknie alertu: dzisiejsza cena wybranego lotu (alert bez godzin: najtańszego tego dnia), kiedy ją sprawdziliśmy i link do biletów u przewoźnika.
 function renderAlertToday(a, price, checkedAt, airline){
   const box=document.getElementById('alertToday'); if(!box) return;
   const lines=airline?[airline]:['RYANAIR','WIZZ'];
   const links=lines.map(x=>{ const url=alertTicketUrl(a,x); return url?`<a class="btn-ghost alert-ticket" href="${esc(url)}" target="_blank" rel="noopener"><i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i> ${esc(L2('Zobacz bilety na ','See tickets on ')+(x==='RYANAIR'?'ryanair.com':'wizzair.com'))}</a>`:''; }).join('');
   const when=alertCheckedText(checkedAt);
-  const sub=[a.back?L2('w obie strony, za 1 osobę','return, for 1 person'):L2('w jedną stronę, za 1 osobę','one way, for 1 person'), airline?(AIRLINES[airline]?.name||airline):'', when?L2('sprawdzono ','checked ')+when:''].filter(Boolean).join(' · ');
+  const sub=[a.outTime?L2('wybrany lot','your flight'):L2('najtańszy lot dnia','cheapest flight of the day'), a.back?L2('w obie strony, za 1 osobę','return, for 1 person'):L2('w jedną stronę, za 1 osobę','one way, for 1 person'), airline?(AIRLINES[airline]?.name||airline):'', when?L2('sprawdzono ','checked ')+when:''].filter(Boolean).join(' · ');
   const reached=price!=null && a.maxPrice!=null && price<=a.maxPrice;
   const dl=alertDelta(a, price);
-  box.innerHTML=`<div class="at-price"><span class="at-lbl">${esc(L2('Dzisiejsza cena','Today’s price'))}</span>${price!=null?`<b>${Math.round(price)} zł</b>${reached?` <span class="chip ok">${esc(L2('Poniżej limitu','Below your limit'))}</span>`:''}<small>${esc(sub)}</small>${dl?`<p class="at-first">${esc(L2('Cena początkowa','Starting price'))}: <b>${dl.first} zł</b>${a.firstPriceAt?` <span class="text-soft">(${esc(fmtDay(String(a.firstPriceAt).slice(0,10)))})</span>`:''} · <span class="at-delta ${dl.cls}">${esc(dl.txt)}</span></p>`:''}${alertSpark(a)}`:`<b class="at-none">${esc(L2('Jeszcze nieznana','Not known yet'))}</b><small>${esc(L2('Sprawdź aktualną cenę u przewoźnika.','Check the current price with the airline.'))}</small>`}</div>${links?`<div class="at-links">${links}</div>`:''}`;
+  box.innerHTML=`<div class="at-price"><span class="at-lbl">${esc(L2('Dzisiejsza cena','Today’s price'))}</span>${price!=null?`<b>${Math.round(price)} zł</b>${reached?` <span class="chip ok">${esc(L2('Poniżej limitu','Below your limit'))}</span>`:''}<small>${esc(sub)}</small>${dl?`<p class="at-first">${esc(L2('Cena początkowa','Starting price'))}: <b>${dl.first} zł</b>${a.firstPriceAt?` <span class="text-soft">(${esc(fmtDay(String(a.firstPriceAt).slice(0,10)))})</span>`:''} · <span class="at-delta ${dl.cls}">${esc(dl.txt)}</span></p>`:''}`:`<b class="at-none">${esc(L2('Jeszcze nieznana','Not known yet'))}</b><small>${esc(L2('Sprawdź aktualną cenę u przewoźnika.','Check the current price with the airline.'))}</small>`}</div>${links?`<div class="at-links">${links}</div>`:''}`;
   box.hidden=false;
 }
 function openAlertDialog(a){
   if(document.body.classList.contains('guest')){ location.href=ONW.loginUrl(location.pathname); return; }
   // Alert, który już jest dla tego lotu, otwiera się do zmiany zamiast tworzyć drugi taki sam.
-  const same=!a.id && ALERTS.list.find(x=>x.from===a.from && x.to===a.to && x.day===a.day && (x.back||'')===(a.back||''));
-  if(same){ editAlert(same.id); return; }
+  const same=!a.id && alertFor(a);
+  if(same){ editAlert(same.id, same.outTime?null:a); return; }
   ALERTS.draft=a; alertDialogMode(false);
-  document.getElementById('alertInfo').textContent=`${alertName(a)} · ${fmtDay(a.day)}${a.back?' – '+fmtDay(a.back):''}${a.airline?' · '+(AIRLINES[a.airline]?.name||a.airline):''}`;
+  document.getElementById('alertInfo').textContent=`${alertName(a)} · ${alertWhen(a)}${a.airline?' · '+(AIRLINES[a.airline]?.name||a.airline):''}`;
   document.getElementById('alertPrice').value=a.price?Math.max(1,Math.floor(a.price*0.9)):'';
   renderAlertToday(a, a.price??null, a.checkedAt, a.airline||'');
   document.getElementById('alertHint').textContent=a.price?L2('Proponujemy limit o 10% niższy od dzisiejszej ceny.','We suggest a limit 10% below today’s price.'):L2('Pierwsze sprawdzenie ceny nastąpi w ciągu kilku minut.','The first price check happens within a few minutes.');
@@ -3390,13 +3420,15 @@ function openAlertDialog(a){
   alertModal.show();
 }
 // Zmiana alertu: limit ceny i jak często sprawdzać (trasa i dni zostają; inny termin to nowy alert).
-function editAlert(id){
-  const a=ALERTS.list.find(x=>x.id===id); if(!a) return;
+// flight: lot, z którego otwarto alert bez godzin - po zapisie alert pilnuje właśnie jego.
+function editAlert(id, flight=null){
+  const saved=ALERTS.list.find(x=>x.id===id); if(!saved) return;
+  const a=flight?.outTime?{...saved, outTime:flight.outTime, backTime:flight.backTime||'', airline:flight.airline||saved.airline, retime:true}:saved;
   ALERTS.draft={...a}; alertDialogMode(true);
-  document.getElementById('alertInfo').textContent=`${alertName(a)} · ${fmtDay(a.day)}${a.back?' – '+fmtDay(a.back):''}${a.airline?' · '+(AIRLINES[a.airline]?.name||a.airline):''}`;
+  document.getElementById('alertInfo').textContent=`${alertName(a)} · ${alertWhen(a)}${a.airline?' · '+(AIRLINES[a.airline]?.name||a.airline):''}`;
   document.getElementById('alertPrice').value=a.maxPrice??'';
   document.getElementById('alertEvery').value=String(a.everyHours||12);
-  renderAlertToday(a, a.currentPrice??null, a.priceCheckedAt||a.lastCheckedAt, a.airline||a.priceAirline||'');
+  renderAlertToday(a, a.retime?flight.price??null:a.currentPrice??null, a.retime?null:a.priceCheckedAt||a.lastCheckedAt, a.airline||a.priceAirline||'');
   document.getElementById('alertHint').textContent=a.notifiedAt?'Po zmianie limitu powiadomimy Cię ponownie, gdy cena go osiągnie.':'';
   document.getElementById('alertErr').textContent='';
   alertModal.show();
@@ -3413,8 +3445,8 @@ document.getElementById('alertForm').addEventListener('submit', async e=>{
   try{
     const maxPrice=document.getElementById('alertPrice').value, everyHours=+document.getElementById('alertEvery').value;
     const r=a.id
-      ? await fetch('/api/alerts/'+encodeURIComponent(a.id),{method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify({maxPrice, everyHours})})
-      : await fetch('/api/alerts',{method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({from:a.from, to:a.to, day:a.day, back:a.back, airline:a.airline, label:a.label, maxPrice, everyHours})});
+      ? await fetch('/api/alerts/'+encodeURIComponent(a.id),{method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify({maxPrice, everyHours, ...(a.retime?{outTime:a.outTime, backTime:a.backTime, airline:a.airline}:{})})})
+      : await fetch('/api/alerts',{method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({from:a.from, to:a.to, day:a.day, back:a.back, outTime:a.outTime||'', backTime:a.backTime||'', airline:a.airline, label:a.label, maxPrice, everyHours})});
     const body=await r.json().catch(()=>({}));
     if(!r.ok){ err.textContent=body.error||'Nie udało się zapisać alertu.'; return; }
     alertModal.hide(); await loadAlerts();
@@ -5978,18 +6010,21 @@ const FAV_GROUPS=[
 ];
 // Lot zapisanej podróży: nowe zapisy go przechowują, starsze odczytujemy z identyfikatora.
 function savedFlight(f){
-  if(f.flight?.from) return f.flight;
+  // Godziny wybranych lotów (z podróży albo z klucza planu): alert i cena podróży dotyczą tych lotów, nie najtańszego dnia.
+  const hm=(leg,key)=>/^\d{2}:\d{2}/.exec(leg?.dep||'')?.[0]||clockOf(String(key||'').split('|')[5])||'';
+  const times={outTime:hm(f.trip?.out,f.plan?.out), backTime:hm(f.trip?.ret,f.plan?.ret)};
+  if(f.flight?.from) return {...f.flight, ...times};
   const m=/^f:([A-Z]+)\|[^|]*\|([A-Z]{3})\|([A-Z]{3})\|(\d{4}-\d{2}-\d{2})/.exec(f.id||''); if(!m) return null;
   const back=/powrót (\d{2})\.(\d{2})/.exec(f.detail||''), year=m[4].slice(0,4);
   const backDay=back?(`${year}-${back[2]}-${back[1]}`<m[4]?`${+year+1}-${back[2]}-${back[1]}`:`${year}-${back[2]}-${back[1]}`):'';
-  return {from:m[2], to:m[3], day:m[4], back:backDay, airline:m[1]};
+  return {from:m[2], to:m[3], day:m[4], back:backDay, airline:m[1], ...times};
 }
 const FAVP=new Map();
 async function loadSavedPrice(key, fl){
   FAVP.set(key,{state:'loading'});
   try{
-    const price=async(from,to,day)=>{ const r=await fetch('/api/flights?'+new URLSearchParams({from,to,date:day})); if(!r.ok) return null; const list=(await r.json()).flights.filter(x=>!fl.airline||x.airline===fl.airline); return list.length?Math.min(...list.map(x=>x.pricePln)):null; };
-    const out=await price(fl.from,fl.to,fl.day), back=fl.back?await price(fl.to,fl.from,fl.back):0;
+    const price=async(from,to,day,time)=>{ const r=await fetch('/api/flights?'+new URLSearchParams({from,to,date:day})); if(!r.ok) return null; const list=(await r.json()).flights.filter(x=>(!fl.airline||x.airline===fl.airline)&&(!time||(clockOf(x.departure)===time&&!x.priceUnknown))); return list.length?Math.min(...list.map(x=>x.pricePln)):null; };
+    const out=await price(fl.from,fl.to,fl.day,fl.outTime), back=fl.back?await price(fl.to,fl.from,fl.back,fl.backTime):0;
     FAVP.set(key,{state:'done', price:out!=null&&back!=null?Math.round(out+back):null});
   }catch(e){ console.warn('Cena zapisanej podróży', e); FAVP.set(key,{state:'done', price:null}); }
   if(S.sub==='ulubione') renderFavorites(); else if(S.sub==='trip') renderTripPage();
@@ -5997,7 +6032,15 @@ async function loadSavedPrice(key, fl){
 async function refreshSavedPrice(key, fl){
   FAVP.set(key,{state:'asking'}); renderFavorites();
   let state='done';
-  try{
+  const own={RYANAIR:'ryanair-time', WIZZ:'wizz-time'}[fl.airline];
+  if(own && fl.outTime && (!fl.back || fl.backTime)){
+    // Znamy godziny: pytamy o cenę dokładnie tych lotów.
+    try{
+      for(const [from,to,time] of [[fl.from,fl.to,`${fl.day}T${fl.outTime}`], ...(fl.back?[[fl.to,fl.from,`${fl.back}T${fl.backTime}`]]:[])]){
+        const r=await fetch('/api/flights/'+own,{method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({from,to,time})}); if(r.status===503) state='unavailable';
+      }
+    }catch(e){ console.warn('Odświeżanie ceny', e); }
+  } else try{
     const r=await fetch('/api/flights/fare',{method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({from:fl.from, to:fl.to, day:fl.day, back:fl.back||'', airline:fl.airline})});
     if(r.status===202 || r.status===409){ for(let i=0;i<120;i++){ await new Promise(res=>setTimeout(res,5000)); const st=await (await fetch('/api/flights/status')).json().catch(()=>null); if(!st?.running) break; } }
     else if(r.status===503) state='unavailable';
@@ -6016,7 +6059,10 @@ function savedPriceHtml(key, fl, stored){
 // Nazwa podróży do alertów: własny tytuł, a bez niego miasta (bez ulicy i numeru domu z „Skąd?”).
 function placeShort(s){ const parts=String(s||'').split(',').map(x=>x.trim()).filter(Boolean); return parts.length>1 && /\d/.test(parts[0]) ? parts[1] : (parts[0]||''); }
 function tripName(f){ return f?.title || `${placeShort(f?.from)} → ${placeShort(f?.to)}`; }
-function alertTrip(a){ return FAV.items.find(f=>{ if(f.type!=='trip') return false; const fl=savedFlight(f); return fl && fl.from===a.from && fl.to===a.to && fl.day===a.day; }); }
+function alertTrip(a){
+  const same=FAV.items.filter(f=>{ if(f.type!=='trip') return false; const fl=savedFlight(f); return fl && fl.from===a.from && fl.to===a.to && fl.day===a.day; });
+  return (a.outTime&&same.find(f=>savedFlight(f).outTime===a.outTime))||same[0];
+}
 function alertName(a){ const t=alertTrip(a); return t ? tripName(t) : String(a.label||a.from+' → '+a.to).split(' → ').map(placeShort).join(' → '); }
 // Karta alertu cenowego (Ulubione): trasa i dni, stan, cena teraz / poprzednio / limit / do limitu, wykres zmian ceny
 // (tylko gdy cena zmieniała się co najmniej raz), kiedy sprawdzono i kiedy sprawdzimy znowu. Liczby: PVT.alertFacts.
@@ -6031,7 +6077,7 @@ function alertCard(a){
   const F=window.PVT?.alertFacts?.(a, {today:ymdOf(0)})||{status:a.currentPrice==null?'noprice':a.reached?'reached':'watching', current:a.currentPrice!=null?Math.round(a.currentPrice):null, target:a.maxPrice, previous:null, toTarget:null, sinceStart:null, checked:a.priceCheckedAt||a.lastCheckedAt, next:null, points:0};
   const zl=v=>`${Math.round(v)} zł`, signed=v=>`${v>0?'+':'−'}${Math.abs(Math.round(v))} zł`;
   const ST={reached:['ok','circle-check',L2('Cena osiągnięta','Price reached')], watching:['watch','eye',L2('Obserwujemy','Watching')], noprice:['none','circle-question',L2('Brak ceny','No price yet')], stale:['stale','triangle-exclamation',L2('Brak aktualnej ceny','No current price')], past:['past','calendar-xmark',L2('Termin minął','Date passed')]}[F.status];
-  const air=a.airline||a.priceAirline||'', line=[`${a.from} → ${a.to}`, `${fmtDay(a.day)}${a.back?' – '+fmtDay(a.back):''}`, a.back?L2('w obie strony','return'):L2('w jedną stronę','one way'), air?(AIRLINES?.[air]?.name||air):''].filter(Boolean).join(' · ');
+  const air=a.airline||a.priceAirline||'', line=[`${a.from} → ${a.to}`, alertWhen(a), a.outTime?'':L2('najtańszy lot dnia','cheapest flight of the day'), a.back?L2('w obie strony','return'):L2('w jedną stronę','one way'), air?(AIRLINES?.[air]?.name||air):''].filter(Boolean).join(' · ');
   const stat=(lbl,val,cls='')=>`<div class="al-stat${cls?' '+cls:''}"><span>${esc(lbl)}</span><b>${val}</b></div>`;
   const stats=`<div class="al-stats">${stat(L2('Teraz','Now'), F.current!=null?zl(F.current):'-', 'now')}${stat(L2('Poprzednio','Before'), F.previous!=null?zl(F.previous):'-')}${stat(L2('Twój limit','Your limit'), F.target!=null?zl(F.target):'-')}${stat(L2('Do limitu','To the limit'), F.toTarget==null?'-':F.toTarget<=0?`<span class="al-ok">${esc(L2(`${Math.abs(F.toTarget)} zł poniżej`,`${Math.abs(F.toTarget)} zł below`))}</span>`:`<span class="al-up">${esc(L2(`${F.toTarget} zł powyżej`,`${F.toTarget} zł above`))}</span>`)}</div>`;
   const checked=F.checked?alertCheckedText(F.checked):'', next=alertNextText(F.next);
@@ -7202,7 +7248,7 @@ function tripDashboard(f, T, flow, costs, cityBox, day, back){
     +(DASH.menu&&!locked?PVD.stateMenuHtml(st, life.auto, L2):'')
     +(f.shared?`<p class="tp-status shared dash-shared"><i class="fa-solid fa-user-group" aria-hidden="true"></i> ${L2('Udostępnił(a)','Shared by')}: ${esc(f.shared.ownerName)}</p>`:'');
   // Fakty do „Co dalej?” i kart.
-  const ex=dashExplore(f, T, d?.explore, today), h=T.hotel, plane=!!T.out, alertOk=fl&&!f.shared&&(fl.back||fl.day)>=ymdOf(0), alertSet=alertOk?ALERTS.list.find(x=>x.from===fl.from&&x.to===fl.to&&x.day===fl.day):null;
+  const ex=dashExplore(f, T, d?.explore, today), h=T.hotel, plane=!!T.out, alertOk=fl&&!f.shared&&(fl.back||fl.day)>=ymdOf(0), alertSet=alertOk?alertFor(fl):null;
   const leave=T.access?.leave?fmtTs(T.access.leave):(T.ground||T.multi)?(()=>{ const V=groundView(T); return V.go?.leave?`${fmtDay(V.go.day)} ${V.go.leave}`:''; })():'';
   const sLeg=plane?tripStayLeg(T):null;
   const facts={state:locked?'COMPLETED':st, shared:!!f.shared, hotel:!!h, stayNights:nights, xferNeeded:plane, xfer:!!T.xfer, stayMissing:!!(sLeg?.needed&&!sLeg.planned), stayFrom:String(T.centre?.label||T.dest?.label||'').split(',')[0], leave, accessTitle:T.access?.title?String(T.access.title).replace(/ \+ samolot$/,''):'', retTime:T.ret?.dep||'', daysLeft:left, explore:ex, prep:T.prep?PVD.prepCount(T.prep):{done:0,total:0,docsLeft:0}, checkoutTime:h?.checkoutTime||'', alertPossible:alertOk, alert:!!alertSet, alertAttrs:alertSet?`data-alert-edit="${esc(alertSet.id)}"`:alertOk?`data-fav-alert="${esc(favKey(f))}"`:''};
@@ -7340,9 +7386,9 @@ function twJourneyItems(f, T, ex){
     add({day:V.arr.arrDay||V.arr.day, time:V.arr.arrive, icon:V.arr.icon||'route', title:L2('Przyjazd','Arrival'), place:V.arr.to, attrs:'data-tp-step="arr" aria-haspopup="dialog"', tone:'stay'});
   }
   ph='stay';
-  if(h) add({day:h.checkin||T.out?.arrDay||T.out?.day||'', time:h.checkinTime||'', icon:'hotel', title:L2('Zameldowanie','Check-in'), place:h.name, status:h.lat!=null?'planned':'estimated', statusText:h.lat!=null?st('planned'):L2('Brak adresu na mapie','Address not on the map'), attrs:'data-tp-sheet="hotel" aria-haspopup="dialog"', tone:'stay'});
+  if(h) add({day:h.checkin||T.out?.arrDay||T.out?.day||'', time:h.checkinTime||'', icon:'hotel', title:L2('Zameldowanie','Check-in'), place:h.name, status:h.lat!=null?'planned':'estimated', statusText:h.lat!=null?st('planned'):L2('Brak adresu na mapie','Address not on the map'), attrs:'data-tp-sheet="hotel" aria-haspopup="dialog"', tone:'stay', stayKey:'dest'});
   // Kolejne noclegi tej samej podróży (drugi hotel od dnia zameldowania).
-  (T.stopHotels||[]).filter(x=>/^dest\d+$/.test(x.key||'')&&x.checkin).forEach(x=>add({day:x.checkin, time:x.checkinTime||'', icon:'hotel', title:L2('Zmiana noclegu','Change of stay'), place:x.name, status:x.lat!=null?'planned':'estimated', statusText:x.lat!=null?st('planned'):L2('Brak adresu na mapie','Address not on the map'), attrs:'data-tp-sheet="hotel" aria-haspopup="dialog"', tone:'stay'}));
+  (T.stopHotels||[]).filter(x=>/^dest\d+$/.test(x.key||'')&&x.checkin).forEach(x=>add({day:x.checkin, time:x.checkinTime||'', icon:'hotel', title:L2('Zmiana noclegu','Change of stay'), stayKey:x.key, place:x.name, status:x.lat!=null?'planned':'estimated', statusText:x.lat!=null?st('planned'):L2('Brak adresu na mapie','Address not on the map'), attrs:'data-tp-sheet="hotel" aria-haspopup="dialog"', tone:'stay'}));
   if(!h && (T.out||T.ground)) add({day:T.out?.arrDay||T.out?.day||'', time:'', icon:'bed', title:L2('Nocleg','Stay'), place:L2('Dodaj hotel lub adres','Add a hotel or an address'), status:'missing', statusText:st('missing'), attrs:'data-tp-sheet="hotel" aria-haspopup="dialog"', tone:'alert'});
   // Dni na miejscu: plan zwiedzania każdego dnia (liczba miejsc, start); dzień bez planu - zaproszenie do planu.
   ph='days';
@@ -7424,9 +7470,13 @@ function twWorkspace(v){
       :(prim?`<div class="tw-slot">${PVW.primaryHtml(prim)}</div>`:'')+(!locked&&st!=='COMPLETED'?PVW.tasksHtml(tasks.filter(a=>!(prim&&a.attrs===prim.attrs)), {during:true}, L2):'');
     // Przebieg podróży: Tam · Na miejscu · Powrót (dni zwiedzania są w zakładce Plan).
     const dayLong=d=>validDay(d)?longDay(d,{weekday:'long', day:'numeric', month:'long'}):'';
-    const outRows=items.filter(x=>x.phase==='out'), backRows=items.filter(x=>x.phase==='back' && x.icon!=='door-open'), stayRow=items.find(x=>x.phase==='stay');
+    const outRows=items.filter(x=>x.phase==='out'), backRows=items.filter(x=>x.phase==='back' && x.icon!=='door-open'), stayRows=items.filter(x=>x.phase==='stay'), staysNow=tripStays(T), canStay=!locked&&!f.shared;
     const sections=[{label:L2('Tam','There'), right:dayLong(T.out?.day||outRows[0]?.day), rows:outRows.map(x=>twStepRow(x, T, {overview:true}))},
-      {label:L2('Na miejscu','On site'), right:nights?PVW.nightsText(nights, L2):'', rows:stayRow?[{...twStepRow(stayRow, T, {overview:true}), title:h?.name||stayRow.title, time:'', sub:h?(validDay(h.checkout||T.ret?.day)?L2(`Wymeldowanie: ${dayLong(h.checkout||T.ret?.day)}`,`Check-out: ${dayLong(h.checkout||T.ret?.day)}`):''):stayRow.place, statusText:stayRow.status==='missing'?stayRow.statusText:''}]:[]},
+      {label:L2('Na miejscu','On site'), right:nights?PVW.nightsText(nights, L2):'', rows:stayRows.map((x,i)=>{ const y=staysNow.find(z=>z.key===x.stayKey);
+        // Jeden nocleg: dzień wymeldowania; kilka - daty i liczba nocy każdego z nich.
+        const sub=!y?x.place:staysNow.length>1?`${PVW.dateRange(y.from, y.to, lang)} · ${PVW.nightsText(y.nights, L2)}`:validDay(y.to)?L2(`Wymeldowanie: ${dayLong(y.to)}`,`Check-out: ${dayLong(y.to)}`):'';
+        return {...twStepRow(x, T, {overview:true}), title:y?.h.name||x.title, time:'', calc:false, sub, statusText:x.status==='missing'?x.statusText:''}; }),
+        add:canStay&&stayAddDays(T).length?{label:L2('Dodaj kolejny nocleg','Add another stay'), attrs:'data-tp-sheet="hotel" data-tp-stay-new aria-haspopup="dialog"'}:null},
       {label:L2('Powrót','Return'), right:dayLong(T.ret?.day||backRows[0]?.day), rows:backRows.map(x=>twStepRow(x, T, {overview:true}))}];
     const route=PVW.routeHtml(sections, {more:'data-dash-tab="plan" data-tw-sub="days"'}, L2);
     const sights=cityBox?PVW.sightsBriefHtml({collected:ex.collected||0, plannedDays:ex.plannedDays||0, locked}, L2):'';
@@ -7455,7 +7505,7 @@ function twWorkspace(v){
       if(!locked && !f.shared && st!=='COMPLETED') for(const x of items){
         const a=x.attrs||'', q=(icon,label,attrs)=>{ x.quick={icon, label, attrs}; };
         if(/data-tp-step="(out|ret)"/.test(a) && T.out && /^plane-departure$/.test(x.icon)) q('arrows-rotate', L2('Zmień lot','Change flight'), 'data-tp-sheet="flight" aria-haspopup="dialog"');
-        else if(/data-tp-sheet="hotel"/.test(a) && x.icon==='hotel') q('arrows-rotate', L2('Zmień nocleg','Change stay'), 'data-tp-sheet="hotel" data-tp-hotel-change aria-haspopup="dialog"');
+        else if(/data-tp-sheet="hotel"/.test(a) && x.icon==='hotel') q('arrows-rotate', L2('Zmień nocleg','Change stay'), `data-tp-sheet="hotel" data-tp-hotel-change="${x.stayKey||'dest'}" aria-haspopup="dialog"`);
         else if(/data-tp-step="xfer"/.test(a)) q('arrows-rotate', L2('Zmień transfer','Change transfer'), 'data-tp-step="xfer" aria-haspopup="dialog"');
         else if(/data-tp-step="go"/.test(a) && T.out) q('arrows-rotate', L2('Zmień dojazd','Change ride'), 'data-tp-step="go" aria-haspopup="dialog"');
       }
@@ -7488,7 +7538,7 @@ function twWorkspace(v){
   } else if(tab==='budget'){
     // Szacowany koszt (podział na grupy z kosztów podróży) i obok: kto płaci (Podział kosztów) oraz szczegóły pozycji.
     const n=costs?.people||people||1, fmt=x=>Number(x).toLocaleString(isEn()?'en-GB':'pl-PL');
-    const main=costs?.rows?.length?PVW.budgetHtml(costs, {people:n, fmt, peopleEdit:!f.shared&&!(typeof locked!=='undefined'&&locked)?'data-tp-plan':''}, L2)
+    const main=costs?.rows?.length?PVW.budgetHtml(costs, {people:n, fmt, peopleEdit:!f.shared&&!(typeof locked!=='undefined'&&locked)?'data-tp-plan':'', actions:budgetActions(f, T, {edit:!f.shared&&!locked, people:n})}, L2)
       :`<section class="tw-card"><h2 class="tw-ch sm">${esc(L2('Szacowany koszt','Estimated cost'))}</h2><p class="tw-muted">${esc(L2('Ta podróż nie ma jeszcze zapisanych kosztów. Uzupełnij je w planerze.','This trip has no saved costs yet. Add them in the planner.'))}</p>${locked||f.shared?'':`<button type="button" class="tw-btn" data-tp-plan><i class="fa-solid fa-pen-to-square" aria-hidden="true"></i> ${esc(L2('Edytuj w planerze','Edit in the planner'))}</button>`}</section>`;
     const side=[PVW.sideCardHtml({title:L2('Podział kosztów','Cost split'), value:esc(PVW.peopleText(n, L2)), sub:n>1&&costs?.total?esc(L2(`ok. ${fmt(Math.round(costs.total/n))} zł na osobę`,`about ${fmt(Math.round(costs.total/n))} zł per person`)):'', action:f.tid&&FAV.user&&!f.shared&&!locked?{label:L2('Zaproś','Invite'), attrs:'data-tp-share'}:null}),
       costs?.rows?.length?`<details class="tw-card tw-costdetails"><summary>${esc(L2('Szczegóły kosztów','Cost details'))}</summary>${costCard(costs, {head:false})}</details>`:''].join('');
@@ -7505,6 +7555,23 @@ function twWorkspace(v){
       <section class="tw-card"><span class="tw-bookic"><i class="fa-solid fa-book-open" aria-hidden="true"></i></span><h2 class="tw-ch sm">${esc(L2('Fotoksiążka','Photo book'))}</h2><p class="tw-muted">${esc(L2('Wybierz zdjęcia i ułóż album z podróży.','Choose photos and lay out an album of the trip.'))}</p><button type="button" class="tw-btn" data-tw-photobook>${esc(L2('Wybierz zdjęcia','Choose photos'))}</button></section></div></div></div>`;
   }
   return `<div class="tw is-${tab}${tab==='plan'?` sub-${sub}`:''} dash-${st.toLowerCase()}" data-tw>${head}${sticky}<div class="tw-panel" id="tw-panel" role="tabpanel" aria-labelledby="tw-tab-${tab}">${body}</div></div>`;
+}
+/* Budżet: przyciski przy grupach kosztów. Loty - bilety u przewoźnika (jeden link na obie strony, gdy wraca się tą samą
+   linią i trasą; inaczej osobno) i zmiana lotu; Nocleg - zmiana hotelu i rezerwacja. Bez kosztu noclegu - przycisk pod listą. */
+function tripTicketLinks(T, people=1){
+  const o=T?.out, r=T?.ret, today=ymdOf(0), n=Math.min(9, Math.max(1, people)); if(!o) return [];
+  const link=(leg,label)=>{ const href=leg&&leg.day>=today?alertTicketUrl({from:leg.from, to:leg.to, day:leg.day}, leg.airline, n)||leg.booking||'':''; return href?[{icon:'ticket', label, href}]:[]; };
+  if(r && o.day>=today && r.airline===o.airline && r.from===o.to && r.to===o.from){
+    const href=alertTicketUrl({from:o.from, to:o.to, day:o.day, back:r.day}, o.airline, n); if(href) return [{icon:'ticket', label:L2('Kup bilety','Buy tickets'), href}];
+  }
+  return r?[...link(o,L2('Kup lot tam','Buy outbound')), ...link(r,L2('Kup powrót','Buy return'))]:link(o,L2('Kup bilety','Buy tickets'));
+}
+function budgetActions(f, T, {edit=true, people=1}={}){
+  const stays=tripStays(T), sheet='data-tp-sheet="hotel" aria-haspopup="dialog"', booked=stays.filter(x=>/^https:\/\//.test(x.h.url||''));
+  const stay=[...(edit?[stays.length?{icon:'arrows-rotate', label:stays.length>1?L2('Zmień hotele','Change hotels'):L2('Zmień hotel','Change hotel'), attrs:stays.length>1?sheet:`data-tp-hotel-change="${esc(stays[0].key)}" ${sheet}`}:{icon:'plus', label:L2('Dodaj nocleg','Add a stay'), attrs:sheet}]:[]),
+    ...booked.map(x=>({icon:'arrow-up-right-from-square', label:booked.length>1?x.h.name:L2('Strona rezerwacji','Booking page'), href:x.h.url}))];
+  const flights=[...tripTicketLinks(T, people), ...(edit&&T.out?[{icon:'arrows-rotate', label:L2('Zmień lot','Change flight'), attrs:'data-tp-sheet="flight" aria-haspopup="dialog"'}]:[])];
+  return {Loty:flights, Nocleg:stay};
 }
 // Wiersz przebiegu dla PVW.stepRowHtml: tytuł i jedna linia pod nim jak we wzorze (lot: przewoźnik; wyjazd na lotnisko:
 // „Najpóźniej o tej godzinie”; lądowanie innego dnia: data), etykieta tylko dla szacunku, braku i w Planie dla rozkładu.
@@ -7535,7 +7602,7 @@ function tripTools(f, T, costs, cityBox){
   // Alert cenowy widoczny od razu na stronie podróży (dotąd był tylko w oknie etapu „Lot”).
   const fl=savedFlight(f);
   if(fl && !f.shared && (fl.back||fl.day)>=ymdOf(0)){
-    const set=ALERTS.list.find(x=>x.from===fl.from && x.to===fl.to && x.day===fl.day);
+    const set=alertFor(fl);
     out.push(`<button type="button" class="tp-tool ${set?'on':''}" ${set?`data-alert-edit="${esc(set.id)}"`:`data-fav-alert="${esc(favKey(f))}"`} aria-haspopup="dialog"><span class="tp-tool-ic"><i class="fa-solid fa-bell" aria-hidden="true"></i></span><span class="tp-tool-tx"><b>${L2('Alert cenowy','Price alert')}</b><small>${set?esc(L2(`do ${set.maxPrice} zł${set.reached?' · osiągnięta':''}`,`up to ${set.maxPrice} zł${set.reached?' · reached':''}`)):L2('Powiadom o niższej cenie','Tell me when it drops')}</small></span></button>`);
   }
   const about=tripCities(T,f)[0]; if(about?.centre) out.push(`<button type="button" class="tp-tool" data-tp-about aria-haspopup="dialog"><span class="tp-tool-ic"><i class="fa-solid fa-landmark" aria-hidden="true"></i></span><span class="tp-tool-tx"><b>${L2('O miejscu','About the place')}</b><small>${esc(String(about.label).split(',')[0])}</small></span></button>`);
@@ -9774,15 +9841,20 @@ function hotelCard(h, actions){
    podróży i po wyborze wpisuje ich adres; adres ma własne podpowiedzi. Wybrany punkt idzie prosto na mapę. ---------- */
 const HFORM={open:new Set(), draft:new Map(), pick:new Map(), focus:null, near:new Map()};
 const HF_FIELDS=['hname','address','price','url'];
-function hotelManualHtml(id, summary, submit, attr){
-  const d=HFORM.draft.get(id)||{}, v=k=>d[k]!=null?` value="${esc(d[k])}"`:'', fid=`hf-${id.replace(/[^\w-]/g,'_')}`;
-  return `<details class="hotel-manual" data-hf="${esc(id)}"${HFORM.open.has(id)?' open':''}><summary>${summary}</summary>
-      <form class="hotel-form" ${attr} data-hf-form="${esc(id)}" autocomplete="off">
-        <div class="hf-field"><input id="${fid}-hname" name="hname" placeholder="${L2('Nazwa hotelu','Hotel name')}" required maxlength="120" enterkeyhint="next"${v('hname')}></div>
-        <div class="hf-field"><input id="${fid}-address" name="address" placeholder="${L2('Adres (pokażemy go na mapie)','Address (shown on the map)')}" maxlength="160" enterkeyhint="next"${v('address')}></div>
-        <input id="${fid}-price" name="price" type="number" inputmode="numeric" min="0" step="1" placeholder="${L2('Cena za pobyt (zł)','Price for the stay (zł)')}"${v('price')}>
-        <input id="${fid}-url" name="url" type="url" inputmode="url" placeholder="${L2('Link do rezerwacji (opcjonalnie)','Booking link (optional)')}" maxlength="300"${v('url')}>
-        <button class="btn-grad" type="submit"><i class="fa-solid fa-plus" aria-hidden="true"></i> ${submit}</button></form></details>`;
+// Każde pole ma podpis nad sobą (sam tekst w polu znikał po wpisaniu). summary puste: formularz od razu otwarty, bez
+// zwijania. preset: dane zapisanego noclegu przy jego poprawianiu.
+function hotelManualHtml(id, summary, submit, attr, preset={}){
+  const d=HFORM.draft.get(id)||{}, fid=`hf-${id.replace(/[^\w-]/g,'_')}`, opt=` <small>${esc(L2('opcjonalnie','optional'))}</small>`;
+  const field=(k,label,attrs,extra='',wrap=false)=>{ const val=d[k]??preset[k], input=`<input id="${fid}-${k}" name="${k}" ${attrs}${val!=null&&val!==''?` value="${esc(val)}"`:''}>`;
+    return `<div class="hf-row hf-${k}"><label for="${fid}-${k}">${esc(label)}${extra}</label>${wrap?`<div class="hf-field">${input}</div>`:input}</div>`; };
+  const form=`<form class="hotel-form" ${attr} data-hf-form="${esc(id)}" autocomplete="off">
+        ${field('hname', L2('Nazwa hotelu','Hotel name'), `required maxlength="120" enterkeyhint="next" placeholder="${esc(L2('Zacznij pisać, podpowiemy hotele','Start typing for suggestions'))}"`, '', true)}
+        ${field('address', L2('Adres','Address'), `maxlength="160" enterkeyhint="next" placeholder="${esc(L2('Pokażemy go na mapie','Shown on the map'))}"`, opt, true)}
+        ${field('price', L2('Cena za pobyt (zł)','Price for the stay (zł)'), 'type="number" inputmode="decimal" min="0" step="0.01"', opt)}
+        ${field('url', L2('Link do rezerwacji','Booking link'), 'type="url" inputmode="url" maxlength="300" placeholder="https://"', opt)}
+        <button class="btn-grad" type="submit"><i class="fa-solid fa-${summary?'plus':'check'}" aria-hidden="true"></i> ${submit}</button></form>`;
+  return summary?`<details class="hotel-manual" data-hf="${esc(id)}"${HFORM.open.has(id)?' open':''}><summary>${summary}</summary>
+      ${form}</details>`:form;
 }
 function hotelFormDone(id){ HFORM.open.delete(id); HFORM.draft.delete(id); HFORM.pick.delete(id); if(HFORM.focus?.id===id) HFORM.focus=null; }
 // Punkt z podpowiedzi (adres albo hotel), jeśli adres w polu nadal jest tym wybranym.
@@ -9899,6 +9971,7 @@ function quickFlightSave(f){
   const apPt=code=>{ const a=(FL.data?.airports||[]).find(x=>x.code===code); return a?.lat!=null?[Math.round(a.lat*1e4)/1e4, Math.round(a.lon*1e4)/1e4]:null; };
   const leg=(x, old)=>({from:x.from, to:x.to, fromLabel:x.fromLabel||(old?.from===x.from?old.fromLabel:x.from), toLabel:x.toLabel||(old?.to===x.to?old.toLabel:x.to), day:x.day, arrDay:(x.arrival||'').slice(0,10)||x.day,
     fromPoint:old?.from===x.from?old.fromPoint:apPt(x.from), toPoint:old?.to===x.to?old.toPoint:apPt(x.to), dep:clockOf(x.departure)||'', arr:arrivalOf(x)||'', airline:x.airline||'', airlineName:airlineOf(x).name, price:x.pricePln!=null?Math.round(x.pricePln):null, booking:x.bookingUrl&&x.bookingUrl.length<=300?x.bookingUrl:''});
+  const watched=savedFlight(f)&&alertFor(savedFlight(f));
   const before=T.out, next={...T, out:leg(o, T.out), ...(r?{ret:leg(r, T.ret)}:{})};
   next.total=Math.round((o.pricePln||0)+(r?.pricePln||0));
   const n=Math.max(1,T.people||1);
@@ -9916,53 +9989,118 @@ function quickFlightSave(f){
   f.trip=next; f.plan={...(f.plan||{}), out:fareKey(o), ret:r?fareKey(r):''};
   try{ f.flight=tripFlight({...o, ret:r||null}); }catch(e){}
   saveFavorites().catch(e=>console.warn('Nie zapisano podróży', e));
+  // Alert cenowy idzie za podróżą: od teraz pilnuje nowego lotu (inna trasa - alert zostaje przy poprzedniej).
+  const nf=savedFlight(f);
+  if(watched && nf && watched.from===nf.from && watched.to===nf.to) fetch('/api/alerts/'+encodeURIComponent(watched.id),{method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify({outTime:nf.outTime, backTime:nf.backTime, airline:nf.airline})}).then(()=>loadAlerts()).catch(e=>console.warn('Alert cenowy', e));
   QFL.tid=''; closeTripSheet(); renderTripPage();
   toast(L2(`Zmieniono lot${lost.length?` - wybierz od nowa: ${lost.join(' i ')}`:''}.`, `Flight changed${lost.length?` - choose again: ${lost.join(' and ')}`:''}.`));
 }
-/* Szybka zmiana noclegu: obecny hotel zostaje, dopóki nie wybierzesz innego z wyszukiwarki (albo nie dodasz ręcznie). */
-const HOTCHG=new Set();
-function hotelSection(f, T){
-  const h=T.hotel, q=hotelQuery(T), st=HOT.get(tidOf(f)), changing=h&&HOTCHG.has(tidOf(f));
-  if(changing && !st && q) setTimeout(()=>searchHotels(f).then(()=>renderTripPage()),0);
-  if(changing) return `<div class="hotel-now"><span><i class="fa-solid fa-bed" aria-hidden="true"></i> ${esc(L2('Obecnie','Now'))}: <b>${esc(h.name)}</b></span><button type="button" class="btn-ghost" data-tp-hotel-keep>${esc(L2('Zostaw ten hotel','Keep this hotel'))}</button></div>`+hotelSearchHtml(f, T, q, st);
-  if(h){
-    const p=h.lat!=null?[h.lat,h.lon]:null, centre=T.xfer?.boardAt?null:(T.centre?.lat!=null?[T.centre.lat,T.centre.lon]:null), from=T.out?.toPoint;
-    return `<div class="hotel-chosen">${hotelCard(h, `${p?mapBtn('hotel'):''}${linkBtn(gPlace(p, `${h.name}, ${h.address||T.airport?.city||''}`),'location-dot','Google Maps')}${linkBtn(gDir(from,p,'transit'),'diamond-turn-right','Z lotniska do hotelu')}${h.url?linkBtn(h.url,'arrow-up-right-from-square','Booking.com'):''}<button type="button" class="btn-grad" data-tp-hotel-change><i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i> ${esc(L2('Zmień nocleg','Change the stay'))}</button><button type="button" class="btn-ghost" data-tp-hotel-remove><i class="fa-regular fa-trash-can" aria-hidden="true"></i> Usuń z podróży</button>`)}
-      <small class="text-soft">${h.checkin?`Pobyt ${fmtDay(h.checkin)} – ${fmtDay(h.checkout)}`:''}${h.manual?' · dodany ręcznie':' · cena z Booking.com przy dodaniu'}</small></div>`;
-  }
-  return hotelSearchHtml(f, T, q, st);
+/* ---------- Noclegi zapisanej podróży ----------
+   Jeden albo kilka, jeden po drugim: T.hotel to pierwszy, kolejne są w T.stopHotels jako 'dest2', 'dest3'… od dnia
+   zameldowania (tak samo zapisuje je planer). Każdy trwa do następnego, ostatni do dnia powrotu. */
+const laterStays=T=>(T?.stopHotels||[]).filter(h=>/^dest\d+$/.test(h.key||'')&&h.checkin).sort((a,b)=>a.checkin<b.checkin?-1:1);
+function tripStays(T){
+  if(!T) return [];
+  const later=laterStays(T), q=hotelQuery(T), list=[...(T.hotel?[{key:'dest', h:T.hotel, from:T.hotel.checkin||q?.checkin||''}]:[]), ...later.map(h=>({key:h.key, h, from:h.checkin}))];
+  const back=T.ret?.day||T.ground?.back?.day||'', end=back&&q?.checkout||list.at(-1)?.h.checkout||q?.checkout||'';
+  return list.map((x,i)=>{ const to=list[i+1]?.from||end; return {...x, to, nights:x.from&&to>x.from?Math.round((Date.parse(to)-Date.parse(x.from))/864e5):1}; });
 }
-function hotelSearchHtml(f, T, q, st){
-  if(!q) return '<div class="empty-note">Brak miejsca lub dat podróży do szukania hotelu.</div>';
+// Dni, od których może zacząć się kolejny nocleg: w środku pobytu, bez dni, w których już się zmienia hotel. Podróż lotem
+// z powrotem, jak w planerze (inne podróże planer zapisuje z jednym noclegiem w celu).
+function stayAddDays(T){
+  const list=tripStays(T); if(!T?.hotel || !T.out || !T.ret?.day) return [];
+  const have=new Set(list.map(x=>x.from)), end=list.at(-1).to, days=[];
+  for(let d=addDays(list[0].from,1); d && d<end && days.length<30; d=addDays(d,1)) if(!have.has(d)) days.push(d);
+  return days;
+}
+// Zapis listy noclegów ({h, from}): daty każdego wynikają z następnego, klucze idą po kolei; noclegi po drodze zostają.
+function saveTripStays(f, list){
+  const T=f.trip, now=tripStays(T), end=now.at(-1)?.to||hotelQuery(T)?.checkout||'', all=[...list].sort((a,b)=>a.from<b.from?-1:1);
+  const out=all.map((x,i)=>({...x.h, checkin:x.from, checkout:all[i+1]?.from||end, key:i?`dest${i+1}`:T.hotel?.key||'dest'}));
+  const road=(T.stopHotels||[]).filter(h=>!/^dest\d+$/.test(h.key||'')), stops=[...road, ...out.slice(1)], {hotel, stopHotels, ...rest}=T;
+  f.trip={...rest, ...(out.length?{hotel:out[0]}:{}), ...(stops.length?{stopHotels:stops}:{})};
+  saveFavorites().catch(e=>console.warn('Nie zapisano noclegu', e)); TRIPMAP.key=''; renderTripPage();
+}
+/* Okno noclegu: lista noclegów, a po „Zmień nocleg”, „Popraw dane” albo „Dodaj kolejny nocleg” - formularz dla tego
+   jednego. Obecny hotel zostaje, dopóki nie wybierzesz innego. HOTEDIT: który nocleg i w jakim trybie. */
+const HOTEDIT={tid:'', mode:'', key:'', day:''};
+function editStay(f, mode='', key='dest'){ Object.assign(HOTEDIT, {tid:tidOf(f), mode, key, day:mode==='add'?stayAddDays(f.trip)[0]||'':''}); hotelFormDone('tp'); }
+// Nocleg, którego dotyczy wyszukiwanie i formularz: {mode, key, h, from, to}.
+function stayTarget(f){
+  const T=f.trip, list=tripStays(T), E=HOTEDIT.tid===tidOf(f)?HOTEDIT:{mode:''}, x=list.find(y=>y.key===E.key), days=E.mode==='add'?stayAddDays(T):[];
+  if((E.mode==='change'||E.mode==='edit') && x) return {...x, mode:E.mode};
+  if(days.length){ const from=days.includes(E.day)?E.day:days[0]; return {mode:'add', key:'', h:null, from, to:list.find(y=>y.from>from)?.from||list.at(-1).to}; }
+  const q=hotelQuery(T); return T.hotel||!q?null:{mode:'first', key:'', h:null, from:q.checkin, to:list[0]?.from>q.checkin?list[0].from:q.checkout};
+}
+const staySearch=(T, S2)=>{ const q=hotelQuery(T); return q&&S2?{...q, checkin:S2.from, checkout:S2.to>S2.from?S2.to:addDays(S2.from,1)}:null; };
+const hotKey=(f,q)=>`${tidOf(f)}|${q?.checkin||''}|${q?.checkout||''}`;
+function putStay(f, hotel){
+  const S2=stayTarget(f); if(!S2) return;
+  const list=tripStays(f.trip).map(x=>({key:x.key, h:x.h, from:x.from})), at=list.find(x=>x.key===S2.key);
+  // Dodany w środku pobytu skraca poprzedni: jego cena była za więcej nocy, więc przypominamy, żeby ją poprawić.
+  const before=S2.mode==='add'?tripStays(f.trip).filter(x=>x.from<S2.from).at(-1):null;
+  if(at) at.h=hotel; else list.push({key:'', h:hotel, from:S2.from});
+  editStay(f); saveTripStays(f, list);
+  const box=globalThis.document?.querySelector('#tripPage .tp-sheet-body'); if(box) box.scrollTop=0;
+  const cut=before?.h.price!=null&&before?tripStays(f.trip).find(x=>x.from===before.from):null;
+  return cut?L2(` Popraw cenę: ${cut.h.name} ma teraz ${PVW.nightsText(cut.nights, L2)}.`,` Update the price: ${cut.h.name} is now ${PVW.nightsText(cut.nights, L2)}.`):'';
+}
+function dropStay(f, key){
+  const list=tripStays(f.trip), first=list[0]?.from, left=list.filter(x=>x.key!==key).map(x=>({h:x.h, from:x.from}));
+  if(left[0] && key==='dest') left[0].from=first; // bez pierwszego hotelu następny obejmuje pobyt od początku
+  editStay(f); saveTripStays(f, left);
+}
+const stayDates=x=>`${longDay(x.from,{weekday:'short', day:'numeric', month:'short'})} – ${longDay(x.to,{weekday:'short', day:'numeric', month:'short'})} · ${PVW.nightsText(x.nights??Math.max(1,Math.round((Date.parse(x.to)-Date.parse(x.from))/864e5)), L2)}`;
+function hotelSection(f, T){
+  const S2=stayTarget(f), list=tripStays(T), q=staySearch(T, S2), st=HOT.get(hotKey(f,q)), changing=S2?.mode==='change';
+  if(S2?.mode==='first' && !list.length) return `<div class="hs"><p class="hs-when"><i class="fa-regular fa-calendar" aria-hidden="true"></i> ${esc(stayDates(S2))}</p>${hotelSearchHtml(f, T, q, st, S2)}</div>`;
+  if(changing && !st && q) setTimeout(()=>searchHotels(f, q),0);
+  if(S2 && S2.mode!=='first'){
+    const back=`<button type="button" class="btn-ghost" data-tp-hotel-keep>${esc(changing?L2('Zostaw ten hotel','Keep this hotel'):L2('Anuluj','Cancel'))}</button>`;
+    const title=changing?L2('Zmień nocleg','Change the stay'):S2.mode==='edit'?L2('Popraw dane noclegu','Edit the stay'):L2('Dodaj kolejny nocleg','Add another stay');
+    const day=S2.mode==='add'?`<div class="hf-row"><label for="hsDay">${esc(L2('Od którego dnia','From which day'))}</label><select id="hsDay" data-tp-stay-day>${stayAddDays(T).map(d=>`<option value="${esc(d)}"${d===S2.from?' selected':''}>${esc(longDay(d,{weekday:'long', day:'numeric', month:'long'}))}</option>`).join('')}</select></div>`:'';
+    const now=S2.h?`<div class="hotel-now"><span><i class="fa-solid fa-bed" aria-hidden="true"></i> ${esc(L2('Obecnie','Now'))}: <b>${esc(S2.h.name)}</b></span>${back}</div>`:`<div class="hotel-now"><span>${esc(L2('Poprzedni hotel zostaje do tego dnia.','The previous hotel stays until that day.'))}</span>${back}</div>`;
+    return `<div class="hs"><h5 class="hs-title">${esc(title)}</h5>${now}${day}<p class="hs-when"><i class="fa-regular fa-calendar" aria-hidden="true"></i> ${esc(stayDates(S2))}</p>${hotelSearchHtml(f, T, q, st, S2)}</div>`;
+  }
+  const from=T.out?.toPoint, more=stayAddDays(T).length>0;
+  const card=(x,i)=>{ const h=x.h, p=h.lat!=null?[h.lat,h.lon]:null;
+    return `<section class="hs-stay"><div class="hs-stay-h"><b>${esc(list.length>1?L2(`Nocleg ${i+1} z ${list.length}`,`Stay ${i+1} of ${list.length}`):L2('Twój nocleg','Your stay'))}</b><small>${esc(stayDates(x))}</small></div>
+      ${hotelCard(h, `<button type="button" class="btn-grad" data-tp-hotel-change="${esc(x.key)}"><i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i> ${esc(L2('Zmień nocleg','Change the stay'))}</button>${h.manual?`<button type="button" class="btn-ghost" data-tp-stay-edit="${esc(x.key)}"><i class="fa-solid fa-pen" aria-hidden="true"></i> ${esc(L2('Popraw dane','Edit details'))}</button>`:''}${h.url?linkBtn(h.url,'arrow-up-right-from-square',h.manual?L2('Rezerwacja','Booking'):'Booking.com'):''}${p&&x.key==='dest'?mapBtn('hotel'):''}${linkBtn(gPlace(p, `${h.name}, ${h.address||T.airport?.city||''}`),'location-dot','Google Maps')}${i===0?linkBtn(gDir(from,p,'transit'),'diamond-turn-right',L2('Z lotniska do hotelu','From the airport')):''}<button type="button" class="btn-ghost" data-tp-hotel-remove="${esc(x.key)}"><i class="fa-regular fa-trash-can" aria-hidden="true"></i> ${esc(L2('Usuń z podróży','Remove'))}</button>`)}</section>`; };
+  return `<div class="hs">${list.map(card).join('')}${S2?.mode==='first'?hotelSearchHtml(f, T, q, st, S2):''}
+    ${more?`<button type="button" class="btn-ghost hs-more" data-tp-stay-new><i class="fa-solid fa-plus" aria-hidden="true"></i> ${esc(L2('Dodaj kolejny nocleg','Add another stay'))}</button>`:''}</div>`;
+}
+// Dwie drogi, każda w swojej ramce: znajdź na Booking.com albo wpisz hotel, który już masz.
+function hotelSearchHtml(f, T, q, st, S2){
+  if(!q) return `<div class="empty-note">${esc(L2('Brak miejsca lub dat podróży do szukania hotelu.','No place or dates to search for a hotel.'))}</div>`;
+  const h=S2?.mode==='edit'?S2.h:null, preset=h?{hname:h.name, address:h.address, price:h.price, url:h.url}:{};
+  const form=hotelManualHtml('tp', '', esc(S2?.mode==='add'||S2?.mode==='first'?L2('Dodaj nocleg','Add the stay'):L2('Zapisz nocleg','Save the stay')), 'data-tp-hotel-form', preset);
+  if(h) return `<section class="hs-box">${form}</section>`;
   let body='', search='';
-  if(!st) search=`<button type="button" class="btn-grad" data-tp-hotel-search><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i> Szukaj hotelu w ${esc(q.city||'mieście')} · ${fmtDay(q.checkin)} – ${fmtDay(q.checkout)}</button>`;
+  if(!st) search=`<button type="button" class="btn-grad" data-tp-hotel-search><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i> ${esc(L2(`Szukaj hotelu: ${q.city||'cel podróży'}`,`Search hotels: ${q.city||'destination'}`))}</button>`;
   else if(st.loading) body=searching('Szukam hoteli na Booking.com…');
   else if(st.error) body=`<div class="empty-note">${esc(st.error)}</div>`;
-  else if(st.configured===false) body=`<div class="empty-note">Wyszukiwarka hoteli w aplikacji czeka na klucz Booking.com (BOOKING_API_KEY i BOOKING_AFFILIATE_ID na serwerze). Do tego czasu szukaj na Booking.com i dodaj wybrany hotel poniżej.</div>`;
+  else if(st.configured===false) body=''; // bez klucza Booking.com zostaje wyszukiwanie na ich stronie (przycisk niżej)
   else if(!st.hotels?.length) body='<div class="empty-note">Booking.com nie znalazł wolnych pokoi w okolicy w tych dniach.</div>';
-  else body=`${st.sandbox?'<small class="text-soft">Dane z piaskownicy Booking.com (sandbox) - testowe.</small>':''}<div class="hotel-list">${st.hotels.map(x=>hotelCard(x, `<button type="button" class="btn-grad" data-tp-hotel-add="${esc(x.id)}"><i class="fa-solid fa-plus" aria-hidden="true"></i> Dodaj do podróży</button>${x.url?linkBtn(x.url,'arrow-up-right-from-square','Booking.com'):''}`)).join('')}</div>`;
+  else body=`${st.sandbox?'<small class="text-soft">Dane z piaskownicy Booking.com (sandbox) - testowe.</small>':''}<div class="hotel-list">${st.hotels.map(x=>hotelCard(x, `<button type="button" class="btn-grad" data-tp-hotel-add="${esc(x.id)}"><i class="fa-solid fa-plus" aria-hidden="true"></i> ${esc(L2('Wybierz','Choose'))}</button>${x.url?linkBtn(x.url,'arrow-up-right-from-square','Booking.com'):''}`)).join('')}</div>`;
   const link=st?.bookingUrl||`https://www.booking.com/searchresults.html?${new URLSearchParams({ss:q.city, checkin:q.checkin, checkout:q.checkout, group_adults:String(Math.min(8,Math.max(1,q.adults||1))), no_rooms:'1', group_children:'0'})}`;
-  // Wyszukiwanie, Booking.com i „dodaj ręcznie” w jednym wierszu; wyniki i formularz pod nim.
-  return `${body}<div class="hotel-bar">${search}${bookingSearchLink(link)}
-    ${hotelManualHtml('tp', 'Mam już hotel - dodaj go ręcznie', 'Dodaj hotel', 'data-tp-hotel-form')}</div>`;
+  return `<section class="hs-box"><h6>${esc(L2('Znajdź hotel','Find a hotel'))}</h6>${body}${search}${bookingSearchLink(link)}</section>
+    <section class="hs-box"><h6>${esc(L2('Mam już hotel','I already have a hotel'))}</h6>${form}</section>`;
 }
-async function searchHotels(f){
-  const T=f.trip, q=hotelQuery(T); if(!q) return;
-  const key=tidOf(f); HOT.set(key,{loading:true}); renderTripPage();
+async function searchHotels(f, q=staySearch(f.trip, stayTarget(f))){
+  if(!q) return;
+  const key=hotKey(f,q); HOT.set(key,{loading:true}); renderTripPage();
   try{
     const r=await fetch('/api/hotels?'+new URLSearchParams(q)); const d=await r.json().catch(()=>({}));
     HOT.set(key, r.ok?d:{error:d.error||'Wyszukiwarka hoteli jest chwilowo niedostępna.', bookingUrl:d.bookingUrl});
   }catch(e){ HOT.set(key,{error:'Wyszukiwarka hoteli jest chwilowo niedostępna.'}); }
-  if(S.sub==='trip' && TRIPV.id===key) renderTripPage();
+  if(S.sub==='trip' && TRIPV.id===tidOf(f)) renderTripPage();
 }
-function setTripHotel(f, hotel){
-  f.trip={...f.trip, hotel}; saveFavorites().catch(e=>console.warn('Nie zapisano hotelu', e));
-  TRIPMAP.key=''; renderTripPage();
-}
+// Koszty z planera i ceny wszystkich noclegów. Gdy ceny ma tylko część noclegów, suma jest „od …”.
 function tripCostsWithHotel(T){
   const c=T.costs; if(!c) return null;
-  const h=T.hotel; if(!h || h.price==null) return c;
-  const rows=[...c.rows, {group:'Nocleg', icon:'hotel', label:h.name, value:h.currency&&h.currency!=='PLN'?null:h.price, note:h.currency&&h.currency!=='PLN'?`${Math.round(h.price)} ${h.currency}`:'za cały pobyt'}];
+  const stays=tripStays(T); if(!stays.some(x=>x.h.price!=null)) return c;
+  const rows=[...c.rows, ...stays.map(({h, nights})=>{ const other=h.currency&&h.currency!=='PLN';
+    return {group:'Nocleg', icon:'hotel', label:h.name, value:other?null:h.price??null, note:h.price==null?'cena nieznana':other?`${Math.round(h.price)} ${h.currency}`:stays.length>1?PVW.nightsText(nights, L2):'za cały pobyt'}; })];
   return {...c, rows, total:Math.round(rows.reduce((s,r)=>s+(r.value||0),0)), missing:c.missing||rows.some(r=>r.value==null)};
 }
 /* ---------- Nocleg w planerze: na ostatnim kroku (przed zapisem) hotel w miejscu docelowym, a w podróży w etapach
@@ -10416,7 +10554,8 @@ document.getElementById('tripPage').addEventListener('click', e=>{
   const nr=e.target.closest('[data-near-route]'); if(nr){ const c=aiCity(f); if(c) nearRoute(f,c,nr.dataset.nearRoute); return; }
   const na=e.target.closest('[data-near-about]'); if(na){ const c=aiCity(f), p=c&&NEAR.data.get(nearKey(c))?.places?.find(x=>x.id===na.dataset.nearAbout); if(p) openAbout({name:String(p.wikipedia).replace(/^[a-z]{2,3}:/,''), lat:p.lat, lon:p.lon}); return; }
   if(e.target.closest('[data-tp-about]')){ const c=f.trip?tripCities(f.trip,f)[0]:null; if(c?.centre) openAbout({name:c.label, lat:c.centre.lat, lon:c.centre.lon}); return; }
-  if(e.target.closest('[data-tp-sheet][data-tp-hotel-change]')) HOTCHG.add(tidOf(f)); // „Zmień nocleg” na osi: okno noclegu od razu w trybie zmiany
+  // Okno noclegu: „Zmień nocleg” i „Dodaj kolejny nocleg” otwierają od razu formularz, zwykłe wejście - listę noclegów.
+  const hs=e.target.closest('[data-tp-sheet="hotel"]'); if(hs) editStay(f, 'tpHotelChange' in hs.dataset?'change':'tpStayNew' in hs.dataset?'add':'', hs.dataset.tpHotelChange||'dest');
   const sh=e.target.closest('[data-tp-sheet]'); if(sh){ if(sh.dataset.xpTour){ XP.tab='plan'; TRIPV.city=false; XP.openCity=sh.dataset.xpTour; if(sh.dataset.xpTourDay) XP.days.set(`${TRIPV.id}|${sh.dataset.xpTour}`, sh.dataset.xpTourDay); } openTripSheet(sh.dataset.tpSheet); return; }
   if(e.target.closest('[data-tp-sheet-close]') || e.target.matches('[data-tp-sheet-layer]')){ closeTripSheet(); return; }
   if(e.target.closest('[data-tp-sheet-back]')){ openTripSheet(TRIPV.back||''); return; }
@@ -10427,19 +10566,21 @@ document.getElementById('tripPage').addEventListener('click', e=>{
   if(e.target.closest('[data-tp-hotel-search]')){ searchHotels(f); return; }
   const xm=e.target.closest('[data-xai-map]'); if(xm){ const o=XAI.get(tidOf(f))?.data?.options?.[+xm.dataset.xaiMap]; if(o){ TRIPV.xaiPreview={tid:TRIPV.id, option:o}; TRIPMAP.key=''; openTripSheet('map'); } return; }
   const xp=e.target.closest('[data-xai-pick]'); if(xp){ xferAiPick(f, +xp.dataset.xaiPick); return; }
-  if(e.target.closest('[data-tp-hotel-change]')){ HOTCHG.add(tidOf(f)); renderTripPage(); return; }
-  if(e.target.closest('[data-tp-hotel-keep]')){ HOTCHG.delete(tidOf(f)); renderTripPage(); return; }
+  const hc=e.target.closest('[data-tp-hotel-change],[data-tp-stay-edit],[data-tp-stay-new]');
+  if(hc){ const ed=hc.dataset.tpStayEdit; editStay(f, ed!=null?'edit':'tpStayNew' in hc.dataset?'add':'change', ed||hc.dataset.tpHotelChange||'dest'); renderTripPage(); const box=document.querySelector('#tripPage .tp-sheet-body'); if(box) box.scrollTop=0; return; }
+  if(e.target.closest('[data-tp-hotel-keep]')){ editStay(f); renderTripPage(); return; }
   // Szybka zmiana lotu
   const qp=e.target.closest('[data-qfl-pick]'); if(qp){ if(qp.dataset.qflPick==='out'){ QFL.out=qp.dataset.qflKey; const o=QFL.data?.outbound?.find(x=>fareKey(x)===QFL.out), r=QFL.data?.inbound?.find(x=>fareKey(x)===QFL.ret); if(o&&r&&!flightLeavesAfter(o,r)) QFL.ret=''; } else QFL.ret=qp.dataset.qflKey; renderTripPage(); return; }
   if(e.target.closest('[data-qfl-ask]')){ askQuickFlights(f); return; }
   if(e.target.closest('[data-qfl-save]')){ quickFlightSave(f); return; }
-  const ha=e.target.closest('[data-tp-hotel-add]'); if(ha){ HOTCHG.delete(tidOf(f)); const st=HOT.get(tidOf(f)), h=st?.hotels?.find(x=>String(x.id)===ha.dataset.tpHotelAdd), q=hotelQuery(f.trip); if(h){ setTripHotel(f,{...h, checkin:q?.checkin||'', checkout:q?.checkout||''}); toast(`Dodano hotel: ${h.name}.`); } return; }
-  if(e.target.closest('[data-tp-hotel-remove]')){ askConfirm(L2('Usunąć hotel z tej podróży?','Remove the hotel from this trip?'), {detail:f.trip?.hotel?.name||'', ok:L2('Usuń hotel','Remove hotel'), danger:true}).then(ok=>{ if(!ok) return; const {hotel, ...rest}=f.trip; f.trip=rest; saveFavorites().catch(err=>console.warn('Nie zapisano', err)); TRIPMAP.key=''; renderTripPage(); }); return; }
+  const ha=e.target.closest('[data-tp-hotel-add]'); if(ha){ const h=HOT.get(hotKey(f, staySearch(f.trip, stayTarget(f))))?.hotels?.find(x=>String(x.id)===ha.dataset.tpHotelAdd); if(h){ const more=putStay(f, {...h}); toast(`${L2('Nocleg','Stay')}: ${h.name}.${more||''}`); } return; }
+  const hr=e.target.closest('[data-tp-hotel-remove]'); if(hr){ const key=hr.dataset.tpHotelRemove||'dest'; askConfirm(L2('Usunąć hotel z tej podróży?','Remove the hotel from this trip?'), {detail:tripStays(f.trip).find(x=>x.key===key)?.h.name||'', ok:L2('Usuń hotel','Remove hotel'), danger:true}).then(ok=>{ if(ok) dropStay(f, key); }); return; }
   const rf=e.target.closest('[data-fav-refresh]'); if(rf){ const fl=savedFlight(f); if(fl) refreshSavedPrice(rf.dataset.favRefresh, fl).then(()=>{ if(S.sub==='trip') renderTripPage(); }); return; }
   const fa=e.target.closest('[data-fav-alert]'); if(fa){ const fl=savedFlight(f); if(fl) openAlertDialog({...fl, price:FAVP.get(fa.dataset.favAlert)?.price??f.flight?.price??null, label:tripName(f)}); }
 });
 // W okolicy: promień wyszukiwania (1–5 km), zapamiętany na tym urządzeniu.
 document.addEventListener('change', e=>{
+  if(e.target.matches?.('[data-tp-stay-day]')){ HOTEDIT.day=e.target.value; renderTripPage(); return; } // kolejny nocleg: od innego dnia
   // Edytuj plan dnia: pola szkicu
   if(EDIT.open && e.target.closest('[data-ed-start],[data-ed-startfrom],[data-ed-min],[data-ed-fixtime],[data-ed-from],[data-ed-moveday]')){
     const el=e.target, d=EDIT.d, f=findTrip(TRIPV.id), c=f&&aiCity(f); if(!c) return;
@@ -10505,19 +10646,17 @@ document.getElementById('tripPage').addEventListener('submit', async e=>{
   const xf=e.target.closest('[data-xai-form]'); if(xf){ e.preventDefault(); const f2=findTrip(TRIPV.id); if(f2?.trip) xferAiAsk(f2, xf.wish.value); return; }
   const form=e.target.closest('[data-tp-hotel-form]'); if(!form) return;
   e.preventDefault();
-  const f=findTrip(TRIPV.id); if(!f?.trip) return; HOTCHG.delete(tidOf(f));
+  const f=findTrip(TRIPV.id); if(!f?.trip) return;
   const name=form.hname.value.trim(), address=form.address.value.trim(), price=form.price.value!==''?Number(form.price.value):null, url=form.url.value.trim();
   if(!name) return;
-  const picked=hotelFormPoint('tp', address);
+  const was=stayTarget(f), old=was?.mode==='edit'?was.h:null, picked=hotelFormPoint('tp', address)||(old?.lat!=null&&old.address===address?[old.lat,old.lon]:null);
   let lat=picked?picked[0]:null, lon=picked?picked[1]:null;
-  hotelFormDone('tp');
   if(address && !picked){
     const city=f.trip.airport?.city||f.trip.centre?.label||'';
     const p=await geocodeFirst(hotelQueries({name, address}, city)); if(p){ lat=p.lat; lon=p.lon; }
   }
-  const q=hotelQuery(f.trip);
-  setTripHotel(f,{id:'manual', manual:true, name, address, lat, lon, price, currency:'PLN', url:/^https:\/\//.test(url)?url:'', checkin:q?.checkin||'', checkout:q?.checkout||''});
-  toast(`Dodano hotel: ${name}${address&&lat==null?' (adresu nie znaleźliśmy na mapie)':''}.`);
+  const more=putStay(f, {id:'manual', manual:true, name, address, lat, lon, price, currency:'PLN', url:/^https:\/\//.test(url)?url:''});
+  toast(`${L2('Nocleg','Stay')}: ${name}${address&&lat==null?L2(' (adresu nie znaleźliśmy na mapie)',' (address not found on the map)'):''}.${more||''}`);
 });
 function savedPlan(f){
   if(f.plan?.out) return {...f.plan, tid:f.tid||''};
@@ -10585,7 +10724,7 @@ const favsReady=sessionUser.then(async user=>{
   if(store('onward.favsPending')){ if(navigator.onLine!==false) await saveFavorites(); renderFavorites(); return; }
   const r=await fetch('/api/favorites'); if(!r.ok) return;
   const {favorites}=await r.json(), known=new Set(favorites.map(favKey)), local=FAV.items.filter(f=>!known.has(favKey(f)));
-  FAV.items=[...favorites, ...local].slice(0,50);
+  FAV.items=[...favorites, ...local].slice(0,50); alignAlerts();
   if(local.length) await saveFavorites(); else store('rzbus.favs', FAV.items);
   renderFavorites(); if(S.sub==='moje'||S.sub==='trip') setSubpage(S.sub);
 }).catch(e=>console.warn('Nie wczytano ulubionych', e));
@@ -10599,7 +10738,7 @@ window.PVREFRESH=async function(){
       if(store('onward.favsPending')){ await saveFavorites(); return; } // offline changes are newer than the server's copy
       const r=await fetch('/api/favorites'); if(!r.ok) throw new Error(r.status);
       const {favorites}=await r.json(), known=new Set(favorites.map(favKey)), local=FAV.items.filter(f=>!known.has(favKey(f)));
-      FAV.items=[...favorites, ...local].slice(0,50);
+      FAV.items=[...favorites, ...local].slice(0,50); alignAlerts();
       if(local.length) await saveFavorites(); else store('rzbus.favs', FAV.items);
     })());
     jobs.push(loadShared(), loadInbox());

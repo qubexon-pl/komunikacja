@@ -248,13 +248,13 @@
   const bandHtml=(label, right)=>`<h3 class="tw-band"><span>${esc(label)}</span>${right?`<span class="tw-band-r">${esc(right)}</span>`:''}</h3>`;
 
   // ---------- Przegląd: przebieg podróży ----------
-  // sections: [{label, right, rows:[{time, icon, title, sub, status, statusText, attrs, calc}]}]
+  // sections: [{label, right, rows:[{time, icon, title, sub, status, statusText, attrs, calc}], add:{label, attrs}|null}]
   function routeHtml(sections, {more=null}={}, t=PL){
     const list=(sections||[]).filter(s=>s.rows.length), head=t('Przebieg podróży','Journey');
     if(!list.length) return `<section class="tw-card tw-route empty"><h2 class="tw-ch">${esc(head)}</h2><p class="tw-muted">${esc(t('Nie ma jeszcze zapisanego dojazdu. Uzupełnij go w planerze.','No journey saved yet. Add it in the planner.'))}</p><button type="button" class="tw-btn" data-tp-plan>${ic('pen')} ${esc(t('Edytuj w planerze','Edit in the planner'))}</button></section>`;
     return `<section class="tw-card tw-route" aria-label="${esc(head)}">
       <div class="tw-cardhead"><h2 class="tw-ch">${esc(head)}</h2>${more?`<button type="button" class="tw-more" ${more}>${esc(t('Zobacz cały plan','See the full plan'))} ${ic('chevron-right')}</button>`:''}</div>
-      ${list.map(s=>`<div class="tw-sec">${bandHtml(s.label, s.right)}<ol class="tw-steps">${s.rows.map(stepRowHtml).join('')}</ol></div>`).join('')}</section>`;
+      ${list.map(s=>`<div class="tw-sec">${bandHtml(s.label, s.right)}<ol class="tw-steps">${s.rows.map(stepRowHtml).join('')}</ol>${s.add?`<button type="button" class="tw-addplace" ${s.add.attrs}>${ic('plus')} ${esc(s.add.label)}</button>`:''}</div>`).join('')}</section>`;
   }
 
   // ---------- Plan: dni ----------
@@ -293,8 +293,10 @@
   /* Szacowany koszt z kosztów zapisanych w podróży (costs.rows: {group, icon, label, note, value}). Pasek dzieli sumę
      na grupy (Nocleg, Loty, Dojazdy…); każda grupa to wiersz z kwotą. Nic nie jest dopisywane ani zmyślane. */
   const BUDGET_TONES=['#173a70','#1f6bc4','#6f9fd8','#f3b94d','#6bb3a4','#c9733a'];
-  function budgetHtml(costs, {people=1, fmt=(n)=>String(n), peopleEdit=''}={}, t=PL){
+  // actions: przyciski grup, {'Loty':[{icon, label, href}|{icon, label, attrs}], …}; grupa bez kosztu ma je pod listą.
+  function budgetHtml(costs, {people=1, fmt=(n)=>String(n), peopleEdit='', actions={}}={}, t=PL){
     const rows=costs?.rows||[];
+    const acts=list=>list?.length?`<div class="tw-bacts">${list.map(a=>a.href?`<a class="tw-bact" href="${esc(a.href)}" target="_blank" rel="noopener">${ic(a.icon)} ${esc(a.label)}</a>`:`<button type="button" class="tw-bact" ${a.attrs}>${ic(a.icon)} ${esc(a.label)}</button>`).join('')}</div>`:'';
     const groups=[...new Set(rows.map(r=>r.group))].map((g,k)=>{ const list=rows.filter(r=>r.group===g), sum=list.reduce((s,r)=>s+(r.value||0),0);
       return {g, sum, tone:BUDGET_TONES[k%BUDGET_TONES.length], icon:list[0]?.icon||'wallet', sub:list.map(r=>r.label).filter(Boolean).slice(0,3).join(', '), unknown:list.some(r=>r.value==null)}; });
     const total=costs?.total||0, n=people||1;
@@ -304,7 +306,7 @@
       <p class="tw-bigsum">${esc(costs?.missing?t('od ','from '):t('ok. ','about '))}${esc(fmt(total))} zł</p>
       <p class="tw-muted">${esc(t(`za całą podróż, ${n===1?'1 osoba':`${n} ${plural(n,'osoba','osoby','osób')}`}`,`for the whole trip, ${n} ${n===1?'person':'people'}`))}${n>1?esc(t(` · ok. ${fmt(Math.round(total/n))} zł na osobę`,` · about ${fmt(Math.round(total/n))} zł per person`)):''}${peopleEdit?` <button type="button" class="tw-link" ${peopleEdit}>${esc(t('Zmień liczbę osób','Change the number of people'))}</button>`:''}</p>
       ${bar}
-      <ul class="tw-blist">${groups.map(x=>`<li><span class="tw-dot" style="background:${x.tone}"></span>${ic(x.icon,'tw-bic')}<span class="tw-step-tx"><b>${esc(x.g)}</b>${x.sub?`<small>${esc(x.sub)}</small>`:''}</span><b class="tw-bval">${x.unknown&&!x.sum?'-':`${esc(fmt(x.sum))} zł`}</b></li>`).join('')}</ul>
+      <ul class="tw-blist">${groups.map(x=>`<li><span class="tw-dot" style="background:${x.tone}"></span>${ic(x.icon,'tw-bic')}<span class="tw-step-tx"><b>${esc(x.g)}</b>${x.sub?`<small>${esc(x.sub)}</small>`:''}</span><b class="tw-bval">${x.unknown&&!x.sum?'-':`${esc(fmt(x.sum))} zł`}</b>${acts(actions[x.g])}</li>`).join('')}</ul>${Object.keys(actions).filter(g=>!groups.some(x=>x.g===g)).map(g=>acts(actions[g])).join('')}
     </section>`;
   }
 

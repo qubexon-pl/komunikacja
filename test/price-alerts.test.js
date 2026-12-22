@@ -24,7 +24,7 @@ function memoryDb(initial = []) {
 
 test("an alert needs real airports, a day within a year, a price and a known schedule", () => {
   assert.deepEqual(validateAlert({ from: "krk", to: "bgy", day: "2026-12-01", back: "2026-12-08", maxPrice: "199,50", everyHours: 12, airline: "wizz" }, TODAY),
-    { from: "KRK", to: "BGY", day: "2026-12-01", back: "2026-12-08", airline: "WIZZ", maxPrice: 199.5, everyHours: 12, label: "" });
+    { from: "KRK", to: "BGY", day: "2026-12-01", back: "2026-12-08", outTime: "", backTime: "", airline: "WIZZ", maxPrice: 199.5, everyHours: 12, label: "" });
   assert.throws(() => validateAlert({ from: "KRK", to: "BGY", day: "2027-12-01", maxPrice: 100, everyHours: 12 }, TODAY), /roku/);
   assert.throws(() => validateAlert({ from: "KRK", to: "BGY", day: "2026-12-01", maxPrice: 100, everyHours: 5 }, TODAY), /często/);
   assert.throws(() => validateAlert({ from: "KRK", to: "BGY", day: "2026-12-01", back: "2026-11-30", maxPrice: 100, everyHours: 12 }, TODAY), /powrotu/);
@@ -50,7 +50,7 @@ test("a due alert asks the tracker about its days, and the user is emailed once 
   prices = { "KRK|BGY|2026-12-01": 99, "BGY|KRK|2026-12-08": 120 };
   const second = await alerts.tick();
   assert.deepEqual([second.notified, second.scanned], [1, 0]); // checked again within 12 hours: no new scan
-  assert.match(sent[0].subject, /KRK → BGY: 219 zł/);
+  assert.match(sent[0].subject, /^Cena na celu: KRK → BGY 219 zł/);
   assert.match(sent[0].text, /Twój limit: 250 zł/);
   assert.equal((await alerts.tick()).notified, 0); // the same price is not sent twice
   prices["KRK|BGY|2026-12-01"] = 80;
@@ -170,4 +170,58 @@ test("the app shows the starting price, the change and a small chart of price ch
   assert.match(schema, /ALTER TABLE dbo\.PriceAlert ADD first_price_pln DECIMAL\(10,2\) NULL, first_price_at DATETIME2\(0\) NULL;/);
   assert.match(schema, /CREATE TABLE dbo\.PriceAlertPrice/);
   assert.match(schema, /REFERENCES dbo\.PriceAlert \(alert_id\) ON DELETE CASCADE/);
+});
+
+test("an alert for a chosen flight follows that departure, not the day's cheapest ticket", async () => {
+  const { createFlightStore } = require("../src/flights");
+  const store = createFlightStore({ database: { readFares: async () => [], replaceFares: async () => {} }, now: () => new Date("2026-12-22T19:00:00Z") });
+  const row = (from, to, departure, pricePln, priceType = "exact") => ({ airline: "RYANAIR", from, to, day: departure.slice(0, 10), departure, price: pricePln, currency: "PLN", pricePln, priceType, source: "ryanair.api.time", collectedAt: "2026-12-22T18:00:00Z" });
+  await store.mergeRows([row("KRK", "STN", "2027-01-13T06:00", 99), row("KRK", "STN", "2027-01-13T17:35", 280), row("STN", "KRK", "2027-01-15T06:30", 89), row("STN", "KRK", "2027-01-15T13:30", 89, "list")]);
+  assert.equal(store.cheapest({ from: "KRK", to: "STN", day: "2027-01-13" }).pricePln, 99);
+  assert.equal(store.cheapest({ from: "KRK", to: "STN", day: "2027-01-13", time: "17:35" }).pricePln, 280);
+  assert.equal(store.cheapest({ from: "STN", to: "KRK", day: "2027-01-15", time: "13:30" }), null, "a timetable row's price is the day's lowest, not this flight's");
+
+  const sent = [], asked = [];
+  const db = memoryDb([{ id: "a1", userId: "u1", email: "rider@example.invalid", from: "KRK", to: "STN", day: "2027-01-13", back: "2027-01-15", outTime: "17:35", backTime: "13:30", airline: "RYANAIR", maxPrice: 400, everyHours: 6 }]);
+  const RYANAIR = { fillRange: () => { throw new Error("the day's lookup prices only the cheapest flight"); },
+    priceForTime: async (leg) => { asked.push(leg); if (leg.from === "STN") await store.mergeRows([row("STN", "KRK", "2027-01-15T13:30", 250)], { departures: true }); return { found: 1 }; } };
+  let clock = new Date("2026-12-22T19:00:00Z");
+  const alerts = createPriceAlerts({ db, flights: store, sources: { RYANAIR }, sendEmail: async (m) => sent.push(m), now: () => clock });
+  assert.deepEqual((({ notified, scanned }) => [notified, scanned])(await alerts.tick()), [0, 1]);
+  assert.deepEqual(asked, [{ from: "KRK", to: "STN", time: "2027-01-13T17:35" }, { from: "STN", to: "KRK", time: "2027-01-15T13:30" }]);
+  assert.equal((await alerts.tick()).notified, 0, "280 + 250 is above 400, although the day's cheapest pair costs 188");
+  assert.equal(db.rows[0].lastPrice, 530);
+  await store.mergeRows([row("KRK", "STN", "2027-01-13T17:35", 140)], { departures: true });
+  assert.equal((await alerts.tick()).notified, 1);
+  assert.match(sent[0].subject, /390 zł/);
+});
+
+test("an older alert can take over the times of the saved trip's flights and starts afresh", async () => {
+  const id = "00000000-0000-0000-0000-0000000000a1", retimed = [];
+  const db = memoryDb([{ id, userId: "u1", from: "KRK", to: "STN", day: "2026-12-01", back: null, airline: "RYANAIR", maxPrice: 250, everyHours: 12, label: "", notifiedPrice: 99 }]);
+  db.retime = async (userId, alertId, x) => { retimed.push([userId, alertId]); Object.assign(db.rows[0], { outTime: x.outTime, backTime: x.backTime, airline: x.airline, notifiedPrice: null }); return true; };
+  db.update = async (userId, alertId, change) => Object.assign(db.rows[0], change);
+  const alerts = createPriceAlerts({ db, flights: { cheapest: ({ time }) => ({ pricePln: time ? 300 : 99 }), pairsFor: () => [] }, now: () => new Date(`${TODAY}T10:00:00Z`) });
+  const saved = await alerts.update("u1", id, { outTime: "17:35" });
+  assert.deepEqual([saved.outTime, saved.currentPrice, saved.reached, retimed.length], ["17:35", 300, false, 1]);
+  await alerts.update("u1", id, { maxPrice: 320 });
+  assert.equal(retimed.length, 1, "a new limit alone keeps the history");
+  await assert.rejects(alerts.update("u1", id, { outTime: "25:00" }), /godzina/);
+});
+
+test("before the database update an alert is still saved, without the times", async () => {
+  const { createAlertDatabase } = require("../src/price-alerts");
+  const queries = [];
+  const pool = { request: () => ({ input() { return this; }, query: async (text) => { queries.push(text); if (/depart_time/.test(text)) throw new Error("Invalid column name 'depart_time'."); return { recordset: [{ alert_id: "A1", from_airport: "KRK", to_airport: "STN", depart_day: "2027-01-13", max_price_pln: 100, every_hours: 12 }] }; } }) };
+  const db = createAlertDatabase(pool);
+  const made = await db.create("u1", { from: "KRK", to: "STN", day: "2027-01-13", back: null, outTime: "17:35", backTime: "", airline: "RYANAIR", maxPrice: 100, everyHours: 12, label: "" });
+  assert.deepEqual([queries.length, made.outTime], [2, ""]);
+  assert.equal(await db.retime("u1", "a1", { outTime: "17:35" }), false);
+});
+
+test("the notices panel shows one short message for a reached price, without the chart", () => {
+  const app = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "assets/app.js"), "utf8");
+  const fn = (name) => app.slice(app.indexOf(`function ${name}(`), app.indexOf("\n}\n", app.indexOf(`function ${name}(`)));
+  assert.match(fn("myAlertsHtml"), /hit\.map\(alertNote\)/);
+  assert.doesNotMatch(fn("alertNote") + fn("renderAlertToday"), /alertSpark/);
 });

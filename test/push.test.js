@@ -99,7 +99,7 @@ test("a reached price alert sends a push to the alert's owner", async () => {
   await push.subscribe(USER, sub("https://push.example/1"));
   const r = await push.priceAlert({ id: "x", userId: USER, from: "RZE", to: "STN", day: "2026-12-04", back: "", maxPrice: 200 }, 149);
   assert.equal(r.sent, 1);
-  assert.equal(wp.sent[0].payload.title, "Cena lotu RZE → STN: 149 zł");
+  assert.equal(wp.sent[0].payload.title, "Cena na celu: RZE → STN 149 zł");
   assert.equal(wp.sent[0].payload.url, "/favourites");
 });
 

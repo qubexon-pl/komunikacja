@@ -452,6 +452,10 @@ GO
 UPDATE dbo.PriceAlert SET first_price_pln = last_price_pln, first_price_at = COALESCE(last_checked_at, created_at)
 WHERE first_price_pln IS NULL AND last_price_pln IS NOT NULL;
 GO
+-- The departure times of the chosen flights ('17:35'); without them an alert follows the day's cheapest ticket.
+IF COL_LENGTH(N'dbo.PriceAlert', N'depart_time') IS NULL
+    ALTER TABLE dbo.PriceAlert ADD depart_time CHAR(5) NULL, return_time CHAR(5) NULL;
+GO
 IF OBJECT_ID(N'dbo.PriceAlertPrice', N'U') IS NULL
 BEGIN
     CREATE TABLE dbo.PriceAlertPrice (

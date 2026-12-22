@@ -94,6 +94,9 @@ test("Budżet: split by group from the saved costs; Dokumenty i pakowanie: two c
   assert.match(b, /<p class="tw-bigsum">ok\. 3290 zł<\/p>/);
   assert.match(b, /za całą podróż, 1 osoba/);
   assert.equal((b.match(/<li>/g) || []).length, 2, "one row per group");
+  const withActs = PVW.budgetHtml(costs, { people: 1, fmt: String, actions: { Loty: [{ icon: "ticket", label: "Kup bilety", href: "https://www.ryanair.com/x" }], Nocleg: [{ icon: "rotate", label: "Zmień hotel", attrs: 'data-tp-sheet="hotel"' }] } }, t);
+  assert.match(withActs, /640 zł<\/b><div class="tw-bacts"><a class="tw-bact" href="https:\/\/www\.ryanair\.com\/x" target="_blank" rel="noopener">/);
+  assert.match(withActs, /<button type="button" class="tw-bact" data-tp-sheet="hotel">/);
   assert.match(b, /<b>Loty<\/b><small>KRK → STN, STN → KRK<\/small><\/span><b class="tw-bval">640 zł<\/b>/);
   const prep = { docs: [{ t: "Paszport", d: true }, { t: "ETA", x: "Elektroniczna zgoda", d: false }], pack: [{ n: "Ubrania", i: [{ t: "Kurtka", d: false }, { t: "Strój", d: true }] }] };
   const d = PVW.docsPackHtml(prep, { edit: true }, t);

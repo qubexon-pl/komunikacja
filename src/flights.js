@@ -421,9 +421,11 @@ function createFlightStore({ database, file = process.env.FLIGHT_FARES_FILE || "
   }
 
   // Which routes a scan should cover. Without a route list yet, both airlines are simply tried.
-  // Cheapest known ticket on a route and day, for price alerts and saved trips.
-  function cheapest({ from, to, day, airline = "" }) {
-    const list = current().filter((fare) => fare.from === from && fare.to === to && fare.day === day && (!airline || fare.airline === airline));
+  // Cheapest known ticket on a route and day, for price alerts and saved trips. With a time ("17:35") only that
+  // departure counts, and only at its own price: a timetable row carries the day's lowest price, not this flight's.
+  function cheapest({ from, to, day, airline = "", time = "" }) {
+    const list = current().filter((fare) => fare.from === from && fare.to === to && fare.day === day && (!airline || fare.airline === airline)
+      && (!time || (String(fare.departure || "").slice(11, 16) === time && !fare.priceUnknown)));
     if (!list.length) return null;
     const best = list.reduce((a, b) => (b.pricePln < a.pricePln ? b : a));
     return { pricePln: best.pricePln, airline: best.airline, departure: best.departure, priceType: best.priceType, collectedAt: best.collectedAt };

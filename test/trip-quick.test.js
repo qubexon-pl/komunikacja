@@ -24,7 +24,7 @@ test("Edytuj w planerze: the saved trip's prices, no automatic request to the ai
 
 test("quick actions: Zmień lot / nocleg / transfer / dojazd next to the steps of the journey", () => {
   assert.match(app, /q\('arrows-rotate', L2\('Zmień lot','Change flight'\), 'data-tp-sheet="flight" aria-haspopup="dialog"'\)/);
-  assert.match(app, /q\('arrows-rotate', L2\('Zmień nocleg','Change stay'\), 'data-tp-sheet="hotel" data-tp-hotel-change aria-haspopup="dialog"'\)/);
+  assert.match(app, /q\('arrows-rotate', L2\('Zmień nocleg','Change stay'\), `data-tp-sheet="hotel" data-tp-hotel-change="\$\{x\.stayKey\|\|'dest'\}" aria-haspopup="dialog"`\)/);
   assert.match(app, /if\(!locked && !f\.shared && st!=='COMPLETED'\) for\(const x of items\)/, "not in the archive or in a shared trip");
   const dash = read("assets/app.tripdash.js");
   assert.match(dash, /const quick=x\.quick\?`<button type="button" class="tw-tl-quick" \$\{x\.quick\.attrs\}>/, "its own button, not nested in the row button");
@@ -32,6 +32,6 @@ test("quick actions: Zmień lot / nocleg / transfer / dojazd next to the steps o
   assert.match(fnText("quickFlightSave"), /f\.plan=\{\.\.\.\(f\.plan\|\|\{\}\), out:fareKey\(o\), ret:r\?fareKey\(r\):''\};/);
   assert.match(fnText("quickFlightSave"), /if\(before\?\.to!==o\.to\)\{ if\(next\.xfer\)\{ next\.xfer=null;/, "another airport: the transfer must be chosen again");
   assert.match(fnText("askQuickFlights"), /fetch\('\/api\/flights\/trip'/, "current prices only on request");
-  assert.match(app, /data-tp-hotel-change><i class="fa-solid fa-arrows-rotate" aria-hidden="true"><\/i> \$\{esc\(L2\('Zmień nocleg','Change the stay'\)\)\}/);
-  assert.match(app, /if\(changing\) return `<div class="hotel-now">/, "the current hotel stays until another is picked");
+  assert.match(app, /data-tp-hotel-change="\$\{esc\(x\.key\)\}"><i class="fa-solid fa-arrows-rotate" aria-hidden="true"><\/i> \$\{esc\(L2\('Zmień nocleg','Change the stay'\)\)\}/);
+  assert.match(app, /const now=S2\.h\?`<div class="hotel-now">/, "the current hotel stays until another is picked");
 });
