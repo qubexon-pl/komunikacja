@@ -8351,7 +8351,7 @@ function exploreBox(f, c, more){
     const st=PVP.settingsFor(plan, day), tl=expTimeline(f,c,plan,day,P,T,back), running=stats.runStarted && edit && !plan.days?.[day]?.run?.paused && plan.places.some(x=>x.day===day);
     timeline=EDIT.open&&EDIT.day===day&&edit?edEditorHtml(f,c,plan,day):PVP.timelineHtml(tl.entries, {sel:XP.sel??-1, t:L2, edit, gdir:tl.gdir, run:running, photos:xpPhotosOn(f)});
     const di=days.findIndex(d=>d.value===day), runTitle=st.title||(di>=0?L2(`Dzień ${di+1} · ${days[di].label}`,`Day ${di+1} · ${days[di].label}`):'');
-    head=save+(running?PVP.activeHtml(plan, day, tl.entries, {t:L2, title:runTitle, gdir:tl.gdir, ai:!!AIP.ask, aiBusy:!!EXP.aiBusy, proposal:EXP.proposal, photos:xpPhotosOn(f), live:day===ymdOf(0), assistant:AIP.agent?`data-agent-day="${esc(day)}"`:AIP.ask?'data-xa-tab="ask"':''}):PVP.dayPanelHtml(plan, day, stats, {days, edit, t:L2, proposal:EXP.proposal, ai:!!(AIP.agent||AIP.ask), aiBusy:!!(EXP.aiBusy||AGENT.busy), next:days[days.findIndex(d=>d.value===day)+1]?.value||''}))
+    head=save+(running?PVP.activeHtml(plan, day, tl.entries, {t:L2, title:runTitle, gdir:tl.gdir, ai:!!AIP.ask, aiBusy:!!EXP.aiBusy, proposal:EXP.proposal, photos:xpPhotosOn(f), live:day===ymdOf(0), full:!!XP.runFull}):PVP.dayPanelHtml(plan, day, stats, {days, edit, t:L2, proposal:EXP.proposal, ai:!!(AIP.agent||AIP.ask), aiBusy:!!(EXP.aiBusy||AGENT.busy), next:days[days.findIndex(d=>d.value===day)+1]?.value||''}))
       +(EXP.settings?`<div class="xp-modal xp-set-modal" role="dialog" aria-modal="true" aria-label="${esc(L2('Ustawienia dnia','Day settings'))}"><div class="xp-modal-box"><div class="xp-set-head"><h4>${esc(L2('Ustawienia dnia','Day settings'))}</h4><button type="button" class="xp-set-x" data-xp-settings-close aria-label="${esc(L2('Zamknij bez zapisywania','Close without saving'))}"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>${PVP.settingsHtml(st, {scope:'day', t:L2, hotel:f.trip.hotel?.name||'', count:edit?stats.count:0})}</div></div>`:'');
     // „Dokąd dalej?”: z ostatniego miejsca dnia (albo ze startu), tylko miejsca jeszcze bez dnia.
     if(running){ const rest=PVP.dayPlaces(plan, day).filter(p=>!p.visited&&!p.skipped), here=rest[0]||null, st0=P.ctx.first||P.ctx.home||P.ctx.centre; XP.addCtx={from:here?.lat!=null?here:st0, fromLabel:here?.name||st0?.label||'', mode:st.mode, day}; }
@@ -8417,7 +8417,7 @@ function exploreBox(f, c, more){
     else if((XP.tab==='attr'||XP.tab==='mine') && ask && !XP.chatOpen){
       fab=`<button type="button" class="xa-fab" data-xp-chat-open aria-label="${esc(L2('Zapytaj Pod.AI','Ask Pod.AI'))}" title="${esc(L2('Zapytaj Pod.AI o miasto i miejsca','Ask Pod.AI about the city and places'))}"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i><span>${esc(L2('Zapytaj','Ask'))}</span></button>`; }
   }
-  return `<div class="xa${doc||c.dayTrip?' xa-v2':''}${XP.tab==='mine'?' xa-mine':''}${side?' xa-ws-on':''}">${trip}${agent}${tabs}${side?`<div class="xa-ws">${side}${body}</div>`:body}${fab}</div>`;
+  return `<div class="xa${doc||c.dayTrip?' xa-v2':''}${XP.tab==='mine'?' xa-mine':''}${side?' xa-ws-on':''}">${trip}${agent}${tabs}${side?`<div class="xa-ws">${side}${body}</div>`:body}${fab}${XP.doneAsk?xpDoneAskHtml(XP.doneAsk):''}</div>`;
 }
 // Moje miejsca: własne miejsce (nazwa, adres albo link z mapy) i wycieczka jednodniowa do innego miasta.
 function mpAddHtml(){
@@ -9054,6 +9054,16 @@ function xpRouteTo(f, from, to){
    z dziećmi), wspólne z formularzem planu - ustawione raz działają w obu miejscach. */
 /* Zapytaj Pod.AI: krótka rozmowa o mieście i miejscach (okno na cały ekran telefonu). Przy pytaniu o konkretne miejsce
    Pod.AI opowiada o nim, proponuje dzień podróży, czas na miejscu i wskazówkę i pyta, czy dodać je do planu. */
+function xpDoneAskHtml(A){
+  const b=(act, cls, icon, label)=>`<button type="button" class="${cls}" data-pl-ask="${act}"><i class="fa-solid fa-${icon}" aria-hidden="true"></i> ${esc(label)}</button>`;
+  const photo=A.mode==='photo';
+  return `<div class="xp-modal ag-modal pl-ask" role="dialog" aria-modal="true" aria-labelledby="plAskTitle"><div class="xp-modal-box">
+    <div class="ag-head"><h4 id="plAskTitle"><i class="fa-solid fa-${photo?'camera':'circle-check'}" aria-hidden="true"></i> ${esc(A.name)}</h4><button type="button" class="btn-ghost ag-x" data-pl-ask="close" aria-label="${esc(L2('Zamknij','Close'))}"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>
+    <p class="ag-lead">${esc(photo?L2('Nie masz jeszcze zdjęcia z tego miejsca. Zrobić je teraz?','You have no photo from this place yet. Take one now?'):L2('To miejsce jest oznaczone jako zrobione.','This place is marked as done.'))}</p>
+    <div class="pl-ask-b">${photo?b('photo','btn-grad','camera',L2('Zrób zdjęcie','Take a photo'))+b('done','btn-ghost','check',L2('Gotowe bez zdjęcia','Done without a photo'))
+      :b('undo','btn-ghost','rotate-left',L2('Cofnij „Gotowe”','Undo “Done”'))+b('addphoto','btn-grad','camera',L2('Dodaj zdjęcie','Add a photo'))}${b('close','btn-ghost','xmark',L2('Anuluj','Cancel'))}</div>
+  </div></div>`;
+}
 const xpDayLabel=d=>{ const w=longDay(d,{weekday:'long'}); return `${w} ${d.slice(8,10)}.${d.slice(5,7)}`; };
 function xpChatHtml(f, c, plan, byId, inPlan, edit){
   const ck=`${f.tid}|${localKey(c)}`, planNames=new Set((plan?.places||[]).map(p=>String(p.name||'').toLowerCase()));
@@ -9281,6 +9291,21 @@ function xpClick(e, f){
     if(g('[data-run-replan]')){ runReplan(f,c); return true; }
     // „Gotowe”: dzień zakończony (zwiedzony) - ptaszek przy dniu; drugie kliknięcie cofa.
     if(g('[data-day-done]')){ let on=false; expChange(f,c,pl=>{ const r=run(pl); on=!r.done; if(on) r.done=true; else delete r.done; }); toast(on?L2('Dzień oznaczony jako zakończony.','Day marked as done.'):L2('Dzień znów w planie.','The day is back in the plan.')); return true; }
+    if(g('[data-run-full]')){ XP.runFull=!XP.runFull; document.body.classList.toggle('pv-run-full', XP.runFull); renderTripPage(); return true; }
+    // „Gotowe” przy miejscu: bez zdjęcia z tego miejsca pytamy, czy je zrobić; po „Gotowe” - „Edytuj” (cofnij albo dodaj zdjęcie).
+    if((b=g('[data-pl-done]'))){ const id=b.dataset.plDone, name=b.dataset.plName||'';
+      (window.TripPhotos&&xpPhotosOn(f)?TripPhotos.placeCounts(f.tid).catch(()=>new Map()):Promise.resolve(null)).then(m=>{
+        if(m && !(m.get(id)>0)){ XP.doneAsk={id, name, mode:'photo'}; renderTripPage(); }
+        else { expChange(f,c,pl=>{ const p=pl.places.find(x=>x.id===id); if(p){ p.visited=true; p.visitedAt=Date.now(); delete p.skipped; } }); toast(L2(`Gotowe: ${name} ✓`,`Done: ${name} ✓`)); } });
+      return true; }
+    if((b=g('[data-pl-edit]'))){ XP.doneAsk={id:b.dataset.plEdit, name:b.dataset.plName||'', mode:'edit'}; renderTripPage(); return true; }
+    if((b=g('[data-pl-ask]'))){ const A=XP.doneAsk; XP.doneAsk=null; if(!A){ renderTripPage(); return true; } const act=b.dataset.plAsk;
+      const mark=v=>expChange(f,c,pl=>{ const p=pl.places.find(x=>x.id===A.id); if(p){ if(v){ p.visited=true; p.visitedAt=Date.now(); delete p.skipped; } else { delete p.visited; delete p.visitedAt; } } });
+      if(act==='photo'){ mark(true); xpTakePhoto(f, A.id, A.name); }
+      else if(act==='done'){ mark(true); toast(L2(`Gotowe: ${A.name} ✓`,`Done: ${A.name} ✓`)); }
+      else if(act==='undo'){ mark(false); toast(L2(`${A.name}: znów do zrobienia`,`${A.name}: to do again`)); }
+      else if(act==='addphoto'){ xpTakePhoto(f, A.id, A.name); }
+      renderTripPage(); return true; }
     if((b=g('[data-run-visited]'))){ expChange(f,c,pl=>{ const p=pl.places.find(x=>x.id===b.dataset.runVisited); if(p){ p.visited=true; p.visitedAt=Date.now(); } }); toast(L2('Odwiedzone ✓','Visited ✓')); return true; }
     if((b=g('[data-run-skip]'))){ expChange(f,c,pl=>{ const p=pl.places.find(x=>x.id===b.dataset.runSkip); if(p) p.skipped=true; }); toast(L2('Pominięte - znajdziesz je w „Moich miejscach”.','Skipped - you will find it in “My places”.')); return true; }
     if((b=g('[data-run-extend]'))){ expChange(f,c,pl=>{ const p=pl.places.find(x=>x.id===b.dataset.runExtend); if(p) p.min=Math.min(600,(p.min||60)+15); }); return true; }
