@@ -3385,7 +3385,7 @@ function openAlertDialog(a){
   document.getElementById('alertInfo').textContent=`${alertName(a)} · ${fmtDay(a.day)}${a.back?' – '+fmtDay(a.back):''}${a.airline?' · '+(AIRLINES[a.airline]?.name||a.airline):''}`;
   document.getElementById('alertPrice').value=a.price?Math.max(1,Math.floor(a.price*0.9)):'';
   renderAlertToday(a, a.price??null, a.checkedAt, a.airline||'');
-  document.getElementById('alertHint').textContent=a.price?'Proponujemy limit o 10% niższy od dzisiejszej ceny.':'Pierwsze sprawdzenie ceny nastąpi w ciągu kilku minut.';
+  document.getElementById('alertHint').textContent=a.price?L2('Proponujemy limit o 10% niższy od dzisiejszej ceny.','We suggest a limit 10% below today’s price.'):L2('Pierwsze sprawdzenie ceny nastąpi w ciągu kilku minut.','The first price check happens within a few minutes.');
   document.getElementById('alertErr').textContent='';
   alertModal.show();
 }
