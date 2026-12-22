@@ -100,7 +100,7 @@ test("the big map lists every point (this day and other days) and can go full sc
 
 test("the stay is the start: a hotel without coordinates is found by its address, and the airport is never the stay", () => {
   const src = read("assets/app.js");
-  assert.match(src, /function hotelPoint\(T\)/);
+  assert.match(src, /function hotelPoint\(T(, day)?\)/);
   assert.match(src, /hotel=hotelPoint\(T\)/);
   assert.match(src, /home:hotel\|\|cityStay\([^)]*\)\|\|\(!T\.hotel&&/);
   assert.match(src, /PVX\.km\(T\.dest,T\.airport\)<3/);

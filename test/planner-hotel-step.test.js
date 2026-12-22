@@ -48,7 +48,7 @@ test("wiring: hotel chosen on arrival, target picker, Pod.AI runs by itself, sig
   assert.match(app, /PXAI_AUTO\.add\(key\); setTimeout\(\(\)=>\{ if\(inPlan\(P\) && \(P\.flightStep\|\|1\)===3\) planXaiAsk\(P, f, ''\);/);
   assert.match(app, /Pod\.AI: najlepszy sposób dojazdu/);
   assert.match(app, /xfer:P\.xferPick, \.\.\.\(P\.xferTo\?\{xferTo:P\.xferTo\}:\{\}\)/);
-  assert.match(app, /P\.flightStep=R\.xfer\?5:3;[^\n]*\n    P\.xferTo=R\.xferTo\|\|\(R\.xfer&&R\.xfer!=='ai'&&R\.xfer!=='skip'\?'centre':P\.xferTo\);/, "older trips were planned to the centre");
+  assert.match(app, /P\.flightStep=R\.xfer\?5:3;[^\n]*\n(?:    [^\n]*\n)*?    P\.xferTo=R\.xferTo\|\|\(R\.xfer&&R\.xfer!=='ai'&&R\.xfer!=='skip'\?'centre':P\.xferTo\);/, "older trips were planned to the centre");
   // The hotel already in the edited trip counts (no "add your stay" hint), and the save box has no hotel section.
   assert.match(app, /function planStayHotel\(P\)\{ const h=P\?stayHotel\(P,'dest'\):null;/);
   assert.doesNotMatch(app, /\$\{stayLineHtml\(P\)\}\n    \$\{tripTitleField\(P\)\}/);

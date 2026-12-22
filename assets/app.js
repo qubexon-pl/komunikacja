@@ -3168,7 +3168,9 @@ function journeyLine(P, f, o, {only=''}={}){
   while(JL_MAP.size>40) JL_MAP.delete(JL_MAP.keys().next().value);
   if(f.ret){
     const r=f.ret, retFlight=home.filter(x=>x.icon==='plane-arrival'), homeSteps=home.filter(x=>x.icon!=='plane-arrival');
-    items.push(item('stay','jl-leg',ico('bed'),`Pobyt do ${fmtDay(r.day)}`,'', ''));
+    planStaySlots('flight', P, {f, d:airportOptions(P,f,'centre')}).filter(s=>s.part>1).forEach(s=>{ const h=stayHotel(P, s.key);
+      items.push(item(`stay-${s.key}`,'jl-leg',ico('bed'),h?`${L2('Od','From')} ${fmtDay(s.checkin)}: ${h.name}`:L2(`Od ${fmtDay(s.checkin)}: kolejny nocleg`,`From ${fmtDay(s.checkin)}: another stay`), h?(h.address||''):L2('wybierz hotel w kroku „Na miejscu”','choose the hotel in the “On arrival” step'),'')); });
+    items.push(item('stay','jl-leg',ico('bed'),L2(`Pobyt do ${fmtDay(r.day)}`,`Stay until ${fmtDay(r.day)}`),'', ''));
     items.push(item('ret-airport','jl-node',dot,r.fromLabel,r.departure?`wylot ${fmtDay(r.day)} ${clock(r.departure)}`:fmtDay(r.day), onwardStep.length?stepsHtml([withMap(step('car',`Z celu na lotnisko ${r.fromLabel}`,`ok. ${fmtKm(f.fromAirportKm)} · bądź 2 godz. przed wylotem`), P.dest.points[0], airportPoint(P,r.from))]):''));
     items.push(item('ret','jl-leg',legIco(['plane']),`${r.placeholder?'Lot':airlineOf(r).name}${r.flightNumber?' '+r.flightNumber:''}`, r.departure?`${clock(r.departure)}${r.arrival?' – '+clock(r.arrival):''}`:'', stepsHtml(retFlight)));
     items.push(item('ret-land','jl-node',dot,r.toLabel,r.arrival?`przylot ${clock(r.arrival)}`:'', ''));
@@ -3621,6 +3623,7 @@ function applyRestore(P){
   if(outs.some(f=>fareKey(f)===R.out)){
     P.selOut=R.out; if(R.ret && (F.inbound||[]).some(f=>fareKey(f)===R.ret)) P.selRet=R.ret;
     P.flightStep=R.xfer?5:3; P.accessWanted=R.access||null; P.xferPick=R.xfer||null; P.saved=R.tid||null;
+    { const ed=R.tid?FAV.items.find(x=>x.tid===R.tid)?.trip:null; const cuts=(ed?.stopHotels||[]).filter(h=>/^dest\d+$/.test(h.key||'')&&h.checkin).map(h=>h.checkin); if(cuts.length) P.staySplits=cuts; }
     P.xferTo=R.xferTo||(R.xfer&&R.xfer!=='ai'&&R.xfer!=='skip'?'centre':P.xferTo); if(R.place?.lat!=null) P.xferPlace=R.place;
     if(P.xferPick==='ai'){ const A=FAV.items.find(x=>x.tid===R.tid)?.trip?.xferAi; P.xferAiOpt=A?.steps?.length?A:null; if(!P.xferAiOpt){ P.xferPick=null; P.flightStep=3; } }
     P.restore=null;
@@ -7302,7 +7305,9 @@ function twJourneyItems(f, T, ex){
   }
   ph='stay';
   if(h) add({day:h.checkin||T.out?.arrDay||T.out?.day||'', time:h.checkinTime||'', icon:'hotel', title:L2('Zameldowanie','Check-in'), place:h.name, status:h.lat!=null?'planned':'estimated', statusText:h.lat!=null?st('planned'):L2('Brak adresu na mapie','Address not on the map'), attrs:'data-tp-sheet="hotel" aria-haspopup="dialog"', tone:'stay'});
-  else if(T.out||T.ground) add({day:T.out?.arrDay||T.out?.day||'', time:'', icon:'bed', title:L2('Nocleg','Stay'), place:L2('Dodaj hotel lub adres','Add a hotel or an address'), status:'missing', statusText:st('missing'), attrs:'data-tp-sheet="hotel" aria-haspopup="dialog"', tone:'alert'});
+  // Kolejne noclegi tej samej podróży (drugi hotel od dnia zameldowania).
+  (T.stopHotels||[]).filter(x=>/^dest\d+$/.test(x.key||'')&&x.checkin).forEach(x=>add({day:x.checkin, time:x.checkinTime||'', icon:'hotel', title:L2('Zmiana noclegu','Change of stay'), place:x.name, status:x.lat!=null?'planned':'estimated', statusText:x.lat!=null?st('planned'):L2('Brak adresu na mapie','Address not on the map'), attrs:'data-tp-sheet="hotel" aria-haspopup="dialog"', tone:'stay'}));
+  if(!h && (T.out||T.ground)) add({day:T.out?.arrDay||T.out?.day||'', time:'', icon:'bed', title:L2('Nocleg','Stay'), place:L2('Dodaj hotel lub adres','Add a hotel or an address'), status:'missing', statusText:st('missing'), attrs:'data-tp-sheet="hotel" aria-haspopup="dialog"', tone:'alert'});
   // Dni na miejscu: plan zwiedzania każdego dnia (liczba miejsc, start); dzień bez planu - zaproszenie do planu.
   ph='days';
   const c=dashCity(f,T), plan=c&&window.PVP&&!f.shared?expPlan(f, localKey(c)):null;
@@ -7643,8 +7648,8 @@ function hotelQueries(h, city=''){
     town&&plain!==street?[plain, town, country].filter(Boolean).join(', '):'', h?.name&&(town||city)?`${h.name}, ${town||city}`:'', city&&a&&!a.toLowerCase().includes(city.toLowerCase())?`${a}, ${city}`:'', town&&country?`${town}, ${country}`:'', town];
   return [...new Set(out.filter(Boolean))];
 }
-function hotelPoint(T){
-  const h=T?.hotel; if(!h) return null;
+function hotelPoint(T, day){
+  const h=day?hotelOn(T, day):T?.hotel; if(!h) return null;
   const at=stayAt(h); if(at) return at;
   const key=`${h.name||''}|${h.address||''}`; if(!h.address && !h.name) return null;
   if(HOTEL_GEO.has(key)) return HOTEL_GEO.get(key);
@@ -7661,6 +7666,12 @@ function hotelPoint(T){
     if(S.sub==='trip') renderTripPage();
   });
   return null;
+}
+// Hotel na dany dzień: przy kilku noclegach (stopHotels 'dest2'…, każdy od dnia zameldowania) - ten, w którym śpisz.
+function hotelOn(T, day){
+  const later=(T?.stopHotels||[]).filter(h=>/^dest\d+$/.test(h.key||'')&&h.checkin).sort((a,b)=>a.checkin<b.checkin?-1:1);
+  let h=T?.hotel||null; if(day) for(const x of later) if(x.checkin<=day) h=x;
+  return h;
 }
 // Położenie zapisanego hotelu, w jakiejkolwiek postaci przyszło (lat/lon, location, coordinates, liczby jako tekst).
 function stayAt(h){
@@ -8216,7 +8227,8 @@ const xpStart=c=>c.home?.lat!=null?{lat:c.home.lat, lon:c.home.lon, label:c.home
 // Kontekst trasy: nocleg i centrum miasta (współrzędne artykułu z Wikipedii, a nie lotniska, od którego liczy się podróż).
 function xpCtx(c){
   const d=XP.data.get(xpKey(c))?.centre, centre=d?.lat!=null?{lat:+d.lat, lon:+d.lon}:{lat:+c.centre.lat, lon:+c.centre.lon};
-  return {home:xpStart(c), centre:{...centre, label:L2(`centrum: ${xpCityName(c)}`,`${xpCityName(c)} centre`)}};
+  const tf=TRIPV.id?findTrip(TRIPV.id):null, day=XP.days.get(`${TRIPV.id}|${localKey(c)}`), dh=tf?.trip&&day&&(tf.trip.stopHotels||[]).some(x=>/^dest\d+$/.test(x.key||''))?hotelOn(tf.trip,day):null, dp=dh?hotelPoint(tf.trip,day):null;
+  return {home:dp?{lat:dp.lat, lon:dp.lon, label:dh.name||L2('nocleg','your stay')}:xpStart(c), centre:{...centre, label:L2(`centrum: ${xpCityName(c)}`,`${xpCityName(c)} centre`)}};
 }
 // Dni podróży do wyboru dnia zwiedzania (od przyjazdu do powrotu, najwyżej 21).
 function xpTripDays(f){
@@ -9898,6 +9910,8 @@ function tripCostsWithHotel(T){
 const STAY={holder:null, kind:'', ctx:null};
 const MAX_NIGHTS=30;
 // Miejsca noclegu dla bieżącego planu: [{key, city, lat, lon, checkin, nights}].
+// Dni zmiany hotelu, tylko te w środku pobytu (po przyjeździe, przed powrotem), posortowane, bez powtórzeń.
+function staySplitsOf(H, inD, outD){ return [...new Set((H.staySplits||[]).filter(d=>inD&&outD&&d>inD&&d<outD))].sort(); }
 function planStaySlots(kind, H, ctx={}){
   const at=p=>{ const q=Array.isArray(p)?p:p?.lat!=null?[p.lat,p.lon]:null; return q&&q[0]!=null?{lat:+q[0], lon:+q[1]}:null; };
   const nightsOf=(a,b)=>a&&b&&b>a?Math.round((Date.parse(b)-Date.parse(a))/86400000):1;
@@ -9908,7 +9922,13 @@ function planStaySlots(kind, H, ctx={}){
     // Cel przy samym lotnisku („Rzym Fiumicino”): serwer zamienia go na centrum miasta (target.centre), więc nocleg
     // szukamy w mieście („Rome”), nie przy lotnisku.
     const city=d?.target?.centre?(d.target.label||d.city):(H.to||d?.city||'');
-    return slot('dest', city, p, (f.arrival||'').slice(0,10)||f.day, f.ret?.day||'');
+    const inD=(f.arrival||'').slice(0,10)||f.day, outD=f.ret?.day||'';
+    // Kilka noclegów w jednej podróży (np. dwa hotele): H.staySplits to dni zmiany hotelu; każdy odcinek to osobny nocleg
+    // ('dest' - pierwszy, potem 'dest2', 'dest3'…), z własnymi datami.
+    const cuts=staySplitsOf(H, inD, outD);
+    if(!cuts.length) return slot('dest', city, p, inD, outD);
+    const edges=[inD, ...cuts, outD];
+    return edges.slice(0,-1).map((a,i)=>({key:i?`dest${i+1}`:'dest', city, ...p, checkin:a, nights:Math.max(1, nightsOf(a, edges[i+1])), part:i+1, parts:edges.length-1})).filter(x=>x.lat!=null);
   }
   if(kind==='ground'){
     const st=ctx.stages||[H], last=st[st.length-1], g=last.groundPick; if(!g) return [];
@@ -9945,7 +9965,9 @@ function stayLink(s, people){
 function staySlotHtml(H, s, people, many){
   const h=stayHotel(H, s.key), k=stayKey(s, people), st=HOT.get(k), live=st&&!st.linkOnly?st:null, link=stayLink(s, people);
   const nights=`<label class="stay-nights">Nocy <input type="number" min="1" max="${MAX_NIGHTS}" value="${s.nights}" data-stay-nights="${esc(s.key)}" aria-label="Liczba nocy w ${esc(s.city)}"></label>`;
-  const head=`<div class="stay-head"><b><i class="fa-solid fa-location-dot" aria-hidden="true"></i> ${esc(s.city||'Na miejscu')}</b><small>${fmtDay(s.checkin)} – ${fmtDay(stayCheckout(s))}</small>${h?'':nights}</div>`;
+  const part=s.parts>1?`${L2(`Nocleg ${s.part} z ${s.parts}`,`Stay ${s.part} of ${s.parts}`)}${s.city?` · ${s.city}`:''}`:(s.city||'Na miejscu');
+  const unsplit=s.part>1?`<button type="button" class="btn-ghost stay-unsplit" data-stay-unsplit="${esc(s.checkin)}" aria-label="${esc(L2(`Usuń nocleg od ${fmtDay(s.checkin)}`,`Remove the stay from ${fmtDay(s.checkin)}`))}"><i class="fa-solid fa-xmark" aria-hidden="true"></i> ${esc(L2('Usuń ten nocleg','Remove this stay'))}</button>`:'';
+  const head=`<div class="stay-head"><b><i class="fa-solid fa-location-dot" aria-hidden="true"></i> ${esc(part)}</b><small>${fmtDay(s.checkin)} – ${fmtDay(stayCheckout(s))}</small>${h||s.parts>1?'':nights}${unsplit}</div>`;
   if(h) return `<div class="stay-slot" data-stay-slot="${esc(s.key)}">${head}<div class="hotel-chosen">${hotelCard(h, `${h.url?linkBtn(h.url,'arrow-up-right-from-square',h.manual?'Rezerwacja':'Zarezerwuj na Booking.com'):''}<button type="button" class="btn-ghost" data-stay-remove="${esc(s.key)}"><i class="fa-regular fa-trash-can" aria-hidden="true"></i> Zmień nocleg</button>`)}</div></div>`;
   let body='', search=`<button type="button" class="btn-ghost stay-search" data-stay-search="${esc(s.key)}"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i> Szukaj noclegu</button>`;
   if(live?.loading){ body=searching('Szukam noclegów na Booking.com…'); search=''; }
@@ -9964,7 +9986,17 @@ function planStayBox(kind, H, ctx={}){
   const cost=chosen.filter(h=>h.price!=null && (!h.currency||h.currency==='PLN')).reduce((a,h)=>a+h.price,0);
   return `<section class="plan-stay" data-stay-box><div class="stay-title"><h4 class="trip-title"><i class="fa-solid fa-bed" aria-hidden="true"></i> Nocleg <small>(opcjonalnie)</small></h4>${cost?`<small><span>Noclegi razem</span>: <b>${zl(cost)}</b></small>`:''}</div>
     <p class="text-soft stay-intro">Dodaj nocleg do planu - zapisze się razem z podróżą. Rezerwację potwierdzasz na Booking.com.</p>
-    ${slots.map(s=>staySlotHtml(H, s, people, slots.length>1)).join('')}</section>`;
+    ${slots.map(s=>staySlotHtml(H, s, people, slots.length>1)).join('')}${kind==='flight'?staySplitHtml(H, ctx):''}</section>`;
+}
+// „Dodaj kolejny nocleg”: od którego dnia drugi (trzeci…) hotel. Dni do wyboru: noce pobytu bez pierwszej i bez dnia powrotu.
+function staySplitHtml(H, ctx){
+  const f=ctx.f; if(!f?.ret?.day) return '';
+  const inD=(f.arrival||'').slice(0,10)||f.day, outD=f.ret.day, have=new Set(staySplitsOf(H, inD, outD)), days=[];
+  for(let d=addDays(inD,1); d && d<outD && days.length<30; d=addDays(d,1)) if(!have.has(d)) days.push(d);
+  if(!days.length) return '';
+  return `<form class="stay-split" data-stay-split-form><label for="staySplitDay"><i class="fa-solid fa-plus" aria-hidden="true"></i> ${esc(L2('Kolejny nocleg w tej podróży - od dnia','Another stay on this trip - from'))}</label>
+    <select id="staySplitDay" name="day">${days.map(d=>`<option value="${esc(d)}">${esc(longDay(d,{weekday:'short', day:'numeric', month:'numeric'}))}</option>`).join('')}</select>
+    <button type="submit" class="btn-ghost">${esc(L2('Dodaj nocleg','Add a stay'))}</button></form>`;
 }
 function rerenderStay(){
   const box=document.querySelector('#planResults [data-stay-box]'); if(!box || !STAY.holder) return;
@@ -10000,7 +10032,22 @@ function stayForTrip(kind, H, ctx, before){
   if(stops.length) out.stopHotels=stops;
   return out;
 }
+// Zmiana podziału pobytu: hotele zostają przy swoich odcinkach według kolejności (pierwszy zostaje pierwszym).
+function setStaySplits(H, list){
+  const ctx=STAY.ctx||{}, f=ctx.f, inD=(f?.arrival||'').slice(0,10)||f?.day, outD=f?.ret?.day||'';
+  const before=planStaySlots('flight', H, ctx).map(s=>stayHotel(H, s.key));
+  H.staySplits=[...new Set(list)].filter(d=>d>inD&&d<outD).sort();
+  const after=planStaySlots('flight', H, ctx), keep={};
+  after.forEach((s,i)=>{ if(before[i]) keep[s.key]=before[i]; });
+  Object.keys(H.stayHotels||{}).filter(k=>/^dest\d+$/.test(k)).forEach(k=>{ if(!(k in keep)) keep[k]=null; });
+  H.stayHotels={...(H.stayHotels||{}), ...keep}; H.saved=null; rerenderStay(); if(inPlan(H)) runPlan(false);
+}
+document.getElementById('planResults').addEventListener('submit', e=>{
+  const sp=e.target.closest('[data-stay-split-form]'); if(!sp || !STAY.holder) return; e.preventDefault();
+  setStaySplits(STAY.holder, [...(STAY.holder.staySplits||[]), sp.day.value]);
+});
 document.getElementById('planResults').addEventListener('click', e=>{
+  const us=e.target.closest('[data-stay-unsplit]'); if(us && STAY.holder){ setStaySplits(STAY.holder, (STAY.holder.staySplits||[]).filter(d=>d!==us.dataset.stayUnsplit)); return; }
   const sr=e.target.closest('[data-stay-search]'); if(sr){ searchStay(sr.dataset.staySearch); return; }
   const sa=e.target.closest('[data-stay-add]'); if(sa){
     const s=staySlot(sa.dataset.stayAdd); if(!s) return;
