@@ -293,7 +293,7 @@
   /* Szacowany koszt z kosztów zapisanych w podróży (costs.rows: {group, icon, label, note, value}). Pasek dzieli sumę
      na grupy (Nocleg, Loty, Dojazdy…); każda grupa to wiersz z kwotą. Nic nie jest dopisywane ani zmyślane. */
   const BUDGET_TONES=['#173a70','#1f6bc4','#6f9fd8','#f3b94d','#6bb3a4','#c9733a'];
-  function budgetHtml(costs, {people=1, fmt=(n)=>String(n)}={}, t=PL){
+  function budgetHtml(costs, {people=1, fmt=(n)=>String(n), peopleEdit=''}={}, t=PL){
     const rows=costs?.rows||[];
     const groups=[...new Set(rows.map(r=>r.group))].map((g,k)=>{ const list=rows.filter(r=>r.group===g), sum=list.reduce((s,r)=>s+(r.value||0),0);
       return {g, sum, tone:BUDGET_TONES[k%BUDGET_TONES.length], icon:list[0]?.icon||'wallet', sub:list.map(r=>r.label).filter(Boolean).slice(0,3).join(', '), unknown:list.some(r=>r.value==null)}; });
@@ -302,7 +302,7 @@
     return `<section class="tw-card tw-budget-main" aria-label="${esc(t('Szacowany koszt','Estimated cost'))}">
       <div class="tw-cardhead"><h2 class="tw-ch sm">${esc(t('Szacowany koszt','Estimated cost'))}</h2><span class="tw-chip st-estimated">${esc(costs?.missing?t('Część cen nieznana','Some prices unknown'):t('Szacunek','Estimate'))}</span></div>
       <p class="tw-bigsum">${esc(costs?.missing?t('od ','from '):t('ok. ','about '))}${esc(fmt(total))} zł</p>
-      <p class="tw-muted">${esc(t(`za całą podróż, ${n===1?'1 osoba':`${n} ${plural(n,'osoba','osoby','osób')}`}`,`for the whole trip, ${n} ${n===1?'person':'people'}`))}${n>1?esc(t(` · ok. ${fmt(Math.round(total/n))} zł na osobę`,` · about ${fmt(Math.round(total/n))} zł per person`)):''}</p>
+      <p class="tw-muted">${esc(t(`za całą podróż, ${n===1?'1 osoba':`${n} ${plural(n,'osoba','osoby','osób')}`}`,`for the whole trip, ${n} ${n===1?'person':'people'}`))}${n>1?esc(t(` · ok. ${fmt(Math.round(total/n))} zł na osobę`,` · about ${fmt(Math.round(total/n))} zł per person`)):''}${peopleEdit?` <button type="button" class="tw-link" ${peopleEdit}>${esc(t('Zmień liczbę osób','Change the number of people'))}</button>`:''}</p>
       ${bar}
       <ul class="tw-blist">${groups.map(x=>`<li><span class="tw-dot" style="background:${x.tone}"></span>${ic(x.icon,'tw-bic')}<span class="tw-step-tx"><b>${esc(x.g)}</b>${x.sub?`<small>${esc(x.sub)}</small>`:''}</span><b class="tw-bval">${x.unknown&&!x.sum?'-':`${esc(fmt(x.sum))} zł`}</b></li>`).join('')}</ul>
     </section>`;

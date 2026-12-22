@@ -3758,7 +3758,9 @@ function costCard(c, {head=true}={}){
 function costSummary(c){
   if(!c?.rows?.length) return '';
   const n=c.people||1;
-  return `<section class="cost-card cost-short"><h4><i class="fa-solid fa-wallet" aria-hidden="true"></i> Koszt podróży za ${peopleText(n)}</h4>
+  // Liczba osób zmienia się tu, przy koszcie (to samo pole co „Osoby” w formularzu planera).
+  const pp=`<span class="cost-people" role="group" aria-label="${esc(L2('Liczba osób','Number of people'))}"><button type="button" data-plan-people="-1" ${n<=1?'disabled':''} aria-label="${esc(L2('Mniej osób','Fewer people'))}">−</button><b>${n}</b><button type="button" data-plan-people="1" ${n>=9?'disabled':''} aria-label="${esc(L2('Więcej osób','More people'))}">+</button></span>`;
+  return `<section class="cost-card cost-short"><h4><i class="fa-solid fa-wallet" aria-hidden="true"></i> ${esc(L2('Koszt podróży','Trip cost'))} ${pp} <small>${esc(L2(n===1?'osoba':n<5?'osoby':'osób', n===1?'person':'people'))}</small></h4>
     <div class="cost-total"><span>Razem</span><span>${c.missing?'od ':'ok. '}${c.total} zł</span></div>
     ${n>1?`<div class="cost-per"><span>Na osobę</span><span>ok. ${Math.round(c.total/n)} zł</span></div>`:''}
     ${c.missing?'<small class="cost-note">Części ceny jeszcze nie znamy, więc suma jest dolną granicą.</small>':''}
@@ -4644,6 +4646,8 @@ function compareModes(P, R){
 }
 function renderStage(P, R, paged){
   const {transit,rail,back,railBack,modes,best,flights,backAt}=R, home=P.home||P.origin, flightsNeeded=wantsFlights(P);
+  // Podróż z lotem (są loty do wyboru): kroki i uwagi o rozkładach ZTM / komunikacji podmiejskiej tylko przeszkadzają.
+  const flightTrip=flightsNeeded && !!(flights.length||P.flights?.outbound?.length);
   if(modes.includes('car') && P.driving===undefined) loadDriving(P);
   const names=[...new Set(transit.map(transitName))].join(' / ');
   const latestFirst=list=>P.by?[...list].reverse():list; // przy godzinie na miejscu liczy się, jak późno można wyjść
@@ -4659,7 +4663,7 @@ function renderStage(P, R, paged){
   if(!sections.length) sections.push(`<div class="empty-note">${stateIll(assetPaths.noResults)}${P.by?`Wybranymi środkami nie dojedziesz na ${fmtClock(P.by)}. Zmień godzinę albo zaznacz więcej środków transportu.`:'Brak połączeń wybranymi środkami transportu. Zaznacz więcej opcji.'}</div>`);
   if(flightsNeeded && (P.flightStep||1)>=2 && !(groundWizard(P)&&P.groundPick)){ const only=sections.filter(x=>x.includes('data-sec="plane"')); sections.length=0; sections.push(...only); }
   if(P.round && !flightsNeeded) sections.push(tripSection(`Powrót ${fmtDay(P.round.back)} od ${fmtClock(backAt)}`, (back.length||railBack.length?back.map(o=>transitCard(o,P,P.dest,home)).join('')+railBack.map(r=>trainCard(r,P,P.dest,home)).join(''):modes.includes('car')?'':'<div class="empty-note">Brak połączeń komunikacją w dniu powrotu. Wróć tą samą trasą.</div>')+backPager(P,back,railBack)+(modes.includes('car')?carCard(P,'back'):''), 'rotate-left'));
-  return `<div class="plan-head"><span>${esc(P.from)} <span class="txt-red">→</span> ${esc(P.to)}</span><span class="text-soft">${P.km==null?'':'<span>w linii prostej '+fmtKm(P.km)+'</span> · '}<span>${stageTime(P)}</span>${P.round?` · powrót od ${fmtDay(P.round.back)}`:''}</span></div>`+(groundWizard(P)&&P.single?groundStepBar(P):'')+((P.flightStep||1)<2?compareModes(P,R):'')+`<div class="stage-top">${tripWeather(P)}${best?`<div class="trip-best">${esc(bestText(best,P,R))}</div>`:''}${stageEstimate(P,R)}</div>`+sections.join('')+(groundWizard(P)&&P.single?groundNext(P):'');
+  return `<div class="plan-head"><span>${esc(P.from)} <span class="txt-red">→</span> ${esc(P.to)}</span><span class="text-soft">${P.km==null?'':'<span>w linii prostej '+fmtKm(P.km)+'</span> · '}<span>${stageTime(P)}</span>${P.round?` · powrót od ${fmtDay(P.round.back)}`:''}</span></div>`+(groundWizard(P)&&P.single&&!flightTrip?groundStepBar(P):'')+((P.flightStep||1)<2?compareModes(P,R):'')+`<div class="stage-top">${tripWeather(P)}${best?`<div class="trip-best">${esc(bestText(best,P,R))}</div>`:''}${flightTrip?'':stageEstimate(P,R)}</div>`+sections.join('')+(groundWizard(P)&&P.single&&!flightTrip?groundNext(P):'');
 }
 // Ile pociągów zatrzymuje się na stacji (z rozkładu całego kraju) - żeby wybierać dworce, z których coś jeździ.
 function railStopCounts(){
@@ -4938,7 +4942,7 @@ function stripSavedNote(strip){
   const note=strip && document.querySelector(`#planResults .ds-saved[data-saved-for="${strip.dataset.strip}"]`); if(!note) return;
   const stamps=visibleDays(strip.querySelector('.ds-days')).map(b=>b.dataset.at).filter(Boolean).sort();
   const when=note.querySelector('.ds-saved-when');
-  if(when) when.textContent=stamps.length?L2(`Zapisane · z dnia ${fmtSaved(stamps[0])}`,`Saved · from ${fmtSaved(stamps[0])}`):L2('Brak zapisanych cen dla tych dni','No saved prices for these days');
+  if(when) when.textContent=stamps.length?L2(`Zapisane · z dnia ${fmtSaved(stamps[0])}`,`Saved · from ${fmtSaved(stamps[0])}`):L2('Ceny tych dni nie są jeszcze sprawdzone','Prices for these days are not checked yet');
 }
 // at: pozycja paska, do której właśnie przewijamy strzałką - sprawdzamy od razu ten tydzień, nie ten, który jeszcze
 // widać w trakcie przewijania; do końca sprawdzania strzałki i przewijanie są zablokowane.
@@ -7484,7 +7488,7 @@ function twWorkspace(v){
   } else if(tab==='budget'){
     // Szacowany koszt (podział na grupy z kosztów podróży) i obok: kto płaci (Podział kosztów) oraz szczegóły pozycji.
     const n=costs?.people||people||1, fmt=x=>Number(x).toLocaleString(isEn()?'en-GB':'pl-PL');
-    const main=costs?.rows?.length?PVW.budgetHtml(costs, {people:n, fmt}, L2)
+    const main=costs?.rows?.length?PVW.budgetHtml(costs, {people:n, fmt, peopleEdit:!f.shared&&!(typeof locked!=='undefined'&&locked)?'data-tp-plan':''}, L2)
       :`<section class="tw-card"><h2 class="tw-ch sm">${esc(L2('Szacowany koszt','Estimated cost'))}</h2><p class="tw-muted">${esc(L2('Ta podróż nie ma jeszcze zapisanych kosztów. Uzupełnij je w planerze.','This trip has no saved costs yet. Add them in the planner.'))}</p>${locked||f.shared?'':`<button type="button" class="tw-btn" data-tp-plan><i class="fa-solid fa-pen-to-square" aria-hidden="true"></i> ${esc(L2('Edytuj w planerze','Edit in the planner'))}</button>`}</section>`;
     const side=[PVW.sideCardHtml({title:L2('Podział kosztów','Cost split'), value:esc(PVW.peopleText(n, L2)), sub:n>1&&costs?.total?esc(L2(`ok. ${fmt(Math.round(costs.total/n))} zł na osobę`,`about ${fmt(Math.round(costs.total/n))} zł per person`)):'', action:f.tid&&FAV.user&&!f.shared&&!locked?{label:L2('Zaproś','Invite'), attrs:'data-tp-share'}:null}),
       costs?.rows?.length?`<details class="tw-card tw-costdetails"><summary>${esc(L2('Szczegóły kosztów','Cost details'))}</summary>${costCard(costs, {head:false})}</details>`:''].join('');
@@ -10537,6 +10541,9 @@ function openInPlanner(f){
   if(fl?.day){
     document.querySelector(`[data-round="${fl.back?1:0}"]`)?.click();
     plDate.value=fl.day; if(fl.back) plBack.value=fl.back; plTime.value='';
+    { const n=+f.trip?.people, sel=document.getElementById('plPeople'); if(sel && n>=1 && n<=9) sel.value=String(n); }
+    // Podróż z lotem: planer musi szukać lotów, nawet jeśli wcześniej odznaczono „Samolot”.
+    if(f.trip?.out?.airline || f.trip?.airport){ const cb=document.querySelector('.mode-check input[value="plane"]'); if(cb && !cb.checked){ cb.checked=true; cb.dispatchEvent(new Event('change', {bubbles:true})); } }
     S.restore=savedPlan(f);
   }
   const g=f.trip?.ground; S.restoreGround=g?{legs:g.legs||[g.out], back:g.back||null}:null; // wybrane połączenia wracają do planera
@@ -10995,6 +11002,11 @@ document.getElementById('plStops').addEventListener('click', e=>{ const b=e.targ
 // Liczba osób: koszty liczą się od nowa w tym samym planie (bez nowego wyszukiwania).
 const planPeople=()=>Math.min(9,Math.max(1,+document.getElementById('plPeople')?.value||1));
 { const saved=+store('rzbus.plan.people'); if(saved>=1&&saved<=9) document.getElementById('plPeople').value=String(saved); }
+document.getElementById('planResults').addEventListener('click', e=>{
+  const b=e.target.closest('[data-plan-people]'); if(!b) return;
+  const sel=document.getElementById('plPeople'), v=Math.min(9, Math.max(1, planPeople()+(+b.dataset.planPeople)));
+  if(sel && v!==planPeople()){ sel.value=String(v); sel.dispatchEvent(new Event('change')); if(S.plan) for(const P of S.plan.stages) P.saved=null; }
+});
 document.getElementById('plPeople').addEventListener('change', ()=>{
   store('rzbus.plan.people', planPeople());
   if(!S.plan) return;
