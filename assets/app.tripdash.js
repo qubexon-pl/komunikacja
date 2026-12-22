@@ -60,7 +60,7 @@
           <div class="tw-pillrow">${status}${h.extra?`<span class="tw-wx">${h.extra}</span>`:''}</div>
         </div>
         <div class="tw-hact">
-          ${h.share?`<button type="button" class="tw-icon tw-share light" ${h.share.attrs} aria-label="${esc(h.share.label)}" title="${esc(h.share.label)}">${ic('arrow-up-from-bracket')}</button>`:''}
+          ${/* Udostępnianie jest w menu ⋮; osobny przycisk tylko bez menu (podróż udostępniona mi: „Uczestnicy”). */''}${h.share&&!h.menu?`<button type="button" class="tw-icon tw-share light" ${h.share.attrs} aria-label="${esc(h.share.label)}" title="${esc(h.share.label)}">${ic('users')}</button>`:''}
           ${h.menu?`<button type="button" class="tw-icon light" data-tw-menu aria-haspopup="menu" aria-expanded="${!!h.menuOpen}" aria-label="${esc(t('Więcej opcji podróży','More trip options'))}" title="${esc(t('Więcej opcji','More options'))}">${ic('ellipsis-vertical')}</button>`:''}
         </div>
       </div>

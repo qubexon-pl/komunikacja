@@ -263,3 +263,17 @@ button.tw-sc-body:hover{background:var(--rf-soft)}
   .xa-dayplan:has(.ds-days){margin:0 -14px; padding:6px 14px 10px}
   .tw-sightsws .ds-tool{min-height:48px}
 }
+/* Planer: kolejny nocleg w tej samej podróży */
+.stay-split{display:flex; flex-wrap:wrap; align-items:center; gap:8px 10px; margin-top:12px; padding:12px; border:1px dashed var(--rf-line,#e3e8f0); border-radius:12px}
+.stay-split label{flex:1 1 100%; font-weight:700} .stay-split select{flex:1 1 160px; min-height:44px; border-radius:10px; border:1px solid var(--rf-line,#e3e8f0); padding:0 10px; background:var(--rf-card,#fff); color:inherit}
+.stay-split .btn-ghost{min-height:44px}
+.stay-head .stay-unsplit{margin-left:auto; min-height:36px; font-size:.85rem}
+/* Zwiedzanie: wybrane miejsce tylko tłem (bez obramowania); „Gotowe” / „Edytuj” przy miejscu; tryb zwiedzania na pełnym ekranie */
+.tl-visit.sel .tl-pick,.tl-compact li.tl-visit.sel .tl-pick{box-shadow:none !important; border:0 !important}
+.tl-done{display:inline-flex; align-items:center; gap:6px; min-height:40px; padding:0 12px; border-radius:999px; border:1.5px solid var(--rf-line,#e3e8f0); background:var(--rf-card,#fff); color:var(--rf-ink,#14213d); font-weight:700; white-space:nowrap; cursor:pointer}
+.tl-done:not(.on){border-color:var(--rf-ok,#1a7f4b); color:var(--rf-ok,#1a7f4b)}
+.tl-done.on{background:var(--rf-ok-bg,#e8f7ee); border-color:transparent}
+.xp-tl li.tl-visit > .tl-done{grid-column:3 / -1; justify-self:start; margin:4px 0 6px}
+.pl-ask-b{display:flex; flex-wrap:wrap; gap:8px} .pl-ask-b>*{min-height:44px}
+.run.act.act-full{position:fixed; inset:0; z-index:2050; margin:0; border-radius:0; overflow:auto; padding:max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom))}
+body.pv-run-full{overflow:hidden}

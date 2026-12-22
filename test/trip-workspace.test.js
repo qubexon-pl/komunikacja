@@ -54,7 +54,7 @@ test("dates, nights and people read like the example header, in Polish and Engli
   assert.equal(PVW.peopleText(2, en), "2 people");
 });
 
-test("header (reference layout): back arrow beside the name, one line of dates, nights and people, countdown pill, share and ⋮", () => {
+test("header (reference layout): back arrow beside the name, one line of dates, nights and people, countdown pill, ⋮ (sharing inside it)", () => {
   const { PVW } = load();
   const h = PVW.headerHtml({ title: "Dubrownik 2027", dest: "Dubrownik", country: "Chorwacja", dates: "12–15 czerwca 2027", nights: 3, people: 5, stateLabel: "Przed wyjazdem", countdown: "Za 189 dni", pill: "za 189 dni", art: "data:x",
     back: { href: "/my-trips", attrs: 'data-go-mytrips=""', label: "Wróć do Moich podróży" }, share: { attrs: "data-tp-share", label: "Udostępnij podróż" }, menu: [{ icon: "pen", label: "Zmień nazwę podróży", attrs: "data-dash-rename" }], menuOpen: true }, t);
@@ -63,7 +63,7 @@ test("header (reference layout): back arrow beside the name, one line of dates, 
   assert.match(h, /<p class="tw-meta">12–15 czerwca 2027 · 3 noce · 5 osób<\/p>/);
   assert.match(h, /<p class="tw-where">Dubrownik, Chorwacja<\/p>/);
   assert.match(h, /<span class="tw-status">za 189 dni<\/span>/);
-  assert.match(h, /aria-label="Udostępnij podróż"/);
+  assert.doesNotMatch(h, /aria-label="Udostępnij podróż"/, "sharing is in the ⋮ menu, no separate button");
   assert.match(h, /data-tw-menu aria-haspopup="menu" aria-expanded="true"/);
   assert.match(h, /role="menu"/);
 });

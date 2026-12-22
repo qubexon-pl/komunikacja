@@ -173,7 +173,7 @@ test("active sightseeing: statuses, one main action that follows the stop, delay
   assert.equal((html.match(/class="ds-primary"/g) || []).length, 1);
   assert.match(html, /ds-primary" href="https:\/\/www.google.com[\s\S]*Prowadź do miejsca/);
   assert.match(html, /względem planu[\s\S]*data-run-replan/, "behind plan offers changes");
-  for (const n of ['data-run-view="plan"', "data-xp-mapfull", "data-xp-transit", 'data-agent-day="x"']) assert.match(html, new RegExp(`act-nav[\\s\\S]*${n}`));
+  for (const n of ['data-run-view="plan"', "data-xp-mapfull", "data-xp-transit", 'data-run-full']) assert.match(html, new RegExp(`act-nav[\\s\\S]*${n}`));
   p.places[0].arrivedAt = 1;
   const here = PVP.activeHtml(p, D1, entries, { t, gdir });
   assert.match(here, /act-here[\s\S]*Na miejscu/); assert.match(here, /ds-primary" data-run-visited="w"/);
