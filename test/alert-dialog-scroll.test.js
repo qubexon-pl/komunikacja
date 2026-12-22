@@ -20,3 +20,10 @@ test("phones: dialogs cover the whole screen, also on the trip page", () => {
   assert.match(css, /\.modal\{top:0 !important; bottom:var\(--kb-overlap,0px\) !important; z-index:1075 !important\}/);
   assert.match(css, /html body\.pv-trip-dash \.modal\.show:not\(\.ask-layer\)\{top:0 !important;/);
 });
+
+test("phones: sheets, the Zapytaj layer and app windows also cover the top bars", () => {
+  const css = read("assets/app.ref.css");
+  assert.match(css, /html body :is\(\.tp-sheet-layer,\.pv-sheet-layer\),html body\.pv-trip-dash :is\(\.tp-sheet-layer,\.pv-sheet-layer\)\{top:0 !important;/);
+  assert.match(css, /html body \.ask-layer\{top:0 !important;/);
+  assert.match(css, /html body :is\(\.ag-modal,\.xp-set-modal\)\{padding:0 0 env\(safe-area-inset-bottom,0px\) !important\}/);
+});

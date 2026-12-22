@@ -313,3 +313,12 @@ body.pv-run-full{overflow:hidden}
   /* także na stronie podróży: okno (np. alert cenowy) zakrywa pasek podróży, który pod oknem i tak nie działał */
   html body.pv-trip-dash .modal.show:not(.ask-layer){top:0 !important; bottom:var(--kb-overlap,0px) !important; z-index:1075 !important}
 }
+/* Telefon, wszędzie: każde okno i wysuwany panel zakrywa górny pasek (i pasek podróży) oraz dolne menu - pod otwartym
+   oknem i tak nie działały. Zamykanie: × w oknie albo przycisk „wstecz” telefonu. */
+@media (max-width:767.98px){
+  html body :is(.tp-sheet-layer,.pv-sheet-layer),html body.pv-trip-dash :is(.tp-sheet-layer,.pv-sheet-layer){top:0 !important; bottom:var(--kb-overlap,0px) !important; z-index:1075 !important}
+  html body .ask-layer{top:0 !important; bottom:var(--kb-overlap,0px) !important}
+  html body :is(.ag-modal,.xp-set-modal){padding:0 0 env(safe-area-inset-bottom,0px) !important}
+  html body :is(.ag-modal,.xp-set-modal) .xp-modal-box{max-height:calc(100dvh - env(safe-area-inset-bottom,0px)) !important}
+  html body :is(.tp-sheet,.pv-sheet,.pv-sheet-lg,.pv-sheet-wide){padding-top:env(safe-area-inset-top,0px)}
+}
