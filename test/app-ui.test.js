@@ -136,7 +136,7 @@ test("the Booking.com link carries the chosen property type and rooms, never mor
   assert.equal(v.searchParams.get("nflt"), null);
   assert.equal(ctx.f("https://example.com/x?no_rooms=1"), "https://example.com/x?no_rooms=1"); // other sites untouched
   // both hotel boxes (planner and trip page) use it
-  assert.equal((js.match(/<div class="hotel-bar">\$\{search\}(?:\$\{[^}]*stay-or[^}]*\})?\$\{bookingSearchLink\(link\)\}/g) || []).length, 2);
+  assert.equal((js.match(/\$\{search\}(?:\$\{[^}]*stay-or[^}]*\})?\$\{bookingSearchLink\(link\)\}/g) || []).length, 2);
 });
 
 test("a stay at a destination next to the airport is searched in the city, not at the airport", () => {

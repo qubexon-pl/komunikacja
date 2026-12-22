@@ -1,8 +1,9 @@
 "use strict";
 
-// Price alerts: a signed-in user picks a flight route, the days and the most they want to pay, and how often
-// the price should be checked. The server asks the flight-tracker about due alerts on that schedule, compares
-// the cheapest known ticket with the limit after every check and emails the user when the price is reached.
+// Price alerts: a signed-in user picks a flight (route, days and departure times), the most they want to pay, and how
+// often the price should be checked. The server asks the airlines about due alerts on that schedule, compares the price
+// of exactly those flights with the limit after every check and tells the user when it is reached. Alerts without
+// departure times (set before times were kept) follow the day's cheapest ticket.
 
 const ALERT_EVERY_HOURS = [3, 6, 12, 24, 72, 168];
 const MAX_ALERTS_PER_USER = 20;
@@ -10,6 +11,7 @@ const MAX_DAYS_AHEAD = 366;
 const TICK_MS = 10 * 60 * 1000;
 const IATA = /^[A-Z]{3}$/;
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+const CLOCK = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 class AlertError extends Error {
   constructor(message, status = 400) {
@@ -30,6 +32,8 @@ function toAlert(row) {
     to: String(row.to_airport).trim(),
     day: dayValue(row.depart_day),
     back: dayValue(row.return_day),
+    outTime: String(row.depart_time || "").trim(),
+    backTime: String(row.return_time || "").trim(),
     airline: row.airline || "",
     maxPrice: money(row.max_price_pln),
     everyHours: row.every_hours,
@@ -60,9 +64,12 @@ function validateAlert(input, today) {
   if (!IATA.test(from) || !IATA.test(to) || from === to) throw new AlertError("Wybierz lotnisko wylotu i przylotu.");
   if (!ISO_DAY.test(day) || ahead(day) < 0 || ahead(day) > MAX_DAYS_AHEAD) throw new AlertError("Podaj datę wylotu w ciągu najbliższego roku.");
   if (back && (!ISO_DAY.test(back) || back < day || ahead(back) > MAX_DAYS_AHEAD)) throw new AlertError("Data powrotu nie może być wcześniejsza niż data wylotu.");
+  const outTime = String(input.outTime || "").trim();
+  const backTime = back ? String(input.backTime || "").trim() : "";
+  if ((outTime && !CLOCK.test(outTime)) || (backTime && !CLOCK.test(backTime))) throw new AlertError("Nieprawidłowa godzina lotu.");
   if (!(maxPrice >= 1 && maxPrice <= 100000)) throw new AlertError("Podaj cenę od 1 do 100 000 zł.");
   if (!ALERT_EVERY_HOURS.includes(everyHours)) throw new AlertError("Wybierz, jak często sprawdzać cenę.");
-  return { from, to, day, back: back || null, airline, maxPrice: Math.round(maxPrice * 100) / 100, everyHours, label: String(input.label || "").trim().slice(0, 200) };
+  return { from, to, day, back: back || null, outTime, backTime, airline, maxPrice: Math.round(maxPrice * 100) / 100, everyHours, label: String(input.label || "").trim().slice(0, 200) };
 }
 
 /* ---------- Azure SQL ---------- */
@@ -71,6 +78,12 @@ function createAlertDatabase(pool) {
   // The price trail needs the schema update (npm run migrate); until then alerts work as before without it.
   let trail = true;
   const noTrail = (error) => { if (/Invalid (column|object) name/i.test(error.message)) trail = false; else console.error("Price alert trail:", error.message); };
+  // The departure times need the schema update too. Without it an alert is still saved, as one for the whole day; it is
+  // tried again on every write, so times are kept as soon as the update has run.
+  const noTimes = (error) => {
+    if (!/Invalid column name '(depart|return)_time'/i.test(error.message)) throw error;
+    console.error("Price alerts: run the database migration to keep the chosen flight's time.");
+  };
   return {
     // The alert's price changes, oldest first (the last 60 per alert).
     async history(ids) {
@@ -106,7 +119,7 @@ function createAlertDatabase(pool) {
       return result.recordset[0].n;
     },
     async create(userId, alert) {
-      const result = await pool.request()
+      const insert = (times) => pool.request()
         .input("userId", sql.UniqueIdentifier, userId)
         .input("from", sql.Char(3), alert.from)
         .input("to", sql.Char(3), alert.to)
@@ -116,10 +129,13 @@ function createAlertDatabase(pool) {
         .input("maxPrice", sql.Decimal(10, 2), alert.maxPrice)
         .input("everyHours", sql.Int, alert.everyHours)
         .input("label", sql.NVarChar(200), alert.label || null)
+        .input("outTime", sql.Char(5), alert.outTime || null)
+        .input("backTime", sql.Char(5), alert.backTime || null)
         .query(`
-          INSERT INTO dbo.PriceAlert (user_id, from_airport, to_airport, depart_day, return_day, airline, max_price_pln, every_hours, label)
+          INSERT INTO dbo.PriceAlert (user_id, from_airport, to_airport, depart_day, return_day, airline, max_price_pln, every_hours, label${times ? ", depart_time, return_time" : ""})
           OUTPUT INSERTED.*
-          VALUES (@userId, @from, @to, @day, @back, @airline, @maxPrice, @everyHours, @label);`);
+          VALUES (@userId, @from, @to, @day, @back, @airline, @maxPrice, @everyHours, @label${times ? ", @outTime, @backTime" : ""});`);
+      const result = (await insert(true).catch(noTimes)) || (await insert(false));
       return toAlert(result.recordset[0]);
     },
     // Limit, schedule and name of one of the user's alerts; a new limit clears the "already notified" mark.
@@ -138,6 +154,24 @@ function createAlertDatabase(pool) {
           OUTPUT INSERTED.*
           WHERE alert_id = @id AND user_id = @userId;`);
       return result.recordset[0] ? toAlert(result.recordset[0]) : null;
+    },
+    // The alert follows another flight of its days: what was read for the previous one (prices, their trail, the
+    // "already notified" mark) is about a different ticket, so it goes, and the new flight is checked right away.
+    async retime(userId, id, { outTime, backTime, airline }) {
+      const result = await pool.request()
+        .input("userId", sql.UniqueIdentifier, userId)
+        .input("id", sql.UniqueIdentifier, id)
+        .input("outTime", sql.Char(5), outTime || null)
+        .input("backTime", sql.Char(5), backTime || null)
+        .input("airline", sql.VarChar(16), airline || null)
+        .query(`
+          UPDATE dbo.PriceAlert SET depart_time = @outTime, return_time = @backTime, airline = @airline,
+            last_price_pln = NULL, last_checked_at = NULL, last_scan_at = NULL, first_price_pln = NULL, first_price_at = NULL,
+            notified_price_pln = NULL, notified_at = NULL
+          WHERE alert_id = @id AND user_id = @userId;
+          IF @@ROWCOUNT > 0 DELETE FROM dbo.PriceAlertPrice WHERE alert_id = @id;`)
+        .catch(noTimes);
+      return !!result;
     },
     async remove(userId, id) {
       const result = await pool.request().input("userId", sql.UniqueIdentifier, userId).input("id", sql.UniqueIdentifier, id)
@@ -177,16 +211,16 @@ function createAlertDatabase(pool) {
 }
 
 /* ---------- Checking prices ---------- */
-// The cheapest known ticket for the alert; a round trip needs both directions to be known.
+// The price of the alert's flights (an alert without times: the day's cheapest); a round trip needs both directions.
 function alertPrice(flights, alert) {
-  const out = flights.cheapest({ from: alert.from, to: alert.to, day: alert.day, airline: alert.airline });
+  const out = flights.cheapest({ from: alert.from, to: alert.to, day: alert.day, airline: alert.airline, ...(alert.outTime ? { time: alert.outTime } : {}) });
   if (!out) return null;
   if (!alert.back) return { price: out.pricePln, out, back: null };
-  const back = flights.cheapest({ from: alert.to, to: alert.from, day: alert.back, airline: alert.airline });
+  const back = flights.cheapest({ from: alert.to, to: alert.from, day: alert.back, airline: alert.airline, ...(alert.backTime ? { time: alert.backTime } : {}) });
   return back ? { price: Math.round((out.pricePln + back.pricePln) * 100) / 100, out, back } : null;
 }
 
-// What the app shows with an alert: today's cheapest price, when it was read and which airline sells it.
+// What the app shows with an alert: today's price of its flights, when it was read and which airline sells it.
 function withPrice(alert, found) {
   const read = [found?.out?.collectedAt, found?.back?.collectedAt].filter(Boolean).map((at) => new Date(at).getTime()).filter(Number.isFinite);
   return {
@@ -205,7 +239,7 @@ const shouldNotify = (alert, price) => price != null && price <= alert.maxPrice 
 function noticeText(alert, found, appUrl) {
   const fmt = (day) => day.split("-").reverse().join(".");
   const lines = [
-    `Cena lotu ${alert.from} → ${alert.to} spadła do ${found.price} zł (Twój limit: ${alert.maxPrice} zł).`,
+    `Cena na celu: ${alert.from} → ${alert.to} za ${found.price} zł (Twój limit: ${alert.maxPrice} zł).`,
     "",
     `Wylot: ${fmt(alert.day)}${found.out.departure ? " o " + found.out.departure.slice(11) : ""} · ${found.out.pricePln} zł`,
   ];
@@ -221,6 +255,28 @@ function noticeText(alert, found, appUrl) {
 function createPriceAlerts({ db, flights, collector = null, sources = {}, sendEmail = null, sendPush = null, now = () => new Date(), tickMs = TICK_MS, appUrl = process.env.APP_URL || "" }) {
   let timer = null;
   let ticking = false;
+
+  // An alert for chosen flights: the price of each departure on its own. The day's lookup prices only the cheapest one.
+  // A leg without a known time is asked about by its day. True when some airline answered for every leg.
+  async function askFlights(alert, airlines) {
+    const legs = [{ from: alert.from, to: alert.to, day: alert.day, time: alert.outTime }, ...(alert.back ? [{ from: alert.to, to: alert.from, day: alert.back, time: alert.backTime }] : [])];
+    let ok = false;
+    for (const airline of airlines) {
+      const source = sources[airline];
+      if (!source?.priceForTime) continue;
+      try {
+        let all = true;
+        for (const { from, to, day, time } of legs) {
+          if (time) await source.priceForTime({ from, to, time: `${day}T${time}` });
+          else if (!["started", "fresh"].includes(source.fillRange?.([{ from, to, start: day, end: day }]))) all = false;
+        }
+        if (all) ok = true;
+      } catch (error) {
+        console.error(`Price alert ${airline}:`, error.message);
+      }
+    }
+    return ok;
+  }
 
   async function tick() {
     if (ticking) return { checked: 0, notified: 0, scanned: 0 };
@@ -242,7 +298,7 @@ function createPriceAlerts({ db, flights, collector = null, sources = {}, sendEm
           let told = false;
           if (sendEmail && alert.email) {
             try {
-              await sendEmail({ to: alert.email, subject: `Cena lotu ${alert.from} → ${alert.to}: ${price} zł - podavo.voyage`, text: noticeText(alert, found, appUrl) });
+              await sendEmail({ to: alert.email, subject: `Cena na celu: ${alert.from} → ${alert.to} ${price} zł - podavo.voyage`, text: noticeText(alert, found, appUrl) });
               told = true;
             } catch (error) {
               console.error("Price alert email failed:", error.message);
@@ -266,6 +322,10 @@ function createPriceAlerts({ db, flights, collector = null, sources = {}, sendEm
       const asked = [];
       for (const alert of due) {
         const airlines = alert.airline ? [alert.airline] : ["RYANAIR", "WIZZ"];
+        if (alert.outTime || alert.backTime) {
+          if (await askFlights(alert, airlines)) asked.push(alert);
+          continue;
+        }
         const legs = [{ from: alert.from, to: alert.to, start: alert.day, end: alert.day }, ...(alert.back ? [{ from: alert.to, to: alert.from, start: alert.back, end: alert.back }] : [])];
         let ok = false;
         for (const airline of airlines) {
@@ -349,12 +409,15 @@ function createPriceAlerts({ db, flights, collector = null, sources = {}, sendEm
     return { ...withPrice(saved, found), history: found ? [{ price: found.price, at: now().toISOString() }] : [] };
   }
 
-  // Changing an alert: the most to pay, how often to check and its name. The route and days stay; a new trip needs a new alert.
+  // Changing an alert: the most to pay, how often to check, its name, and which flight of its days it follows. The route
+  // and days stay; a new trip needs a new alert.
   async function update(userId, id, input) {
     if (!/^[0-9a-f-]{36}$/i.test(String(id))) throw new AlertError("Nie znaleziono alertu.", 404);
     const current = (await db.list(userId)).find((alert) => alert.id === String(id).toLowerCase());
     if (!current) throw new AlertError("Nie znaleziono alertu.", 404);
-    const checked = validateAlert({ ...current, back: current.back || "", maxPrice: input.maxPrice ?? current.maxPrice, everyHours: input.everyHours ?? current.everyHours, label: input.label ?? current.label }, current.day);
+    const checked = validateAlert({ ...current, back: current.back || "", maxPrice: input.maxPrice ?? current.maxPrice, everyHours: input.everyHours ?? current.everyHours, label: input.label ?? current.label,
+      outTime: input.outTime ?? current.outTime, backTime: input.backTime ?? current.backTime, airline: input.airline ?? current.airline }, current.day);
+    if (checked.outTime !== (current.outTime || "") || checked.backTime !== (current.backTime || "") || checked.airline !== (current.airline || "")) await db.retime(userId, current.id, checked);
     const saved = await db.update(userId, current.id, { maxPrice: checked.maxPrice, everyHours: checked.everyHours, label: checked.label });
     if (!saved) throw new AlertError("Nie znaleziono alertu.", 404);
     return withPrice(saved, alertPrice(flights, saved));

@@ -37,3 +37,21 @@ test("wiring: add/remove a stay, restore, journey, the day starts from that day'
   assert.match(app, /title:L2\('Zmiana noclegu','Change of stay'\)/);
   assert.match(app, /return \{home:dp\?\{lat:dp\.lat, lon:dp\.lon, label:dh\.name/);
 });
+
+test("saved trip: a second hotel splits the stay, both prices count, and removing the first keeps the dates", () => {
+  const between = (a, b) => app.slice(app.indexOf(a), app.indexOf(b, app.indexOf(a)));
+  const c = { addDays: (d, n) => new Date(Date.parse(`${d}T12:00:00Z`) + n * 864e5).toISOString().slice(0, 10), dayOfTs: () => "", tidOf: () => "t", saveFavorites: async () => {}, TRIPMAP: {}, renderTripPage() {}, hotelFormDone() {}, L2: (pl) => pl, PVW: { nightsText: (n) => `${n} n` }, console };
+  vm.runInNewContext([fn("hotelQuery"), between("const laterStays=", "const stayDates="), fn("tripCostsWithHotel")].join("\n") + ";this.start=editStay;", c);
+  const f = { trip: { out: { day: "2027-01-13", arrDay: "2027-01-13" }, ret: { day: "2027-01-16" }, centre: { lat: 51.5, lon: -0.1, label: "Londyn" }, people: 3, hotel: { name: "Hilton", price: 2350, checkin: "2027-01-13", checkout: "2027-01-16" }, costs: { rows: [{ group: "Loty", value: 1000 }], total: 1000 } } };
+  assert.equal(JSON.stringify(c.stayAddDays(f.trip)), JSON.stringify(["2027-01-14", "2027-01-15"]));
+  c.start(f, "add");
+  assert.match(c.putStay(f, { name: "Ibis", price: 400 }), /Hilton ma teraz 1 n/, "the first hotel's price was for more nights");
+  assert.equal(JSON.stringify([f.trip.hotel, ...f.trip.stopHotels].map((h) => [h.name, h.key, h.checkin, h.checkout])), JSON.stringify([["Hilton", "dest", "2027-01-13", "2027-01-14"], ["Ibis", "dest2", "2027-01-14", "2027-01-16"]]));
+  assert.equal(c.tripCostsWithHotel(f.trip).total, 3750);
+  c.start(f, "change", "dest2"); c.putStay(f, { name: "Novotel", price: null });
+  assert.equal(f.trip.stopHotels[0].name, "Novotel"); assert.equal(f.trip.hotel.name, "Hilton");
+  assert.equal(c.tripCostsWithHotel(f.trip).missing, true, "an unknown price is said, not hidden");
+  c.dropStay(f, "dest");
+  assert.equal(JSON.stringify([f.trip.hotel.name, f.trip.hotel.checkin, f.trip.hotel.checkout, f.trip.stopHotels]), JSON.stringify(["Novotel", "2027-01-13", "2027-01-16", undefined]));
+  c.dropStay(f, "dest"); assert.equal(f.trip.hotel, undefined);
+});

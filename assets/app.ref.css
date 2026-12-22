@@ -322,3 +322,45 @@ body.pv-run-full{overflow:hidden}
   html body :is(.ag-modal,.xp-set-modal) .xp-modal-box{max-height:calc(100dvh - env(safe-area-inset-bottom,0px)) !important}
   html body :is(.tp-sheet,.pv-sheet,.pv-sheet-lg,.pv-sheet-wide){padding-top:env(safe-area-inset-top,0px)}
 }
+
+/* Budżet: przyciski przy grupie kosztów (Kup bilety, Zmień lot, Zmień hotel) - w osobnej linii pod kwotą */
+.tw-blist li{flex-wrap:wrap; padding:12px 0}
+.tw-blist .tw-step-tx{flex:1 1 0}
+.tw-bacts{flex-basis:100%; display:flex; flex-wrap:wrap; gap:8px; padding-left:58px}
+.tw-blist + .tw-bacts{padding:12px 0 0; border-top:1px solid #e6ecf5}
+.tw-bact{display:inline-flex; align-items:center; gap:8px; min-height:44px; padding:0 14px; border:1px solid var(--rf-line); border-radius:12px; background:var(--rf-card); color:var(--rf-blue); font-size:.9rem; font-weight:700; text-decoration:none; cursor:pointer}
+.tw-bact:hover{background:var(--rf-soft)}
+a.tw-bact{background:var(--rf-blue); border-color:var(--rf-blue); color:#fff} a.tw-bact:hover{background:var(--rf-blue); filter:brightness(1.06)}
+.tw-bact:focus-visible{outline:3px solid var(--rf-gold); outline-offset:2px}
+@media (max-width:599.98px){ .tw-bacts{padding-left:0} .tw-blist .tw-bacts .tw-bact{flex:1 1 auto; justify-content:center} }
+/* Powiadomienie o osiągniętej cenie w panelu komunikatów: jedna wiadomość, bez wykresu */
+.al-note{display:grid; grid-template-columns:auto minmax(0,1fr); gap:4px 12px; align-items:start; padding:12px 14px; border:1px solid var(--rf-line); border-radius:14px; background:var(--rf-card)}
+.al-note > i{margin-top:3px; color:var(--rf-ok-ink); font-size:1.1rem}
+.al-note-tx{display:grid; gap:2px} .al-note-tx b{color:var(--rf-ink)} .al-note-tx small{color:var(--rf-muted); font-size:.86rem; overflow-wrap:anywhere}
+.al-note-act{grid-column:2; display:flex; flex-wrap:wrap; gap:8px; margin-top:6px} .al-note-act .btn-ghost{min-height:40px; display:inline-flex; align-items:center; text-decoration:none}
+/* Nocleg: lista noclegów i formularz z podpisami nad polami */
+.hs{display:grid; gap:14px; min-width:0}
+.hs-title{margin:0; font-size:1.15rem; font-weight:800; color:var(--rf-ink)}
+.hs .hotel-now{margin:0} .hs .hotel-now .btn-ghost{min-height:40px}
+.hs-when{margin:0; color:var(--rf-ink); font-weight:600} .hs-when i{color:var(--rf-blue); margin-right:4px}
+.hs-box{display:grid; gap:12px; min-width:0; padding:16px; border:1px solid var(--rf-line); border-radius:16px; background:var(--rf-card)}
+.hs-box h6{margin:0; font-size:1.02rem; font-weight:800; color:var(--rf-ink)}
+.hs-box > .btn-grad{min-height:46px}
+.hs-stay{display:grid; gap:8px; min-width:0} .hs-stay-h{display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:2px 12px} .hs-stay-h small{color:var(--rf-muted); font-size:.88rem}
+.hs-more{min-height:46px; border-style:dashed}
+.hs .book-opts{display:grid; grid-template-columns:minmax(0,1fr) 96px; gap:10px; width:100%}
+.hs .book-opt{flex-direction:column; align-items:stretch; gap:6px; min-width:0; color:var(--rf-ink); font-size:.92rem; font-weight:600}
+.hs .book-opt select,.hs .book-opt input{width:100%; min-height:48px; padding:0 12px; border:1.5px solid #b9c7da; border-radius:12px; background:var(--rf-card); font-size:1rem; font-weight:500}
+.hs .book-opts .btn-ghost{grid-column:1 / -1; justify-content:center; min-height:48px}
+.hotel-form{gap:14px 12px}
+.hf-row{display:grid; gap:6px; align-content:start; min-width:0}
+.hf-row > label{color:var(--rf-ink); font-size:.92rem; font-weight:600} .hf-row > label small{color:var(--rf-muted); font-weight:500}
+.hotel-form .hf-row input,.hf-row > select{width:100%; min-height:48px; padding:0 14px; border:1.5px solid #b9c7da; border-radius:12px; background:var(--rf-card); color:var(--rf-ink); font:inherit; font-size:1rem}
+.hf-row :is(input,select):focus,.hs .book-opt :is(input,select):focus{outline:3px solid var(--rf-gold); outline-offset:1px; border-color:var(--rf-blue)}
+.hotel-form > .btn-grad{grid-column:1 / -1; min-height:50px}
+.hf-hname,.hf-address{grid-column:1 / -1}
+:root[data-theme="dark"] :is(.hf-row input,.hf-row > select,.hs .book-opt select,.hs .book-opt input){border-color:#4a5f80}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) :is(.hf-row input,.hf-row > select,.hs .book-opt select,.hs .book-opt input){border-color:#4a5f80} }
+@media (max-width:599.98px){ .hotel-form{grid-template-columns:minmax(0,1fr)} }
+.hs-stay .hotel-card{padding:14px} .hs-stay .hotel-noimg{display:none} .hs-stay .hotel-body{flex:1; font-size:.95rem}
+.hs-stay .acc-links{display:flex; flex-wrap:wrap; gap:8px; margin-top:8px}

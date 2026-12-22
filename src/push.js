@@ -229,10 +229,10 @@ function createPush({ db, webpush = null, env = process.env, now = () => Date.no
   // A price alert reached its price.
   function priceAlert(alert, price) {
     if (!alert?.userId) return Promise.resolve(null);
-    const days = alert.back ? `${alert.day} – ${alert.back}` : alert.day;
+    const when = (day, time) => [String(day).split("-").reverse().slice(0, 2).join("."), time].filter(Boolean).join(" ");
     return send([alert.userId], {
-      title: `Cena lotu ${alert.from} → ${alert.to}: ${price} zł`,
-      body: `${days}. Twój limit to ${alert.maxPrice} zł.`,
+      title: `Cena na celu: ${alert.from} → ${alert.to} ${price} zł`,
+      body: `Lot ${when(alert.day, alert.outTime)}${alert.back ? `, powrót ${when(alert.back, alert.backTime)}` : ""}. Twój limit: ${alert.maxPrice} zł.`,
       url: "/favourites",
       tag: `alert:${alert.id}`,
     });
