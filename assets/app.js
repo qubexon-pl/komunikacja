@@ -2528,7 +2528,7 @@ function groundNext(P){
     return `<div class="ground-next ${all?'ready':''}"><span>${all?'<i class="fa-solid fa-circle-check" aria-hidden="true"></i> Wybrano połączenia na wszystkich etapach.':`<i class="fa-regular fa-hand-pointer" aria-hidden="true"></i> Wybierz połączenie na każdym etapie (${picked} z ${st.length}): ${st.map((x,k)=>`<b class="${x.groundPick?'ok':''}">${k+1}. ${esc(x.to)}</b>`).join(' · ')}`}</span>${all?`<button type="button" class="btn-grad btn-next" data-ground-step="2">Dalej: zapisz podróż <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></button>`:''}</div>`;
   }
   const g=P.groundPick, b=P.groundBack;
-  if(!g) return '';
+  if(!g) return b?`<div class="ground-next"><span><i class="fa-regular fa-hand-pointer" aria-hidden="true"></i> ${esc(L2(`Powrót: ${b.title} ${groundWhen(b)}. Wybierz jeszcze połączenie „tam”.`,`Return: ${b.title} ${groundWhen(b)}. Now pick the outbound connection.`))}</span></div>`:'';
   return `<div class="ground-next ready"><span><i class="fa-solid fa-circle-check" aria-hidden="true"></i> Wybrano: <b>${esc(g.title)}</b> · ${esc(groundWhen(g))}${b?` · powrót: <b>${esc(b.title)}</b> ${esc(groundWhen(b))}`:P.round?' · powrót możesz wybrać poniżej':''}</span><button type="button" class="btn-grad btn-next" data-ground-step="2">Dalej: zapisz podróż <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></button></div>`;
 }
 function groundLegCard(g, label){
@@ -11338,7 +11338,10 @@ document.getElementById('planResults').addEventListener('click', e=>{
   const gp=e.target.closest('[data-ground-pick]'); if(gp){
     const P=stageOf(gp), x=S.groundOpts?.[+gp.dataset.groundPick]; if(!P||!x) return;
     const slot=x.dir==='back'?'groundBack':'groundPick';
-    P[slot]=P[slot]?.key===x.key?null:groundSnap(P,x); if(!P.groundPick) P.groundBack=null;
+    // Powrót można wybrać przed połączeniem „tam” (wcześniej znikał od razu, bo nie było „tam”); dopiero odznaczenie
+    // wybranego „tam” czyści też powrót.
+    const had=!!P.groundPick; P[slot]=P[slot]?.key===x.key?null:groundSnap(P,x); if(slot==='groundPick' && had && !P.groundPick) P.groundBack=null;
+    if(slot==='groundBack' && P.groundBack && !P.groundPick) toast(L2('Powrót wybrany. Wybierz jeszcze połączenie „tam”.','Return picked. Now pick the outbound connection.'));
     if(P.groundPick && S.plan.stages.length===1 && S.plan.stages.every(x=>x.groundPick)) setTimeout(()=>document.querySelector('.ground-next.ready')?.scrollIntoView({behavior:'smooth', block:'nearest'}),80);
     P.saved=null; runPlan(false); return;
   }
