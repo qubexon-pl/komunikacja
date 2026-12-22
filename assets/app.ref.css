@@ -277,3 +277,10 @@ button.tw-sc-body:hover{background:var(--rf-soft)}
 .pl-ask-b{display:flex; flex-wrap:wrap; gap:8px} .pl-ask-b>*{min-height:44px}
 .run.act.act-full{position:fixed; inset:0; z-index:2050; margin:0; border-radius:0; overflow:auto; padding:max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom))}
 body.pv-run-full{overflow:hidden}
+/* Dojazd autem na lotnisko: parking płatny? i średnia cena (szacunek AI) */
+.pk{margin:10px 0 4px; padding:12px 14px; border-radius:12px; background:var(--rf-soft,#eef4ff); display:grid; gap:8px}
+.pk-q{display:grid; gap:8px} .pk-q>span:first-child i{color:var(--rf-blue,#1f6fd6)}
+.pk-b{display:flex; flex-wrap:wrap; gap:6px} .pk-b button{min-height:40px; padding:0 14px; border-radius:999px; border:1.5px solid var(--rf-line,#e3e8f0); background:var(--rf-card,#fff); color:var(--rf-ink,#14213d); font-weight:700; cursor:pointer}
+.pk-b button.on{background:var(--rf-navy,#173a6b); border-color:var(--rf-navy,#173a6b); color:#fff}
+.pk-est{margin:0} .pk-opts{margin:0; padding-left:18px; display:grid; gap:4px; font-size:.9rem} .pk-opts small{display:block; color:var(--rf-muted,#5b6b82)}
+.pk-own{display:grid; gap:4px; max-width:260px} .pk-own input{min-height:44px; border-radius:10px; border:1px solid var(--rf-line,#e3e8f0); padding:0 10px; background:var(--rf-card,#fff); color:inherit}
