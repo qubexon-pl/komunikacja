@@ -277,3 +277,48 @@ button.tw-sc-body:hover{background:var(--rf-soft)}
 .pl-ask-b{display:flex; flex-wrap:wrap; gap:8px} .pl-ask-b>*{min-height:44px}
 .run.act.act-full{position:fixed; inset:0; z-index:2050; margin:0; border-radius:0; overflow:auto; padding:max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom))}
 body.pv-run-full{overflow:hidden}
+/* Dojazd autem na lotnisko: parking płatny? i średnia cena (szacunek AI) */
+.pk{margin:10px 0 4px; padding:12px 14px; border-radius:12px; background:var(--rf-soft,#eef4ff); display:grid; gap:8px}
+.pk-q{display:grid; gap:8px} .pk-q>span:first-child i{color:var(--rf-blue,#1f6fd6)}
+.pk-b{display:flex; flex-wrap:wrap; gap:6px} .pk-b button{min-height:40px; padding:0 14px; border-radius:999px; border:1.5px solid var(--rf-line,#e3e8f0); background:var(--rf-card,#fff); color:var(--rf-ink,#14213d); font-weight:700; cursor:pointer}
+.pk-b button.on{background:var(--rf-navy,#173a6b); border-color:var(--rf-navy,#173a6b); color:#fff}
+.pk-est{margin:0} .pk-opts{margin:0; padding-left:18px; display:grid; gap:4px; font-size:.9rem} .pk-opts small{display:block; color:var(--rf-muted,#5b6b82)}
+.pk-own{display:grid; gap:4px; max-width:260px} .pk-own input{min-height:44px; border-radius:10px; border:1px solid var(--rf-line,#e3e8f0); padding:0 10px; background:var(--rf-card,#fff); color:inherit}
+/* Liczba osób przy koszcie podróży (planer) i „Zmień liczbę osób” w budżecie */
+.cost-people{display:inline-flex; align-items:center; gap:6px; margin:0 4px; vertical-align:middle}
+.cost-people button{width:34px; height:34px; border-radius:50%; border:1.5px solid var(--rf-line,#e3e8f0); background:var(--rf-card,#fff); color:var(--rf-ink,#14213d); font-weight:800; font-size:1.05rem; cursor:pointer}
+.cost-people button:disabled{opacity:.4; cursor:default} .cost-people b{min-width:1.2em; text-align:center}
+.tw-link{border:0; background:none; padding:0 0 0 6px; color:var(--rf-blue,#1f6fd6); font-weight:700; text-decoration:underline; cursor:pointer; min-height:32px}
+/* Okna z formularzem (alert cenowy): treść przewija się w środku okna, więc „Zapisz” jest zawsze osiągalne na telefonie */
+#alertModal .modal-content{display:flex; flex-direction:column; max-height:100%; overflow:hidden}
+#alertModal .modal-hero{flex:none}
+#alertModal .modal-body{flex:1 1 auto; min-height:0; overflow-y:auto; -webkit-overflow-scrolling:touch; overscroll-behavior:contain}
+@media (max-width:767.98px){ #alertModal .modal-dialog{height:100%; min-height:0 !important} #alertModal .modal-content{height:100%; min-height:0} }
+/* Telefon: każde okno (Bootstrap) przewija treść w środku, nagłówek i stopka zostają na miejscu */
+@media (max-width:767.98px){
+  .modal .modal-dialog{height:100%; min-height:0 !important}
+  .modal .modal-content{display:flex; flex-direction:column; height:100%; min-height:0; max-height:100%; overflow:hidden}
+  .modal .modal-content>.modal-hero,.modal .modal-content>.modal-header,.modal .modal-content>.modal-footer{flex:none}
+  .modal .modal-content>.modal-body{flex:1 1 auto; min-height:0; overflow-y:auto; -webkit-overflow-scrolling:touch; overscroll-behavior:contain}
+}
+/* Telefon: okno na cały ekran, nad górnym paskiem i dolnym menu. Pasek i menu pod otwartym oknem i tak nie działały
+   (okno blokuje stronę), a zabierały miejsce - teraz zamyka się krzyżykiem albo przyciskiem „wstecz”. */
+@media (max-width:767.98px){
+  .modal{top:0 !important; bottom:var(--kb-overlap,0px) !important; z-index:1075 !important}
+  .modal-backdrop{top:0 !important; bottom:0 !important; z-index:1072 !important}
+  .modal .modal-content>.modal-hero{padding-top:max(16px, env(safe-area-inset-top))}
+  .modal .modal-content>.modal-body{padding-bottom:max(16px, env(safe-area-inset-bottom)) !important}
+}
+@media (max-width:767.98px){
+  /* także na stronie podróży: okno (np. alert cenowy) zakrywa pasek podróży, który pod oknem i tak nie działał */
+  html body.pv-trip-dash .modal.show:not(.ask-layer){top:0 !important; bottom:var(--kb-overlap,0px) !important; z-index:1075 !important}
+}
+/* Telefon, wszędzie: każde okno i wysuwany panel zakrywa górny pasek (i pasek podróży) oraz dolne menu - pod otwartym
+   oknem i tak nie działały. Zamykanie: × w oknie albo przycisk „wstecz” telefonu. */
+@media (max-width:767.98px){
+  html body :is(.tp-sheet-layer,.pv-sheet-layer),html body.pv-trip-dash :is(.tp-sheet-layer,.pv-sheet-layer){top:0 !important; bottom:var(--kb-overlap,0px) !important; z-index:1075 !important}
+  html body .ask-layer{top:0 !important; bottom:var(--kb-overlap,0px) !important}
+  html body :is(.ag-modal,.xp-set-modal){padding:0 0 env(safe-area-inset-bottom,0px) !important}
+  html body :is(.ag-modal,.xp-set-modal) .xp-modal-box{max-height:calc(100dvh - env(safe-area-inset-bottom,0px)) !important}
+  html body :is(.tp-sheet,.pv-sheet,.pv-sheet-lg,.pv-sheet-wide){padding-top:env(safe-area-inset-top,0px)}
+}

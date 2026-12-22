@@ -3385,7 +3385,7 @@ function openAlertDialog(a){
   document.getElementById('alertInfo').textContent=`${alertName(a)} · ${fmtDay(a.day)}${a.back?' – '+fmtDay(a.back):''}${a.airline?' · '+(AIRLINES[a.airline]?.name||a.airline):''}`;
   document.getElementById('alertPrice').value=a.price?Math.max(1,Math.floor(a.price*0.9)):'';
   renderAlertToday(a, a.price??null, a.checkedAt, a.airline||'');
-  document.getElementById('alertHint').textContent=a.price?'Proponujemy limit o 10% niższy od dzisiejszej ceny.':'Pierwsze sprawdzenie ceny nastąpi w ciągu kilku minut.';
+  document.getElementById('alertHint').textContent=a.price?L2('Proponujemy limit o 10% niższy od dzisiejszej ceny.','We suggest a limit 10% below today’s price.'):L2('Pierwsze sprawdzenie ceny nastąpi w ciągu kilku minut.','The first price check happens within a few minutes.');
   document.getElementById('alertErr').textContent='';
   alertModal.show();
 }
@@ -3622,7 +3622,7 @@ function applyRestore(P){
   const F=P.flights, outs=F.outbound?.length?F.outbound:F.options||[];
   if(outs.some(f=>fareKey(f)===R.out)){
     P.selOut=R.out; if(R.ret && (F.inbound||[]).some(f=>fareKey(f)===R.ret)) P.selRet=R.ret;
-    P.flightStep=R.xfer?5:3; P.accessWanted=R.access||null; P.xferPick=R.xfer||null; P.saved=R.tid||null;
+    P.flightStep=R.xfer?5:3; P.accessWanted=R.access||null; if(R.park) P.park=R.park; if(Number.isFinite(R.parkPln)) P.parkPln=R.parkPln; P.xferPick=R.xfer||null; P.saved=R.tid||null;
     { const ed=R.tid?FAV.items.find(x=>x.tid===R.tid)?.trip:null; const cuts=(ed?.stopHotels||[]).filter(h=>/^dest\d+$/.test(h.key||'')&&h.checkin).map(h=>h.checkin); if(cuts.length) P.staySplits=cuts; }
     P.xferTo=R.xferTo||(R.xfer&&R.xfer!=='ai'&&R.xfer!=='skip'?'centre':P.xferTo); if(R.place?.lat!=null) P.xferPlace=R.place;
     if(P.xferPick==='ai'){ const A=FAV.items.find(x=>x.tid===R.tid)?.trip?.xferAi; P.xferAiOpt=A?.steps?.length?A:null; if(!P.xferAiOpt){ P.xferPick=null; P.flightStep=3; } }
@@ -3655,7 +3655,7 @@ function tripFlights(P){
   if(step===2){
     const o=pickedAccess(P,offer);
     return stepBar(P,offer)+chosenFlights(offer)+airportMismatch(offer,offer.ret)+
-      (options==null?searching('Liczę dojazd na lotnisko…'):options.length?compareHtml(P,offer,options,o)+(o?accessDetails(P,offer,o):''):'<div class="empty-note">Nie znaleźliśmy dojazdu na lotnisko wybranymi środkami transportu. Zaznacz więcej opcji.</div>')+
+      (options==null?searching('Liczę dojazd na lotnisko…'):options.length?compareHtml(P,offer,options,o)+(o?accessDetails(P,offer,o)+parkingHtml(P,offer,o):''):'<div class="empty-note">Nie znaleźliśmy dojazdu na lotnisko wybranymi środkami transportu. Zaznacz więcej opcji.</div>')+
       stepNav(1,options?.length?3:0,L2('Dalej: na miejscu','Next: on arrival'));
   }
   if(step===4) return stepBar(P,offer)+chosenFlights(offer)+sightsStepHtml(P,offer)+stepNav(3,5,P.sights?.size?L2('Dalej: powrót','Next: return'):L2('Pomiń zwiedzanie: powrót','Skip sightseeing: return'));
@@ -3687,6 +3687,36 @@ function walkTo(d, o){
   const q=[o.board?.name||o.name, d?.airport?.name||''].filter(Boolean).join(', ');
   return q?`<a class="cs-walk" href="${esc(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}`)}" target="_blank" rel="noopener"><i class="fa-solid fa-map-pin" aria-hidden="true"></i> Gdzie to jest (mapa)</a>`:'';
 }
+/* ---------- Parking przy lotnisku (dojazd autem): czy płatny i ile średnio za dni podróży (szacunek AI w tle) ---------- */
+const PARK=new Map(); // `${kod}|${dni}|${język}` → {busy, err, data}
+const byCarToAirport=o=>!!(o && (o.parts?.car || (o.steps||[]).some(s=>s.kind==='car')));
+function parkDays(f){ const a=String(f.departure||'').slice(0,10)||f.day, b=f.ret?String(f.ret.arrival||'').slice(0,10)||f.ret.day:a; return a&&b&&b>=a?Math.round((Date.parse(b)-Date.parse(a))/86400000)+1:1; }
+const parkKey=f=>`${f.from}|${parkDays(f)}|${xpLang()}`;
+function parkLoad(P, f){
+  const k=parkKey(f); if(PARK.has(k) || !FAV.user || !AIP.ask) return;
+  PARK.set(k,{busy:true});
+  fetch('/api/ai/parking',{method:'POST', credentials:'same-origin', headers:{'Content-Type':'application/json'}, body:JSON.stringify({airport:{code:f.from, name:f.fromLabel||'', city:XFER.get(f.from)?.city||''}, from:String(f.departure||'').slice(0,10)||f.day, to:f.ret?String(f.ret.arrival||'').slice(0,10)||f.ret.day:'', lang:xpLang()})})
+    .then(async r=>{ const b=await r.json().catch(()=>({})); if(!r.ok) throw new Error(b.error||L2('AI jest chwilowo niedostępne.','AI is unavailable right now.')); PARK.set(k,{data:b}); })
+    .catch(e=>PARK.set(k,{err:e.message||L2('Brak połączenia.','No connection.')}))
+    .finally(()=>{ if(inPlan(P)) runPlan(false); });
+}
+// Cena parkingu do kosztów: wpisana ręcznie albo średnia z szacunku AI; null - nie wiemy.
+function parkPrice(P, f){ if(P.park!=='paid') return null; if(Number.isFinite(P.parkPln)) return P.parkPln; return PARK.get(parkKey(f))?.data?.averagePln??null; }
+function parkingHtml(P, f, o){
+  if(!byCarToAirport(o)) return '';
+  parkLoad(P, f); // szacunek liczy się w tle, zanim padnie odpowiedź
+  const days=parkDays(f), st=PARK.get(parkKey(f)), D=st?.data;
+  const q=`<div class="pk-q" role="group" aria-label="${esc(L2('Parking przy lotnisku','Airport parking'))}"><span><i class="fa-solid fa-square-parking" aria-hidden="true"></i> ${esc(L2(`Zostawiasz auto przy lotnisku ${f.from}. Parking będzie płatny?`,`You leave the car at ${f.from} airport. Will parking be paid?`))}</span>
+    <span class="pk-b"><button type="button" class="${P.park==='paid'?'on':''}" data-park="paid" aria-pressed="${P.park==='paid'}">${esc(L2('Tak, płatny','Yes, paid'))}</button><button type="button" class="${P.park==='free'?'on':''}" data-park="free" aria-pressed="${P.park==='free'}">${esc(L2('Nie (bezpłatny albo ktoś mnie podwozi)','No (free, or someone drives me)'))}</button></span></div>`;
+  if(P.park!=='paid') return `<section class="pk">${q}</section>`;
+  const price=parkPrice(P,f);
+  const est=st?.busy?`<p class="pk-est"><i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> ${esc(L2('Liczę średnią cenę parkingu…','Working out the average parking price…'))}</p>`
+    :st?.err?`<p class="tr-msg err">${esc(st.err)}</p>`
+    :D?`<p class="pk-est"><b>${D.averagePln!=null?esc(L2(`Średnio ok. ${zl(D.averagePln)} za ${days} ${days===1?'dzień':'dni'}`,`About ${zl(D.averagePln)} on average for ${days} ${days===1?'day':'days'}`)):esc(L2('AI nie zna cen tego parkingu.','AI does not know this parking’s prices.'))}</b>${D.perDayPln!=null?` · ${esc(L2(`ok. ${zl(D.perDayPln)} za dzień`,`about ${zl(D.perDayPln)} a day`))}`:''}</p>
+      ${D.options?.length?`<ul class="pk-opts">${D.options.map(x=>`<li><b>${esc(x.name)}</b>${x.pricePln!=null?` · ${esc(zl(x.pricePln))}`:''}${x.note?` <small>${esc(x.note)}</small>`:''}</li>`).join('')}</ul>`:''}
+      <small class="ai-foot">${esc(D.note||L2('Szacunek AI - sprawdź cenę i zarezerwuj online, zwykle taniej.','AI estimate - check the price and book online, usually cheaper.'))}</small>`:'';
+  return `<section class="pk">${q}${est}<label class="pk-own"><span>${esc(L2('Twoja cena parkingu (zł, opcjonalnie)','Your parking price (zł, optional)'))}</span><input type="number" min="0" max="20000" step="1" inputmode="numeric" data-park-pln value="${Number.isFinite(P.parkPln)?P.parkPln:''}" placeholder="${price!=null?esc(String(price)):''}"></label></section>`;
+}
 /* ---------- Koszt całej podróży, po częściach, dla wybranej liczby osób ---------- */
 // Bilety (lot, autobus, pociąg, dojazd do centrum) płaci każdy; paliwo i taksówkę płaci się za auto:
 // do 5 osób w samochodzie, do 4 w taksówce.
@@ -3704,7 +3734,9 @@ function tripCosts(P, f){
   if(p.bus) add(g,'bus','Autobus ZTM',...each(p.bus));
   if(p.pks) add(g,'bus-simple','Autobus podmiejski',...each(p.pks,p.pksEstimated?'szacunek':''));
   if(p.train) add(g,'train','Pociąg',...each(p.train,'szacunek ceny normalnej'));
-  if(p.car){ const cars=Math.ceil(n/CAR_SEATS); add(g,'car','Samochód (paliwo)',p.car*cars,[cars>1?`${cars} auta × ${zl(p.car)}`:`do ${CAR_SEATS} osób w aucie`,'bez parkingu'].join(' · ')); }
+  if(p.car){ const cars=Math.ceil(n/CAR_SEATS), pk=parkPrice(P,f);
+    add(g,'car','Samochód (paliwo)',p.car*cars,[cars>1?`${cars} auta × ${zl(p.car)}`:`do ${CAR_SEATS} osób w aucie`, P.park==='paid'?'':'bez parkingu'].filter(Boolean).join(' · '));
+    if(P.park==='paid') add(g,'square-parking',L2(`Parking przy lotnisku ${f.from}`,`Parking at ${f.from} airport`),pk!=null?pk*cars:null,pk!=null?[Number.isFinite(P.parkPln)?L2('Twoja cena','your price'):L2('średnio, szacunek AI','average, AI estimate'), L2(`${parkDays(f)} dni`,`${parkDays(f)} days`)].join(' · '):L2('cena nieznana','price unknown')); }
   if(o && o.cost==null) add(g,'route',o.title,null,'cena nieznana');
   const x=`Lotnisko ↔ centrum${both?' (tam i z powrotem)':''}`, times=both?2:1;
   if(xo==='skip') add(x,'car-side','Odbiór z lotniska',0);
@@ -3726,7 +3758,9 @@ function costCard(c, {head=true}={}){
 function costSummary(c){
   if(!c?.rows?.length) return '';
   const n=c.people||1;
-  return `<section class="cost-card cost-short"><h4><i class="fa-solid fa-wallet" aria-hidden="true"></i> Koszt podróży za ${peopleText(n)}</h4>
+  // Liczba osób zmienia się tu, przy koszcie (to samo pole co „Osoby” w formularzu planera).
+  const pp=`<span class="cost-people" role="group" aria-label="${esc(L2('Liczba osób','Number of people'))}"><button type="button" data-plan-people="-1" ${n<=1?'disabled':''} aria-label="${esc(L2('Mniej osób','Fewer people'))}">−</button><b>${n}</b><button type="button" data-plan-people="1" ${n>=9?'disabled':''} aria-label="${esc(L2('Więcej osób','More people'))}">+</button></span>`;
+  return `<section class="cost-card cost-short"><h4><i class="fa-solid fa-wallet" aria-hidden="true"></i> ${esc(L2('Koszt podróży','Trip cost'))} ${pp} <small>${esc(L2(n===1?'osoba':n<5?'osoby':'osób', n===1?'person':'people'))}</small></h4>
     <div class="cost-total"><span>Razem</span><span>${c.missing?'od ':'ok. '}${c.total} zł</span></div>
     ${n>1?`<div class="cost-per"><span>Na osobę</span><span>ok. ${Math.round(c.total/n)} zł</span></div>`:''}
     ${c.missing?'<small class="cost-note">Części ceny jeszcze nie znamy, więc suma jest dolną granicą.</small>':''}
@@ -4612,6 +4646,8 @@ function compareModes(P, R){
 }
 function renderStage(P, R, paged){
   const {transit,rail,back,railBack,modes,best,flights,backAt}=R, home=P.home||P.origin, flightsNeeded=wantsFlights(P);
+  // Podróż z lotem (są loty do wyboru): kroki i uwagi o rozkładach ZTM / komunikacji podmiejskiej tylko przeszkadzają.
+  const flightTrip=flightsNeeded && !!(flights.length||P.flights?.outbound?.length);
   if(modes.includes('car') && P.driving===undefined) loadDriving(P);
   const names=[...new Set(transit.map(transitName))].join(' / ');
   const latestFirst=list=>P.by?[...list].reverse():list; // przy godzinie na miejscu liczy się, jak późno można wyjść
@@ -4627,7 +4663,7 @@ function renderStage(P, R, paged){
   if(!sections.length) sections.push(`<div class="empty-note">${stateIll(assetPaths.noResults)}${P.by?`Wybranymi środkami nie dojedziesz na ${fmtClock(P.by)}. Zmień godzinę albo zaznacz więcej środków transportu.`:'Brak połączeń wybranymi środkami transportu. Zaznacz więcej opcji.'}</div>`);
   if(flightsNeeded && (P.flightStep||1)>=2 && !(groundWizard(P)&&P.groundPick)){ const only=sections.filter(x=>x.includes('data-sec="plane"')); sections.length=0; sections.push(...only); }
   if(P.round && !flightsNeeded) sections.push(tripSection(`Powrót ${fmtDay(P.round.back)} od ${fmtClock(backAt)}`, (back.length||railBack.length?back.map(o=>transitCard(o,P,P.dest,home)).join('')+railBack.map(r=>trainCard(r,P,P.dest,home)).join(''):modes.includes('car')?'':'<div class="empty-note">Brak połączeń komunikacją w dniu powrotu. Wróć tą samą trasą.</div>')+backPager(P,back,railBack)+(modes.includes('car')?carCard(P,'back'):''), 'rotate-left'));
-  return `<div class="plan-head"><span>${esc(P.from)} <span class="txt-red">→</span> ${esc(P.to)}</span><span class="text-soft">${P.km==null?'':'<span>w linii prostej '+fmtKm(P.km)+'</span> · '}<span>${stageTime(P)}</span>${P.round?` · powrót od ${fmtDay(P.round.back)}`:''}</span></div>`+(groundWizard(P)&&P.single?groundStepBar(P):'')+((P.flightStep||1)<2?compareModes(P,R):'')+`<div class="stage-top">${tripWeather(P)}${best?`<div class="trip-best">${esc(bestText(best,P,R))}</div>`:''}${stageEstimate(P,R)}</div>`+sections.join('')+(groundWizard(P)&&P.single?groundNext(P):'');
+  return `<div class="plan-head"><span>${esc(P.from)} <span class="txt-red">→</span> ${esc(P.to)}</span><span class="text-soft">${P.km==null?'':'<span>w linii prostej '+fmtKm(P.km)+'</span> · '}<span>${stageTime(P)}</span>${P.round?` · powrót od ${fmtDay(P.round.back)}`:''}</span></div>`+(groundWizard(P)&&P.single&&!flightTrip?groundStepBar(P):'')+((P.flightStep||1)<2?compareModes(P,R):'')+`<div class="stage-top">${tripWeather(P)}${best?`<div class="trip-best">${esc(bestText(best,P,R))}</div>`:''}${flightTrip?'':stageEstimate(P,R)}</div>`+sections.join('')+(groundWizard(P)&&P.single&&!flightTrip?groundNext(P):'');
 }
 // Ile pociągów zatrzymuje się na stacji (z rozkładu całego kraju) - żeby wybierać dworce, z których coś jeździ.
 function railStopCounts(){
@@ -4906,7 +4942,7 @@ function stripSavedNote(strip){
   const note=strip && document.querySelector(`#planResults .ds-saved[data-saved-for="${strip.dataset.strip}"]`); if(!note) return;
   const stamps=visibleDays(strip.querySelector('.ds-days')).map(b=>b.dataset.at).filter(Boolean).sort();
   const when=note.querySelector('.ds-saved-when');
-  if(when) when.textContent=stamps.length?L2(`Zapisane · z dnia ${fmtSaved(stamps[0])}`,`Saved · from ${fmtSaved(stamps[0])}`):L2('Brak zapisanych cen dla tych dni','No saved prices for these days');
+  if(when) when.textContent=stamps.length?L2(`Zapisane · z dnia ${fmtSaved(stamps[0])}`,`Saved · from ${fmtSaved(stamps[0])}`):L2('Ceny tych dni nie są jeszcze sprawdzone','Prices for these days are not checked yet');
 }
 // at: pozycja paska, do której właśnie przewijamy strzałką - sprawdzamy od razu ten tydzień, nie ten, który jeszcze
 // widać w trakcie przewijania; do końca sprawdzania strzałki i przewijanie są zablokowane.
@@ -6191,7 +6227,7 @@ function saveMyTrip(P, status, title){
   const id=`f:${fareKey(f)}:${o?.id||''}`, before=FAV.items.find(x=>x.type==='trip' && x.id===id), sx=hotelLegSave(hotelLegOf(P,f,chosenXfer(P,f),d));
   const item={type:'trip', view:'podroz', id, tid:before?.tid||newTid(), status, from:P.from, to:P.to, title:(title ?? before?.title ?? '').trim().slice(0,80),
     name:o?`${o.title} · ${airlineOf(f).name}`:airlineOf(f).name, detail:f.ret?`${flightDetail(f)} · powrót ${fmtDay(f.ret.day)}`:flightDetail(f),
-    flight:tripFlight(f), plan:{out:fareKey(f), ret:f.ret?fareKey(f.ret):'', access:o?.id||'', xfer:P.xferPick, ...(P.xferTo?{xferTo:P.xferTo}:{}), ...(P.xferTo==='place'&&P.xferPlace?{place:P.xferPlace}:{})}, trip:{...keepTripExtras(before||(S.editing?.tid?FAV.items.find(x=>x.type==='trip'&&x.tid===S.editing.tid):null)), ...tripSnapshot(P,f,o,d), ...stayForTrip('flight',P,{f,d},before), ...(sx?{stayXfer:sx}:{}), ...sightsForTrip(P,f,before||(S.editing?.tid?FAV.items.find(x=>x.type==='trip'&&x.tid===S.editing.tid):null))}};
+    flight:tripFlight(f), plan:{out:fareKey(f), ret:f.ret?fareKey(f.ret):'', access:o?.id||'', xfer:P.xferPick, ...(P.park?{park:P.park}:{}), ...(Number.isFinite(P.parkPln)?{parkPln:P.parkPln}:{}), ...(P.xferTo?{xferTo:P.xferTo}:{}), ...(P.xferTo==='place'&&P.xferPlace?{place:P.xferPlace}:{})}, trip:{...keepTripExtras(before||(S.editing?.tid?FAV.items.find(x=>x.type==='trip'&&x.tid===S.editing.tid):null)), ...tripSnapshot(P,f,o,d), ...stayForTrip('flight',P,{f,d},before), ...(sx?{stayXfer:sx}:{}), ...sightsForTrip(P,f,before||(S.editing?.tid?FAV.items.find(x=>x.type==='trip'&&x.tid===S.editing.tid):null))}};
   FAV.items=[...FAV.items.filter(x=>!(x.type==='trip' && x.id===id)), item].slice(-50);
   P.savedOk=null;
   saveFavorites().then(ok=>{ if(ok!==false && P.saved===item.tid){ P.savedOk=item.tid; runPlan(false); } }).catch(e=>console.warn('Nie zapisano podróży', e));
@@ -7452,7 +7488,7 @@ function twWorkspace(v){
   } else if(tab==='budget'){
     // Szacowany koszt (podział na grupy z kosztów podróży) i obok: kto płaci (Podział kosztów) oraz szczegóły pozycji.
     const n=costs?.people||people||1, fmt=x=>Number(x).toLocaleString(isEn()?'en-GB':'pl-PL');
-    const main=costs?.rows?.length?PVW.budgetHtml(costs, {people:n, fmt}, L2)
+    const main=costs?.rows?.length?PVW.budgetHtml(costs, {people:n, fmt, peopleEdit:!f.shared&&!(typeof locked!=='undefined'&&locked)?'data-tp-plan':''}, L2)
       :`<section class="tw-card"><h2 class="tw-ch sm">${esc(L2('Szacowany koszt','Estimated cost'))}</h2><p class="tw-muted">${esc(L2('Ta podróż nie ma jeszcze zapisanych kosztów. Uzupełnij je w planerze.','This trip has no saved costs yet. Add them in the planner.'))}</p>${locked||f.shared?'':`<button type="button" class="tw-btn" data-tp-plan><i class="fa-solid fa-pen-to-square" aria-hidden="true"></i> ${esc(L2('Edytuj w planerze','Edit in the planner'))}</button>`}</section>`;
     const side=[PVW.sideCardHtml({title:L2('Podział kosztów','Cost split'), value:esc(PVW.peopleText(n, L2)), sub:n>1&&costs?.total?esc(L2(`ok. ${fmt(Math.round(costs.total/n))} zł na osobę`,`about ${fmt(Math.round(costs.total/n))} zł per person`)):'', action:f.tid&&FAV.user&&!f.shared&&!locked?{label:L2('Zaproś','Invite'), attrs:'data-tp-share'}:null}),
       costs?.rows?.length?`<details class="tw-card tw-costdetails"><summary>${esc(L2('Szczegóły kosztów','Cost details'))}</summary>${costCard(costs, {head:false})}</details>`:''].join('');
@@ -10086,6 +10122,10 @@ document.getElementById('planResults').addEventListener('change', e=>{
   const v=Math.min(MAX_NIGHTS, Math.max(1, Math.round(+nn.value||1)));
   STAY.holder.stayNights={...(STAY.holder.stayNights||{}), [nn.dataset.stayNights]:v}; rerenderStay();
 });
+document.getElementById('planResults').addEventListener('change', e=>{
+  const pi=e.target.closest('[data-park-pln]'); if(!pi) return; const P=stageOf(pi); if(!P) return;
+  const v=pi.value.trim()===''?NaN:Math.max(0, Math.round(+pi.value)); P.parkPln=Number.isFinite(v)?v:undefined; P.saved=null; runPlan(false);
+});
 document.getElementById('planResults').addEventListener('submit', async e=>{
   const xpf=e.target.closest('[data-xfer-place-form]'); if(xpf){ e.preventDefault(); const P=stageOf(xpf), f=P&&flightChoice(P)?.out; if(f) setXferPlace(P, f, xpf.q.value); return; }
   const pxf=e.target.closest('[data-pxai-form]'); if(pxf){ e.preventDefault(); const P=stageOf(pxf), f=P&&flightChoice(P)?.out; if(f) planXaiAsk(P, f, pxf.wish.value); return; }
@@ -10501,6 +10541,9 @@ function openInPlanner(f){
   if(fl?.day){
     document.querySelector(`[data-round="${fl.back?1:0}"]`)?.click();
     plDate.value=fl.day; if(fl.back) plBack.value=fl.back; plTime.value='';
+    { const n=+f.trip?.people, sel=document.getElementById('plPeople'); if(sel && n>=1 && n<=9) sel.value=String(n); }
+    // Podróż z lotem: planer musi szukać lotów, nawet jeśli wcześniej odznaczono „Samolot”.
+    if(f.trip?.out?.airline || f.trip?.airport){ const cb=document.querySelector('.mode-check input[value="plane"]'); if(cb && !cb.checked){ cb.checked=true; cb.dispatchEvent(new Event('change', {bubbles:true})); } }
     S.restore=savedPlan(f);
   }
   const g=f.trip?.ground; S.restoreGround=g?{legs:g.legs||[g.out], back:g.back||null}:null; // wybrane połączenia wracają do planera
@@ -10959,6 +11002,11 @@ document.getElementById('plStops').addEventListener('click', e=>{ const b=e.targ
 // Liczba osób: koszty liczą się od nowa w tym samym planie (bez nowego wyszukiwania).
 const planPeople=()=>Math.min(9,Math.max(1,+document.getElementById('plPeople')?.value||1));
 { const saved=+store('rzbus.plan.people'); if(saved>=1&&saved<=9) document.getElementById('plPeople').value=String(saved); }
+document.getElementById('planResults').addEventListener('click', e=>{
+  const b=e.target.closest('[data-plan-people]'); if(!b) return;
+  const sel=document.getElementById('plPeople'), v=Math.min(9, Math.max(1, planPeople()+(+b.dataset.planPeople)));
+  if(sel && v!==planPeople()){ sel.value=String(v); sel.dispatchEvent(new Event('change')); if(S.plan) for(const P of S.plan.stages) P.saved=null; }
+});
 document.getElementById('plPeople').addEventListener('change', ()=>{
   store('rzbus.plan.people', planPeople());
   if(!S.plan) return;
@@ -11271,6 +11319,7 @@ document.getElementById('planResults').addEventListener('click', e=>{
     if((b=e.target.closest('[data-xa-open]'))){ const a=sightOf(P,b.dataset.xaOpen); if(a?.url) window.open(a.url,'_blank','noopener'); return; }
   }
   const xt=e.target.closest('[data-xfer-to]'); if(xt){ const P=stageOf(xt); if(!P) return; P.xferTo=xt.dataset.xferTo; P.xferPlaceErr=''; runPlan(false); if(P.xferTo==='place' && !P.xferPlace) setTimeout(()=>document.getElementById('xtPlace')?.focus(),0); return; }
+  const pkb=e.target.closest('[data-park]'); if(pkb){ const P=stageOf(pkb); if(!P) return; P.park=P.park===pkb.dataset.park?null:pkb.dataset.park; P.saved=null; runPlan(false); return; }
   const cp=e.target.closest('[data-cs-pick]'); if(cp){ const P=stageOf(cp); P.xferPick=P.xferPick===cp.dataset.csPick?null:cp.dataset.csPick; P.saved=null; runPlan(false); return; }
   const xpk=e.target.closest('[data-pxai-pick]'); if(xpk){ const P=stageOf(xpk), C=flightChoice(P), f=C?.out, d=f&&airportOptions(P,f), tg=f&&planXaiTarget(P,f,d), D=tg&&PXAI.get(planXaiKey(f,tg))?.data, o=D?.options?.[+xpk.dataset.pxaiPick];
     if(!o) return; const same=P.xferPick==='ai'&&P.xferAiOpt?.title===o.title; P.xferPick=same?null:'ai'; P.xferAiOpt=same?null:{...o, tickets:D.tickets||[], tips:D.tips||[], at:D.at||null}; P.saved=null; runPlan(false); return; }
