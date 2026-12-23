@@ -1405,13 +1405,13 @@ const OLD_HASH={'#rozklad':'#timetable', '#podroze':'#trips', '#autobusy':'#buse
 const pageHash=()=>OLD_HASH[location.hash]||location.hash;
 const FAVF={kind:'all'};
 // Moje podróże (/my-trips) i strona jednej zapisanej podróży (/trip?id=…).
-const TRIPV={id:'', city:false, map:false, sheet:'', back:''};
+const TRIPV={id:'', city:false, map:false, sheet:'', back:'', hash:'', hashNew:''}; // hash: zakładka podróży w adresie (#plan, #places…)
 // Moje podróże: nadchodzące (domyślnie), archiwum minionych (/my-trips#archive), kalendarz (/my-trips#calendar); galeria wszystkich zdjęć nad stroną (/my-trips#photos).
 const MYT={tab:'upcoming'};
 function pageFromLocation(){
   if(location.pathname==='/destinations') return {view:'podroz', sub:'kierunki', kind:'all'};
   if(location.pathname==='/my-trips'){ MYT.tab=pageHash()==='#archive'?'archive':pageHash()==='#calendar'?'calendar':pageHash()==='#photos'?'photos':'upcoming'; return {view:'podroz', sub:'moje', kind:'all'}; }
-  if(location.pathname==='/trip'){ TRIPV.id=new URLSearchParams(location.search).get('id')||''; return {view:'podroz', sub:'trip', kind:'all'}; }
+  if(location.pathname==='/trip'){ TRIPV.id=new URLSearchParams(location.search).get('id')||''; TRIPV.hash=location.hash; TRIPV.hashNew='open'; return {view:'podroz', sub:'trip', kind:'all'}; }
   if(location.pathname==='/favourites'){
     const kind=Object.keys(FAV_HASH).find(k=>'#'+FAV_HASH[k]===pageHash())||'all';
     return {view:['all','podroz','alerts'].includes(kind)?'podroz':kind, sub:'ulubione', kind};
@@ -1426,7 +1426,7 @@ function pageUrl(view, sub, kind){
   if(sub==='ulubione') return '/favourites'+(kind&&kind!=='all'?'#'+FAV_HASH[kind]:'');
   if(sub==='kierunki') return '/destinations';
   if(sub==='moje') return '/my-trips'+(MYT.tab==='archive'?'#archive':MYT.tab==='calendar'?'#calendar':MYT.tab==='photos'?'#photos':'');
-  if(sub==='trip') return '/trip?id='+encodeURIComponent(TRIPV.id);
+  if(sub==='trip') return '/trip?id='+encodeURIComponent(TRIPV.id)+(TRIPV.hash||'');
   return VIEWS[view].path+(sub==='rozklad'?'#timetable':sub==='linie'?'#lines':'');
 }
 const planKey=view=>'rzbus.plan.'+(view==='ztm'?'ztm':'podroz');
@@ -1697,7 +1697,12 @@ function setTimetableMode(on){ setSubpage(on?'rozklad':''); }
 function goPage(view, sub='', kind='all'){
   if(sub==='ulubione') FAVF.kind=kind;
   if(view!==S.agency) setView(view, true, sub, kind);
-  else { const before=location.pathname+location.search+location.hash; setSubpage(sub); const url=pageUrl(view, sub, FAVF.kind); if(before!==url) history.pushState(null,'',url); }
+  else {
+    // Najpierw nowy wpis w historii, potem strona: setSubpage podmienia adres bieżącego wpisu, więc w odwrotnej kolejności
+    // ginęła poprzednia strona i Wstecz zostawał na tej samej (np. podróż zamiast Moich podróży).
+    const url=pageUrl(view, sub, FAVF.kind); if(location.pathname+location.search+location.hash!==url) history.pushState(null,'',url);
+    setSubpage(sub);
+  }
   window.scrollTo({top:0, behavior:'instant'});
   if(sub==='rozklad') setTimeout(()=>document.getElementById(S.agency==='kolej'?'trSearch':'ttStop').focus(), 50);
 }
@@ -1707,7 +1712,7 @@ document.querySelectorAll('[data-proxy]').forEach(a=>a.addEventListener('click',
 // Wybór zostaje w przeglądarce; nazwy stron są wtedy podpowiedzią (title) i zostają dla czytników ekranu.
 (function sideNav(){
   const KEY='podavo.sideCollapsed', btn=document.getElementById('sideToggle'); if(!btn) return;
-  document.querySelectorAll('.bottom-nav a').forEach(a=>{ const t=a.querySelector('span')?.textContent.trim(); if(t) a.title=t; });
+  document.querySelectorAll('.bottom-nav a').forEach(a=>{ const t=[...a.querySelectorAll('span')].find(s=>getComputedStyle(s).display!=='none')?.textContent.trim(); if(t) a.title=t; });
   const apply=collapsed=>{
     document.body.classList.toggle('side-collapsed', collapsed);
     const label=collapsed?L2('Rozwiń menu','Expand menu'):L2('Zwiń menu','Collapse menu');
@@ -2017,7 +2022,13 @@ function openPage(page, push){
   if(page.view==='pks' && page.sub!=='ulubione' && !LOCAL_TRANSIT.has(TCITY.name)){ page={...page, view:txCity()?'ztm':'kolej'}; if(!push) history.replaceState(null,'',pageUrl(page.view, page.sub, page.kind)); }
   setView(page.view, push, page.sub, page.kind);
 }
-window.addEventListener('popstate', ()=>openPage(pageFromLocation(), false));
+window.addEventListener('popstate', ()=>{
+  const was=S.sub==='trip'?TRIPV.id:'', page=pageFromLocation();
+  if(page.sub==='trip'){ TRIPV.hashNew='back'; if(was && was===TRIPV.id){ TRIPV.sheet=''; renderTripPage(); return; } } // ta sama podróż: tylko zakładka
+  openPage(page, false);
+});
+// Moje zdjęcia z menu konta (app.account.js).
+window.PVPHOTOS=()=>{ MYT.tab='photos'; goPage('podroz','moje'); };
 function setFilter(f){ S.filter=f; document.querySelectorAll('.pill-btn[data-filter]').forEach(b=>{ b.classList.toggle('active', b.dataset.filter===f); b.classList.toggle('late', b.dataset.filter==='late'); }); renderMarkers(); renderLateList(); }
 document.querySelectorAll('[data-filter]').forEach(b=>b.addEventListener('click', ()=>setFilter(b.dataset.filter)));
 let qTimer; document.getElementById('lineSearch').addEventListener('input', e=>{ clearTimeout(qTimer); qTimer=setTimeout(()=>{ S.query=e.target.value.trim(); renderMarkers(); renderLateList(); renderLineNotice(); fitQuery(); }, 250); });
@@ -6184,6 +6195,14 @@ function tripTimeline(list, {booked=false, only='', highlightNext=false}={}){
   return (html?`<div class="trip-timeline">${html}</div>`:'')+(others.length?`<h4 class="fav-subtitle">Zapisane trasy</h4><div class="fav-grid">${others.map(x=>favCard(x.f)).join('')}</div>`:'');
 }
 // Liczniki w prawym górnym rogu przycisków „Moje podróże” i „Ulubione”.
+// Podróże wymagające działania: moje, niezakończone, z wyjazdem najdalej za `days` dni i niepełną gotowością (PVT.readiness).
+function tripsToFix(days=30){
+  if(!window.PVT || !window.PVD) return 0;
+  return FAV.items.filter(f=>{
+    if(f.type!=='trip' || f.status!=='booked' || f.archived) return false;
+    try{ const v=mtVM(f); return !!v.day && !!v.readiness && !v.readiness.done && PVD.daysBetween(ymdOf(0), v.day)<=days; }catch(e){ return false; }
+  }).length;
+}
 function navCounts(){
   const set=(id,n,label)=>{ const el=document.getElementById(id); if(!el) return; el.hidden=!n; el.textContent=n>99?'99+':String(n); el.setAttribute('aria-label',`${n} ${label}`); };
   // Tylko nadchodzące i trwające podróże; minione zostają na liście, ale nie w liczniku.
@@ -6191,7 +6210,9 @@ function navCounts(){
   set('myTripsCount', FAV.items.filter(f=>f.type==='trip' && f.status==='booked' && upcoming(f)).length, 'podróży');
   set('favCount', FAV.items.filter(f=>f.status!=='booked').length, 'ulubionych');
   renderPlanHome();
-  document.querySelectorAll('[data-count-of]').forEach(b=>{ const src=document.getElementById(b.dataset.countOf); b.hidden=!src||src.hidden; b.textContent=src?.textContent||''; });
+  document.querySelectorAll('[data-count-of]').forEach(b=>{ const src=document.getElementById(b.dataset.countOf); b.hidden=!src||src.hidden; b.textContent=src?.textContent||''; b.removeAttribute('aria-label'); });
+  // Telefon: licznik przy „Podróże” to podróże, w których czegoś brakuje, a wyjazd jest w ciągu 30 dni.
+  if(twPhone()) document.querySelectorAll('.bottom-nav [data-count-of="myTripsCount"]').forEach(b=>{ const n=tripsToFix(); b.hidden=!n; b.textContent=n>99?'99+':String(n); b.setAttribute('aria-label', L2(`do uzupełnienia: ${n}`,`${n} to complete`)); });
 }
 function renderFavorites(){
   navCounts();
@@ -6239,7 +6260,7 @@ function warmTripOffline(id){
   const cities=(T.airport||T.ground||T.multi)?baseCities(T,f):[];
   for(const c of cities.slice(0,6)) fetch('/api/ai/city-plan?'+new URLSearchParams({tid:f.tid, city:c.label})).catch(()=>{});
 }
-function openTrip(id, opts={}){ setTimeout(()=>(window.requestIdleCallback||setTimeout)(()=>warmTripOffline(id)),1500); TRIPV.id=id; TRIPV.city=false; TRIPV.cityAt=undefined; TRIPV.step='go'; TRIPV.map=false; TRIPV.sheet=''; TRIPV.back=''; PEOPLE.invite=!!opts.invite; PEOPLE.open=!!opts.invite; PEOPLE.adding=!!opts.invite; goPage('podroz','trip'); }
+function openTrip(id, opts={}){ setTimeout(()=>(window.requestIdleCallback||setTimeout)(()=>warmTripOffline(id)),1500); TRIPV.id=id; TRIPV.city=false; TRIPV.cityAt=undefined; TRIPV.step='go'; TRIPV.map=false; TRIPV.sheet=''; TRIPV.back=''; TRIPV.hashNew=''; { const f=findTrip(id); TRIPV.hash=f&&window.PVW?PVW.tabHash(twTabOf(f), twSubOf(f)):''; } PEOPLE.invite=!!opts.invite; PEOPLE.open=!!opts.invite; PEOPLE.adding=!!opts.invite; goPage('podroz','trip'); }
 // Jak podróż wyglądała w chwili zapisu: loty, dojazd na lotnisko, wybrany dojazd do centrum, cel i lotnisko docelowe.
 function tripSnapshot(P, f, o, d){
   const X=xferTargetOf(P), dc=X.kind==='centre'?d:airportOptions(P,f,'centre');
@@ -6379,9 +6400,11 @@ function mtOpen(f, act=''){
   openTrip(f.tid||tidOf(f));
   if(!act) return;
   setTimeout(()=>{
+    TRIPV.swap=true; // to okno albo zakładka otwiera się razem z podróżą: bez osobnego wpisu w historii
     const m=/data-tp-(step|sheet)="([a-z]+)"/.exec(act);
     if(m) openTripSheet(m[1]==='step'?`step:${m[2]}`:m[2]);
     else if(['today','attr','mine','plan'].includes(act)){ const c=f.trip?aiCity(f):null; XP.tab=act==='today'?'plan':act; TRIPV.city=false; if(act==='today'&&c) XP.days.set(`${TRIPV.id}|${localKey(c)}`, ymdOf(0)); openTripSheet('city'); }
+    TRIPV.swap=false;
   }, 80);
 }
 async function mtMenu(f, act){
@@ -6802,13 +6825,14 @@ function tripStepPanel(T, f, price){
   const box=(icon,title,body)=>`<section class="tp-sec tp-panel"><h4><i class="fa-solid fa-${icon}" aria-hidden="true"></i> ${title}</h4><div class="tp-sec-body">${body}</div></section>`;
   if(step==='go') return box('route','Dojazd na lotnisko', a?`<div class="tp-line"><div><b>${esc((a.title||'').replace(/ \+ samolot$/,''))}</b><small>${a.leave?`wyjście ${fmtTs(a.leave)} · `:''}${esc(T.home?.label||f.from)} → ${esc(T.out?.fromLabel||'')}</small></div>
       <span class="tp-icons">${home&&T.out?.fromPoint?iconMap('access','Trasa na mapie'):''}${iconLink(gDir(home,T.out?.fromPoint,mode),'diamond-turn-right','Wskazówki dojazdu (Google Maps)')}</span></div>${a.steps?.length?stepsHtml(a.steps):''}`:`<p class="lp-lead">${flowTag('noaccess')} ${L2('Dojazd z domu na lotnisko nie jest zapisany. Wybierz go w planerze - policzymy też godzinę wyjścia z domu.','The ride from home to the airport isn’t saved. Choose it in the planner - we’ll also work out when to leave home.')}</p>${f.shared?'':`<button type="button" class="btn-grad" data-tp-plan><i class="fa-solid fa-pen" aria-hidden="true"></i> ${L2('Zaplanuj w planerze','Plan it in the planner')}</button>`}`);
-  if(step==='out' && T.out) return box('plane-departure','Wylot', flightBox(T.out,'Wylot','out')+price);
+  const swap=twPhone()&&T.out&&!f.shared?`<div class="tp-where"><button type="button" class="btn-ghost" data-tp-sheet="flight"><i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i> ${L2('Zmień lot','Change flight')}</button></div>`:'';
+  if(step==='out' && T.out) return box('plane-departure','Wylot', flightBox(T.out,'Wylot','out')+price+swap);
   if(step==='arr' && T.out) return box('plane-arrival',`Przylot: ${esc(T.out.toLabel)}`, `<div class="tp-line"><div><b>${esc(T.out.arr)} · ${longDay(T.out.arrDay||T.out.day,{weekday:'short', day:'numeric', month:'long'})}</b><small>${esc(T.out.toLabel)}</small></div><span class="tp-icons">${T.out.toPoint?iconMap('out-to','Lotnisko na mapie'):''}${iconLink(gPlace(T.out.toPoint,T.out.toLabel+' airport'),'diamond-turn-right','Lotnisko w Google Maps')}</span></div>
       <div class="tp-where">${wxChip(T.out.toPoint||centre,T.out.arrDay||T.out.day)} <small>pogoda w dniu przylotu</small></div>`);
   if(step==='xfer') return box('map-location-dot',T.xfer?.toHotel?L2(`Z lotniska ${esc(T.airport?.code||'')} do noclegu`,`From ${esc(T.airport?.code||'the airport')} to your stay`):`Z lotniska ${esc(T.airport?.code||'')} do centrum`, (T.xfer?tripXferCard(T)+(T.xfer.self&&!f.shared?`<div class="tp-where"><button type="button" class="btn-ghost" data-lp-change="air"><i class="fa-solid fa-pen" aria-hidden="true"></i> ${L2('Zmień dojazd','Change the ride')}</button></div>`:''):airLegBody(T,f))+xferAiHtml(f,T));
   if(step==='stay') return box('route', L2('Dojazd do noclegu','Ride to your stay'), stayLegBody(T,f));
   if(step==='hotel') return box('hotel','Nocleg', hotelSection(f,T));
-  if(step==='ret' && T.ret) return box('plane-departure','Powrót', flightBox(T.ret,'Powrót','ret')+price);
+  if(step==='ret' && T.ret) return box('plane-departure','Powrót', flightBox(T.ret,'Powrót','ret')+price+swap);
   if(step==='home') return box('house','Powrót do domu', a?.backSteps?.length?`<div class="tp-line"><div><b>${esc(T.ret?.toLabel||'')} → ${esc(T.home?.label||'')}</b><small>${esc(L2('po lądowaniu','after landing'))} ${esc(T.ret?.arr||'')}${(()=>{ const RP=tripReturnPlan(T); return RP?.home?` · ${esc(L2(`w domu ok. ${RP.home.clock}`,`home about ${RP.home.clock}`))} <span class="tw-st st-estimated">${esc(L2('Szacunek','Estimate'))}</span>`:''; })()}</small></div><span class="tp-icons">${iconLink(gDir(T.ret?.toPoint,home,mode),'diamond-turn-right','Wskazówki powrotu (Google Maps)')}</span></div>${stepsHtml(a.backSteps)}`
     :`<div class="tp-line"><div><b>${esc(T.ret?.toLabel||'')} → ${esc(T.home?.label||'')}</b><small>tą samą drogą co na lotnisko</small></div><span class="tp-icons">${iconLink(gDir(T.ret?.toPoint,home,mode),'diamond-turn-right','Wskazówki powrotu (Google Maps)')}</span></div>`);
   return box('route','Dojazd na lotnisko','');
@@ -7113,6 +7137,7 @@ function renderTripPage(){
   const f=findTrip(TRIPV.id);
   TRIPV.drawn=TRIPV.lastHtml||''; TRIPV.lastHtml='';
   if(!f){ page.innerHTML=`<div class="empty-note">Nie znaleźliśmy tej podróży. Zobacz <a href="/my-trips" data-go-mytrips>Moje podróże</a> albo <a href="/favourites#trips" data-fav-goto>ulubione</a>.</div>`; stopVehicles(); return; }
+  twFromHash(f);
   const booked=f.status==='booked', T=f.trip||null, fl=savedFlight(f);
   setHeroTitle('Szczegóły podróży'); document.getElementById('heroLead').textContent=tripLead(f);
   const today=ymdOf(0), day=T?.out?.day||(T?.ground||T?.multi?groundDates(f)?.day:'')||fl?.day, back=T?.ret?.day||(T?.ground||T?.multi?groundDates(f)?.back:'')||fl?.back||'';
@@ -7304,11 +7329,15 @@ const TW_DAYS=new Map();
 try{ for(const [k,v] of Object.entries(JSON.parse(sessionStorage.getItem('pv-tw-tab')||'{}'))){ TW.tab.set(k, window.PVW?PVW.tabOf(v):v); const sub=window.PVW?.subOf?.(v); if(sub) TW.sub.set(k,sub); } }catch(e){}
 try{ for(const [k,v] of Object.entries(JSON.parse(sessionStorage.getItem('pv-tw-sub')||'{}'))) TW.sub.set(k,v); }catch(e){}
 // Po zmianie zakładki: strona wraca do początku zakładek (pod nagłówek), a nie zostaje w połowie poprzedniego widoku.
-function twScrollTop(){ const el=document.querySelector('#tripPage [data-tw-sticky]'); if(!el) return; const top=el.getBoundingClientRect().top+window.scrollY-(parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--tw-top'))||0); if(window.scrollY>top) window.scrollTo({top, behavior:'instant'}); }
+function twScrollTop(){
+  // Telefon: tuż pod nagłówek podróży (przyklejony pasek zna swoje miejsce dopiero, gdy nie jest przyklejony).
+  if(twPhone()){ const h=document.querySelector('#tripPage .tw-head'); if(h){ const y=h.getBoundingClientRect().bottom+window.scrollY; if(window.scrollY>y) window.scrollTo({top:y, behavior:'instant'}); } return; }
+  const el=document.querySelector('#tripPage [data-tw-sticky]'); if(!el) return; const top=el.getBoundingClientRect().top+window.scrollY-(parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--tw-top'))||0); if(window.scrollY>top) window.scrollTo({top, behavior:'instant'}); }
 // Okna podróży (Koszt, Mapa, O miejscu, Uczestnicy…) zaczynają się tuż pod paskiem podróży: przed otwarciem przewijamy
 // stronę tak, by pasek był przyklejony u góry, i odświeżamy jego wysokość (--tw-top + --tw-bar w CSS).
 function twPin(){
   if(S.sub!=='trip') return;
+  if(twPhone()) return; // okna zakrywają cały ekran, więc strona pod nimi zostaje na miejscu
   const el=document.querySelector('#tripPage [data-tw-sticky]'); if(!el) return;
   const top=parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--tw-top'))||0, y=el.getBoundingClientRect().top+window.scrollY-top;
   if(Math.abs(window.scrollY-y)>1) window.scrollTo({top:y, behavior:'instant'});
@@ -7329,7 +7358,16 @@ function twSticky(){
   tw.classList.toggle('tw-scrolled', head.getBoundingClientRect().bottom<top+8);
   const bar=tw.querySelector('[data-tw-sticky]'); if(bar) document.documentElement.style.setProperty('--tw-bar', Math.round(bar.getBoundingClientRect().height)+'px');
 }
-window.addEventListener('scroll', ()=>{ if(S.sub==='trip') twSticky(); }, {passive:true});
+window.addEventListener('scroll', ()=>{ if(S.sub==='trip' && !twPhone()) twSticky(); }, {passive:true});
+// Telefon (poniżej 600 px): bez liczenia przy każdej klatce przewijania - pasek zmienia się, gdy nagłówek podróży znika z ekranu.
+let twHeadObs=null;
+function twWatchHead(){
+  twHeadObs?.disconnect(); twHeadObs=null;
+  const head=twPhone()?document.querySelector('#tripPage .tw-head'):null; if(!head || !window.IntersectionObserver) return;
+  twHeadObs=new IntersectionObserver(()=>{ if(S.sub==='trip') twSticky(); }, {rootMargin:'-8px 0px 0px 0px'}); twHeadObs.observe(head);
+}
+function twPhone(){ try{ return matchMedia('(max-width:599.98px)').matches; }catch(e){ return false; } }
+try{ matchMedia('(max-width:599.98px)').addEventListener('change', ()=>{ navCounts(); if(S.sub==='trip') renderTripPage(); }); }catch(e){}
 window.addEventListener('resize', ()=>{ if(S.sub==='trip') twSticky(); });
 if(window.visualViewport){ const vvSticky=()=>{ if(S.sub==='trip') twSticky(); }; window.visualViewport.addEventListener('scroll', vvSticky, {passive:true}); window.visualViewport.addEventListener('resize', vvSticky); }
 // Zakładki z klawiatury: strzałki, Home i End (wzorzec ARIA tablist).
@@ -7341,7 +7379,31 @@ document.addEventListener('keydown', e=>{
 function twTabOf(f){ return window.PVW?PVW.tabOf(TW.tab.get(tidOf(f))):'overview'; }
 // Dawne zakładki (Podróż, Zwiedzanie, Więcej - także zapisane w sesji i w odnośnikach) trafiają do nowych miejsc:
 // Plan/Dni, Plan/Miejsca i Przegląd. sub: widok w zakładce Plan („days” | „places”).
-function twSetTab(f, tab, sub){ const id=tidOf(f), s2=sub||PVW.subOf?.(tab)||''; TW.tab.set(id, PVW.tabOf(tab)); if(s2) TW.sub.set(id, s2); TW.menu=false; try{ sessionStorage.setItem('pv-tw-tab', JSON.stringify(Object.fromEntries(TW.tab))); sessionStorage.setItem('pv-tw-sub', JSON.stringify(Object.fromEntries(TW.sub))); }catch(e){} }
+function twSetTab(f, tab, sub){ const id=tidOf(f), s2=sub||PVW.subOf?.(tab)||''; TW.tab.set(id, PVW.tabOf(tab)); if(s2) TW.sub.set(id, s2); TW.menu=false; try{ sessionStorage.setItem('pv-tw-tab', JSON.stringify(Object.fromEntries(TW.tab))); sessionStorage.setItem('pv-tw-sub', JSON.stringify(Object.fromEntries(TW.sub))); }catch(e){} twToHash(f); }
+/* Zakładka w adresie (/trip?id=…#plan): nowa zakładka to nowy wpis w historii, więc Wstecz wraca do poprzedniej, a dopiero
+   potem wychodzi z podróży. Wpis otwartego okna (pvSheet) zamieniamy, bo okno właśnie się zamyka. */
+function twToHash(f){
+  if(S.sub!=='trip' || TRIPV.id!==tidOf(f) || TRIPV.hashNew) return;
+  const h=PVW.tabHash(twTabOf(f), twSubOf(f)); if(h===TRIPV.hash) return;
+  TRIPV.hash=h; history[TRIPV.swap||history.state?.pvSheet?'replaceState':'pushState'](null,'',pageUrl('podroz','trip'));
+}
+// Zakładka z adresu: po wejściu z odnośnika, odświeżeniu i Wstecz. Adres bez # przy wejściu - ostatnia zakładka tej podróży.
+function twFromHash(f){
+  const how=TRIPV.hashNew; if(!how || !window.PVW) return;
+  const to=PVW.hashTab(TRIPV.hash);
+  if(to || how==='back') twSetTab(f, ...(to||['overview','']));
+  TRIPV.hashNew=''; TRIPV.hash=PVW.tabHash(twTabOf(f), twSubOf(f));
+  const url=pageUrl('podroz','trip'); if(location.pathname+location.search+location.hash!==url) history.replaceState(history.state,'',url);
+}
+// Dni rozwinięte i zwinięte na telefonie: wybór zostaje na urządzeniu, osobno dla każdej podróży (30 ostatnich).
+const TW_FOLD='podavo.trip.days';
+function twFoldSave(id, day, open){ const all=store(TW_FOLD)||{}, mine={...(all[id]||{}), [day]:open?1:0}; delete all[id]; store(TW_FOLD, Object.fromEntries([...Object.entries(all).slice(-29), [id,mine]])); }
+document.addEventListener('click', e=>{
+  const b=e.target.closest?.('[data-tw-dayfold]'); if(!b) return;
+  const open=b.getAttribute('aria-expanded')!=='true', body=document.getElementById(b.getAttribute('aria-controls'));
+  b.setAttribute('aria-expanded', String(open)); if(body) body.hidden=!open;
+  twFoldSave(TRIPV.id, b.dataset.twDayfold, open);
+});
 function twSubOf(f){ return TW.sub.get(tidOf(f))==='places'?'places':'days'; }
 // Plan zwiedzania jest widoczny: w zakładce „Zwiedzanie” albo (bez przestrzeni podróży) w oknie.
 function xpShown(){ if(TRIPV.sheet==='city'||TRIPV.sheet==='transit') return true; const f=S.sub==='trip'?findTrip(TRIPV.id):null; return !!(f && window.PVW && twTabOf(f)==='plan' && twSubOf(f)==='places'); }
@@ -7421,7 +7483,7 @@ function twJourneyItems(f, T, ex){
 }
 function twWorkspace(v){
   const {f, T, st, locked, booked, about, dest, title, day, back, nights, people, countdown, cityBox, facts, ex, out, ret, mode, costs, h, stays, alertOk, alertSet, R, coast}=v;
-  const tid=tidOf(f), lang=isEn()?'en':'pl';
+  const tid=tidOf(f), lang=isEn()?'en':'pl', phone=twPhone();
   // Wspomnienia są zakładką od pierwszego dnia podróży; wcześniej otwiera się je z menu ⋮ (wtedy też są zakładką).
   const started=locked || ['DEPARTURE_DAY','IN_PROGRESS','RETURN_DAY','COMPLETED'].includes(st), memOk=!!(f.tid && !f.shared);
   let tab=twTabOf(f); if(tab==='memories' && !memOk) tab='overview';
@@ -7434,7 +7496,7 @@ function twWorkspace(v){
   const menu=f.shared?null:[
     ...(locked?[]:[{icon:'pen-to-square', label:L2('Edytuj w planerze','Edit in the planner'), attrs:'data-tp-plan'}, {icon:'pen', label:L2('Zmień nazwę','Rename'), attrs:'data-dash-rename'}]),
     ...(canShare?[{icon:'share-nodes', label:L2('Udostępnij','Share'), attrs:'data-tp-share'}]:[]),
-    ...(memOk&&!started?[{icon:'images', label:L2('Zdjęcia i wspomnienia','Photos and memories'), attrs:'data-dash-tab="memories"'}]:[]),
+    ...(memOk&&(phone||!started)?[{icon:'images', label:L2('Zdjęcia i wspomnienia','Photos and memories'), attrs:'data-dash-tab="memories"'}]:[]),
     ...(locked?[]:[{icon:'flag', label:L2('Zmień etap podróży','Change the trip stage'), attrs:'data-dash-state'}]),
     ...(booked||locked?[]:[{icon:'suitcase-rolling', label:L2('Zapisz jako moją podróż','Save as my trip'), attrs:'data-tp-book'}]),
     {icon:'trash-can', label:L2('Usuń podróż','Delete the trip'), attrs:'data-tp-remove', danger:true}];
@@ -7443,15 +7505,16 @@ function twWorkspace(v){
   const wx=!locked&&st!=='COMPLETED'&&wxAt&&wxDay?wxChip(wxAt, wxDay):'';
   // Pigułka w nagłówku: przed wyjazdem odliczanie („za 23 dni”), w podróży dzień („dzień 2 z 3”), poza tym etap.
   const pill=locked?stLabel:['PLANNING','PRE_DEPARTURE'].includes(st)&&countdown?countdown:st==='IN_PROGRESS'&&countdown?countdown:[stLabel, countdown].filter(Boolean).join(' · ');
-  const head=PVW.headerHtml({title, dest:title.toLowerCase().includes(String(dest).toLowerCase())?'':dest, country:about?.country||'', dates:PVW.dateRange(day, back, lang), nights, people, stateLabel:stLabel, countdown:countdownTx, pill, art, back:backL,
+  const head=PVW.headerHtml({phone, shortDates:phone?PVW.dateShort(day, back, lang):'', title, dest:title.toLowerCase().includes(String(dest).toLowerCase())?'':dest, country:about?.country||'', dates:PVW.dateRange(day, back, lang), nights, people, stateLabel:stLabel, countdown:countdownTx, pill, art, back:backL,
     share:canShare?{attrs:`data-tp-share aria-expanded="${PEOPLE.open}"`, label:f.shared?L2('Uczestnicy','Participants'):L2('Udostępnij podróż','Share the trip'), short:f.shared?L2('Uczestnicy','Participants'):L2('Udostępnij','Share')}:null,
     menu, menuOpen:TW.menu, stateMenu:DASH.menu&&!locked?PVD.stateMenuHtml(st, v.life.auto, L2):'', renaming:DASH.renaming&&!locked, locked, manual:v.life.manual, extra:wx, source:about?.image&&!window.PVCA?.has(dest)?{url:about.url}:null}, L2)
     +(f.shared?`<p class="tp-status shared dash-shared"><i class="fa-solid fa-user-group" aria-hidden="true"></i> ${L2('Udostępnił(a)','Shared by')}: ${esc(f.shared.ownerName)}</p>`:'');
   const pre=['PLANNING','PRE_DEPARTURE'].includes(st) && !locked;
   const tasks=tab==='overview'?PVD.nextActions(facts, L2).filter(a=>a.id!=='plan' && !(st==='IN_PROGRESS'&&a.id==='explore')):[];
   // Główna akcja tylko w trakcie i po podróży; przed wyjazdem jedyny wypełniony przycisk ma pierwszy brak w „Co zostało”.
-  const prim=tab==='overview'&&!pre?PVW.primaryAction({state:locked?'COMPLETED':st, tasks, explore:{...ex, running:!!ex.running}, shared:!!f.shared, locked}, L2):null;
-  const sticky=PVW.stickyHtml({title, sub:[PVW.dateRange(day, back, lang), stLabel].filter(Boolean).join(' · '), back:backL, tab, primary:prim, memories:memOk&&started}, L2);
+  const prim=tab==='overview'&&!pre?PVW.primaryAction({state:locked?'COMPLETED':st, tasks, explore:{...ex, running:!!ex.running, today:phone&&!ex.running&&!twCanStart(T, ymdOf(0), back)?0:ex.today}, shared:!!f.shared, locked}, L2):null;
+  const planSw=tab==='plan'&&(cityBox||locked)?(()=>{ const c0=dashCity(f,T), pl=c0&&window.PVP&&!f.shared?expPlan(f, localKey(c0)):null; return PVW.planSwitchHtml(sub, pl?pl.places.length:0, L2); })():'';
+  const sticky=PVW.stickyHtml({phone, row:phone&&tab==='plan'?PVW.planRowHtml(planSw, L2):'', title, sub:phone?PVW.dateShort(day, back, lang):[PVW.dateRange(day, back, lang), stLabel].filter(Boolean).join(' · '), back:backL, tab, primary:prim, memories:memOk&&started}, L2);
   const cost=costs?.rows?.length?`${costs.missing?L2('od ','from '):L2('ok. ','about ')}${Number(costs.total).toLocaleString(isEn()?'en-GB':'pl-PL')} zł`:'';
   const items=tab==='overview'||tab==='plan'?twJourneyItems(f, T, ex):[];
   let body='';
@@ -7491,8 +7554,8 @@ function twWorkspace(v){
     // Telefon (jedna kolumna): Co zostało, Przebieg, Nocleg, Budżet, Uczestnicy, Alert, Plan zwiedzania.
     body=`<div class="tw-ov2"><div class="tw-col tw-col-main"><div class="tw-o1">${left}</div><div class="tw-o2">${route}</div></div><div class="tw-col tw-col-side"><div class="tw-o3">${side}</div></div></div>`;
   } else if(tab==='plan'){
-    const c2=dashCity(f,T), plan=c2&&window.PVP&&!f.shared?expPlan(f, localKey(c2)):null, places=plan?plan.places.length:0;
-    const sw=cityBox||locked?PVW.planSwitchHtml(sub, places, L2):'';
+    const c2=dashCity(f,T), plan=c2&&window.PVP&&!f.shared?expPlan(f, localKey(c2)):null;
+    const sw=phone?'':planSw; // na telefonie przełącznik jest w przyklejonym pasku
     if(sub==='places' && (cityBox||locked)){
       if(locked){
         // Archiwum: plan zwiedzania tylko do obejrzenia - odwiedzone miejsca i reszta planu.
@@ -7502,7 +7565,8 @@ function twWorkspace(v){
       } else body=`${sw}<section class="tw-card tw-sightsws"><div class="tw-cardhead"><h2 class="tw-ch sm">${esc(L2('Miejsca do zobaczenia','Places to see'))}</h2></div>${cityBox}</section>`;
     } else {
       // Dni: oś podróży ze zwiedzaniem; pusty dzień to jedna krótka linia „Czas wolny + Dodaj miejsce”.
-      if(!locked && !f.shared && st!=='COMPLETED') for(const x of items){
+      // Na telefonie bez przycisków „Zmień…”: dotknięcie wiersza otwiera to samo okno, a „Zmień lot” jest w oknie lotu.
+      if(!phone) if(!locked && !f.shared && st!=='COMPLETED') for(const x of items){
         const a=x.attrs||'', q=(icon,label,attrs)=>{ x.quick={icon, label, attrs}; };
         if(/data-tp-step="(out|ret)"/.test(a) && T.out && /^plane-departure$/.test(x.icon)) q('arrows-rotate', L2('Zmień lot','Change flight'), 'data-tp-sheet="flight" aria-haspopup="dialog"');
         else if(/data-tp-sheet="hotel"/.test(a) && x.icon==='hotel') q('arrows-rotate', L2('Zmień nocleg','Change stay'), `data-tp-sheet="hotel" data-tp-hotel-change="${x.stayKey||'dest'}" aria-haspopup="dialog"`);
@@ -7520,19 +7584,21 @@ function twWorkspace(v){
       const placeRows=day=>(splan?PVP.dayPlaces(splan, day):[]).map(p=>({time:p.time||'', icon:p.visited?'circle-check':p.skipped?'forward':'location-dot', title:p.name,
         sub:[p.min?L2(`ok. ${fmtDuration(p.min)} na miejscu`,`about ${fmtDuration(p.min)} there`):'', p.visited?L2('odwiedzone','visited'):''].filter(Boolean).join(' · '),
         attrs:`data-tw-day="${esc(day)}"`, ...(cam?{quick:{icon:'camera', label:L2('Zdjęcie','Photo'), attrs:`data-xp-photo="${esc(p.id)}" data-xp-photo-name="${esc(p.name)}" aria-label="${esc(L2(`Zrób zdjęcie: ${p.name}`,`Take a photo: ${p.name}`))}"`}}:{})}));
-      const days=groups.map(g=>{ const i=tripDays.findIndex(x=>x.value===g.day), places=i>=0?placeRows(g.day):[];
-        const rows=g.items.filter(x=>!(/data-tw-day=/.test(x.attrs||'') && x.soft)).flatMap(x=>places.length&&x.icon==='person-hiking'&&/data-tw-day=/.test(x.attrs||'')?places:[twStepRow(x, T, {})]);
+      const opened=phone?PVW.openDays(groups.map(g=>g.day), ymdOf(0), (store(TW_FOLD)||{})[tid]):[];
+      const days=groups.map((g,gi)=>{ const i=tripDays.findIndex(x=>x.value===g.day), places=i>=0?placeRows(g.day):[];
+        const rows=g.items.filter(x=>!(/data-tw-day=/.test(x.attrs||'') && x.soft)).flatMap(x=>places.length&&x.icon==='person-hiking'&&/data-tw-day=/.test(x.attrs||'')?places:[twStepRow(x, T, {phone})]);
         const r=splan?.days?.[g.day]?.run, going=!!(r?.started&&!r.done);
-        return {label:g.label, right:i>=0?L2(`dzień ${i+1} z ${total}`,`day ${i+1} of ${total}`):validDay(g.day)&&T.ret&&g.day>T.ret.day?L2('powrót','return'):'', rows, add:canAdd&&i>=0?`data-tw-day="${esc(g.day)}"`:null,
-          ...(places.length&&canAdd?{run:`data-tw-run="${esc(g.day)}"`, runLabel:going?L2('Kontynuuj zwiedzanie','Continue sightseeing'):r?.done?L2('Zwiedzanie jeszcze raz','Sightseeing again'):L2('Rozpocznij zwiedzanie','Start sightseeing')}:{})}; });
-      const list=items.length?`<div class="tw-daycol"><p class="tw-muted tw-note">${L2('Godziny lotów są według rozkładu przewoźnika, a dojazdy to szacunek - nie potwierdzone rezerwacje.','Flight times follow the airline timetable; rides are estimates, not confirmed bookings.')}</p>${PVW.dayPlanHtml(days, L2)}</div>`
+        return {day:g.day, open:opened[gi], label:g.label, right:i>=0?L2(`dzień ${i+1} z ${total}`,`day ${i+1} of ${total}`):validDay(g.day)&&T.ret&&g.day>T.ret.day?L2('powrót','return'):'', rows, add:canAdd&&i>=0?`data-tw-day="${esc(g.day)}"`:null,
+          ...(places.length&&canAdd&&(!phone||going||twCanStart(T, g.day, back))?{run:`data-tw-run="${esc(g.day)}"`, runLabel:going?L2('Kontynuuj zwiedzanie','Continue sightseeing'):r?.done?L2('Zwiedzanie jeszcze raz','Sightseeing again'):L2('Rozpocznij zwiedzanie','Start sightseeing')}:{})}; });
+      const note=`<p class="tw-muted tw-note">${L2('Godziny lotów są według rozkładu przewoźnika, a dojazdy to szacunek - nie potwierdzone rezerwacje.','Flight times follow the airline timetable; rides are estimates, not confirmed bookings.')}</p>`;
+      const list=items.length?`<div class="tw-daycol">${phone?'':note}${PVW.dayPlanHtml(days, L2, {phone})}${phone?note:''}</div>`
         :`<section class="tw-card"><p class="tw-muted">${L2('Ta podróż nie ma jeszcze zapisanego przebiegu.','This trip has no saved journey yet.')}</p></section>`;
       // Mapa obok (od 1024 px, przyklejona): trasa, nocleg i zapisane miejsca; pod nią w tej samej karcie Transport
       // i okolica oraz Informacje o miejscu. Telefon: mapa z przycisku „Mapa”.
       const link=(attrs, icon, title, sub)=>`<button type="button" class="tw-maplink" ${attrs} aria-haspopup="dialog"><i class="fa-solid fa-${icon}" aria-hidden="true"></i><span class="tw-step-tx"><b>${esc(title)}</b>${sub?`<small>${esc(sub)}</small>`:''}</span><i class="fa-solid fa-chevron-right tw-chev" aria-hidden="true"></i></button>`;
       const links=`${cityBox&&!locked?link('data-tp-sheet="transit"','bus',L2('Transport i okolica','Transport and nearby'),L2('Dojazdy w mieście','Getting around the city')):''}${c2?.centre?link('data-tp-about','location-dot',L2('Informacje o miejscu','About the place'),[tripDestName(c2.label), about?.country].filter(Boolean).join(', ')):''}`;
       const aside=twWide()?`<aside class="tw-card tw-planaside" aria-label="${esc(L2('Mapa podróży','Trip map'))}"><section class="tp-map-box tw-planmap"><div class="tp-map-slot"></div></section>${links}</aside>`
-        :`<div class="tw-planbar"><button type="button" class="tw-btn" data-tp-sheet="map" aria-haspopup="dialog"><i class="fa-solid fa-map" aria-hidden="true"></i> ${esc(L2('Mapa','Map'))}</button></div><div class="tw-card tw-planlinks">${links}</div>`;
+        :`${phone?'':`<div class="tw-planbar"><button type="button" class="tw-btn" data-tp-sheet="map" aria-haspopup="dialog"><i class="fa-solid fa-map" aria-hidden="true"></i> ${esc(L2('Mapa','Map'))}</button></div>`}<div class="tw-card tw-planlinks">${links}</div>`;
       body=`${sw}<div class="tw-plansplit">${list}${aside}</div>`;
     }
   } else if(tab==='budget'){
@@ -7554,7 +7620,9 @@ function twWorkspace(v){
       <div class="tw-col tw-col-side"><div class="tw-o3"><section class="tw-card"><div class="tw-cardhead"><h2 class="tw-ch sm">${esc(L2('Odwiedzone miejsca','Visited places'))}</h2>${all.length?`<span class="tw-chs">${esc(L2(`${seen.length} z ${all.length}`,`${seen.length} of ${all.length}`))}</span>`:''}</div>${all.length?`<ul class="tw-checks">${all.map(visit).join('')}</ul><p class="tw-note">${esc(L2('Miejsca odhaczasz w trybie zwiedzania.','You tick places off in sightseeing mode.'))}</p>`:`<p class="tw-muted">${esc(L2('Miejsca z planu zwiedzania pojawią się tutaj.','Places from the sightseeing plan appear here.'))}</p>`}</section>
       <section class="tw-card"><span class="tw-bookic"><i class="fa-solid fa-book-open" aria-hidden="true"></i></span><h2 class="tw-ch sm">${esc(L2('Fotoksiążka','Photo book'))}</h2><p class="tw-muted">${esc(L2('Wybierz zdjęcia i ułóż album z podróży.','Choose photos and lay out an album of the trip.'))}</p><button type="button" class="tw-btn" data-tw-photobook>${esc(L2('Wybierz zdjęcia','Choose photos'))}</button></section></div></div></div>`;
   }
-  return `<div class="tw is-${tab}${tab==='plan'?` sub-${sub}`:''} dash-${st.toLowerCase()}" data-tw>${head}${sticky}<div class="tw-panel" id="tw-panel" role="tabpanel" aria-labelledby="tw-tab-${tab}">${body}</div></div>`;
+  // Telefon: skrócona nazwa zakładki dostaje pełny tytuł sekcji, a Wspomnienia (z menu ⋮) - swój nagłówek.
+  const phoneH=phone&&(tab==='docs'||tab==='memories')?`<h2 class="tw-ph">${esc(tab==='docs'?L2('Dokumenty i pakowanie','Documents and packing'):L2('Wspomnienia','Memories'))}</h2>`:'';
+  return `<div class="tw is-${tab}${tab==='plan'?` sub-${sub}`:''} dash-${st.toLowerCase()}" data-tw>${head}${sticky}<div class="tw-panel" id="tw-panel" role="tabpanel" ${phone&&tab==='memories'?`aria-label="${esc(L2('Wspomnienia','Memories'))}"`:`aria-labelledby="tw-tab-${tab}"`}>${phoneH}${body}</div></div>`;
 }
 /* Budżet: przyciski przy grupach kosztów. Loty - bilety u przewoźnika (jeden link na obie strony, gdy wraca się tą samą
    linią i trasą; inaczej osobno) i zmiana lotu; Nocleg - zmiana hotelu i rezerwacja. Bez kosztu noclegu - przycisk pod listą. */
@@ -7575,7 +7643,13 @@ function budgetActions(f, T, {edit=true, people=1}={}){
 }
 // Wiersz przebiegu dla PVW.stepRowHtml: tytuł i jedna linia pod nim jak we wzorze (lot: przewoźnik; wyjazd na lotnisko:
 // „Najpóźniej o tej godzinie”; lądowanie innego dnia: data), etykieta tylko dla szacunku, braku i w Planie dla rozkładu.
-function twStepRow(x, T, {overview=false}={}){
+// Przyjazd na miejsce (lot albo przejazd) i teraz - do „Rozpocznij zwiedzanie” na telefonie (PVW.canStartDay).
+function twCanStart(T, day, back){
+  const V=!T?.out&&(T?.ground||T?.multi)?groundView(T):null, d=new Date();
+  const arr=T?.out?{day:landDayOf(T.out), time:T.out.arr||''}:V?{day:V.arr?.arrDay||V.arr?.day||'', time:V.arr?.arrive||''}:null;
+  return PVW.canStartDay(day, {arr, back, now:{day:ymdOf(0), time:`${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`}});
+}
+function twStepRow(x, T, {overview=false, phone=false}={}){
   const carrier=String(x.place||'').split(' · ')[0];
   let sub=x.place||'', title=x.title;
   if(/^plane-(departure)$/.test(x.icon) && /data-tp-step="(out|ret)"/.test(x.attrs||'')) sub=carrier;
@@ -7584,7 +7658,8 @@ function twStepRow(x, T, {overview=false}={}){
   else if(x.icon==='house' && /data-tp-step="home"/.test(x.attrs||'') && x.time){ const d=x.day&&x.day!==T.ret?.day?longDay(x.day,{weekday:'long', day:'numeric', month:'long'}):''; sub=[d, String(T.access?.title||'').replace(/ \+ samolot$/,'').toLowerCase()].filter(Boolean).join(' · '); }
   else if(x.icon==='plane-arrival' && /data-tp-step="home"/.test(x.attrs||'')){ title=L2('Lądowanie','Landing'); const d=landDayOf(T.ret); sub=[String(T.ret?.toLabel||'').replace(/\s*\([A-Z]{3}\)$/,''), d&&d!==T.ret?.day?longDay(d,{weekday:'long', day:'numeric', month:'long'}):''].filter(Boolean).join(' · '); }
   const showSt=x.status==='estimated'||x.status==='missing'||x.status==='done'||(!overview&&x.status==='scheduled');
-  return {time:x.time, icon:x.icon, title, sub, status:x.status, statusText:showSt?x.statusText:'', attrs:x.attrs, calc:x.status==='estimated', quick:x.quick||null};
+  const stText=phone&&x.status==='scheduled'?L2('Wg rozkładu','Scheduled'):x.statusText;
+  return {time:x.time, icon:x.icon, title, sub, status:x.status, statusText:showSt?stText:'', attrs:x.attrs, calc:x.status==='estimated', quick:x.quick||null};
 }
 // Szeroki ekran (od 1024 px): mapa w zakładce Plan stoi obok osi dni; węższy - mapa z przycisku.
 try{ matchMedia('(min-width:1024px)').addEventListener('change', ()=>{ if(S.sub==='trip' && document.querySelector('#tripPage .tw.is-plan')) renderTripPage(); }); }catch(e){}
@@ -7674,7 +7749,7 @@ function paintTripPage(page, f, T, head, flow, stepPanel, costs, cityBox, day, b
     const cnt=page.querySelector('[data-tp-photo-count]');
     if(cnt && window.TripPhotos.count) window.TripPhotos.count(f.tid).then(n=>{ if(n && cnt.isConnected) cnt.textContent=`${n} ${n===1?'zdjęcie':n%10>=2&&n%10<=4&&(n%100<12||n%100>14)?'zdjęcia':'zdjęć'}`; }).catch(()=>{});
   }
-  twSticky();
+  twSticky(); twWatchHead();
   // Zakładki przewijane w poziomie (telefon): aktywna zawsze widoczna.
   const tabs=page.querySelector('.tw-tabs'), onTab=tabs?.querySelector('button.on');
   if(tabs && onTab && tabs.scrollWidth>tabs.clientWidth) tabs.scrollLeft=Math.max(0, onTab.offsetLeft-tabs.offsetLeft-(tabs.clientWidth-onTab.offsetWidth)/2);
@@ -8454,7 +8529,7 @@ function exploreBox(f, c, more){
     const st=PVP.settingsFor(plan, day), tl=expTimeline(f,c,plan,day,P,T,back), running=stats.runStarted && edit && !plan.days?.[day]?.run?.paused && plan.places.some(x=>x.day===day);
     timeline=EDIT.open&&EDIT.day===day&&edit?edEditorHtml(f,c,plan,day):PVP.timelineHtml(tl.entries, {sel:XP.sel??-1, t:L2, edit, gdir:tl.gdir, run:running, photos:xpPhotosOn(f)});
     const di=days.findIndex(d=>d.value===day), runTitle=st.title||(di>=0?L2(`Dzień ${di+1} · ${days[di].label}`,`Day ${di+1} · ${days[di].label}`):'');
-    head=save+(running?PVP.activeHtml(plan, day, tl.entries, {t:L2, title:runTitle, gdir:tl.gdir, ai:!!AIP.ask, aiBusy:!!EXP.aiBusy, proposal:EXP.proposal, photos:xpPhotosOn(f), live:day===ymdOf(0), full:!!XP.runFull}):PVP.dayPanelHtml(plan, day, stats, {days, edit, t:L2, proposal:EXP.proposal, ai:!!(AIP.agent||AIP.ask), aiBusy:!!(EXP.aiBusy||AGENT.busy), next:days[days.findIndex(d=>d.value===day)+1]?.value||''}))
+    head=save+(running?PVP.activeHtml(plan, day, tl.entries, {t:L2, title:runTitle, gdir:tl.gdir, ai:!!AIP.ask, aiBusy:!!EXP.aiBusy, proposal:EXP.proposal, photos:xpPhotosOn(f), live:day===ymdOf(0), full:!!XP.runFull}):PVP.dayPanelHtml(plan, day, stats, {canStart:!twPhone()||twCanStart(f.trip, day, back), days, edit, t:L2, proposal:EXP.proposal, ai:!!(AIP.agent||AIP.ask), aiBusy:!!(EXP.aiBusy||AGENT.busy), next:days[days.findIndex(d=>d.value===day)+1]?.value||''}))
       +(EXP.settings?`<div class="xp-modal xp-set-modal" role="dialog" aria-modal="true" aria-label="${esc(L2('Ustawienia dnia','Day settings'))}"><div class="xp-modal-box"><div class="xp-set-head"><h4>${esc(L2('Ustawienia dnia','Day settings'))}</h4><button type="button" class="xp-set-x" data-xp-settings-close aria-label="${esc(L2('Zamknij bez zapisywania','Close without saving'))}"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>${PVP.settingsHtml(st, {scope:'day', t:L2, hotel:f.trip.hotel?.name||'', count:edit?stats.count:0})}</div></div>`:'');
     // „Dokąd dalej?”: z ostatniego miejsca dnia (albo ze startu), tylko miejsca jeszcze bez dnia.
     if(running){ const rest=PVP.dayPlaces(plan, day).filter(p=>!p.visited&&!p.skipped), here=rest[0]||null, st0=P.ctx.first||P.ctx.home||P.ctx.centre; XP.addCtx={from:here?.lat!=null?here:st0, fromLabel:here?.name||st0?.label||'', mode:st.mode, day}; }
