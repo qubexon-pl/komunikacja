@@ -220,8 +220,21 @@ function alertPrice(flights, alert) {
   return back ? { price: Math.round((out.pricePln + back.pricePln) * 100) / 100, out, back } : null;
 }
 
+// Why a followed flight has no price: each leg on its own. A leg with a price shows it; one without says so and, when
+// the airline sells another flight that day, names it (the departure may have been moved since the alert was set).
+function legPrices(flights, alert) {
+  const legs = [{ leg: "out", from: alert.from, to: alert.to, day: alert.day, time: alert.outTime || "" }];
+  if (alert.back) legs.push({ leg: "back", from: alert.to, to: alert.from, day: alert.back, time: alert.backTime || "" });
+  return legs.map(({ leg, from, to, day, time }) => {
+    const ask = { from, to, day, airline: alert.airline };
+    const own = flights.cheapest({ ...ask, ...(time ? { time } : {}) });
+    const any = !own && time ? flights.cheapest(ask) : null, clock = String(any?.departure || "").slice(11, 16);
+    return { leg, day, time, price: own?.pricePln ?? null, other: any && any.priceType !== "list" && clock && clock !== time ? { time: clock, price: any.pricePln } : null };
+  });
+}
+
 // What the app shows with an alert: today's price of its flights, when it was read and which airline sells it.
-function withPrice(alert, found) {
+function withPrice(alert, found, flights) {
   const read = [found?.out?.collectedAt, found?.back?.collectedAt].filter(Boolean).map((at) => new Date(at).getTime()).filter(Number.isFinite);
   return {
     ...alert,
@@ -230,6 +243,7 @@ function withPrice(alert, found) {
     priceAirline: found ? alert.airline || found.out.airline || "" : "",
     priceCheckedAt: read.length ? new Date(Math.min(...read)).toISOString() : null,
     reached: found ? found.price <= alert.maxPrice : false,
+    ...(found || !flights ? {} : { legs: legPrices(flights, alert) }),
   };
 }
 
@@ -267,7 +281,11 @@ function createPriceAlerts({ db, flights, collector = null, sources = {}, sendEm
       try {
         let all = true;
         for (const { from, to, day, time } of legs) {
-          if (time) await source.priceForTime({ from, to, time: `${day}T${time}` });
+          if (time) {
+            const answer = await source.priceForTime({ from, to, time: `${day}T${time}` });
+            // Not sold at that time: read the day too, so the alert can say what the airline flies instead.
+            if (answer && !answer.found) source.fillRange?.([{ from, to, start: day, end: day }]);
+          }
           else if (!["started", "fresh"].includes(source.fillRange?.([{ from, to, start: day, end: day }]))) all = false;
         }
         if (all) ok = true;
@@ -393,7 +411,7 @@ function createPriceAlerts({ db, flights, collector = null, sources = {}, sendEm
   async function list(userId) {
     const alerts = await db.list(userId);
     const trail = db.history ? await db.history(alerts.map((a) => a.id)) : new Map();
-    return alerts.map((alert) => ({ ...withPrice(alert, alertPrice(flights, alert)), history: trail.get(alert.id) || [] }));
+    return alerts.map((alert) => ({ ...withPrice(alert, alertPrice(flights, alert), flights), history: trail.get(alert.id) || [] }));
   }
 
   async function create(userId, input) {
@@ -406,7 +424,7 @@ function createPriceAlerts({ db, flights, collector = null, sources = {}, sendEm
       await db.checked(saved.id, found.price);
       Object.assign(saved, { lastPrice: found.price, firstPrice: found.price, firstPriceAt: now().toISOString() });
     }
-    return { ...withPrice(saved, found), history: found ? [{ price: found.price, at: now().toISOString() }] : [] };
+    return { ...withPrice(saved, found, flights), history: found ? [{ price: found.price, at: now().toISOString() }] : [] };
   }
 
   // Changing an alert: the most to pay, how often to check, its name, and which flight of its days it follows. The route
@@ -420,7 +438,7 @@ function createPriceAlerts({ db, flights, collector = null, sources = {}, sendEm
     if (checked.outTime !== (current.outTime || "") || checked.backTime !== (current.backTime || "") || checked.airline !== (current.airline || "")) await db.retime(userId, current.id, checked);
     const saved = await db.update(userId, current.id, { maxPrice: checked.maxPrice, everyHours: checked.everyHours, label: checked.label });
     if (!saved) throw new AlertError("Nie znaleziono alertu.", 404);
-    return withPrice(saved, alertPrice(flights, saved));
+    return withPrice(saved, alertPrice(flights, saved), flights);
   }
 
   async function remove(userId, id) {
