@@ -19,6 +19,12 @@
   const OLD_TABS={journey:['plan','days'], sights:['plan','places'], more:['overview','']};
   const tabOf=v=>TAB_IDS.includes(v)?v:OLD_TABS[v]?.[0]||'overview';
   const subOf=v=>OLD_TABS[v]?.[1]||'';
+  // Telefon (poniżej 600 px): cztery równe zakładki z krótkimi nazwami; Wspomnienia zostają w menu ⋮.
+  const SHORT={docs:['Dokumenty','Documents']};
+  // Zakładka w adresie podróży (/trip?id=…#plan), żeby Wstecz wracał do poprzedniej zakładki. Przegląd - bez #.
+  const HASH={'#plan':['plan','days'], '#places':['plan','places'], '#budget':['budget',''], '#documents':['docs',''], '#memories':['memories','']};
+  const hashTab=h=>HASH[h]||null;
+  const tabHash=(tab, sub='')=>Object.keys(HASH).find(h=>HASH[h][0]===tab && (tab!=='plan' || HASH[h][1]===(sub==='places'?'places':'days')))||'';
 
   // ---------- daty ----------
   // „12–15 czerwca 2027”, „28 czerwca – 3 lipca 2027”, „30 grudnia 2026 – 2 stycznia 2027”; en: „12–15 June 2027”.
@@ -34,6 +40,15 @@
     if(d.getUTCMonth()!==b.getUTCMonth()) return `${f(d,{day:'numeric', month:'long'})} – ${f(b,{day:'numeric', month:'long', year:'numeric'})}`;
     return `${d.getUTCDate()}–${f(b,{day:'numeric', month:'long', year:'numeric'})}`;
   }
+  // Krótki zakres na telefon: „13-15 sty”, „28 cze - 3 lip”, „30 gru 2026 - 2 sty 2027”.
+  function dateShort(day, back, lang='pl'){
+    const ok=x=>/^\d{4}-\d{2}-\d{2}$/.test(String(x||'')) && Number.isFinite(Date.parse(x+'T12:00:00Z'));
+    if(!ok(day)) return dateRange('', '', lang);
+    const f=(x,y)=>new Intl.DateTimeFormat(lang==='en'?'en-GB':'pl-PL',{timeZone:'UTC', day:'numeric', month:'short', ...(y?{year:'numeric'}:{})}).format(new Date(x+'T12:00:00Z'));
+    if(!ok(back)||back===day) return f(day);
+    if(day.slice(0,4)!==back.slice(0,4)) return `${f(day,true)} - ${f(back,true)}`;
+    return day.slice(0,7)===back.slice(0,7)?`${+day.slice(8)}-${f(back)}`:`${f(day)} - ${f(back)}`;
+  }
   const nightsText=(n,t)=>t(`${n} ${plural(n,'noc','noce','nocy')}`,`${n} night${n===1?'':'s'}`);
   const peopleText=(n,t)=>t(`${n} ${plural(n,'osoba','osoby','osób')}`,`${n} ${n===1?'person':'people'}`);
 
@@ -43,6 +58,7 @@
      h: {title, dest, country, dates, nights, people, stateLabel, countdown, art, back:{href, attrs, label}, share, menu,
          menuOpen, stateMenu, renaming, locked, manual} */
   function headerHtml(h, t=PL){
+    if(h.phone) return headerPhoneHtml(h, t);
     // Układ z wzoru: granatowe tło, obraz celu po prawej (z łukiem), strzałka wstecz obok nazwy, jedna linia
     // „daty · noce · osoby”, pigułka odliczania („za 23 dni”, w podróży „dzień 2 z 3”), Udostępnij i ⋮ jako białe koła.
     const pic=`<img class="tw-art" src="${esc(h.art)}" alt="" aria-hidden="true" decoding="async" referrerpolicy="no-referrer">`;
@@ -68,18 +84,42 @@
       ${h.stateMenu||''}
       ${h.source?`<a class="dash-credit" href="${esc(h.source.url)}" target="_blank" rel="noopener">${esc(t('Zdjęcie: Wikipedia','Photo: Wikipedia'))}</a>`:''}</section>`;
   }
-  function menuHtml(items, t=PL){
-    return `<div class="tw-menu" role="menu" aria-label="${esc(t('Opcje podróży','Trip options'))}">${items.map(x=>`<button type="button" role="menuitem" class="${x.danger?'danger':''}" ${x.attrs}>${ic(x.icon)} ${esc(x.label)}</button>`).join('')}</div>`;
+  /* Telefon: niski nagłówek bez obrazu. Wstecz, nazwa w jednej linii i ⋮, pod spodem daty, noce, osoby i odliczanie.
+     Pełna nazwa (ucięta wielokropkiem w nagłówku) i miejsce są na górze menu ⋮. */
+  function headerPhoneHtml(h, t){
+    const line=[h.shortDates||h.dates||'', h.nights?nightsText(h.nights,t):'', h.people?peopleText(h.people,t):''].filter(Boolean).join(' · ');
+    const pill=h.pill||[h.stateLabel, h.countdown].filter(Boolean).join(' · ');
+    const place=[h.dest, h.country].filter(Boolean).join(', ');
+    return `<section class="tw-head is-phone${h.menu?'':' no-menu'}" aria-label="${esc(t('Podróż','Trip'))}">
+      <div class="tw-hrow">
+        <a class="tw-icon tw-back" href="${esc(h.back.href)}" ${h.back.attrs||''} aria-label="${esc(h.back.label)}" title="${esc(h.back.label)}">${ic('arrow-left')}</a>
+        <h1 class="tw-title">${esc(h.title)}</h1>
+        ${h.share&&!h.menu?`<button type="button" class="tw-icon tw-share light" ${h.share.attrs} aria-label="${esc(h.share.label)}" title="${esc(h.share.label)}">${ic('users')}</button>`:''}
+        ${h.menu?`<button type="button" class="tw-icon" data-tw-menu aria-haspopup="menu" aria-expanded="${!!h.menuOpen}" aria-label="${esc(t('Więcej opcji podróży','More trip options'))}" title="${esc(t('Więcej opcji','More options'))}">${ic('ellipsis-vertical')}</button>`:''}
+      </div>
+      ${h.renaming?`<form class="dash-rename tw-rename" data-dash-rename-form><input name="title" maxlength="80" value="${esc(h.title)}" aria-label="${esc(t('Nazwa podróży','Trip name'))}" required><button type="submit" class="btn-grad">${esc(t('Zapisz','Save'))}</button><button type="button" class="btn-ghost" data-dash-rename-cancel>${esc(t('Anuluj','Cancel'))}</button></form>`:''}
+      <div class="tw-hline">${line?`<p class="tw-meta">${esc(line)}</p>`:''}${pill?`<span class="tw-status${h.manual?' manual':''}">${h.locked?ic('box-archive'):''}${esc(pill)}</span>`:''}${h.extra?`<span class="tw-wx">${h.extra}</span>`:''}</div>
+      ${h.menuOpen&&h.menu?menuHtml(h.menu, t, `<div class="tw-menu-name" role="presentation"><b>${esc(h.title)}</b>${place?`<small>${esc(place)}</small>`:''}</div>`):''}
+      ${h.stateMenu||''}</section>`;
+  }
+  function menuHtml(items, t=PL, top=''){
+    return `<div class="tw-menu" role="menu" aria-label="${esc(t('Opcje podróży','Trip options'))}">${top}${items.map(x=>`<button type="button" role="menuitem" class="${x.danger?'danger':''}" ${x.attrs}>${ic(x.icon)} ${esc(x.label)}</button>`).join('')}</div>`;
   }
   // Przyklejony zwarty nagłówek (po przewinięciu obrazu) i zakładki podróży - jeden pasek, żeby nic na siebie nie wchodziło.
   // primary: the overview's main action, shown on the same row as the tabs from 768 px (the phone keeps it in the page).
-  function stickyHtml({title, sub='', back, tab='overview', primary=null, memories=false}, t=PL){
+  // phone: niski granatowy pasek (nazwa i krótkie daty), zakładki w czterech równych kolumnach i - w Planie - drugi wiersz (row).
+  function stickyHtml({title, sub='', back, tab='overview', primary=null, memories=false, phone=false, row=''}, t=PL){
+    if(phone) return `<div class="tw-sticky is-phone" data-tw-sticky>
+      <div class="tw-mini" aria-hidden="true"><a class="tw-icon sm" href="${esc(back.href)}" ${back.attrs||''} tabindex="-1">${ic('arrow-left')}</a><b>${esc(title)}</b>${sub?`<small>${esc(sub)}</small>`:''}</div>
+      <div class="tw-bar">${tabsHtml(tab, t, {phone:true})}</div>${row}</div>`;
     return `<div class="tw-sticky" data-tw-sticky>
       <div class="tw-mini" aria-hidden="true"><a class="tw-icon sm" href="${esc(back.href)}" ${back.attrs||''} tabindex="-1">${ic('arrow-left')}</a><span class="tw-mini-tx"><b>${esc(title)}</b>${sub?`<small>${esc(sub)}</small>`:''}</span></div>
       <div class="tw-bar">${tabsHtml(tab, t, {memories})}${primary?`<button type="button" class="tw-primary tw-bar-primary" ${primary.attrs}>${ic(primary.icon)} <span>${esc(primary.label)}</span></button>`:''}</div></div>`;
   }
-  function tabsHtml(current, t=PL, {memories=false}={}){
-    const cur=tabOf(current), list=TABS.filter(([id])=>id!=='memories'||memories||cur==='memories');
+  function tabsHtml(current, t=PL, {memories=false, phone=false}={}){
+    const cur=tabOf(current), list=TABS.filter(([id])=>id!=='memories'||(!phone&&(memories||cur==='memories')));
+    // Wspomnienia na telefonie nie mają swojej zakładki: żadna nie jest wtedy zaznaczona, a klawiatura wchodzi na pierwszą.
+    if(phone) return `<nav class="tw-tabs" role="tablist" aria-label="${esc(t('Widoki podróży','Trip views'))}">${list.map(([id,,pl,en],i)=>`<button type="button" role="tab" id="tw-tab-${id}" aria-controls="tw-panel" aria-selected="${id===cur}" tabindex="${id===cur||(cur==='memories'&&!i)?0:-1}" class="${id===cur?'on':''}" data-dash-tab="${id}">${esc(t(...(SHORT[id]||[pl,en])))}</button>`).join('')}</nav>`;
     return `<nav class="tw-tabs" role="tablist" aria-label="${esc(t('Widoki podróży','Trip views'))}">${list.map(([id,icon,pl,en])=>`<button type="button" role="tab" id="tw-tab-${id}" aria-controls="tw-panel" aria-selected="${id===cur}" tabindex="${id===cur?0:-1}" class="${id===cur?'on':''}" data-dash-tab="${id}">${ic(icon)}<span>${esc(t(pl,en))}</span></button>`).join('')}</nav>`;
   }
 
@@ -239,8 +279,13 @@
   /* Wspólny wiersz: godzina | ikona | tytuł z jedną linią pod spodem | etykieta stanu. Wiersz z attrs otwiera
      szczegóły; quick: mała akcja obok (np. „Zmień lot”). Godzina liczona przez aplikację bez wartości → „--:--”. */
   const chipOf=r=>r.statusText?`<span class="tw-chip st-${esc(r.status||'planned')}">${esc(r.statusText)}</span>`:'';
-  function stepRowHtml(r){
+  function stepRowHtml(r, phone=false){
     const tag=r.attrs?'button':'div';
+    if(phone){
+      // Telefon: etykieta stanu obok tytułu (pod nim, gdy się nie mieści), szybka akcja (aparat) jako sama ikona.
+      const cam=r.quick?`<button type="button" class="tw-step-quick" ${r.quick.attrs}>${ic(r.quick.icon||'pen')} <span class="visually-hidden">${esc(r.quick.label)}</span></button>`:'';
+      return `<li class="tw-step is-phone${r.status==='missing'?' gap':''}"><${tag} class="tw-step-row"${r.attrs?` type="button" ${r.attrs}`:''}><span class="tw-step-time">${esc(r.time||(r.calc?'--:--':''))}</span><span class="tw-step-ic">${ic(r.icon||'circle')}</span><span class="tw-step-tx"><span class="tw-step-t"><b>${esc(r.title)}</b>${chipOf(r)}</span>${r.sub?`<small>${esc(r.sub)}</small>`:''}</span></${tag}>${cam}</li>`;
+    }
     const body=`<span class="tw-step-time">${esc(r.time||(r.calc?'--:--':''))}</span><span class="tw-step-ic">${ic(r.icon||'circle')}</span><span class="tw-step-main"><span class="tw-step-tx"><b>${esc(r.title)}</b>${r.sub?`<small>${esc(r.sub)}</small>`:''}</span>${chipOf(r)}</span>`;
     const quick=r.quick?`<button type="button" class="tw-step-quick" ${r.quick.attrs}>${ic(r.quick.icon||'pen')} <span>${esc(r.quick.label)}</span></button>`:'';
     return `<li class="tw-step${r.status==='missing'?' gap':''}${quick?' has-quick':''}"><${tag} class="tw-step-row"${r.attrs?` type="button" ${r.attrs}`:''}>${body}</${tag}>${quick}</li>`;
@@ -254,16 +299,22 @@
     if(!list.length) return `<section class="tw-card tw-route empty"><h2 class="tw-ch">${esc(head)}</h2><p class="tw-muted">${esc(t('Nie ma jeszcze zapisanego dojazdu. Uzupełnij go w planerze.','No journey saved yet. Add it in the planner.'))}</p><button type="button" class="tw-btn" data-tp-plan>${ic('pen')} ${esc(t('Edytuj w planerze','Edit in the planner'))}</button></section>`;
     return `<section class="tw-card tw-route" aria-label="${esc(head)}">
       <div class="tw-cardhead"><h2 class="tw-ch">${esc(head)}</h2>${more?`<button type="button" class="tw-more" ${more}>${esc(t('Zobacz cały plan','See the full plan'))} ${ic('chevron-right')}</button>`:''}</div>
-      ${list.map(s=>`<div class="tw-sec">${bandHtml(s.label, s.right)}<ol class="tw-steps">${s.rows.map(stepRowHtml).join('')}</ol>${s.add?`<button type="button" class="tw-addplace" ${s.add.attrs}>${ic('plus')} ${esc(s.add.label)}</button>`:''}</div>`).join('')}</section>`;
+      ${list.map(s=>`<div class="tw-sec">${bandHtml(s.label, s.right)}<ol class="tw-steps">${s.rows.map(r=>stepRowHtml(r)).join('')}</ol>${s.add?`<button type="button" class="tw-addplace" ${s.add.attrs}>${ic('plus')} ${esc(s.add.label)}</button>`:''}</div>`).join('')}</section>`;
   }
 
   // ---------- Plan: dni ----------
   // days: [{label, right, rows, add:attrs|null, empty:text}]
-  function dayPlanHtml(days, t=PL){
+  // phone: każdy dzień to osobna karta z nagłówkiem-przyciskiem (zwija i rozwija dzień); d.open - czy rozwinięty.
+  function dayPlanHtml(days, t=PL, {phone=false}={}){
     // d.run: „Rozpocznij zwiedzanie” dnia (tryb zwiedzania z aparatem przy każdym miejscu); d.runLabel - np. „Kontynuuj zwiedzanie”.
     const runBtn=d=>d.run?`<button type="button" class="tw-runbtn" ${d.run}>${ic('person-hiking')} <span>${esc(d.runLabel||t('Rozpocznij zwiedzanie','Start sightseeing'))}</span></button>`:'';
+    if(phone) return `<section class="tw-days is-phone" aria-label="${esc(t('Plan dzień po dniu','Day by day plan'))}">${days.map((d,i)=>`<div class="tw-card tw-daycard">
+      <h3 class="tw-dayh"><button type="button" class="tw-dayhead" data-tw-dayfold="${esc(d.day||'')}" aria-expanded="${!!d.open}" aria-controls="tw-day-${i}"><b>${esc(d.label)}</b>${d.right?`<span class="tw-band-r">${esc(d.right)}</span>`:''}${ic('chevron-down')}</button></h3>
+      <div class="tw-daybody" id="tw-day-${i}"${d.open?'':' hidden'}>${runBtn(d)}
+      ${d.rows.length?`<ol class="tw-steps">${d.rows.map(r=>stepRowHtml(r,true)).join('')}</ol>`:`<p class="tw-free">${esc(d.empty||t('Czas wolny - nic nie zaplanowano','Free time - nothing planned'))}</p>`}
+      ${d.add?`<button type="button" class="tw-addplace" ${d.add}>${ic('plus')} ${esc(t('Dodaj miejsce','Add a place'))}</button>`:''}</div></div>`).join('')}</section>`;
     return `<section class="tw-card tw-days" aria-label="${esc(t('Plan dzień po dniu','Day by day plan'))}">${days.map(d=>`<div class="tw-sec">${bandHtml(d.label, d.right)}${runBtn(d)}
-      ${d.rows.length?`<ol class="tw-steps">${d.rows.map(stepRowHtml).join('')}</ol>`:`<p class="tw-free">${esc(d.empty||t('Czas wolny - nic nie zaplanowano','Free time - nothing planned'))}</p>`}
+      ${d.rows.length?`<ol class="tw-steps">${d.rows.map(r=>stepRowHtml(r)).join('')}</ol>`:`<p class="tw-free">${esc(d.empty||t('Czas wolny - nic nie zaplanowano','Free time - nothing planned'))}</p>`}
       ${d.add?`<button type="button" class="tw-addplace" ${d.add}>${ic('plus')} ${esc(t('Dodaj miejsce','Add a place'))}</button>`:''}</div>`).join('')}</section>`;
   }
 
@@ -287,6 +338,22 @@
   function planSwitchHtml(sub, places=0, t=PL){
     const b=(id,label)=>`<button type="button" role="tab" class="tw-pill${sub===id?' on':''}" aria-selected="${sub===id}" data-dash-tab="plan" data-tw-sub="${id}">${esc(label)}</button>`;
     return `<div class="tw-pills" role="tablist" aria-label="${esc(t('Widok planu','Plan view'))}">${b('days',t('Dni','Days'))}${b('places',t(`Miejsca · ${places}`,`Places · ${places}`))}</div>`;
+  }
+
+  // Telefon: drugi wiersz przyklejonego paska w Planie - przełącznik Dni | Miejsca na całą szerokość i mapa z prawej.
+  function planRowHtml(sw, t=PL){
+    return `<div class="tw-planrow${sw?'':' only-map'}">${sw}<button type="button" class="tw-mapbtn" data-tp-sheet="map" aria-haspopup="dialog" aria-label="${esc(t('Mapa podróży','Trip map'))}" title="${esc(t('Mapa podróży','Trip map'))}">${ic('map')}</button></div>`;
+  }
+  /* Domyślnie rozwinięte dni: w podróży dzisiejszy, poza nią dwa pierwsze. Wybór użytkownika (saved: {dzień: 0|1}) wygrywa. */
+  function openDays(days, today, saved={}){
+    const now=days.includes(today);
+    return days.map((d,i)=>saved && (saved[d]===0||saved[d]===1)?!!saved[d]:now?d===today:i<2);
+  }
+  /* „Rozpocznij zwiedzanie” na telefonie: tylko w trakcie podróży, tylko dziś i dopiero po przylocie albo przyjeździe.
+     arr: {day, time} przyjazdu na miejsce; now: {day, time} teraz. */
+  function canStartDay(day, {now, arr, back}={}){
+    if(!day || !now || day!==now.day || !arr?.day || now.day<arr.day || (back && now.day>back)) return false;
+    return now.day>arr.day || (!!arr.time && now.time>=arr.time);
   }
 
   // ---------- Budżet ----------
@@ -342,5 +409,5 @@
     return `<section class="tw-card tw-ctx" aria-label="${esc(t('W skrócie','At a glance'))}"><h4 class="tw-h">${esc(t('W skrócie','At a glance'))}</h4><ul class="tw-ctx-list">${list.map(row).join('')}</ul></section>`;
   }
 
-  root.PVW={TABS, OLD_TABS, subOf, remainingHtml, routeHtml, stepRowHtml, dayPlanHtml, budgetHtml, docsPackHtml, sideCardHtml, sightsBriefHtml, planSwitchHtml, contextHtml, journeyAsideHtml, TAB_IDS, tabOf, dateRange, nightsText, peopleText, headerHtml, menuHtml, stickyHtml, tabsHtml, readinessHtml, tasksHtml, primaryAction, primaryHtml, journeySummaryHtml, sightsSummaryHtml, toolCardHtml, toolsHtml, moreHtml, timelineItemHtml, timelineHtml, groupByDay};
+  root.PVW={TABS, OLD_TABS, subOf, remainingHtml, routeHtml, stepRowHtml, dayPlanHtml, budgetHtml, docsPackHtml, sideCardHtml, sightsBriefHtml, planSwitchHtml, planRowHtml, openDays, canStartDay, hashTab, tabHash, dateShort, contextHtml, journeyAsideHtml, TAB_IDS, tabOf, dateRange, nightsText, peopleText, headerHtml, menuHtml, stickyHtml, tabsHtml, readinessHtml, tasksHtml, primaryAction, primaryHtml, journeySummaryHtml, sightsSummaryHtml, toolCardHtml, toolsHtml, moreHtml, timelineItemHtml, timelineHtml, groupByDay};
 })(typeof window!=='undefined'?window:globalThis);

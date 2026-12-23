@@ -228,7 +228,7 @@
      Kontynuuj zwiedzanie (trwa), Dokończ plan dnia (dzień pusty albo niezatwierdzony), Rozpocznij zwiedzanie (gotowy). */
   // „4h 15m”, „36 min” - zwięzły zapis w liczbach podsumowania dnia.
   const hm=m=>{ m=Math.max(0,Math.round(m)); return m<60?`${m} min`:`${Math.floor(m/60)}h${m%60?` ${String(m%60).padStart(2,'0')}m`:''}`; };
-  function dayPanelHtml(plan, day, stats, {days=[], edit=true, t=PL, proposal=null, ai=false, aiBusy=false, next=''}={}){
+  function dayPanelHtml(plan, day, stats, {days=[], edit=true, t=PL, proposal=null, ai=false, aiBusy=false, next='', canStart=true}={}){
     const s=stats.settings, i=days.findIndex(d=>d.value===day), title=s.title||(i>=0?t(`Dzień ${i+1}`,`Day ${i+1}`):'');
     // Dzień bez miejsc nie jest „gotowy” (np. po „Wyczyść dzień” w starszej wersji, która zostawiała status).
     const n=stats.count, ready=!!plan.days?.[day]?.ready && n>0;
@@ -242,7 +242,7 @@
     const primary=!edit?'':stats.runStarted?{a:'data-run-start', i:'person-hiking', l:t('Kontynuuj zwiedzanie','Continue sightseeing')}
       :!n?{a:'data-jr-add', i:'plus', l:t('Dokończ plan dnia','Finish the day plan')}
       :!ready?{a:`data-jr-next="${esc(next)}"`, i:'check', l:t('Dokończ plan dnia','Finish the day plan')}
-      :stats.dayDone?null:{a:'data-run-start', i:'person-hiking', l:t('Rozpocznij zwiedzanie','Start sightseeing')};
+      :stats.dayDone||!canStart?null:{a:'data-run-start', i:'person-hiking', l:t('Rozpocznij zwiedzanie','Start sightseeing')};
     const tool=(attrs,icon,label,cls='')=>`<button type="button" class="ds-tool${cls}" ${attrs} aria-label="${esc(label)}" title="${esc(label)}"><i class="fa-solid fa-${icon}" aria-hidden="true"></i><span>${esc(label)}</span></button>`;
     const tools=edit?`<div class="ds-tools" role="toolbar" aria-label="${esc(t('Działania dnia','Day actions'))}">${n?tool('data-xp-mapfull','map',t('Mapa trasy','Route map')):''}${n?tool('data-ed-open','pen',t('Edytuj plan','Edit plan')):''}${tool('data-xp-settings','sliders',t('Ustawienia dnia','Day settings'))}${n&&!stats.runStarted?tool(`data-xp-day-clear="${n}"`,'broom',t('Wyczyść dzień','Clear the day'),' ds-clear'):''}</div>`:'';
     return `<section class="xp-dayhead ds" aria-label="${esc(t('Podsumowanie dnia','Day summary'))}">

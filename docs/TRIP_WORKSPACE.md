@@ -150,3 +150,22 @@ brakuje odcinka do noclegu" and opens the missing leg, on the dashboard and on t
 readiness/tasks/flights/sightseeing/tools/More builders, the timeline, and the app wiring (tab memory, sightseeing as
 a tab, confirmed delete, no demo data in the module). `test/trip-plan-steps.test.js` covers the phase 3 progress
 line, day summary, add-place sheet and place details.
+
+## Phone layout (below 600 px)
+
+The first screen shows the plan. The phone markup (`.is-phone`) is built only when `twPhone()` is true; wider screens keep
+their markup and styles. Styles are at the end of `assets/app.ref.css`.
+
+- **Header:** no picture. Back, the name on one line and ⋮; below, short dates, nights, people, countdown and weather.
+  The full name is at the top of the ⋮ menu.
+- **Sticky area (up to 150 px):** four equal tabs, and in Plan a second row with Dni | Miejsca and the map button. When the
+  header leaves the screen (IntersectionObserver), a navy bar with the name and dates appears and covers the app bar.
+- **Memories** are opened from ⋮ also during and after the trip, because a fifth tab does not fit at 360 px.
+- **Tab in the address, on every screen size:** `#plan`, `#places`, `#budget`, `#documents`, `#memories`; no hash is Przegląd.
+  Back returns to the previous tab.
+- **Days fold.** Open by default: today during the trip, otherwise the first two. The choice is kept per trip on the device
+  (`podavo.trip.days`).
+- **No "Zmień…" buttons in rows.** Tapping the row opens the same window; "Zmień lot" is in the flight window.
+- **"Rozpocznij zwiedzanie"** shows only on today's day, during the trip, after arrival (`PVW.canStartDay`).
+- **Bottom bar:** "Alerty" instead of "Ulubione"; the Podróże badge counts trips leaving within 30 days that are not ready.
+- **PL/EN and Moje zdjęcia** are at the top of the account page; the top bar has the logo, bell and account.

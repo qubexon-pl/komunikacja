@@ -29,6 +29,7 @@
   const L=(pl,e)=>en()?e:pl;
   const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const desktop=()=>matchMedia('(min-width: 992px)').matches;
+  const phone=()=>matchMedia('(max-width: 599.98px)').matches;
   const $=id=>document.getElementById(id);
   // An item of the old menu counts when its <li> is not hidden by the page (guest / account / admin / phone-only / hidden).
   const shown=el=>{ const li=el&&(el.closest('li')||el); if(!li||li.hidden) return false; const d=getComputedStyle(li).display; return d!=='none'; };
@@ -54,7 +55,7 @@
     `<section class="acct-card acct-section" data-cat="${key}" aria-labelledby="acct-h-${key}"><h2 id="acct-h-${key}">${esc(title)}</h2>${extra}<ul class="acct-rows">${rows.join('')}</ul></section>`:'';
 
   function cats(){
-    const c=[];
+    const c=[], ph=phone();
     // Profil i aplikacje: the same account in the other Podavo apps, and the admin panel.
     const apps=[];
     if(shown($('cleanBtn'))){
@@ -69,15 +70,18 @@
     const pl=!en();
     const lang=`<li class="acct-row acct-row--static"><span class="acct-row__icon"><i class="fa-solid fa-language" aria-hidden="true"></i></span><span class="acct-row__text"><strong>${L('Język','Language')}</strong><small>${L('Polski · PL','English · EN')}</small></span>`+
       `<span class="acct-seg" role="group" aria-label="${L('Zmień język','Change language')}"><button type="button" data-lang="pl" lang="pl" aria-pressed="${pl}">PL</button><button type="button" data-lang="en" lang="en" aria-pressed="${!pl}">EN</button></span></li>`;
-    c.push({key:'look',label:L('Wygląd i język','Look and language'),icon:'fa-solid fa-palette',html:section('look',L('Wygląd i język','Look and language'),[
+    // Phones: the PL/EN switch is only here (not in the top bar), so it comes first, right after the photos of all trips.
+    if(ph) c.unshift({key:'quick',html:section('quick',L('Na skróty','Shortcuts'),[...(guest()?[]:[row({icon:'fa-regular fa-images',label:L('Moje zdjęcia','My photos'),hint:L('Ze wszystkich podróży','From every trip'),act:'myphotos'})]),lang])});
+    c.push({key:'look',label:L('Wygląd i język','Look and language'),icon:'fa-solid fa-palette',html:section('look',ph?L('Wygląd','Look'):L('Wygląd i język','Look and language'),[
       row({icon:dark()?'fa-solid fa-moon':'fa-regular fa-sun',label:L('Motyw','Theme'),hint:dark()?L('Ciemny - stuknij, aby zmienić na jasny','Dark - tap for light'):L('Jasny - stuknij, aby zmienić na ciemny','Light - tap for dark'),act:'themeBtn',chev:false}),
-      lang])});
-    // Bezpieczeństwo i logowanie
+      ...(ph?[]:[lang])])});
+    // Bezpieczeństwo i logowanie (phones: signing out is the last row of the page)
+    const out=[];
     if(!guest()){
       const del=$('deleteAccountBtn'), sec=[];
       if(shown($('passwordBtn'))) sec.push(row({icon:'fa-solid fa-key',label:L('Hasło','Password'),hint:L('Opcjonalne, wspólne dla aplikacji Podavo','Optional, shared by every Podavo app'),act:'passwordBtn'}));
       if(shown(del)) sec.push(row({icon:'fa-regular fa-trash-can',label:L('Usuń konto','Delete account'),hint:del.disabled?(del.title||L('Niedostępne','Not available')):L('Usuwa Twoje dane w podavo.voyage','Deletes your podavo.voyage data'),act:'deleteAccountBtn',cls:'acct-row--danger'+(del.disabled?' is-disabled':'')}));
-      if(shown($('logoutBtn'))) sec.push(row({icon:'fa-solid fa-arrow-right-from-bracket',label:L('Wyloguj się','Sign out'),act:'logoutBtn',chev:false,cls:'acct-row--logout'}));
+      if(shown($('logoutBtn'))) (ph?out:sec).push(row({icon:'fa-solid fa-arrow-right-from-bracket',label:L('Wyloguj się','Sign out'),act:'logoutBtn',chev:false,cls:'acct-row--logout'}));
       if(sec.length) c.push({key:'security',label:L('Bezpieczeństwo i logowanie','Security and sign-in'),icon:'fa-solid fa-shield-halved',html:section('security',L('Bezpieczeństwo i logowanie','Security and sign-in'),sec)});
     }
     // Pomoc i informacje
@@ -86,6 +90,7 @@
     if(shown($('aboutBtn'))) help.push(row({icon:'fa-solid fa-circle-info',label:L('O aplikacji','About the app'),hint:L('Źródła danych i wersja','Data sources and version'),act:'aboutBtn'}));
     if(shown($('installBtn'))) help.push(row({icon:'fa-solid fa-download',label:$('installBtn').textContent.trim()||L('Pobierz aplikację','Download the app'),hint:L('Na ekranie początkowym, z powiadomieniami','On your home screen, with notifications'),act:'installBtn'}));
     if(help.length) c.push({key:'help',label:L('Pomoc i informacje','Help and information'),icon:'fa-regular fa-life-ring',html:section('help',L('Pomoc i informacje','Help and information'),help)});
+    if(out.length) c.push({key:'out',html:`<section class="acct-card acct-section"><ul class="acct-rows">${out.join('')}</ul></section>`});
     return c;
   }
 
@@ -146,6 +151,7 @@
     const act=a.dataset.act;
     if(a.classList.contains('is-disabled')) return;
     if(act==='themeBtn'){ $('themeBtn').click(); render(); panel.querySelector('[data-act="themeBtn"]')?.focus({preventScroll:true}); return; }
+    if(act==='myphotos'){ close(false); window.PVPHOTOS?.(); return; }
     const target=act==='login'?$('loginLink'):act==='admin'?src.querySelector('.admin-link a'):$(act);
     close(false);
     target?.click();
