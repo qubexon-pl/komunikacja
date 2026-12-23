@@ -6084,6 +6084,13 @@ function alertNextText(ms){
   const hm=t.toLocaleTimeString('pl-PL',{hour:'2-digit', minute:'2-digit'});
   return day(t)===day(now)?L2(`dziś ok. ${hm}`,`today around ${hm}`):day(t)===day(tm)?L2(`jutro ok. ${hm}`,`tomorrow around ${hm}`):`${t.toLocaleDateString(document.documentElement.lang==='en'?'en-GB':'pl-PL',{day:'numeric', month:'short'})} ${hm}`;
 }
+// Alert bez ceny: co wiemy o każdym locie osobno (serwer: legs) - który nie ma ceny i jaki inny lot jest tego dnia.
+function alertLegsHtml(a){
+  if(a.currentPrice!=null || !a.legs?.length || !a.lastScanAt) return '';
+  return `<ul class="al-legs">${a.legs.map(x=>{ const when=[fmtDay(x.day), x.time].filter(Boolean).join(' ');
+    const what=x.price!=null?`${Math.round(x.price)} zł`:L2('przewoźnik nie podaje ceny','no price from the airline')+(x.other?L2(`; tego dnia jest lot o ${x.other.time} za ${Math.round(x.other.price)} zł`,`; there is a flight at ${x.other.time} for ${Math.round(x.other.price)} zł that day`):'');
+    return `<li><b>${esc(x.leg==='back'?L2('Powrót','Return'):L2('Wylot','Outbound'))} ${esc(when)}:</b> ${esc(what)}</li>`; }).join('')}</ul>`;
+}
 function alertCard(a){
   const F=window.PVT?.alertFacts?.(a, {today:ymdOf(0)})||{status:a.currentPrice==null?'noprice':a.reached?'reached':'watching', current:a.currentPrice!=null?Math.round(a.currentPrice):null, target:a.maxPrice, previous:null, toTarget:null, sinceStart:null, checked:a.priceCheckedAt||a.lastCheckedAt, next:null, points:0};
   const zl=v=>`${Math.round(v)} zł`, signed=v=>`${v>0?'+':'−'}${Math.abs(Math.round(v))} zł`;
@@ -6092,7 +6099,7 @@ function alertCard(a){
   const stat=(lbl,val,cls='')=>`<div class="al-stat${cls?' '+cls:''}"><span>${esc(lbl)}</span><b>${val}</b></div>`;
   const stats=`<div class="al-stats">${stat(L2('Teraz','Now'), F.current!=null?zl(F.current):'-', 'now')}${stat(L2('Poprzednio','Before'), F.previous!=null?zl(F.previous):'-')}${stat(L2('Twój limit','Your limit'), F.target!=null?zl(F.target):'-')}${stat(L2('Do limitu','To the limit'), F.toTarget==null?'-':F.toTarget<=0?`<span class="al-ok">${esc(L2(`${Math.abs(F.toTarget)} zł poniżej`,`${Math.abs(F.toTarget)} zł below`))}</span>`:`<span class="al-up">${esc(L2(`${F.toTarget} zł powyżej`,`${F.toTarget} zł above`))}</span>`)}</div>`;
   const checked=F.checked?alertCheckedText(F.checked):'', next=alertNextText(F.next);
-  const meta=[F.status==='stale'&&checked?L2(`Ostatnia cena z ${checked}`,`Last price from ${checked}`):checked?L2(`Sprawdzono ${checked}`,`Checked ${checked}`):L2('Jeszcze nie sprawdzono','Not checked yet'), next?L2(`następne sprawdzenie ${next}`,`next check ${next}`):'', ALERT_EVERY[a.everyHours]||'',
+  const meta=[F.status==='stale'&&checked?L2(`Ostatnia cena z ${checked}`,`Last price from ${checked}`):checked?L2(`Sprawdzono ${checked}`,`Checked ${checked}`):a.lastScanAt?L2(`Sprawdzono ${alertCheckedText(a.lastScanAt)}, bez ceny`,`Checked ${alertCheckedText(a.lastScanAt)}, no price`):L2('Jeszcze nie sprawdzono','Not checked yet'), next?L2(`następne sprawdzenie ${next}`,`next check ${next}`):'', ALERT_EVERY[a.everyHours]||'',
     F.sinceStart!=null?L2(`od ustawienia ${signed(F.sinceStart)}`,`since set ${signed(F.sinceStart)}`):'', a.notifiedAt?L2('wysłano powiadomienie','notification sent'):''].filter(Boolean);
   return `<div class="fav-card fav-alert al-card is-${F.status} ${a.reached?'reached':''}">
     <div class="al-head"><span class="fav-ico"><i class="fa-solid fa-bell" aria-hidden="true"></i></span>
@@ -6100,7 +6107,7 @@ function alertCard(a){
       <span class="al-status st-${ST[0]}"><i class="fa-solid fa-${ST[1]}" aria-hidden="true"></i> ${esc(ST[2])}</span>
       <button class="fav-card-edit" type="button" data-alert-edit="${esc(a.id)}" title="${esc(L2('Zmień alert','Edit alert'))}" aria-label="${esc(L2(`Zmień alert ${alertName(a)}`,`Edit alert ${alertName(a)}`))}"><i class="fa-solid fa-pen" aria-hidden="true"></i></button>
       <button class="fav-card-remove" type="button" data-alert-remove="${esc(a.id)}" title="${esc(L2('Usuń alert','Delete alert'))}" aria-label="${esc(L2(`Usuń alert ${alertName(a)}`,`Delete alert ${alertName(a)}`))}"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>
-    ${stats}${alertSpark(a)}
+    ${stats}${alertSpark(a)}${alertLegsHtml(a)}
     <p class="al-meta">${meta.map(x=>`<span>${esc(x)}</span>`).join('')}</p>${alertBuyHtml(a)}</div>`;
 }
 // „Kup bilet” pod alertem: strona przewoźnika z trasą i dniami alertu (ten sam link co w oknie alertu). Alert bez linii

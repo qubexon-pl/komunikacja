@@ -427,7 +427,8 @@ function createFlightStore({ database, file = process.env.FLIGHT_FARES_FILE || "
     const list = current().filter((fare) => fare.from === from && fare.to === to && fare.day === day && (!airline || fare.airline === airline)
       && (!time || (String(fare.departure || "").slice(11, 16) === time && !fare.priceUnknown)));
     if (!list.length) return null;
-    const best = list.reduce((a, b) => (b.pricePln < a.pricePln ? b : a));
+    // Unpriced departures carry the day's lowest price: on a tie the flight that really costs it wins.
+    const best = list.reduce((a, b) => (b.pricePln < a.pricePln || (b.pricePln === a.pricePln && a.priceUnknown && !b.priceUnknown) ? b : a));
     return { pricePln: best.pricePln, airline: best.airline, departure: best.departure, priceType: best.priceType, collectedAt: best.collectedAt };
   }
 
