@@ -48,7 +48,9 @@ test("Przebieg podróży: sections with a band (label and date), rows time | ico
 test("Przegląd: one home per item; the old blocks are gone; Plan zwiedzania is the last card on the right", () => {
   assert.doesNotMatch(ws, /PVW\.contextHtml|PVW\.toolsHtml|PVW\.readinessHtml|W skrócie|Narzędzia podróży/);
   const ov = ws.slice(ws.indexOf("if(tab==='overview'){"), ws.indexOf("} else if(tab==='plan'){"));
-  for (const k of ["'Nocleg','Stay'", "'Budżet','Budget'", "'Uczestnicy','Participants'", "'Alert cenowy','Price alert'"]) assert.equal(ov.split(`title:L2(${k})`).length - 1, 1, k);
+  for (const k of ["'Budżet','Budget'", "'Uczestnicy','Participants'", "'Alert cenowy','Price alert'"]) assert.equal(ov.split(`title:L2(${k})`).length - 1, 1, k);
+  assert.doesNotMatch(ov, /sideCardHtml\(\{title:L2\('Nocleg'/, "the stay is in Przebieg and in the Plan, not in a card of its own");
+  assert.match(ov, /label:L2\('Na miejscu','On site'\)/);
   assert.match(ov, /action:\{label:alertSet\?L2\('Zmień','Change'\):L2\('Włącz','Turn on'\)/);
   assert.match(ov, /action:f\.tid&&FAV\.user&&!f\.shared&&!locked\?\{label:L2\('Zaproś','Invite'\)/);
   assert.match(ov, /\s+sights\]\.join\(''\);/, "Plan zwiedzania last in the right column");

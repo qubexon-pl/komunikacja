@@ -361,11 +361,42 @@
      na grupy (Nocleg, Loty, Dojazdy…); każda grupa to wiersz z kwotą. Nic nie jest dopisywane ani zmyślane. */
   const BUDGET_TONES=['#173a70','#1f6bc4','#6f9fd8','#f3b94d','#6bb3a4','#c9733a'];
   // actions: przyciski grup, {'Loty':[{icon, label, href}|{icon, label, attrs}], …}; grupa bez kosztu ma je pod listą.
+  const RIDE_AIR='Transfer z lotniska', RIDE_CITY='Komunikacja na miejscu';
+  /* Dni z komunikacją na miejscu: od przylotu do powrotu, bez dnia przylotu po 18:00 i bez dnia powrotu przed 12:00
+     (te przejazdy to już transfer). Najmniej jeden dzień; 0, gdy nie znamy dnia przylotu. */
+  function localDays({arrDay='', arr='', backDay='', dep=''}={}){
+    const a=Date.parse(arrDay+'T12:00:00Z'), b=Date.parse((backDay||arrDay)+'T12:00:00Z');
+    if(!Number.isFinite(a)||!Number.isFinite(b)||b<a) return 0;
+    const hm=x=>/^\d{2}:\d{2}$/.test(x)?x:'';
+    return Math.max(1, Math.round((b-a)/864e5)+1-(hm(arr)>='18:00'?1:0)-(backDay&&hm(dep)&&hm(dep)<'12:00'?1:0));
+  }
+  // Dla jakiego przejazdu policzono szacunek: po zmianie transferu, noclegu albo lotniska cena transferu jest nieaktualna.
+  const rideKey=T=>[T.out?.to||'', T.xfer?.name||'', T.hotel?.name||''].join('|');
+  /* Koszt transferu z lotniska i komunikacji na miejscu. Znana cena (z planera) wygrywa; brakującą uzupełnia szacunek AI
+     zapisany w podróży (T.rides, ceny jednostkowe w zł). old - wiersz transferu zapisany z kosztami planera. */
+  function rideRows(T, {people=1, seats=4, old=null, icon='bus', open=false}={}, t=PL){
+    if(!T?.out) return [];
+    const n=Math.max(1,people), ways=T.ret?2:1, x=T.xfer, est=T.rides||{}, rows=[], r2=v=>Math.round(v*100)/100, ai=t('szacunek AI','AI estimate');
+    const num=v=>r2(v).toLocaleString(t('pl-PL','en-GB')), where=ways>1?t('tam i z powrotem','both ways'):t('w jedną stronę','one way');
+    const ride=(name, one, vehicle, extra='')=>{ const k=vehicle?Math.ceil(n/seats):n;
+      return {group:RIDE_AIR, icon:vehicle?'taxi':icon, label:name, value:extra?Math.round(one*ways*k):r2(one*ways*k), hint:where, note:[`${ways*k>1?`${ways*k} × `:''}${num(one)} zł`, extra].filter(Boolean).join(' · ')}; };
+    if(x?.skip) rows.push({group:RIDE_AIR, icon:'car-side', label:x.self?t('Własny sposób','Own way'):t('Odbiór z lotniska','Airport pickup'), value:0, note:''});
+    else if(x?.kind==='walk') rows.push({group:RIDE_AIR, icon:'person-walking', label:t('Pieszo','On foot'), value:0, note:''});
+    else if(x?.pln!=null) rows.push(ride(x.name||t('Transfer','Transfer'), x.pln, x.kind==='taxi'));
+    else if(old?.value!=null && old.value>0 && (!x || old.label===x.name)) rows.push({...old, group:RIDE_AIR});
+    else if(est.transfer && est.key===rideKey(T)) rows.push(ride(x?.name||est.transfer.name||t('Transfer','Transfer'), est.transfer.pln, est.transfer.per==='vehicle', ai));
+    else if(x || open) rows.push({group:RIDE_AIR, icon, label:x?.name||t('Cena jeszcze nieznana','Price not known yet'), value:null, note:t('cena nieznana','price unknown')});
+    const days=localDays({arrDay:T.out.arrDay||T.out.day, arr:T.out.arr, backDay:T.ret?.day, dep:T.ret?.dep});
+    if(days && est.local && est.airport===T.out.to){ const k=days*n, how=t(`${days} ${plural(days,'dzień','dni','dni')}, ${n} ${plural(n,'osoba','osoby','osób')}`,`${days} ${days===1?'day':'days'}, ${n} ${n===1?'person':'people'}`);
+      rows.push({group:RIDE_CITY, icon:'train-subway', label:est.local.name||t('Bilety dzienne','Day tickets'), value:Math.round(est.local.pln*k), hint:how, note:[`${k>1?`${k} × `:''}${num(est.local.pln)} zł`, ai].join(' · ')}); }
+    else if(days && open) rows.push({group:RIDE_CITY, icon:'train-subway', label:t('Metro, tramwaj, autobus','Metro, tram, bus'), value:null, note:t('cena nieznana','price unknown')});
+    return rows;
+  }
   function budgetHtml(costs, {people=1, fmt=(n)=>String(n), peopleEdit='', actions={}}={}, t=PL){
     const rows=costs?.rows||[];
     const acts=list=>list?.length?`<div class="tw-bacts">${list.map(a=>a.href?`<a class="tw-bact" href="${esc(a.href)}" target="_blank" rel="noopener">${ic(a.icon)} ${esc(a.label)}</a>`:`<button type="button" class="tw-bact" ${a.attrs}>${ic(a.icon)} ${esc(a.label)}</button>`).join('')}</div>`:'';
     const groups=[...new Set(rows.map(r=>r.group))].map((g,k)=>{ const list=rows.filter(r=>r.group===g), sum=list.reduce((s,r)=>s+(r.value||0),0);
-      return {g, sum, tone:BUDGET_TONES[k%BUDGET_TONES.length], icon:list[0]?.icon||'wallet', sub:list.map(r=>r.label).filter(Boolean).slice(0,3).join(', '), unknown:list.some(r=>r.value==null)}; });
+      return {g, sum, tone:BUDGET_TONES[k%BUDGET_TONES.length], icon:list[0]?.icon||'wallet', sub:list.map(r=>[r.label, r.hint].filter(Boolean).join(' · ')).filter(Boolean).slice(0,3).join(', '), unknown:list.some(r=>r.value==null)}; });
     const total=costs?.total||0, n=people||1;
     const bar=total?`<div class="tw-stack" role="img" aria-label="${esc(t('Podział kosztów','Cost split'))}">${groups.filter(x=>x.sum>0).map(x=>`<span style="flex:${x.sum} 1 0;background:${x.tone}"></span>`).join('')}</div>`:'';
     return `<section class="tw-card tw-budget-main" aria-label="${esc(t('Szacowany koszt','Estimated cost'))}">
@@ -381,6 +412,10 @@
   /* Dwie kolumny jak we wzorze (pages/Dokumenty): Dokumenty (wymagane do gotowości) i Lista pakowania (opcjonalna).
      Lista to ta sama lista z odhaczaniem co dotąd (prep: {docs, pack}); te same atrybuty data-prep-*, więc
      zapisywanie, dodawanie i usuwanie działają bez zmian. Pierwszy nieodhaczony dokument jest wyróżniony. */
+  // Ikona i kolor grupy listy pakowania, po nazwie (lista zapisuje nazwę w języku, w którym powstała).
+  const PACK_IC=[[/^(ubrani|cloth)/i,'shirt','a'],[/^(elektron|electron)/i,'plug','b'],[/^(higien|toilet)/i,'pump-soap','c'],[/^(dokument|document)/i,'passport','d'],[/^(sport|plaż|beach)/i,'person-swimming','c'],[/^(dziec|kids|child)/i,'child','d']];
+  const packIcon=name=>(PACK_IC.find(([re])=>re.test(String(name||'').trim()))||[0,'box-open','e']).slice(1);
+  const secIc=(icon, tone)=>`<span class="tw-secic tone-${tone}">${ic(icon)}</span>`;
   function docsPackHtml(prep, {edit=true}={}, t=PL){
     const docs=prep?.docs||[], left=docs.filter(x=>!x.d), pack=prep?.pack||[], all=pack.flatMap(g=>g.i||[]);
     const box=(x, key)=>`<li class="tw-check${x.d?' done':''}"><label><input type="checkbox" data-prep-toggle="${esc(key)}" ${x.d?'checked':''} ${edit?'':'disabled'}><span class="tw-step-tx"><b>${esc(x.t)}</b>${x.x?`<small>${esc(x.x)}</small>`:''}</span></label>${edit?`<button type="button" class="tw-x" data-prep-del="${esc(key)}" aria-label="${esc(t(`Usuń: ${x.t}`,`Remove: ${x.t}`))}">${ic('xmark')}</button>`:''}</li>`;
@@ -388,13 +423,13 @@
     const callout=firstLeft>=0?`<div class="tw-callout"><div class="tw-callout-tx"><b>${esc(docs[firstLeft].t)}</b><small>${esc(docs[firstLeft].x||t('Zaznacz, gdy będziesz to mieć.','Tick it once you have it.'))}</small></div>${edit?`<button type="button" class="tw-btn primary" data-prep-toggle="d:${firstLeft}">${esc(t('Mam','I have it'))}</button>`:''}</div>`:'';
     const docAdd=edit?`<form class="tw-addform" data-prep-add="docs"><input name="t" maxlength="120" required placeholder="${esc(t('Dodaj dokument, np. bilet na prom','Add a document, e.g. ferry ticket'))}" aria-label="${esc(t('Nazwa dokumentu','Document name'))}"><input name="x" maxlength="120" placeholder="${esc(t('Notatka, np. numer rezerwacji','Note, e.g. booking reference'))}" aria-label="${esc(t('Notatka','Note'))}"><button type="submit" class="tw-btn">${ic('plus')} ${esc(t('Dodaj dokument','Add a document'))}</button></form><p class="tw-note">${esc(t('Nie wpisuj tu numerów dokumentów ani kart - wystarczy, że wiesz, co zabrać.','Do not write document or card numbers here - a reminder is enough.'))}</p>`:'';
     const docsCard=`<section class="tw-card tw-docs-card" aria-label="${esc(t('Dokumenty','Documents'))}">
-      <div class="tw-cardhead"><h2 class="tw-ch sm">${esc(t('Dokumenty','Documents'))}</h2>${docs.length?(left.length?`<span class="tw-chip st-missing">${esc(t(`Brakuje ${left.length}`,`${left.length} missing`))}</span>`:`<span class="tw-chip st-confirmed">${esc(t('Komplet','All set'))}</span>`):''}</div>
+      <div class="tw-cardhead"><h2 class="tw-ch sm tw-sech">${secIc('passport','d')}${esc(t('Dokumenty','Documents'))}</h2>${docs.length?(left.length?`<span class="tw-chip st-missing">${esc(t(`Brakuje ${left.length}`,`${left.length} missing`))}</span>`:`<span class="tw-chip st-confirmed">${esc(t('Komplet','All set'))}</span>`):''}</div>
       ${callout}${docs.length?`<ul class="tw-checks">${docs.map((x,j)=>j===firstLeft?'':box(x,`d:${j}`)).join('')}</ul>`:`<p class="tw-muted">${esc(t('Lista dokumentów jest pusta. Dodaj, co trzeba zabrać.','The document list is empty. Add what you need to take.'))}</p>`}
       ${docAdd}</section>`;
     const packCard=`<section class="tw-card tw-pack-card" aria-label="${esc(t('Lista pakowania','Packing list'))}">
-      <div class="tw-cardhead"><h2 class="tw-ch sm">${esc(t('Lista pakowania','Packing list'))}</h2><span class="tw-chs">${esc(t(`${all.filter(x=>x.d).length} z ${all.length}`,`${all.filter(x=>x.d).length} of ${all.length}`))}</span></div>
+      <div class="tw-cardhead"><h2 class="tw-ch sm tw-sech">${secIc('suitcase-rolling','a')}${esc(t('Lista pakowania','Packing list'))}</h2><span class="tw-chs">${esc(t(`${all.filter(x=>x.d).length} z ${all.length}`,`${all.filter(x=>x.d).length} of ${all.length}`))}</span></div>
       <p class="tw-muted">${esc(t('Opcjonalna, nie wpływa na gotowość podróży.','Optional, does not affect trip readiness.'))}</p>
-      ${pack.map((g,gi)=>`<div class="tw-pgroup"><h3 class="tw-psub">${esc(g.n)}</h3><ul class="tw-checks">${(g.i||[]).map((x,j)=>box(x,`p:${gi}:${j}`)).join('')}</ul>${edit?`<form class="tw-addform inline" data-prep-add="p:${gi}"><input name="t" maxlength="120" required placeholder="${esc(t('Dodaj rzecz','Add an item'))}" aria-label="${esc(t(`Dodaj rzecz: ${g.n}`,`Add an item: ${g.n}`))}"><button type="submit" class="tw-btn" aria-label="${esc(t('Dodaj rzecz','Add an item'))}">${ic('plus')} ${esc(t('Dodaj rzecz','Add an item'))}</button></form>`:''}</div>`).join('')}
+      ${pack.map((g,gi)=>`<div class="tw-pgroup"><h3 class="tw-psub">${secIc(...packIcon(g.n))}<span class="tw-psub-n">${esc(g.n)}</span><span class="tw-psub-c">${esc(t(`${(g.i||[]).filter(x=>x.d).length} z ${(g.i||[]).length}`,`${(g.i||[]).filter(x=>x.d).length} of ${(g.i||[]).length}`))}</span></h3><ul class="tw-checks">${(g.i||[]).map((x,j)=>box(x,`p:${gi}:${j}`)).join('')}</ul>${edit?`<form class="tw-addform inline" data-prep-add="p:${gi}"><input name="t" maxlength="120" required placeholder="${esc(t('Dodaj rzecz','Add an item'))}" aria-label="${esc(t(`Dodaj rzecz: ${g.n}`,`Add an item: ${g.n}`))}"><button type="submit" class="tw-btn" aria-label="${esc(t('Dodaj rzecz','Add an item'))}">${ic('plus')} ${esc(t('Dodaj rzecz','Add an item'))}</button></form>`:''}</div>`).join('')}
       ${edit?`<button type="button" class="tw-btn ghost" data-prep-suggest>${ic('wand-magic-sparkles')} ${esc(t('Dołóż propozycje dla tej podróży','Add suggestions for this trip'))}</button>`:''}</section>`;
     return `<div class="tw-2col">${docsCard}${packCard}</div>`;
   }
@@ -409,5 +444,5 @@
     return `<section class="tw-card tw-ctx" aria-label="${esc(t('W skrócie','At a glance'))}"><h4 class="tw-h">${esc(t('W skrócie','At a glance'))}</h4><ul class="tw-ctx-list">${list.map(row).join('')}</ul></section>`;
   }
 
-  root.PVW={TABS, OLD_TABS, subOf, remainingHtml, routeHtml, stepRowHtml, dayPlanHtml, budgetHtml, docsPackHtml, sideCardHtml, sightsBriefHtml, planSwitchHtml, planRowHtml, openDays, canStartDay, hashTab, tabHash, dateShort, contextHtml, journeyAsideHtml, TAB_IDS, tabOf, dateRange, nightsText, peopleText, headerHtml, menuHtml, stickyHtml, tabsHtml, readinessHtml, tasksHtml, primaryAction, primaryHtml, journeySummaryHtml, sightsSummaryHtml, toolCardHtml, toolsHtml, moreHtml, timelineItemHtml, timelineHtml, groupByDay};
+  root.PVW={TABS, OLD_TABS, subOf, remainingHtml, routeHtml, stepRowHtml, dayPlanHtml, budgetHtml, docsPackHtml, sideCardHtml, sightsBriefHtml, planSwitchHtml, planRowHtml, rideRows, rideKey, localDays, RIDE_AIR, RIDE_CITY, openDays, canStartDay, hashTab, tabHash, dateShort, contextHtml, journeyAsideHtml, TAB_IDS, tabOf, dateRange, nightsText, peopleText, headerHtml, menuHtml, stickyHtml, tabsHtml, readinessHtml, tasksHtml, primaryAction, primaryHtml, journeySummaryHtml, sightsSummaryHtml, toolCardHtml, toolsHtml, moreHtml, timelineItemHtml, timelineHtml, groupByDay};
 })(typeof window!=='undefined'?window:globalThis);
