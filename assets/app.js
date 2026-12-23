@@ -6084,12 +6084,36 @@ function alertNextText(ms){
   const hm=t.toLocaleTimeString('pl-PL',{hour:'2-digit', minute:'2-digit'});
   return day(t)===day(now)?L2(`dziś ok. ${hm}`,`today around ${hm}`):day(t)===day(tm)?L2(`jutro ok. ${hm}`,`tomorrow around ${hm}`):`${t.toLocaleDateString(document.documentElement.lang==='en'?'en-GB':'pl-PL',{day:'numeric', month:'short'})} ${hm}`;
 }
+// Przewoźnik zmienił godzinę: godziny lotów, które naprawdę sprzedaje w dniach alertu, i ich łączna cena. null, gdy któregoś
+// lotu nadal brakuje (nie ma na co przestawić alertu).
+function alertFollow(a){
+  if(a.currentPrice!=null || !a.legs?.some(x=>x.price==null) || a.legs.some(x=>x.price==null && !x.other)) return null;
+  const time=leg=>{ const x=a.legs.find(l=>l.leg===leg); return x?(x.price!=null?x.time:x.other.time)||'':''; };
+  return {outTime:time('out'), backTime:time('back'), times:a.legs.filter(x=>x.price==null).map(x=>x.other.time), total:Math.round(a.legs.reduce((n,x)=>n+(x.price ?? x.other.price),0))};
+}
+// Jednym dotknięciem: alert śledzi lot o nowej godzinie. Podróż zostaje bez zmian - lot w niej wybiera się w „Zmień lot”.
+async function followAlert(id, btn){
+  const a=ALERTS.list.find(x=>x.id===id), to=a&&alertFollow(a); if(!to) return;
+  btn.disabled=true;
+  try{
+    const r=await fetch('/api/alerts/'+encodeURIComponent(id),{method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify({outTime:to.outTime, backTime:to.backTime})});
+    if(!r.ok) throw new Error('HTTP '+r.status);
+    // Serwer bez aktualizacji bazy nie zapisuje godzin: wtedy alert się nie zmienił i nie mówimy, że się udało.
+    const saved=(await r.json()).alert; if((saved?.outTime||'')!==to.outTime || (saved?.backTime||'')!==to.backTime) throw new Error('godziny niezapisane');
+    await loadAlerts();
+    toast(L2(`Alert śledzi teraz lot o ${to.times.join(' i ')}. Lot w podróży zmienisz w „Zmień lot”.`,`The alert now follows the flight at ${to.times.join(' and ')}. To update the trip, use "Change flight".`));
+  }catch(e){ console.warn('Alert cenowy', e); btn.disabled=false; toast(L2('Nie udało się zmienić alertu. Spróbuj ponownie.','The alert could not be changed. Try again.')); }
+}
 // Alert bez ceny: co wiemy o każdym locie osobno (serwer: legs) - który nie ma ceny i jaki inny lot jest tego dnia.
 function alertLegsHtml(a){
   if(a.currentPrice!=null || !a.legs?.length || !a.lastScanAt) return '';
   return `<ul class="al-legs">${a.legs.map(x=>{ const when=[fmtDay(x.day), x.time].filter(Boolean).join(' ');
     const what=x.price!=null?`${Math.round(x.price)} zł`:L2('przewoźnik nie podaje ceny','no price from the airline')+(x.other?L2(`; tego dnia jest lot o ${x.other.time} za ${Math.round(x.other.price)} zł`,`; there is a flight at ${x.other.time} for ${Math.round(x.other.price)} zł that day`):'');
-    return `<li><b>${esc(x.leg==='back'?L2('Powrót','Return'):L2('Wylot','Outbound'))} ${esc(when)}:</b> ${esc(what)}</li>`; }).join('')}</ul>`;
+    return `<li><b>${esc(x.leg==='back'?L2('Powrót','Return'):L2('Wylot','Outbound'))} ${esc(when)}:</b> ${esc(what)}</li>`; }).join('')}</ul>${alertFollowHtml(a)}`;
+}
+function alertFollowHtml(a){
+  const to=alertFollow(a); if(!to) return '';
+  return `<button type="button" class="btn-ghost al-follow" data-alert-follow="${esc(a.id)}"><i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i> <span>${esc(L2(`Śledź lot o ${to.times.join(' i ')}`,`Follow the flight at ${to.times.join(' and ')}`))}</span> <small>${esc(a.back?L2(`razem ${to.total} zł`,`${to.total} zł in total`):`${to.total} zł`)}</small></button>`;
 }
 function alertCard(a){
   const F=window.PVT?.alertFacts?.(a, {today:ymdOf(0)})||{status:a.currentPrice==null?'noprice':a.reached?'reached':'watching', current:a.currentPrice!=null?Math.round(a.currentPrice):null, target:a.maxPrice, previous:null, toTarget:null, sinceStart:null, checked:a.priceCheckedAt||a.lastCheckedAt, next:null, points:0};
@@ -6243,6 +6267,7 @@ function renderFavorites(){
   }).join('');
 }
 document.getElementById('favPage').addEventListener('click', e=>{
+  const fw=e.target.closest('[data-alert-follow]'); if(fw){ followAlert(fw.dataset.alertFollow, fw); return; }
   const ed=e.target.closest('[data-alert-edit]'); if(ed){ editAlert(ed.dataset.alertEdit); return; }
   const rm=e.target.closest('[data-alert-remove]'); if(rm){ removeAlert(rm.dataset.alertRemove); return; }
   const item=key=>FAV.items.find(x=>favKey(x)===key);

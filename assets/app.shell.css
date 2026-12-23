@@ -909,6 +909,8 @@ body.trip-mode .hero-right{display:none !important}
 .al-card .at-spark{ margin:0; }
 .al-card .at-spark svg{ width:100%; height:56px; display:block; }
 .al-legs{ list-style:none; margin:0 0 6px; padding:0; display:grid; gap:4px; font-size:.84rem; color:var(--ink); }
+.al-follow{ display:inline-flex; align-items:center; gap:8px; min-height:44px; margin:2px 0 10px; font-weight:700; }
+.al-follow small{ font-weight:500; color:var(--ink-soft); }
 .al-meta{ display:flex; flex-wrap:wrap; gap:2px 0; margin:0; font-size:.76rem; color:var(--ink-soft); }
 .al-meta span:not(:last-child)::after{ content:"·"; margin:0 6px; }
 .al-card .fav-alert-tools{ padding-top:8px; }
