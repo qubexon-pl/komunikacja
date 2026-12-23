@@ -169,3 +169,12 @@ their markup and styles. Styles are at the end of `assets/app.ref.css`.
 - **"Rozpocznij zwiedzanie"** shows only on today's day, during the trip, after arrival (`PVW.canStartDay`).
 - **Bottom bar:** "Alerty" instead of "Ulubione"; the Podróże badge counts trips leaving within 30 days that are not ready.
 - **PL/EN and Moje zdjęcia** are at the top of the account page; the top bar has the logo, bell and account.
+
+## Ride costs in Budżet
+
+`PVW.rideRows` adds two groups to the saved costs of a trip with a flight: **Transfer z lotniska** and **Komunikacja na
+miejscu**. A fare known from the planner always wins. Missing prices show "-" until the traveller taps "Zapytaj agenta
+Podavo o ceny" (`POST /api/ai/ride-costs`, `src/ride-costs-ai.js`, the Zapytaj AI route). The agent returns unit prices in
+the local currency, the server converts them at NBP rates, and the app multiplies them by people, days and directions.
+The answer is kept in the trip (`trip.rides`) and never changes by itself. A transfer estimate stops counting when the
+airport, the ride or the stay changes.

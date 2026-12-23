@@ -7204,7 +7204,7 @@ function renderTripPage(){
   const n=T.people||1;
   const price=booked?(T.total!=null?`<div class="tp-total">Loty razem: <b>${T.total*(T.people||1)} zł</b>${(T.people||1)>1?` <small>(${T.people} × ${T.total} zł)</small>`:''}</div>`:''):(fl?savedPriceHtml(favKey(f), fl, f.flight?.price):'');
   const note=old?'<div class="fl-mismatch" role="status"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> <span>Ta podróż została zapisana wcześniej, bez kroków dojazdu i miejsc na mapie. Otwórz ją w planerze („Edytuj w planerze”) i zapisz ponownie na ostatnim kroku, aby zobaczyć wszystkie szczegóły.</span></div>':'';
-  paintTripPage(page, f, T, head, tripFlow(T)+note, ()=>tripStepPanel(T,f,price), tripCostsWithHotel(T), cityExploreBox(f,T), day, back);
+  paintTripPage(page, f, T, head, tripFlow(T)+note, ()=>tripStepPanel(T,f,price), tripCostsWithHotel(T, !f.shared&&!f.archived&&(back||day||'')>=ymdOf(0)), cityExploreBox(f,T), day, back);
 }
 /* ---------- Strona podróży: przebieg podróży (etapy) zostaje na stronie, a reszta jest pod przyciskami z ikonami.
    Etap i każdy przycisk otwierają okno ze szczegółami na środku ekranu (na telefonie na cały ekran), więc strona
@@ -7634,6 +7634,7 @@ function twWorkspace(v){
       body=`${sw}<div class="tw-plansplit">${list}${aside}</div>`;
     }
   } else if(tab==='budget'){
+    if(FAV.user && AIP.enabled===null) aiInit();
     // Szacowany koszt (podział na grupy z kosztów podróży) i obok: kto płaci (Podział kosztów) oraz szczegóły pozycji.
     const n=costs?.people||people||1, fmt=x=>Number(x).toLocaleString(isEn()?'en-GB':'pl-PL');
     const main=costs?.rows?.length?PVW.budgetHtml(costs, {people:n, fmt, peopleEdit:!f.shared&&!(typeof locked!=='undefined'&&locked)?'data-tp-plan':'', actions:budgetActions(f, T, {edit:!f.shared&&!locked, people:n})}, L2)
@@ -7671,7 +7672,10 @@ function budgetActions(f, T, {edit=true, people=1}={}){
   const stay=[...(edit?[stays.length?{icon:'arrows-rotate', label:stays.length>1?L2('Zmień hotele','Change hotels'):L2('Zmień hotel','Change hotel'), attrs:stays.length>1?sheet:`data-tp-hotel-change="${esc(stays[0].key)}" ${sheet}`}:{icon:'plus', label:L2('Dodaj nocleg','Add a stay'), attrs:sheet}]:[]),
     ...booked.map(x=>({icon:'arrow-up-right-from-square', label:booked.length>1?x.h.name:L2('Strona rezerwacji','Booking page'), href:x.h.url}))];
   const flights=[...tripTicketLinks(T, people), ...(edit&&T.out?[{icon:'arrows-rotate', label:L2('Zmień lot','Change flight'), attrs:'data-tp-sheet="flight" aria-haspopup="dialog"'}]:[])];
-  return {Loty:flights, Nocleg:stay};
+  // Agent Podavo: ceny transferu i komunikacji na miejscu (nowa podróż - oszacuj, policzona - przelicz).
+  const busy=RIDEC.has(tidOf(f)), ends=(T.ret?.day||T.out?.day||'')>=ymdOf(0);
+  const rides=edit&&T.out&&ends&&FAV.user&&AIP.ask?[{icon:'wand-magic-sparkles', label:busy?L2('Agent Podavo liczy...','The Podavo agent is working...'):T.rides?L2('Przelicz ceny przejazdów','Recalculate ride prices'):L2('Zapytaj agenta Podavo o ceny','Ask the Podavo agent for prices'), attrs:`data-ride-costs${busy?' disabled aria-busy="true"':''}`}]:[];
+  return {Loty:flights, ...(rides.length?{[PVW.RIDE_CITY]:rides}:{}), Nocleg:stay};
 }
 // Wiersz przebiegu dla PVW.stepRowHtml: tytuł i jedna linia pod nim jak we wzorze (lot: przewoźnik; wyjazd na lotnisko:
 // „Najpóźniej o tej godzinie”; lądowanie innego dnia: data), etykieta tylko dla szacunku, braku i w Planie dla rozkładu.
@@ -10202,14 +10206,37 @@ async function searchHotels(f, q=staySearch(f.trip, stayTarget(f))){
   }catch(e){ HOT.set(key,{error:'Wyszukiwarka hoteli jest chwilowo niedostępna.'}); }
   if(S.sub==='trip' && TRIPV.id===tidOf(f)) renderTripPage();
 }
-// Koszty z planera i ceny wszystkich noclegów. Gdy ceny ma tylko część noclegów, suma jest „od …”.
-function tripCostsWithHotel(T){
+// Koszty z planera, transfer z lotniska, komunikacja na miejscu i ceny noclegów. Gdy części cen nie znamy, suma jest „od …”.
+// open: podróż można jeszcze uzupełnić, więc brakujące ceny przejazdów są widoczne jako „-” (archiwum i cudza podróż - bez nich).
+function tripCostsWithHotel(T, open=false){
   const c=T.costs; if(!c) return null;
-  const stays=tripStays(T); if(!stays.some(x=>x.h.price!=null)) return c;
-  const rows=[...c.rows, ...stays.map(({h, nights})=>{ const other=h.currency&&h.currency!=='PLN';
+  const isAir=r=>/^Lotnisko ↔/.test(r.group||''), stays=tripStays(T).some(x=>x.h.price!=null)?tripStays(T):[];
+  const rides=T.out&&typeof PVW!=='undefined'&&PVW.rideRows?PVW.rideRows(T, {people:c.people||T.people||1, seats:TAXI_SEATS, old:c.rows.find(isAir)||null, icon:(XMODE[T.xfer?.kind]||XMODE.bus)[0], open}, L2):null;
+  if(!rides && !stays.length) return c;
+  const rows=[...(rides?[...c.rows.filter(r=>!isAir(r)), ...rides]:c.rows), ...stays.map(({h, nights})=>{ const other=h.currency&&h.currency!=='PLN';
     return {group:'Nocleg', icon:'hotel', label:h.name, value:other?null:h.price??null, note:h.price==null?'cena nieznana':other?`${Math.round(h.price)} ${h.currency}`:stays.length>1?PVW.nightsText(nights, L2):'za cały pobyt'}; })];
-  return {...c, rows, total:Math.round(rows.reduce((s,r)=>s+(r.value||0),0)), missing:c.missing||rows.some(r=>r.value==null)};
+  return {...c, rows, total:Math.round(rows.reduce((s,r)=>s+(r.value||0),0)), missing:rows.some(r=>r.value==null)};
 }
+/* Agent Podavo szacuje ceny przejazdów (POST /api/ai/ride-costs). Tylko po dotknięciu przycisku: ceny zapisanej podróży
+   nie zmieniają się same. Wynik zostaje w podróży (T.rides) jako ceny jednostkowe; liczbę osób i dni liczy aplikacja. */
+const RIDEC=new Set();
+async function rideCostsAsk(f){
+  const id=tidOf(f), T=f.trip, target=xferAiTarget(T); if(!T?.out || f.shared || RIDEC.has(id)) return;
+  const key=PVW.rideKey(T); RIDEC.add(id); renderTripPage();
+  try{
+    const r=await fetch('/api/ai/ride-costs',{method:'POST', credentials:'same-origin', headers:{'Content-Type':'application/json'}, body:JSON.stringify({lang:xpLang(),
+      airport:{code:T.out.to, name:T.out.toLabel||'', city:T.airport?.city||''}, stay:target?{name:target.name, address:target.address||'', lat:target.lat, lon:target.lon}:null,
+      chosen:T.xfer&&!T.xfer.skip?{name:T.xfer.name||'', kind:T.xfer.kind||'', fare:T.xfer.fare||''}:null})});
+    const b=await r.json().catch(()=>({})); if(!r.ok) throw new Error(b.error||L2('AI jest chwilowo niedostępne.','AI is unavailable right now.'));
+    if(!b.transfer && !b.local){ toast(L2('Agent Podavo nie zna cen przejazdów w tym mieście.','The Podavo agent does not know the ride prices in this city.')); return; }
+    const now=findTrip(id)||f; // w międzyczasie lista podróży mogła się odświeżyć
+    now.trip={...now.trip, rides:{key, airport:T.out.to, transfer:b.transfer||null, local:b.local||null, at:b.at||''}};
+    saveFavorites().catch(e=>console.warn('Nie zapisano podróży', e));
+    toast(b.transfer&&b.local?L2('Dodano szacowany koszt przejazdów.','Estimated ride costs added.'):L2('Dodano część cen przejazdów, reszty agent nie zna.','Some ride prices added; the agent does not know the rest.'));
+  }catch(e){ toast(e.message||L2('Brak połączenia.','No connection.')); }
+  finally{ RIDEC.delete(id); if(S.sub==='trip' && TRIPV.id===id) renderTripPage(); }
+}
+document.addEventListener('click', e=>{ if(e.target.closest?.('[data-ride-costs]')){ const f=findTrip(TRIPV.id); if(f) rideCostsAsk(f); } });
 /* ---------- Nocleg w planerze: na ostatnim kroku (przed zapisem) hotel w miejscu docelowym, a w podróży w etapach
    także w każdym mieście z noclegiem po drodze. Szukamy przez Booking.com (Demand API, gdy serwer ma klucz), zawsze
    jest link do wyszukiwania na Booking.com z datami i można wpisać własny hotel. Wybór zapisuje się razem z podróżą. ---------- */
