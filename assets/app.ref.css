@@ -415,7 +415,7 @@ a.tw-bact{background:var(--rf-blue); border-color:var(--rf-blue); color:#fff} a.
   .tw.tw-scrolled .tw-head.is-phone{margin-bottom:calc(-48px - env(safe-area-inset-top,0px))}
   .tw .is-phone .tw-bar{padding:0}
   .tw .is-phone .tw-tabs{display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:2px; padding:1px; border-radius:13px; overflow:visible}
-  .tw .is-phone .tw-tabs button{min-width:0; min-height:44px; padding:0; border-radius:12px; font-size:.84rem; letter-spacing:-.1px; margin:0; border:0}
+  .tw .is-phone .tw-tabs button{min-width:0; min-height:44px; padding:0; border-radius:12px; font-size:clamp(.72rem,3.2vw,.84rem); letter-spacing:-.1px; margin:0; border:0}
   .tw-planrow{display:flex; align-items:center; gap:8px; margin-top:4px}
   .tw-planrow .tw-pills{flex:1; min-width:0; display:grid; grid-template-columns:1fr 1fr; gap:0; margin:0; border:1px solid var(--rf-line); border-radius:12px; background:var(--rf-card); overflow:hidden}
   .tw-planrow .tw-pill{min-height:44px; padding:0 6px; border:0; border-radius:0; font-size:.9rem; background:transparent}

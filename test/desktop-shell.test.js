@@ -218,7 +218,7 @@ test("trip overview (reorganization): one card per item on the right, no W skró
   const people = PVW.sideCardHtml({ title: "Uczestnicy", value: "1 osoba", action: { label: "Zaproś", attrs: "data-tp-share" } });
   assert.match(people, /<div class="tw-sc-body">[\s\S]*<button type="button" class="tw-btn" data-tp-share>Zaproś<\/button>/, "an action is its own button");
   const app = read("assets/app.js"), ws = app.slice(app.indexOf("function twWorkspace("), app.indexOf("const TP_SHEETS="));
-  for (const t of ["'Nocleg','Stay'", "'Budżet','Budget'", "'Uczestnicy','Participants'", "'Alert cenowy','Price alert'"]) assert.ok(ws.includes(`title:L2(${t})`), t);
+  for (const t of ["'Budżet','Budget'", "'Uczestnicy','Participants'", "'Alert cenowy','Price alert'"]) assert.ok(ws.includes(`title:L2(${t})`), t);
   assert.doesNotMatch(ws, /PVW\.contextHtml|PVW\.toolsHtml/);
 });
 // Phase 4: journey timeline.

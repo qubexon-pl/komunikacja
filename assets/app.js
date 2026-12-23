@@ -7576,14 +7576,14 @@ function twWorkspace(v){
     const route=PVW.routeHtml(sections, {more:'data-dash-tab="plan" data-tw-sub="days"'}, L2);
     const sights=cityBox?PVW.sightsBriefHtml({collected:ex.collected||0, plannedDays:ex.plannedDays||0, locked}, L2):'';
     // Prawa kolumna: jedna karta na sprawę; Plan zwiedzania jako ostatnia.
-    const share=SHARED.mine[f.tid]||[], stayDays=h?PVW.dateRange(h.checkin||T.out?.arrDay||T.out?.day, h.checkout||T.ret?.day, lang):'';
+    // Nocleg nie ma tu karty: jest w Przebiegu („Na miejscu”) i w Planie, a brakujący także w „Co zostało”.
+    const share=SHARED.mine[f.tid]||[];
     const side=[
-      PVW.sideCardHtml({title:L2('Nocleg','Stay'), value:h?esc(h.name):esc(L2('Dodaj nocleg','Add a stay')), sub:h?esc([stayDays, nights?PVW.nightsText(nights, L2):''].filter(Boolean).join(' · '))+(stays>1?esc(` · +${stays-1}`):''):esc(L2('Hotel albo adres','A hotel or an address')), attrs:locked?'':'data-tp-sheet="hotel" aria-haspopup="dialog"', art:`<img class="tw-sc-art" src="${esc(ONWARD)}illustrations/trip-saved.svg" alt="" aria-hidden="true" loading="lazy">`}),
       PVW.sideCardHtml({title:L2('Budżet','Budget'), value:cost?esc(cost):esc(L2('Brak kosztów','No costs yet')), big:!!cost, sub:cost?esc(L2(`za całą podróż, ${PVW.peopleText(costs.people||people||1, L2)}`,`for the whole trip, ${PVW.peopleText(costs.people||people||1, L2)}`)):'', attrs:'data-dash-tab="budget"'}),
       PVW.sideCardHtml({title:L2('Uczestnicy','Participants'), value:esc(PVW.peopleText(people||1, L2)), sub:f.shared?esc(`${L2('od','from')} ${f.shared.ownerName||''}`):share.length?esc(share.join(', ')):'', action:f.tid&&FAV.user&&!f.shared&&!locked?{label:L2('Zaproś','Invite'), attrs:'data-tp-share'}:null}),
       alertOk?PVW.sideCardHtml({title:L2('Alert cenowy','Price alert'), value:alertSet?esc(L2('Włączony','On')):esc(L2('Wyłączony','Off')), sub:alertSet?.last?.price!=null?esc(L2(`ostatnio ${Math.round(alertSet.last.price)} zł`,`last ${Math.round(alertSet.last.price)} zł`)):'', action:{label:alertSet?L2('Zmień','Change'):L2('Włącz','Turn on'), attrs:facts.alertAttrs||''}}):'',
       sights].join('');
-    // Telefon (jedna kolumna): Co zostało, Przebieg, Nocleg, Budżet, Uczestnicy, Alert, Plan zwiedzania.
+    // Telefon (jedna kolumna): Co zostało, Przebieg, Budżet, Uczestnicy, Alert, Plan zwiedzania.
     body=`<div class="tw-ov2"><div class="tw-col tw-col-main"><div class="tw-o1">${left}</div><div class="tw-o2">${route}</div></div><div class="tw-col tw-col-side"><div class="tw-o3">${side}</div></div></div>`;
   } else if(tab==='plan'){
     const c2=dashCity(f,T), plan=c2&&window.PVP&&!f.shared?expPlan(f, localKey(c2)):null;
