@@ -71,7 +71,10 @@
     const lang=`<li class="acct-row acct-row--static"><span class="acct-row__icon"><i class="fa-solid fa-language" aria-hidden="true"></i></span><span class="acct-row__text"><strong>${L('Język','Language')}</strong><small>${L('Polski · PL','English · EN')}</small></span>`+
       `<span class="acct-seg" role="group" aria-label="${L('Zmień język','Change language')}"><button type="button" data-lang="pl" lang="pl" aria-pressed="${pl}">PL</button><button type="button" data-lang="en" lang="en" aria-pressed="${!pl}">EN</button></span></li>`;
     // Phones: the PL/EN switch is only here (not in the top bar), so it comes first, right after the photos of all trips.
-    if(ph) c.unshift({key:'quick',html:section('quick',L('Na skróty','Shortcuts'),[...(guest()?[]:[row({icon:'fa-regular fa-images',label:L('Moje zdjęcia','My photos'),hint:L('Ze wszystkich podróży','From every trip'),act:'myphotos'})]),lang])});
+    // Installing from the browser is in the desktop side menu; phones have it here, among the shortcuts.
+    const side=$('sideInstall'), web=ph&&!!side&&!side.hidden;
+    const inst=web?[row({icon:'fa-solid fa-download',label:L('Zainstaluj aplikację','Install app'),hint:L('Z przeglądarki, na ekranie początkowym','From the browser, on your home screen'),act:'sideInstall'})]:[];
+    if(ph) c.unshift({key:'quick',html:section('quick',L('Na skróty','Shortcuts'),[...(guest()?[]:[row({icon:'fa-regular fa-images',label:L('Moje zdjęcia','My photos'),hint:L('Ze wszystkich podróży','From every trip'),act:'myphotos'})]),...inst,lang])});
     c.push({key:'look',label:L('Wygląd i język','Look and language'),icon:'fa-solid fa-palette',html:section('look',ph?L('Wygląd','Look'):L('Wygląd i język','Look and language'),[
       row({icon:dark()?'fa-solid fa-moon':'fa-regular fa-sun',label:L('Motyw','Theme'),hint:dark()?L('Ciemny - stuknij, aby zmienić na jasny','Dark - tap for light'):L('Jasny - stuknij, aby zmienić na ciemny','Light - tap for dark'),act:'themeBtn',chev:false}),
       ...(ph?[]:[lang])])});
@@ -88,7 +91,8 @@
     const help=[];
     if(shown($('tourBtn'))) help.push(row({icon:'fa-regular fa-compass',label:L('Przewodnik po aplikacji','App tour'),hint:L('Co możesz zrobić w podavo.voyage','What you can do in podavo.voyage'),act:'tourBtn'}));
     if(shown($('aboutBtn'))) help.push(row({icon:'fa-solid fa-circle-info',label:L('O aplikacji','About the app'),hint:L('Źródła danych i wersja','Data sources and version'),act:'aboutBtn'}));
-    if(shown($('installBtn'))) help.push(row({icon:'fa-solid fa-download',label:$('installBtn').textContent.trim()||L('Pobierz aplikację','Download the app'),hint:L('Na ekranie początkowym, z powiadomieniami','On your home screen, with notifications'),act:'installBtn'}));
+    // With the shortcut above, this row stays only for what it adds: the Android app (Google Play or the APK file).
+    if(shown($('installBtn'))&&(!web||$('installBtn').dataset.file)) help.push(row({icon:'fa-solid fa-download',label:$('installBtn').textContent.trim()||L('Pobierz aplikację','Download the app'),hint:L('Na ekranie początkowym, z powiadomieniami','On your home screen, with notifications'),act:'installBtn'}));
     if(help.length) c.push({key:'help',label:L('Pomoc i informacje','Help and information'),icon:'fa-regular fa-life-ring',html:section('help',L('Pomoc i informacje','Help and information'),help)});
     if(out.length) c.push({key:'out',html:`<section class="acct-card acct-section"><ul class="acct-rows">${out.join('')}</ul></section>`});
     return c;
