@@ -106,10 +106,10 @@ test("Kierunki destination card shows the city's own picture", () => {
   assert.match(js, /<div class="ec-art\$\{artUrl\?' has-city':''\}"/);
 });
 
-test("trip overview (reorganization): vertical journey list, no main button before the trip", () => {
+test("trip overview (reorganization): only the essentials, no main button before the trip", () => {
   const js = read("assets/app.js"), td = read("assets/app.tripdash.js");
-  assert.match(js, /const route=PVW\.routeHtml\(sections, \{more:'data-dash-tab="plan" data-tw-sub="days"'\}, L2\);/);
-  assert.match(js, /const prim=tab==='overview'&&!pre\?PVW\.primaryAction/, "before the trip the only filled button is in Co zostało");
+  assert.match(js, /body=PVW\.essentialsHtml\(twEssentials\(f, T, \{nights, locked\}\), L2\);/);
+  assert.match(js, /const prim=tab==='overview'&&!pre\?PVW\.primaryAction/, "no filled button before the trip");
   assert.match(td, /<div class="tw-bar">\$\{tabsHtml\(tab, t, \{memories\}\)\}\$\{primary\?/);
 });
 test("cards do not change their border colour on hover", () => {
@@ -202,14 +202,14 @@ test("Moje podróże: trips come first on desktop, with a New trip button and th
   assert.match(desk, /@media \(min-width:1024px\)\{\s*body\.mytrips-mode main\.shell\{ display:flex; flex-direction:column; \}/);
   assert.match(desk, /#mytrips-sec\{ order:1; \}[\s\S]*#myTripsPage\{ order:2;[\s\S]*#myphotos-sec\{ order:3; \}[\s\S]*#myPhotosPage\{ order:4;/);
   assert.match(app, /data-mt-new><i class="fa-solid fa-plus" aria-hidden="true"><\/i> \$\{L2\('Nowa podróż','New trip'\)\}/);
-  assert.match(app, /sec\('upcoming', L2\('Nadchodzące','Upcoming'\), G\.ready\)\+sec\('prep', L2\('W przygotowaniu','In preparation'\), G\.prep, lead\)/);
+  assert.match(app, /sec\('soon', L2\('W ciągu 30 dni','Within 30 days'\), G\.soon\)\+sec\('later', L2\('Pozostałe','Other trips'\), G\.later\)/);
   assert.match(app, /fold\('mtDone', L2\('Zakończone','Completed'\), G\.completed, MTV\.doneOpen, 'data-mt-done'\)\+fold\('mtArchive', L2\('Archiwum','Archive'\), G\.archived/);
 });
 test("phones keep the trip view tabs uncrowded: the New trip button shows from 768 px", () => {
   assert.match(shell, /@media \(max-width:767\.98px\)\{ \.mt-new\{ display:none !important; \} \}/);
 });
 
-test("trip overview (reorganization): one card per item on the right, no W skrócie or Narzędzia podróży", () => {
+test("trip overview (reorganization): a side card opens its window or has its own button", () => {
   const ctx = { root: {} };
   vm.runInNewContext(read("assets/app.tripdash.js"), Object.assign(ctx, { window: ctx.root, globalThis: ctx.root }));
   const PVW = ctx.root.PVW;
@@ -217,9 +217,6 @@ test("trip overview (reorganization): one card per item on the right, no W skró
   assert.match(card, /<button class="tw-sc-body" type="button" data-tp-sheet="hotel">/);
   const people = PVW.sideCardHtml({ title: "Uczestnicy", value: "1 osoba", action: { label: "Zaproś", attrs: "data-tp-share" } });
   assert.match(people, /<div class="tw-sc-body">[\s\S]*<button type="button" class="tw-btn" data-tp-share>Zaproś<\/button>/, "an action is its own button");
-  const app = read("assets/app.js"), ws = app.slice(app.indexOf("function twWorkspace("), app.indexOf("const TP_SHEETS="));
-  for (const t of ["'Budżet','Budget'", "'Uczestnicy','Participants'", "'Alert cenowy','Price alert'"]) assert.ok(ws.includes(`title:L2(${t})`), t);
-  assert.doesNotMatch(ws, /PVW\.contextHtml|PVW\.toolsHtml/);
 });
 // Phase 4: journey timeline.
 function loadPVW() {

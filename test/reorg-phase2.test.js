@@ -1,7 +1,7 @@
 "use strict";
 
 // Reorganization phase 2: the trip page. Tabs Przegląd · Plan · Budżet · Dokumenty i pakowanie (· Wspomnienia),
-// Co zostało, a vertical journey list, one card per item on the right, Plan with Dni/Miejsca and the map beside it.
+// Przegląd with only the essentials, Plan with Dni/Miejsca and the map beside it.
 const assert = require("node:assert/strict");
 const test = require("node:test");
 const fs = require("node:fs");
@@ -15,46 +15,51 @@ const t = (pl) => pl;
 const app = read("assets/app.js");
 const ws = app.slice(app.indexOf("function twWorkspace("), app.indexOf("const TP_SHEETS="));
 
-test("Co zostało: one segment per required item, the first missing one as a callout with the only filled button, optional rows apart", () => {
-  const { PVT, PVW } = load();
-  const R = PVT.readiness({ plane: true, transport: "planned", xferNeeded: true, xfer: false, nights: 2, hotel: false, roundTrip: true, ret: true, docs: { done: 0, total: 0 }, tasks: { done: 0, total: 6 } }, t);
-  const html = PVW.remainingHtml(R, [{ label: "Przygotuj listę pakowania", attrs: 'data-dash-tab="docs" data-tw-sub="pack"' }], t, { hint: { xfer: "Wybierz, jak dojedziesz z lotniska do noclegu." } });
-  assert.match(html, /<h2 class="tw-ch">Co zostało<\/h2>/);
-  assert.match(html, new RegExp(`${R.ready} z ${R.of} gotowe`));
-  assert.equal((html.match(/<span class="on">/g) || []).length, R.ready);
-  assert.equal((html.match(/<span(?: class="")?><\/span>/g) || []).length, R.of - R.ready);
-  assert.equal((html.match(/class="tw-btn primary"/g) || []).length, 1, "one filled button");
-  assert.match(html, /<div class="tw-callout"><div class="tw-callout-tx"><b>Brakuje: transfer z lotniska<\/b><small>Wybierz, jak dojedziesz z lotniska do noclegu\.<\/small><\/div><button type="button" class="tw-btn primary" data-tp-step="xfer">Uzupełnij<\/button>/);
-  assert.match(html, /Brakuje: nocleg/, "further missing items as rows");
-  assert.match(html, /Opcjonalnie<\/p>[\s\S]*Przygotuj listę pakowania/);
-  const done = PVT.readiness({ plane: true, transport: "planned", nights: 0, roundTrip: false, docs: { done: 1, total: 1 } }, t);
-  const one = PVW.remainingHtml(done, [], t, { soon: "wyjazd za 3 dni" });
-  assert.match(one, /tw-left done[\s\S]*Wszystko gotowe[\s\S]*2 z 2 · wyjazd za 3 dni/);
-  assert.doesNotMatch(one, /tw-optrow/, "all done collapses to one line");
+// twEssentials from app.js with the helpers it uses, on a saved trip.
+function essentials(f, opts) {
+  const ctx = load(), { PVW, PVD } = ctx;
+  const validDay = (d) => (/^\d{4}-\d{2}-\d{2}/.test(d || "") ? String(d).slice(0, 10) : "");
+  Object.assign(ctx, { L2: t, isEn: () => false, validDay, longDay: (d) => d, fmtClock: () => "11:44", dayOfTs: () => "2027-01-13", landDayOf: (x) => x.arrDay || x.day,
+    tripDestName: (l) => PVD.cityName(l), tripStays: (T) => (T.hotel ? [{ key: "dest", h: T.hotel, from: T.hotel.checkin, to: T.hotel.checkout }] : []),
+    tripReturnPlan: () => ({ home: { day: "2027-01-16", clock: "00:16" } }), groundView: () => null });
+  vm.runInNewContext(app.slice(app.indexOf("function twEssentials("), app.indexOf("// Okno otwarte z menu ⋮")) + ";this.fn=twEssentials;", ctx);
+  return { rows: JSON.parse(JSON.stringify(ctx.fn(f, f.trip, opts))), PVW };
+}
+const london = { from: "Lwowska 12, Rzeszów", to: "Londyn", trip: { home: { label: "Lwowska 12, Rzeszów" }, dest: { label: "Londyn, Wielka Brytania" }, access: { leave: 1800000000 },
+  out: { from: "KRK", to: "STN", fromLabel: "Kraków (KRK)", toLabel: "Londyn Stansted (STN)", day: "2027-01-13", dep: "16:05", arr: "17:35", airlineName: "Ryanair" },
+  ret: { from: "STN", to: "KRK", fromLabel: "Londyn Stansted (STN)", toLabel: "Kraków (KRK)", day: "2027-01-15", dep: "18:00", arr: "21:25", airlineName: "Ryanair" },
+  hotel: { name: "Hilton London Metropole", checkin: "2027-01-13", checkout: "2027-01-15" } } };
+
+test("Przegląd: home, flight, destination, stay, return flight and home, in order with dates", () => {
+  const { rows, PVW } = essentials(london, { nights: 2 });
+  assert.deepEqual(rows.map((r) => [r.icon, r.label, r.value, r.date, r.time]), [
+    ["house", "Dom", "Rzeszów", "2027-01-13", "ok. 11:44"], ["plane-departure", "Lot z", "Kraków", "2027-01-13", "16:05"],
+    ["location-dot", "Cel", "Londyn Stansted", "2027-01-13", "17:35"], ["bed", "Nocleg · Londyn", "Hilton London Metropole", "13-15 sty", "2 noce"],
+    ["plane-departure", "Lot powrotny", "Londyn Stansted → Kraków", "2027-01-15", "18:00"], ["house", "Powrót do domu", "Rzeszów", "2027-01-16", "ok. 00:16"]]);
+  const html = PVW.essentialsHtml(rows, t);
+  assert.equal((html.match(/<li>/g) || []).length, 6);
+  assert.match(html, /data-tp-step="out"[\s\S]*data-tp-sheet="hotel"[\s\S]*data-tp-step="ret"/, "a row opens its window");
+  assert.match(PVW.essentialsHtml([], t), /Edytuj w planerze/, "empty state");
 });
 
-test("Przebieg podróży: sections with a band (label and date), rows time | icon | title and line | estimate chip, --:-- for a missing calculated time", () => {
+test("Przegląd: a missing stay offers to add one; a finished trip has no links or prompts", () => {
+  const { hotel, ...trip } = london.trip;
+  const gap = essentials({ ...london, trip }, { nights: 2 }).rows.find((r) => r.gap);
+  assert.equal(gap.value, "Dodaj nocleg");
+  const old = essentials({ ...london, trip }, { nights: 2, locked: true }).rows;
+  assert.equal(old.length, 5);
+  assert.ok(old.every((r) => !r.attrs && !r.gap));
+});
+
+test("placeCity takes the town out of an address or a city with its country", () => {
   const { PVW } = load();
-  const html = PVW.routeHtml([{ label: "Tam", right: "środa, 13 stycznia", rows: [{ time: "11:44", icon: "house", title: "Wyjście z domu", sub: "Rzeszów · samochód", status: "estimated", statusText: "Szacunek", attrs: 'data-tp-step="go"' }] },
-    { label: "Na miejscu", right: "2 noce", rows: [{ icon: "bed", title: "Hilton London Metropole", sub: "Wymeldowanie: piątek, 15 stycznia", attrs: 'data-tp-sheet="hotel"' }] },
-    { label: "Powrót", right: "piątek, 15 stycznia", rows: [{ time: "", calc: true, icon: "house", title: "W domu", status: "estimated", statusText: "Szacunek" }] }], { more: 'data-dash-tab="plan" data-tw-sub="days"' }, t);
-  assert.match(html, /<h3 class="tw-band"><span>Tam<\/span><span class="tw-band-r">środa, 13 stycznia<\/span><\/h3>/);
-  assert.match(html, /<button class="tw-step-row" type="button" data-tp-step="go"><span class="tw-step-time">11:44<\/span>[\s\S]*<b>Wyjście z domu<\/b><small>Rzeszów · samochód<\/small>[\s\S]*<span class="tw-chip st-estimated">Szacunek<\/span>/);
-  assert.match(html, /<span class="tw-step-time">--:--<\/span>/);
-  assert.match(html, /Zobacz cały plan/);
-  assert.match(PVW.routeHtml([], {}, t), /Edytuj w planerze/, "empty state");
+  for (const [label, city] of [["Lwowska 12, Rzeszów", "Rzeszów"], ["Lwowska, 35-301 Rzeszów, Polska", "Rzeszów"], ["Zurych, Szwajcaria", "Zurych"], ["Rzeszów", "Rzeszów"], ["", ""]]) assert.equal(PVW.placeCity(label), city, label);
 });
 
-test("Przegląd: one home per item; the old blocks are gone; Plan zwiedzania is the last card on the right", () => {
-  assert.doesNotMatch(ws, /PVW\.contextHtml|PVW\.toolsHtml|PVW\.readinessHtml|W skrócie|Narzędzia podróży/);
+test("Przegląd: the other blocks live in the tabs and in the menu; the price alert moved to ⋮", () => {
   const ov = ws.slice(ws.indexOf("if(tab==='overview'){"), ws.indexOf("} else if(tab==='plan'){"));
-  for (const k of ["'Budżet','Budget'", "'Uczestnicy','Participants'", "'Alert cenowy','Price alert'"]) assert.equal(ov.split(`title:L2(${k})`).length - 1, 1, k);
-  assert.doesNotMatch(ov, /sideCardHtml\(\{title:L2\('Nocleg'/, "the stay is in Przebieg and in the Plan, not in a card of its own");
-  assert.match(ov, /label:L2\('Na miejscu','On site'\)/);
-  assert.match(ov, /action:\{label:alertSet\?L2\('Zmień','Change'\):L2\('Włącz','Turn on'\)/);
-  assert.match(ov, /action:f\.tid&&FAV\.user&&!f\.shared&&!locked\?\{label:L2\('Zaproś','Invite'\)/);
-  assert.match(ov, /\s+sights\]\.join\(''\);/, "Plan zwiedzania last in the right column");
-  assert.match(ov, /<div class="tw-col tw-col-side"><div class="tw-o3">\$\{side\}<\/div><\/div>/);
+  assert.doesNotMatch(ov, /sideCardHtml|tasksHtml|primaryHtml/);
+  assert.match(ws.slice(ws.indexOf("const menu="), ws.indexOf("const art=")), /alertOk&&!locked\?\[\{icon:'bell'[\s\S]*attrs:facts\.alertAttrs/);
   const css = read("assets/app.ref.css");
   assert.match(css, /\.tw-head \.tw-art-wrap\{position:absolute; top:0; right:0; bottom:0; left:auto; width:min\(50%, calc\(100% - 400px\)\)/);
   assert.match(read("index.html"), /<link rel="stylesheet" href="\/assets\/app\.ref\.css">/);

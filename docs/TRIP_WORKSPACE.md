@@ -32,6 +32,13 @@ Texts use the app's `t(pl, en)` / `L2` mechanism.
 
 ## Przegląd
 
+**Now:** only the essentials (`twEssentials` in `app.js`, `PVW.essentialsHtml`): home, flight (or ride), destination,
+each stay, return flight, home - icon, name, date and time in one card. Times of leaving and reaching home are estimates
+("ok."). A row opens its stage window. A missing stay shows "Dodaj nocleg". Budget, documents and sightseeing are in their
+tabs, sharing and the price alert in the ⋮ menu; what is still missing shows on the card in Moje podróże.
+
+Earlier layout, for reference:
+
 Order on a phone: readiness, tasks, one primary action, flights/journey, sightseeing, travel tools. During the trip
 the action and sightseeing come first; after the trip the photo book, sightseeing and tools. On a computer
 (≥1024 px): main column (action, journey, sightseeing) and a sticky 360 px side column (readiness, tasks, tools).

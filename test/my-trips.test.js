@@ -104,14 +104,13 @@ test("the app: three views remembered, one summary request, shared artwork cache
   assert.equal(PVD.artKey("Dubrownik", 42.6403, 18.1083), "dubrownik|42.64|18.11");
 });
 
-test("upcoming trips split into ready and in preparation; completed trips apart from the ones archived by hand", () => {
+test("trips split into the next 30 days (with the one under way) and the others; completed apart from archived", () => {
   const { PVT } = load();
-  const v = (key, day, state, readiness, archived = false) => ({ key, day, back: day, life: { state }, readiness, archived });
-  const G = PVT.group([v("ready", "2027-02-01", "PRE_DEPARTURE", { done: true }), v("prep", "2027-01-10", "PRE_DEPARTURE", { done: false }), v("shared", "2027-03-01", "PRE_DEPARTURE", null),
-    v("done", "2026-05-01", "COMPLETED", null), v("arch", "2027-04-01", "PRE_DEPARTURE", { done: false }, true)]);
-  assert.deepEqual(j(G.ready.map((x) => x.key)), ["ready", "shared"], "a shared trip has no readiness and counts as upcoming");
-  assert.deepEqual(j(G.prep.map((x) => x.key)), ["prep"]);
+  const v = (key, day, state, archived = false) => ({ key, day, back: day, life: { state }, archived });
+  const G = PVT.group([v("day31", "2027-01-28", "PRE_DEPARTURE"), v("day30", "2027-01-27", "PRE_DEPARTURE"), v("undated", "", "PLANNING"), v("near", "2027-01-02", "PRE_DEPARTURE"),
+    v("now", "2026-12-27", "IN_PROGRESS"), v("done", "2026-05-01", "COMPLETED"), v("arch", "2027-01-03", "PRE_DEPARTURE", true)], "2026-12-28");
+  assert.deepEqual(j(G.soon.map((x) => x.key)), ["now", "near", "day30"]);
+  assert.deepEqual(j(G.later.map((x) => x.key)), ["day31", "undated"], "a trip without a date is among the others");
   assert.deepEqual(j(G.completed.map((x) => x.key)), ["done"]);
   assert.deepEqual(j(G.archived.map((x) => x.key)), ["arch"]);
-  assert.deepEqual(j(G.upcoming.map((x) => x.key)), ["prep", "ready", "shared"], "the old groups stay as they were");
 });
