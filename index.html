@@ -342,11 +342,12 @@
     <div class="modal-content">
       <div class="modal-hero"><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Zamknij"></button><span class="kicker mb-1">Aplikacja</span><h4 id="installTitle">Dodaj podavo.voyage do ekranu początkowego</h4></div>
       <div class="modal-body p-3 p-md-4">
-        <ol class="install-steps">
+        <ol class="install-steps" id="installSteps">
           <li>W Safari stuknij <strong>Udostępnij</strong> (kwadrat ze strzałką w górę).</li>
           <li>Wybierz <strong>Do ekranu początkowego</strong>.</li>
           <li>Stuknij <strong>Dodaj</strong> - podavo.voyage otworzy się jak zwykła aplikacja.</li>
         </ol>
+        <p class="small text-muted mt-3 mb-0" id="installNote" hidden></p>
       </div>
       <div class="modal-footer border-0 pt-0 px-3 px-md-4 pb-3"><button class="btn-grad" data-bs-dismiss="modal">Rozumiem</button></div>
     </div>
@@ -582,6 +583,8 @@
   <a data-proxy="myTripsLink" href="/my-trips"><i class="oi oi-suitcase" aria-hidden="true"></i><span>Podróże</span><b class="bn-count" data-count-of="myTripsCount" hidden></b></a>
   <a data-proxy="favLink" href="/favourites"><i class="oi oi-star bn-wide" aria-hidden="true"></i><i class="oi oi-bell bn-phone" aria-hidden="true"></i><span class="bn-wide">Ulubione</span><span class="bn-phone">Alerty</span><b class="bn-count" data-count-of="favCount" hidden></b></a>
   <a data-go="ztm" data-sub="" data-transit href="/buses"><i class="oi oi-bus" aria-hidden="true"></i><span>Komunikacja</span></a>
+  <!-- Instalacja z przeglądarki: na komputerze tutaj, na telefonie w Koncie „Na skróty” (installApp w app.js) -->
+  <button class="side-install" id="sideInstall" type="button" hidden><i class="fa-solid fa-download" aria-hidden="true"></i><span>Zainstaluj aplikację</span></button>
   <button class="side-toggle" id="sideToggle" type="button" aria-expanded="true" aria-controls="sideNav"><i class="fa-solid fa-angles-left" aria-hidden="true"></i><span>Zwiń menu</span></button>
 </nav>
 <div class="edit-badge" id="editBadge" role="status" hidden><i class="fa-solid fa-pen" aria-hidden="true"></i> <b>Tryb edycji</b> <span id="editBadgeLabel"></span><button type="button" id="editBadgeEnd" title="Zakończ edycję" aria-label="Zakończ edycję">×</button></div>

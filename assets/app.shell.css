@@ -17,6 +17,7 @@
 }
 
 .side-toggle{display:none}
+.side-install{display:none}
 
 @media (min-width:1024px){
   :root{ --pv-side-current: var(--pv-side-w); }
@@ -35,14 +36,14 @@
     display:flex; flex-direction:column; gap:4px; padding:16px 12px calc(12px + env(safe-area-inset-bottom,0px));
     background:var(--bg-alt); border-right:1px solid var(--line); overflow-y:auto; overflow-x:hidden;
   }
-  .bottom-nav a,.side-toggle{
+  .bottom-nav a,.side-toggle,.side-install:not([hidden]){
     position:relative; display:flex; align-items:center; gap:12px; min-height:44px; padding:0 14px; border-radius:12px;
     color:var(--ink-soft); font-size:.9rem; font-weight:700; text-decoration:none; white-space:nowrap;
   }
   .bottom-nav a .oi{ width:20px; height:20px; flex:none; }
   .bottom-nav a:hover{ color:var(--ink); background:var(--soft); }
   .bottom-nav a.active{ color:var(--red); background:color-mix(in srgb,var(--red) 9%,transparent); }
-  .bottom-nav a:focus-visible,.side-toggle:focus-visible{ outline:2px solid var(--red); outline-offset:2px; }
+  .bottom-nav a:focus-visible,.side-toggle:focus-visible,.side-install:focus-visible{ outline:2px solid var(--red); outline-offset:2px; }
   .bottom-nav a span{ overflow:hidden; text-overflow:ellipsis; }
   .bn-count{
     margin-left:auto; min-width:20px; height:20px; padding:0 6px; border-radius:10px;
@@ -53,13 +54,18 @@
     margin-top:auto; width:100%; border:0; background:transparent; font-family:inherit; cursor:pointer;
   }
   .side-toggle:hover{ color:var(--ink); background:var(--soft); }
+  /* "Install app": just above "Collapse menu", both at the bottom of the panel */
+  .side-install{ flex:none; margin-top:auto; width:100%; border:1px solid var(--line); background:transparent; font-family:inherit; cursor:pointer; }
+  .side-install:hover{ color:var(--ink); background:var(--soft); }
+  .side-install i{ width:20px; flex:none; text-align:center; color:var(--red); }
+  .side-install:not([hidden]) + .side-toggle{ margin-top:4px; }
   .side-toggle i{ width:20px; flex:none; text-align:center; transition:transform .2s; }
   body.side-collapsed .side-toggle i{ transform:rotate(180deg); }
 
   /* collapsed: icons only, the label stays for screen readers and shows as a tooltip (title) */
   body.side-collapsed .bottom-nav{ padding-left:12px; padding-right:12px; }
-  body.side-collapsed .bottom-nav a,body.side-collapsed .side-toggle{ justify-content:center; padding:0; }
-  body.side-collapsed .bottom-nav a span,body.side-collapsed .side-toggle span{
+  body.side-collapsed .bottom-nav a,body.side-collapsed .side-toggle,body.side-collapsed .side-install{ justify-content:center; padding:0; }
+  body.side-collapsed .bottom-nav a span,body.side-collapsed .side-toggle span,body.side-collapsed .side-install span{
     position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap;
   }
   body.side-collapsed .bn-count{ position:absolute; top:4px; right:6px; margin:0; min-width:16px; height:16px; line-height:16px; padding:0 4px; font-size:.62rem; }
