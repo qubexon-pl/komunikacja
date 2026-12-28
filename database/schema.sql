@@ -624,6 +624,27 @@ IF OBJECT_ID(N'dbo.CK_TripShare_Status', N'C') IS NULL
     ALTER TABLE dbo.TripShare ADD CONSTRAINT CK_TripShare_Status CHECK (status IN ('pending', 'accepted', 'declined'));
 GO
 
+-- Invitations to a trip for people without an account yet (src/trip-invites.js): an e-mail address and a link,
+-- /invite/<token>. Signing in with that address, or adding the trip from the link, turns it into a TripShare row.
+IF OBJECT_ID(N'dbo.TripInvite', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.TripInvite (
+        token VARCHAR(43) COLLATE Latin1_General_100_BIN2 NOT NULL CONSTRAINT PK_TripInvite PRIMARY KEY,
+        owner_user_id UNIQUEIDENTIFIER NOT NULL,
+        trip_id VARCHAR(24) NOT NULL,
+        email NVARCHAR(320) NOT NULL,
+        owner_location BIT NOT NULL CONSTRAINT DF_TripInvite_OwnerLocation DEFAULT (0),
+        created_at DATETIME2(0) NOT NULL CONSTRAINT DF_TripInvite_CreatedAt DEFAULT (SYSUTCDATETIME()),
+        expires_at DATETIME2(0) NOT NULL,
+        emailed_at DATETIME2(0) NULL,
+        claimed_by UNIQUEIDENTIFIER NULL,
+        CONSTRAINT UQ_TripInvite_Person UNIQUE (owner_user_id, trip_id, email),
+        CONSTRAINT FK_TripInvite_Owner FOREIGN KEY (owner_user_id) REFERENCES dbo.AppUser (user_id) ON DELETE CASCADE
+    );
+    CREATE INDEX IX_TripInvite_Email ON dbo.TripInvite (email);
+END;
+GO
+
 -- Who may see a participant's live location: a row per (person sharing, person allowed to see), set only by the person
 -- sharing. Nobody sees a position without such a row, so location is shared with chosen people, never with "everyone".
 IF OBJECT_ID(N'dbo.TripLocationViewer', N'U') IS NULL
