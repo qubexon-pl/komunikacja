@@ -320,7 +320,8 @@ test("an AI day never runs past the day's hours: the last places come off, booki
   assert.match(app, /class="ag-status" role="status"/, "the planning status is at the top of the window");
   assert.match(app, /data-aim-form[\s\S]*Co lubisz\?[\s\S]*Jak się poruszasz\?[\s\S]*Tempo[\s\S]*Budżet/, "Zapytaj has the same filters");
   assert.match(app, /xp-modal ag-modal xa-aimodal" role="dialog" aria-modal="true"/, "Zapytaj opens a full-screen window");
-  assert.match(app, /class="xa-fab" data-agent-day[\s\S]*class="xa-fab" data-xp-chat-open/, "one round button: Planuj in Plan dni, Zapytaj (Pod.AI chat) on the places lists");
+  assert.match(app, /class="xa-fab" data-agent-day/, "round button Planuj in Plan dni");
+  assert.match(app, /class="xa-fab xa-fab-ask" data-xp-chat-open/, "round button Zapytaj (Pod.AI chat) in the whole Plan tab");
 });
 
 test("chosen places: remove one (×) or all of them, with a second tap to confirm all", () => {

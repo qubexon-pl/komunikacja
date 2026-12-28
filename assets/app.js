@@ -5645,7 +5645,34 @@ async function loadPlanHome(){
   if(seq!==HOME.seq) return;
   HOME.near=near; HOME.weekend=weekend; renderPlanHome();
 }
+/* „Zapytaj o cokolwiek” na stronie Planuj (telefon i komputer): wybór podróży i pytanie. Odpowiedź przychodzi w rozmowie
+   Pod.AI na stronie tej podróży, bo tam jest jej plan. Podróże udostępnione przez kogoś pomijamy (nie można ich zmieniać). */
+function askTrips(){
+  const today=ymdOf(0);
+  return FAV.items.filter(f=>f.type==='trip' && f.trip && !f.shared && tidOf(f)).map(f=>{ const T=f.trip, x=T.out?.day?{day:T.out.day, back:T.ret?.day}:groundDates(f)||savedFlight(f); return {tid:tidOf(f), title:tripName(f), day:x?.day||'', back:x?.back||''}; })
+    .filter(x=>!(x.back||x.day) || (x.back||x.day)>=today).sort((a,b)=>(a.day||'9999').localeCompare(b.day||'9999'));
+}
+function renderPlanAsk(){
+  const el=document.getElementById('planAsk'); if(!el || !globalThis.PVH?.askHtml) return;
+  let html='';
+  try{ // zapisane podróże i AI wczytują się dalej w pliku
+    if(S.agency==='podroz' && !S.sub && FAV.user){
+      if(AIP.enabled===null) aiInit();
+      const trips=AIP.ask?askTrips():[], old=el.querySelector('select')?.value, has=id=>trips.some(x=>x.tid===id);
+      html=PVH.askHtml(trips, {t:L2, sel:[old, S.editing?.tid, TRIPV.id].find(id=>id&&has(id))||trips[0]?.tid||''});
+    }
+  }catch(e){ return; }
+  el.hidden=!html;
+  if(el.dataset.html===html) return;
+  const q=el.querySelector('input[name=q]')?.value||''; el.innerHTML=html; el.dataset.html=html;
+  const i=el.querySelector('input[name=q]'); if(i && q) i.value=q;
+}
+document.getElementById('planAsk')?.addEventListener('submit', e=>{
+  e.preventDefault(); const form=e.target, f=findTrip(form.tid.value), q=form.q.value.trim(); if(!f || q.length<3) return;
+  form.q.value=''; twSetTab(f,'plan','days'); openTrip(tidOf(f)); XP.chatOpen=tidOf(f); xpAsk(f,q);
+});
 function renderPlanHome(){
+  renderPlanAsk();
   const el=document.getElementById('planHome'); if(!el || !HOME || !globalThis.PVH) return;
   const on=HOME_MQ.matches && S.agency==='podroz' && !S.sub;
   if(!on){ el.hidden=true; document.body.classList.remove('pv-home-on'); return; }
@@ -7655,7 +7682,7 @@ function twWorkspace(v){
   }
   // Telefon: skrócona nazwa zakładki dostaje pełny tytuł sekcji, a Wspomnienia (z menu ⋮) - swój nagłówek.
   const phoneH=phone&&(tab==='docs'||tab==='memories')?`<h2 class="tw-ph">${esc(tab==='docs'?L2('Dokumenty i pakowanie','Documents and packing'):L2('Wspomnienia','Memories'))}</h2>`:'';
-  return `<div class="tw is-${tab}${tab==='plan'?` sub-${sub}`:''} dash-${st.toLowerCase()}" data-tw>${head}${sticky}<div class="tw-panel" id="tw-panel" role="tabpanel" ${phone&&tab==='memories'?`aria-label="${esc(L2('Wspomnienia','Memories'))}"`:`aria-labelledby="tw-tab-${tab}"`}>${phoneH}${body}</div></div>`;
+  return `<div class="tw is-${tab}${tab==='plan'?` sub-${sub}`:''} dash-${st.toLowerCase()}" data-tw>${head}${sticky}<div class="tw-panel" id="tw-panel" role="tabpanel" ${phone&&tab==='memories'?`aria-label="${esc(L2('Wspomnienia','Memories'))}"`:`aria-labelledby="tw-tab-${tab}"`}>${phoneH}${body}</div>${tab==='plan'&&cityBox&&!locked?askLayerHtml(f, sub):''}</div>`;
 }
 /* Budżet: przyciski przy grupach kosztów. Loty - bilety u przewoźnika (jeden link na obie strony, gdy wraca się tą samą
    linią i trasą; inaczej osobno) i zmiana lotu; Nocleg - zmiana hotelu i rezerwacja. Bez kosztu noclegu - przycisk pod listą. */
@@ -7978,7 +8005,7 @@ function cityExploreBox(f, T){
 /* ---------- Trasa zwiedzania: o mieście z Wikipedii, atrakcje z Wikipedii z opisami, własna trasa (atrakcje i miejsca
    dodane ręcznie) w wybranej kolejności z odległościami, i pytania do AI. HTML w app.explore.js (PVX). Trasa jest
    zapisana w podróży jako lista {city, items} pod „explore”, tak jak przejazdy po mieście pod „local”. ---------- */
-const XP={days:new Map(), routes:new Map(), mapFull:false, mapView:null, tab:'', info:new Map(), data:new Map(), err:new Map(), busy:new Set(), kind:'', sort:'popular', limit:20, open:new Set(), adding:false, chats:new Map(), aiMore:new Map(), asking:'', askErr:'', draft:'', addDraft:'', focus:'', fromEdit:'', sugg:null, scope:'city', country:new Map(), countryBusy:new Set(), countryErr:new Map(), maxKm:0, countryLimit:30, tripForm:false};
+const XP={days:new Map(), routes:new Map(), mapFull:false, mapView:null, tab:'', info:new Map(), data:new Map(), err:new Map(), busy:new Set(), kind:'', sort:'popular', limit:20, open:new Set(), adding:false, chats:new Map(), aiMore:new Map(), chatOpen:'', asking:'', askErr:'', draft:'', addDraft:'', focus:'', fromEdit:'', sugg:null, scope:'city', country:new Map(), countryBusy:new Set(), countryErr:new Map(), maxKm:0, countryLimit:30, tripForm:false};
 // Zwiedzanie w trzech kolumnach (miejsca · plan dnia · mapa) od 1360 px; przy zmianie szerokości rysujemy stronę na nowo.
 var XP_WIDE=window.matchMedia?.('(min-width:1360px)');
 function xpWide(){ return !!XP_WIDE?.matches; }
@@ -8599,7 +8626,7 @@ function exploreBox(f, c, more){
     :XP.tab==='more'?more()
     // Plan podróży (dokument): jedna lista „Okolica” - najciekawsze z oznaczeniami Obowiązkowe/Polecane, a pod nimi
     // „Więcej w okolicy” (restauracje, kawiarnie, atrakcje wokół). Bez osobnych zakładek i bez „W całym kraju”.
-    :doc?`${edit&&plan.places.length?`<div class="xa-pickbar" role="status"><span>${esc(L2(`Wybrano ${plan.places.length}`,`${plan.places.length} chosen`))}</span><button type="button" class="btn-grad" data-xa-tab="plan"><i class="fa-solid fa-calendar-days" aria-hidden="true"></i> ${esc(L2('Rozłóż na dni','Spread over days'))}</button></div>`:''}${PVX.attrListHtml({data, kind:XP.kind, limit:XP.limit, inPlan, edit, err:XP.err.get(key)||'', t:L2, pick:true, badges:true, from:hotelPoint(f.trip)})}${PVX.aiMoreHtml({state:XP.aiMore.get(`${f.tid}|${localKey(c)}`), chosen:new Set(plan.places.map(p=>String(p.name).toLowerCase())), edit, ask, t:L2})}${edit&&ask&&XP.aiMoreOpen?aiMoreFormHtml(f):''}${XP.chatOpen&&ask?xpChatHtml(f,c,plan,byId,inPlan,edit):''}${ownBoxHtml(plan, edit)}${mpSheet(f,c,plan,days)}`
+    :doc?`${edit&&plan.places.length?`<div class="xa-pickbar" role="status"><span>${esc(L2(`Wybrano ${plan.places.length}`,`${plan.places.length} chosen`))}</span><button type="button" class="btn-grad" data-xa-tab="plan"><i class="fa-solid fa-calendar-days" aria-hidden="true"></i> ${esc(L2('Rozłóż na dni','Spread over days'))}</button></div>`:''}${PVX.attrListHtml({data, kind:XP.kind, limit:XP.limit, inPlan, edit, err:XP.err.get(key)||'', t:L2, pick:true, badges:true, from:hotelPoint(f.trip)})}${PVX.aiMoreHtml({state:XP.aiMore.get(`${f.tid}|${localKey(c)}`), chosen:new Set(plan.places.map(p=>String(p.name).toLowerCase())), edit, ask, t:L2})}${edit&&ask&&XP.aiMoreOpen?aiMoreFormHtml(f):''}${ownBoxHtml(plan, edit)}${mpSheet(f,c,plan,days)}`
     :PVX.scopeHtml(XP.scope, XP.country.get(xpCountryKey(c))?.country||XP.info.get(key)?.facts?.country||'', L2)+(XP.scope==='near'?discPanel(f,c,plan,edit):XP.scope==='country'?xpCountryList(f,c,inPlan,edit)
       :PVX.attrListHtml({data, kind:XP.kind, limit:XP.limit, inPlan, edit, err:XP.err.get(key)||'', t:L2, pick:!!doc})+(edit&&!doc&&data?.attractions?.length?`<button type="button" class="btn-grad xa-suggbtn" data-xp-sugg-open><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> ${esc(L2('Zaproponuj trasę na mój czas','Suggest a route for my time'))}</button>`:''));
   const g=xpGroups(f.trip).find(x=>x.city===localKey(c)), base=c.dayTrip?tripCities(f.trip,f).find(x=>!x.dayTrip):null;
@@ -8622,14 +8649,12 @@ function exploreBox(f, c, more){
       attr:PVX.attrListHtml({data, kind:XP.kind, limit:XP.limit, inPlan, edit, err:XP.err.get(key)||'', t:L2, pick:true, badges:true, from:hotelPoint(f.trip)})});
   }
   const body=`<div class="xa-panel" role="tabpanel">${tripBack}${panel}${dayForm}</div>`;
-  /* Okrągły przycisk w prawym dolnym rogu (jak asystent): w kroku 1 „Zapytaj” o więcej miejsc, w Planie dni „Planuj”.
-     Oba otwierają okno na cały ekran telefonu. Ukryty, gdy już trwa szukanie albo planowanie. */
+  /* Okrągły przycisk w prawym dolnym rogu (jak asystent): w Planie dni „Planuj”. „Zapytaj” (askLayerHtml)
+     jest nad nim, w całej zakładce Plan. Ukryty, gdy już trwa szukanie albo planowanie. */
   let fab='';
   if(doc && edit && FAV.user && !XP.aiMoreOpen && !AGENT.open && !EXP.mp.sheet){
     if(XP.tab==='plan' && (AIP.agent||AIP.ask)){ const day=xpActiveDay(f.trip,localKey(c)), busy=!!(EXP.aiBusy||AGENT.busy);
       fab=`<button type="button" class="xa-fab" data-agent-day="${esc(day)}" ${busy?'disabled aria-busy="true"':''} aria-label="${esc(busy?L2('Układam plan…','Planning…'):L2('Planuj','Plan'))}" title="${esc(L2('Planuj dni','Plan the days'))}"><i class="fa-solid fa-${busy?'spinner fa-spin':'wand-magic-sparkles'}" aria-hidden="true"></i><span>${esc(L2('Planuj','Plan'))}</span></button>`; }
-    else if((XP.tab==='attr'||XP.tab==='mine') && ask && !XP.chatOpen){
-      fab=`<button type="button" class="xa-fab" data-xp-chat-open aria-label="${esc(L2('Zapytaj Pod.AI','Ask Pod.AI'))}" title="${esc(L2('Zapytaj Pod.AI o miasto i miejsca','Ask Pod.AI about the city and places'))}"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i><span>${esc(L2('Zapytaj','Ask'))}</span></button>`; }
   }
   return `<div class="xa${doc||c.dayTrip?' xa-v2':''}${XP.tab==='mine'?' xa-mine':''}${side?' xa-ws-on':''}">${trip}${agent}${tabs}${side?`<div class="xa-ws">${side}${body}</div>`:body}${fab}${XP.doneAsk?xpDoneAskHtml(XP.doneAsk):''}</div>`;
 }
@@ -8973,6 +8998,7 @@ function xpMount(){
   const el=XP.focus&&document.getElementById(XP.focus); if(el && document.activeElement!==el){ el.focus({preventScroll:true}); try{ el.setSelectionRange(el.value.length, el.value.length); }catch(e){} }
 }
 document.addEventListener('keydown', e=>{ if(e.key==='Escape' && AGENT.open && !AGENT.busy && document.querySelector('#tripPage .ag-modal')){ e.stopPropagation(); agentReadForm(); AGENT.open=false; renderTripPage(); return; } if(e.key==='Escape' && (EXP.settings||EXP.proposal) && document.querySelector('#tripPage .xp-modal, #tripPage .xp-proposal')){ e.stopPropagation(); EXP.settings=''; EXP.proposal=null; renderTripPage(); } }, true);
+document.addEventListener('keydown', e=>{ if(e.key==='Escape' && XP.chatOpen && document.getElementById('xpChat') && !document.querySelector('.ask-layer')){ e.stopPropagation(); XP.chatOpen=''; renderTripPage(); document.querySelector('#tripPage [data-xp-chat-open]')?.focus({preventScroll:true}); } }, true);
 document.addEventListener('keydown', e=>{ if(e.key==='Escape' && XP.mapFull && document.querySelector('[data-xa-mapwrap].full')){ e.stopPropagation(); XP.mapFull=false; document.body.classList.remove('xa-map-full'); renderTripPage(); } }, true);
 document.addEventListener('input', e=>{ if(e.target.id==='xpAskQ') XP.draft=e.target.value; if(e.target.id==='xpAddName'){ XP.addDraft=e.target.value; XP.pick=null; } });
 document.addEventListener('focusin', e=>{ XP.focus=['xpAskQ','xpAddName','xpFromName','xpTripName','xpStartName'].includes(e.target.id)?e.target.id:''; });
@@ -9279,11 +9305,28 @@ function xpDoneAskHtml(A){
   </div></div>`;
 }
 const xpDayLabel=d=>{ const w=longDay(d,{weekday:'long'}); return `${w} ${d.slice(8,10)}.${d.slice(5,7)}`; };
+// Miasto rozmowy: to samo co w planie zwiedzania, a przy otwartej wycieczce jednodniowej - miasto podróży (jego plan ma dni).
+function chatCity(f){ const c=aiCity(f); return c?.dayTrip && XP.chatOpen===tidOf(f) ? tripCities(f.trip,f).filter(x=>!x.dayTrip).pop()||c : c; }
+// „Zapytaj” w zakładce Plan (Dni i Miejsca): okrągły przycisk albo otwarta rozmowa o tej podróży.
+function askLayerHtml(f, sub){
+  if(FAV.user && AIP.enabled===null) aiInit();
+  if(!FAV.user || !AIP.ask || f.shared || !window.PVX || !window.PVP) return '';
+  const c=chatCity(f); if(!c?.centre) return '';
+  if(XP.chatOpen===tidOf(f)){
+    const plan=expPlan(f, localKey(c));
+    return xpChatHtml(f, c, plan, new Map((XP.data.get(xpKey(c))?.attractions||[]).map(a=>[a.id,a])), new Set(plan.places.map(p=>p.wiki).filter(Boolean)), true);
+  }
+  if(sub==='places' && (XP.aiMoreOpen || AGENT.open || EXP.mp.sheet)) return '';
+  return `<button type="button" class="xa-fab xa-fab-ask" data-xp-chat-open aria-label="${esc(L2('Zapytaj Pod.AI o tę podróż','Ask Pod.AI about this trip'))}" title="${esc(L2('Zapytaj Pod.AI o cokolwiek w tej podróży','Ask Pod.AI anything about this trip'))}"><i class="fa-solid fa-comments" aria-hidden="true"></i><span>${esc(L2('Zapytaj','Ask'))}</span></button>`;
+}
 function xpChatHtml(f, c, plan, byId, inPlan, edit){
   const ck=`${f.tid}|${localKey(c)}`, planNames=new Set((plan?.places||[]).map(p=>String(p.name||'').toLowerCase()));
+  // Podróż przez kilka miast: rozmowa dotyczy jednego z nich, bo polecone miejsce trafia do planu tego miasta.
+  const all=tripCities(f.trip,f), base=all.filter(x=>!x.dayTrip);
+  const pick=base.length>1?`<div class="xp-ex xa-chat-city" role="group" aria-label="${esc(L2('Miasto rozmowy','City of the chat'))}">${base.map(x=>`<button type="button" class="near-cat${localKey(x)===localKey(c)?' on':''}" aria-pressed="${localKey(x)===localKey(c)}" data-lp-city="${all.indexOf(x)}">${esc(xpCityName(x))}</button>`).join('')}</div>`:'';
   return `<div class="xp-modal ag-modal xa-chat" role="dialog" aria-modal="true" aria-labelledby="xpChatTitle" id="xpChat"><div class="xp-modal-box">
     <div class="ag-head"><h4 id="xpChatTitle"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> ${esc(L2(`Pod.AI · ${xpCityName(c)}`,`Pod.AI · ${xpCityName(c)}`))}</h4><button type="button" class="btn-ghost ag-x" data-xp-chat-close aria-label="${esc(L2('Zamknij','Close'))}"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>
-    <p class="ag-lead">${esc(L2('Zapytaj o miejsce, dzielnicę, jedzenie albo dojazd. Gdy coś polecę, zaproponuję dzień i dodam to do planu jednym kliknięciem.','Ask about a place, an area, food or getting around. When I recommend something, I suggest a day and add it to the plan in one tap.'))}</p>
+    <p class="ag-lead">${esc(L2('Zapytaj o cokolwiek w tej podróży: miejsce, jedzenie, dojazd, swój lot albo nocleg. Gdy coś polecę, zapytam, czy dodać to do planu.','Ask anything about this trip: a place, food, getting around, your flight or stay. When I recommend something, I ask whether to add it to the plan.'))}</p>${pick}
     ${PVX.askHtml({thread:XP.chats.get(ck)||[], busy:XP.asking===ck, err:XP.askErr, byId, inPlan, edit, t:L2, city:xpCityName(c), planNames, dayLabel:xpDayLabel})}
     <button type="button" class="btn-ghost xa-chat-more" data-xp-ai-more><i class="fa-solid fa-list" aria-hidden="true"></i> ${esc(L2('Szukaj więcej miejsc według zainteresowań','Find more places by interests'))}</button>
   </div></div>`;
@@ -9332,14 +9375,36 @@ async function xpAiMore(f, F=null){
   }catch(e){ next.err=e.message||L2('Brak połączenia.','No connection.'); }
   XP.aiMore.set(ck, next); if(findTrip(TRIPV.id)===f) renderTripPage();
 }
+// Podróż w skrócie dla rozmowy: loty, noclegi, osoby i miasta (bez adresu domu).
+function askTripFacts(f){
+  const T=f.trip||{}, leg=x=>x?.day?{day:x.day, from:x.fromLabel||x.from||'', to:x.toLabel||x.to||'', dep:x.dep||'', arr:x.arr||'', airline:x.airline||''}:null;
+  return {title:f.title||'', people:T.people||1, out:leg(T.out), ret:leg(T.ret), stays:tripStays(T).map(x=>({name:x.h.name||'', address:x.h.address||'', from:x.from||'', to:x.to||''})), cities:tripCities(T,f).map(x=>xpCityName(x))};
+}
+// Polecone miejsce jest już w planie miasta (po id z Wikipedii albo po nazwie)?
+function xpAskHas(f, c, p){ const a=p.id&&xpAttraction(f,p.id), name=String(a?.title||p.name).toLowerCase(); return expPlan(f,localKey(c)).places.some(x=>(a&&x.wiki===a.id)||String(x.name).toLowerCase()===name); }
 async function xpAsk(f, question){
-  const c=aiCity(f), q=String(question||'').trim(), ck=`${f.tid}|${localKey(c)}`; if(!c || q.length<3 || XP.asking) return;
-  const key=xpKey(c), items=xpItems(f.trip,localKey(c)), tot=PVX.totals(items, xpCtx(c)), chat=XP.chats.get(ck)||[];
+  const c=chatCity(f), q=String(question||'').trim(); if(!c || XP.asking) return;
+  const ck=`${f.tid}|${localKey(c)}`, key=xpKey(c), before=XP.chats.get(ck)||[], reply=PVX.askReply(q), offered=before[before.length-1]?.places||[];
+  // „Tak” / „nie” na pytanie, czy dodać miejsce: dodaje aplikacja, nie AI. Przy kilku miejscach wybór jest przyciskami.
+  if(reply && offered.length && window.PVP && !f.shared){
+    const say=a=>{ XP.draft=''; XP.askErr=''; XP.chats.set(ck, [...before, {q, a, places:[]}].slice(-6)); renderTripPage(); const i=document.getElementById('xpAskQ'); if(i) i.value=''; xpAskScroll(); };
+    const left=offered.map((p,i)=>({p,i})).filter(x=>!xpAskHas(f,c,x.p));
+    if(reply==='no'){ say(L2('Dobrze, plan zostaje bez zmian.','OK, the plan stays as it is.')); return; }
+    if(left.length===1){ const {p,i}=left[0]; XP.asking=ck; let name=''; try{ name=await xpAskAdd(f, before.length-1, i, p.day||''); }finally{ XP.asking=''; }
+      if(name){ say(p.day?L2(`Dodano do planu na ${xpDayLabel(p.day)}: ${name}.`,`Added to the plan on ${xpDayLabel(p.day)}: ${name}.`):L2(`Dodano do Twoich miejsc: ${name}. Dzień wybierzesz w Planie dni.`,`Added to your places: ${name}. Pick a day for it in Day plans.`)); return; }
+      renderTripPage(); return; }
+  }
+  if(q.length<3) return;
   const T=f.trip, day=T?.out?.day||(T?.ground||T?.multi?groundDates(f)?.day:'')||savedFlight(f)?.day||'', back=T?.ret?.day||(T?.ground||T?.multi?groundDates(f)?.back:'')||savedFlight(f)?.back||'';
   XP.asking=ck; XP.askErr=''; XP.draft=''; renderTripPage();
+  // Pytanie zaraz po otwarciu podróży (strona Planuj): krótko czekamy na jej plan i listę atrakcji, żeby odpowiedź je znała.
+  if(!XP.data.has(key) && !XP.busy.has(key) && !XP.err.has(key)) xpLoad(c);
+  if(window.PVP && !f.shared) expPlan(f,localKey(c));
+  for(let i=0; i<30 && (XP.busy.has(key) || EXP.loaded.get(tidOf(f))==='busy'); i++) await new Promise(ok=>setTimeout(ok,200));
+  const items=xpItems(f.trip,localKey(c)), tot=PVX.totals(items, xpCtx(c)), chat=XP.chats.get(ck)||[];
   try{
     const r=await fetch('/api/ai/ask',{method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({
-      question:q, city:String(c.label).split(',')[0], about:XP.info.get(key)?.extract||'', day, back,
+      question:q, city:String(c.label).split(',')[0], about:XP.info.get(key)?.extract||'', day, back, trip:askTripFacts(f),
       history:chat.slice(-4).map(h=>({q:h.q, a:h.a})),
       attractions:(XP.data.get(key)?.attractions||[]).slice(0,60).map(a=>({id:a.id, name:a.title, kind:a.kind, about:a.description||'', km:a.km})),
       plan:items.map((x,i)=>({name:x.name, note:x.note||'', ...(tot.legs[i]!=null?{km:+tot.legs[i].toFixed(2)}:{})})), totalKm:+tot.km.toFixed(2),
@@ -9348,14 +9413,17 @@ async function xpAsk(f, question){
     if(!r.ok) throw new Error(body.error||'');
     XP.chats.set(ck, [...chat, {q, a:body.answer, places:body.places||[]}].slice(-6));
   }catch(e){ XP.askErr=e.message||L2('Brak połączenia.','No connection.'); XP.draft=q; }
-  finally{ XP.asking=''; XP.focus='xpAskQ'; if(findTrip(TRIPV.id)===f){ renderTripPage(); setTimeout(()=>{ const i=document.getElementById('xpAskQ'); if(i && !XP.askErr) i.value=''; const t=document.querySelectorAll('#xpChat .xp-turn'); t[t.length-1]?.scrollIntoView({block:'start', behavior:'smooth'}); },60); } }
+  finally{ XP.asking=''; XP.focus=twPhone()?'':'xpAskQ'; /* telefon: klawiatura zasłoniłaby odpowiedź */ if(findTrip(TRIPV.id)===f){ renderTripPage(); setTimeout(()=>{ const i=document.getElementById('xpAskQ'); if(i && !XP.askErr) i.value=''; },60); xpAskScroll(); } }
 }
+function xpAskScroll(){ setTimeout(()=>{ const t=document.querySelectorAll('#xpChat .xp-turn'); t[t.length-1]?.scrollIntoView({block:'start', behavior:'smooth'}); },60); }
+// Zwraca nazwę dodanego miejsca ('' gdy nie dodano).
 async function xpAskAdd(f, hi, pi, day=''){
-  const c=aiCity(f), p=(XP.chats.get(`${f.tid}|${localKey(c)}`)||[])[hi]?.places?.[pi]; if(!p) return;
+  const c=chatCity(f), p=(XP.chats.get(`${f.tid}|${localKey(c)}`)||[])[hi]?.places?.[pi]; if(!p) return '';
   if(window.PVP && !f.shared){
     const key=localKey(c), plan=expPlan(f,key), a=p.id&&xpAttraction(f,p.id), name=a?.title||p.name;
     let mine=plan.places.find(x=>(a&&x.wiki===a.id)||String(x.name).toLowerCase()===String(name).toLowerCase());
     if(!mine){
+      if(plan.places.length>=120){ toast(L2('W planie mieści się 120 miejsc.','A plan holds up to 120 places.')); return ''; }
       const at=a?{lat:a.lat, lon:a.lon}:p.lat!=null&&c.centre&&hav([c.centre.lat,c.centre.lon],[p.lat,p.lon])<=80000?{lat:p.lat, lon:p.lon}:null;
       mine={id:xpId(), ...(a?{wiki:a.id, url:a.url, kind:a.kind}:{kind:'sight'}), name:String(name).slice(0,120), desc:String(p.why||a?.description||'').slice(0,300), note:p.tip?String(p.tip).slice(0,200):'',
         ...(at||{}), min:p.minutes||(a?PVX.visitMin(a):60), priority:'pref', day:'', added:Date.now()};
@@ -9365,7 +9433,7 @@ async function xpAskAdd(f, hi, pi, day=''){
     if(day) PVP.assign(plan, mine.id, day);
     expTouch(f, plan); renderTripPage();
     toast(day?L2(`Dodano na ${xpDayLabel(day)}: ${name}`,`Added to ${xpDayLabel(day)}: ${name}`):L2(`Zapisano w „Moich miejscach”: ${name}`,`Saved to “My places”: ${name}`));
-    return;
+    return name;
   }
   const a=p.id&&xpAttraction(f,p.id); if(a){ xpAddAttraction(f,a); return; }
   const form={name:{value:p.name}, note:{value:p.why||''}}; XP.pick=null; await xpAddManual(f, form);
@@ -9582,14 +9650,14 @@ function xpClick(e, f){
   if(g('[data-xp-retry]')){ XP.err.delete(xpKey(c)); renderTripPage(); return true; }
   if(g('[data-xp-about]')){ openAbout({name:String(c.label).split(',')[0], lat:c.centre.lat, lon:c.centre.lon}); return true; }
   if((b=g('[data-xp-ask-ex]'))){ xpAsk(f, b.dataset.xpAskEx); return true; }
-  if(g('[data-xp-ai-more]')){ XP.chatOpen=false; XP.tab='attr'; XP.tabAuto=false; XP.aiMoreOpen=true; if(!AIP.style) aiLoadStyle(); renderTripPage(); setTimeout(()=>document.querySelector('#xpAiMoreForm .ag-x')?.focus({preventScroll:true}),60); return true; }
+  if(g('[data-xp-ai-more]')){ XP.chatOpen=''; if(window.PVW) twSetTab(f,'plan','places'); XP.tab='attr'; XP.tabAuto=false; XP.aiMoreOpen=true; if(!AIP.style) aiLoadStyle(); renderTripPage(); setTimeout(()=>document.querySelector('#xpAiMoreForm .ag-x')?.focus({preventScroll:true}),60); return true; }
   if(g('[data-xp-ai-more-close]')){ aiMoreRead(f); XP.aiMoreOpen=false; renderTripPage(); return true; }
   if(g('[data-xp-ai-more-go]')){ const F=aiMoreRead(f); XP.aiMoreOpen=false; xpAiMore(f, F); return true; }
   if((b=g('[data-xp-ai-unpick]'))){ const p=XP.aiMore.get(`${f.tid}|${localKey(c)}`)?.list?.[+b.dataset.xpAiUnpick], n=String(p?.name||'').toLowerCase(); if(p && window.PVP){ const q=expPlan(f,localKey(c)).places.find(x=>String(x.name).toLowerCase()===n); if(q) mpChange(f, c, pl=>{ pl.places=pl.places.filter(x=>x.id!==q.id); }, L2(`Usunięto z wybranych: ${q.name}.`,`Removed from chosen: ${q.name}.`)); } return true; }
   if((b=g('[data-xp-ai-pick]'))){ const p=XP.aiMore.get(`${f.tid}|${localKey(c)}`)?.list?.[+b.dataset.xpAiPick]; if(p){ const a=p.id&&xpAttraction(f,p.id); if(a) xpAddAttraction(f,a); else { XP.pick=null; xpAddManual(f,{name:{value:p.name}, note:{value:p.why||''}}); } } return true; }
   if((b=g('[data-xp-ask-add]'))){ const [hi,pi,day]=b.dataset.xpAskAdd.split(':'); xpAskAdd(f,+hi,+pi,day||''); return true; }
-  if(g('[data-xp-chat-open]')){ XP.chatOpen=true; renderTripPage(); setTimeout(()=>document.getElementById('xpAskQ')?.focus({preventScroll:true}),60); return true; }
-  if(g('[data-xp-chat-close]')){ XP.chatOpen=false; renderTripPage(); return true; }
+  if(g('[data-xp-chat-open]')){ XP.chatOpen=tidOf(f); renderTripPage(); setTimeout(()=>document.getElementById('xpAskQ')?.focus({preventScroll:true}),60); return true; }
+  if(g('[data-xp-chat-close]')){ XP.chatOpen=''; renderTripPage(); document.querySelector('#tripPage [data-xp-chat-open]')?.focus({preventScroll:true}); return true; }
   if(g('[data-xp-ask-clear]')){ XP.chats.delete(`${f.tid}|${localKey(c)}`); XP.askErr=''; renderTripPage(); return true; }
   return false;
 }
@@ -9603,7 +9671,7 @@ const aiKey=(f,c)=>`${f.tid}|${c.label}`;
 async function aiInit(){
   if(AIP.enabled!==null || !FAV.user) return; AIP.enabled=false;
   try{ const r=await fetch('/api/ai/status'), b=r.ok?await r.json():{}; AIP.enabled=!!b.enabled; AIP.ask=!!b.ask; AIP.agent=!!b.agent; AIP.names=b.names||{}; }catch(e){ console.warn('Plan od AI', e); }
-  if(AIP.enabled || AIP.ask || AIP.agent) renderTripPage();
+  if(S.sub!=='trip') renderPlanAsk(); else if(AIP.enabled || AIP.ask || AIP.agent) renderTripPage();
 }
 async function aiLoad(f, c){
   const key=aiKey(f,c); if(AIP.plans.has(key)) return; AIP.plans.set(key, undefined);

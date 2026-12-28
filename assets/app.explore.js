@@ -347,10 +347,16 @@
         <div class="xa-addform-btns"><button type="button" class="btn-grad" data-xp-sugg-use="replace"><i class="fa-solid fa-check" aria-hidden="true"></i> ${esc(n?t('Zastąp mój plan','Replace my plan'):t('Użyj tej trasy','Use this route'))}</button>${n?`<button type="button" class="btn-ghost" data-xp-sugg-use="append">${esc(t('Dopisz do planu','Add to my plan'))}</button>`:''}</div>`
       :`<div class="empty-note">${esc(t('Brak atrakcji z położeniem, które zmieszczą się w tym czasie.','No attractions with a map position fit in this time.'))}</div>`}</section>`;
   }
+  // Krótka odpowiedź na „dodać do planu?”: 'yes' (tak, dodaj, yes please…), 'no' albo '' (zwykłe pytanie - idzie do AI).
+  function askReply(q){
+    const s=String(q||'').toLowerCase().replace(/[.,!?…]+/g,' ').replace(/\s+/g,' ').trim();
+    if(/^(?:(?:tak|yes|yep|yeah|ok|okej|okay|jasne|pewnie|sure|poproszę|proszę|please|dodaj|add)(?: |$))(?:(?:tak|poproszę|proszę|please|dodaj|add|to|it|je|go|ją|do|the|my|planu|plan) ?)*$/.test(s)) return 'yes';
+    return /^(?:nie|no|nope|nie dziękuję|nie dzięki|no thanks|no thank you)$/.test(s)?'no':'';
+  }
   /* Rozmowa z Pod.AI: pytanie, odpowiedź i przy polecanych miejscach sugestia (dzień, czas na miejscu, wskazówka) z „Dodaj
      na <dzień>” i „Do Moich miejsc”. planNames: nazwy miejsc już w planie (małymi literami); dayLabel: dzień → etykieta. */
   function askHtml({thread=[], busy=false, err='', byId=new Map(), inPlan=new Set(), edit=true, t=PL, city='', planNames=new Set(), dayLabel=null}={}){
-    const ex=[t('Co warto zobaczyć tu w jeden dzień?',`What to see in ${city||'the city'} in one day?`), t('Czy warto zobaczyć Notting Hill?','Is Notting Hill worth seeing?').replace('Notting Hill', city&&/lond/i.test(city)?'Notting Hill':t('stare miasto','the old town')), t('Gdzie zjeść coś lokalnego blisko mojej trasy?','Where to eat local food near my route?')];
+    const ex=[t('Czy jest tu muzeum z dinozaurami?','Is there a museum with dinosaurs?'), t('Co warto zobaczyć tu w jeden dzień?',`What to see in ${city||'the city'} in one day?`), t('Czy warto zobaczyć Notting Hill?','Is Notting Hill worth seeing?').replace('Notting Hill', city&&/lond/i.test(city)?'Notting Hill':t('stare miasto','the old town')), t('Gdzie zjeść coś lokalnego blisko mojej trasy?','Where to eat local food near my route?')];
     const fmtM=m=>m<60?`${m} min`:`${Math.floor(m/60)} ${t('godz.','h')}${m%60?` ${m%60} min`:''}`;
     const placeLi=(p,hi,pi)=>{ const a=p.id&&byId.get(p.id), name=a?.title||p.name, inp=(a&&inPlan.has(a.id))||planNames.has(String(name).toLowerCase());
       const sugg=[p.day&&dayLabel?dayLabel(p.day):'', p.minutes?t(`ok. ${fmtM(p.minutes)}`,`about ${fmtM(p.minutes)}`):'', p.tip||''].filter(Boolean).join(' · ');
@@ -369,5 +375,5 @@
   }
 
 
-  root.PVX={aiMoreHtml, esc, km, legs, legMins, gmapsDir, startHtml, moveMin, carMin, transitMin, tooFar, WALK_MAX_KM, dayHtml, mapHtml, totals, shortest, mapsUrl, walkMin, fmtKm, fmtMin, visitMin, originOf, schedule, suggest, whereHtml, suggestHtml, tripHtml, fromAskHtml, scopeHtml, countryListHtml, dayTripHtml, dayTripFormHtml, headHtml, tabsHtml, attrListHtml, detailHtml, planHtml, askHtml, KIND};
+  root.PVX={aiMoreHtml, esc, km, legs, legMins, gmapsDir, startHtml, moveMin, carMin, transitMin, tooFar, WALK_MAX_KM, dayHtml, mapHtml, totals, shortest, mapsUrl, walkMin, fmtKm, fmtMin, visitMin, originOf, schedule, suggest, whereHtml, suggestHtml, tripHtml, fromAskHtml, scopeHtml, countryListHtml, dayTripHtml, dayTripFormHtml, headHtml, tabsHtml, attrListHtml, detailHtml, planHtml, askHtml, askReply, KIND};
 })(typeof window!=='undefined'?window:globalThis);

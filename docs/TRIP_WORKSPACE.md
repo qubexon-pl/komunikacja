@@ -109,6 +109,17 @@ visited places (marked in sightseeing mode) and the rest of the plan, read-only.
   tablets it replaces the app's bottom menu while the view is open; on desktop it sits at the bottom of the card.
 - Planning-only elements (progress line, unassigned places, "add to the trip", own place) are hidden in this mode.
 
+## Zapytaj o cokolwiek (Ask anything)
+
+A chat with Pod.AI about one trip. It opens from the round *Zapytaj* button in the whole Plan tab (Dni and Miejsca; above
+*Planuj* in Plan dni) and from the "Zapytaj o cokolwiek" card on the Planuj page, where the traveller first picks one of
+their upcoming trips. `POST /api/ai/ask` (`src/city-ask.js`) gets the question, the city, the days with what is planned and
+the trip's flights, stays and cities; questions that have nothing to do with the trip are declined.
+
+Nothing is added without consent. When the answer recommends a place it ends with a question, and the place is added by its
+button or by typing "tak" / "yes" (`PVX.askReply`): the app does it, the model only suggests. With several places the
+traveller picks with the buttons. In a trip through several cities the chat is about the city chosen at its top.
+
 ## Więcej
 
 Groups: Narzędzia podróży (map, local transport, budget, about the place, packing), Wspomnienia (photos, visited
