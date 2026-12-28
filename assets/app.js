@@ -5171,7 +5171,7 @@ function savedFareOf(key, leg, at){
   const [airline, flightNumber, from, to, day, departure]=String(key||'').split('|');
   if(!airline || !from || !to || !day || !leg) return null;
   const arr=String(leg.arr||'').replace('~',''), arrDay=leg.arrDay||day;
-  return {airline, flightNumber, from, to, day, departure:departure||(leg.dep?`${day}T${leg.dep}:00`:''), arrival:arr?`${arrDay}T${arr}:00`:'', pricePln:leg.price??null, priceUnknown:leg.price==null, currency:'PLN', collectedAt:at||'', bookingUrl:leg.booking||'', fromLabel:leg.fromLabel, toLabel:leg.toLabel, savedTrip:true};
+  return {airline, flightNumber, from, to, day, departure:departure||(leg.dep?`${day}T${leg.dep}:00`:''), arrival:arr?`${arrDay}T${arr}:00`:'', pricePln:leg.price??null, priceUnknown:leg.price==null, currency:'PLN', collectedAt:leg.priceAt||at||'', bookingUrl:leg.booking||'', fromLabel:leg.fromLabel, toLabel:leg.toLabel, savedTrip:true};
 }
 // Zwraca true, gdy wybrany dzień to dzień lotu z zapisu (wtedy ceny są z zapisu i nie pytamy przewoźników).
 function savedTripFares(P){
@@ -5182,7 +5182,7 @@ function savedTripFares(P){
   const F=P.flights||(P.flights={options:[], outbound:[], inbound:[], days:[], originAirports:[]});
   if(!F.outbound?.length) F.outbound=(F.options||[]).map(o=>{ const {ret, returns, ...out}=o; return out; });
   // Ten sam lot w bazie z nowszą ceną: pokazujemy cenę z chwili zapisu podróży.
-  const keep=(x, leg)=>{ if(x && leg?.price!=null){ x.pricePln=leg.price; x.priceUnknown=false; x.collectedAt=T.savedAt||x.collectedAt; x.fromTrip=true; } return x; };
+  const keep=(x, leg)=>{ if(x && leg?.price!=null){ x.pricePln=leg.price; x.priceUnknown=false; x.collectedAt=leg.priceAt||T.savedAt||x.collectedAt; x.fromTrip=true; } return x; };
   const fix=(list, key, leg)=>(list||[]).forEach(x=>{
     const before=(x.pricePln||0)+(x.ret?.pricePln||0);
     if(fareKey(x)===key) keep(x, leg); if(x.ret && fareKey(x.ret)===key) keep(x.ret, leg); (x.returns||[]).forEach(y=>{ if(fareKey(y)===key) keep(y, leg); });
@@ -7223,14 +7223,15 @@ function renderTripPage(){
     // Tak jak przy samolocie: nocleg w miejscu docelowym i komunikacja w mieście - zmienia się tylko środek transportu.
     const dest=T.dest?.label||f.to;
     const flow=groundFlow(T);
-    paintTripPage(page, f, T, head, flow, ()=>groundStepPanel(T,f), groundCosts(T), cityExploreBox(f,T), day, back);
+    paintTripPage(page, f, T, head, flow, ()=>groundStepPanel(T,f), PVW.budgetApply(groundCosts(T, tripCanPrice(f)), T, L2), cityExploreBox(f,T), day, back);
     return;
   }
   const city=T.centre?.label||T.airport?.city||f.to, old=!T.access?.steps;
   const n=T.people||1;
   const price=booked?(T.total!=null?`<div class="tp-total">Loty razem: <b>${T.total*(T.people||1)} zł</b>${(T.people||1)>1?` <small>(${T.people} × ${T.total} zł)</small>`:''}</div>`:''):(fl?savedPriceHtml(favKey(f), fl, f.flight?.price):'');
   const note=old?'<div class="fl-mismatch" role="status"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> <span>Ta podróż została zapisana wcześniej, bez kroków dojazdu i miejsc na mapie. Otwórz ją w planerze („Edytuj w planerze”) i zapisz ponownie na ostatnim kroku, aby zobaczyć wszystkie szczegóły.</span></div>':'';
-  paintTripPage(page, f, T, head, tripFlow(T)+note, ()=>tripStepPanel(T,f,price), tripCostsWithHotel(T, !f.shared&&!f.archived&&(back||day||'')>=ymdOf(0)), cityExploreBox(f,T), day, back);
+  paintTripPage(page, f, T, head, tripFlow(T)+note, ()=>tripStepPanel(T,f,price), PVW.budgetApply(tripCostsWithHotel(T, tripCanPrice(f)), T, L2), cityExploreBox(f,T), day, back);
+  tripPriceRefresh(f);
 }
 /* ---------- Strona podróży: przebieg podróży (etapy) zostaje na stronie, a reszta jest pod przyciskami z ikonami.
    Etap i każdy przycisk otwierają okno ze szczegółami na środku ekranu (na telefonie na cały ekran), więc strona
@@ -7541,6 +7542,11 @@ function twJourneyItems(f, T, ex){
 }
 /* Przegląd: najważniejsze punkty podróży w kolejności (PVW.essentialsHtml) - dom, lot albo przejazd, cel, noclegi, powrót,
    dom. Tylko fakty z zapisu; godziny wyjścia z domu i powrotu do domu to szacunki („ok.”). Punkt otwiera okno etapu. */
+// Przegląd: Budżet, Plan i Dokumenty w skrócie. Cudza podróż pokazuje dokumenty tylko, gdy jej lista jest zapisana.
+function twSummary(f, T, {costs, ex, nights=0, cityBox}={}){
+  const prep=f.shared&&!T.prep?null:prepOf(f,T);
+  return PVW.overviewSummaryHtml({costs, fmt:x=>Number(x).toLocaleString(isEn()?'en-GB':'pl-PL'), plan:cityBox||ex?.collected?ex:null, days:nights?nights+1:0, docs:prep?.docs||(prep?[]:null), pack:prep?.pack||[]}, L2);
+}
 function twEssentials(f, T, {nights=0, locked=false}={}){
   const rows=[], step=k=>locked?'':`data-tp-step="${k}" aria-haspopup="dialog"`, hotel=locked?'':'data-tp-sheet="hotel" aria-haspopup="dialog"';
   const when=d=>validDay(d)?longDay(d,{weekday:'short', day:'numeric', month:'short'}):'', about=c=>c?L2(`ok. ${c}`,`about ${c}`):'';
@@ -7623,7 +7629,7 @@ function twWorkspace(v){
   let body='';
   if(tab==='overview'){
     // Tylko najważniejsze: dom, lot, cel, nocleg, lot powrotny, dom - z ikoną i datą. Reszta ma swoje zakładki i menu ⋮.
-    body=PVW.essentialsHtml(twEssentials(f, T, {nights, locked}), L2);
+    body=PVW.essentialsHtml(twEssentials(f, T, {nights, locked}), L2)+twSummary(f, T, {costs, ex, nights, cityBox});
   } else if(tab==='plan'){
     const c2=dashCity(f,T), plan=c2&&window.PVP&&!f.shared?expPlan(f, localKey(c2)):null;
     const sw=phone?'':planSw; // na telefonie przełącznik jest w przyklejonym pasku
@@ -7675,9 +7681,9 @@ function twWorkspace(v){
   } else if(tab==='budget'){
     if(FAV.user && AIP.enabled===null) aiInit();
     // Szacowany koszt (podział na grupy z kosztów podróży) i obok: kto płaci (Podział kosztów) oraz szczegóły pozycji.
-    const n=costs?.people||people||1, fmt=x=>Number(x).toLocaleString(isEn()?'en-GB':'pl-PL');
-    const main=costs?.rows?.length?PVW.budgetHtml(costs, {people:n, fmt, peopleEdit:!f.shared&&!(typeof locked!=='undefined'&&locked)?'data-tp-plan':'', actions:budgetActions(f, T, {edit:!f.shared&&!locked, people:n})}, L2)
-      :`<section class="tw-card"><h2 class="tw-ch sm">${esc(L2('Szacowany koszt','Estimated cost'))}</h2><p class="tw-muted">${esc(L2('Ta podróż nie ma jeszcze zapisanych kosztów. Uzupełnij je w planerze.','This trip has no saved costs yet. Add them in the planner.'))}</p>${locked||f.shared?'':`<button type="button" class="tw-btn" data-tp-plan><i class="fa-solid fa-pen-to-square" aria-hidden="true"></i> ${esc(L2('Edytuj w planerze','Edit in the planner'))}</button>`}</section>`;
+    const n=costs?.people||people||1, fmt=x=>Number(x).toLocaleString(isEn()?'en-GB':'pl-PL', Number.isInteger(+x)?{}:{minimumFractionDigits:2, maximumFractionDigits:2});
+    const main=costs?.rows?.length?PVW.budgetHtml(costs, {people:n, fmt, peopleEdit:!f.shared&&!(typeof locked!=='undefined'&&locked)?'data-tp-plan':'', ...budgetExtras(f, T, costs, {edit:!f.shared&&!locked, people:n, fmt})}, L2)
+      :`<section class="tw-card"><h2 class="tw-ch sm">${esc(L2('Szacowany koszt','Estimated cost'))}</h2><p class="tw-muted">${esc(L2('Ta podróż nie ma jeszcze zapisanych kosztów. Uzupełnij je w planerze.','This trip has no saved costs yet. Add them in the planner.'))}</p>${locked||f.shared?'':`<button type="button" class="tw-btn" data-tp-plan><i class="fa-solid fa-pen-to-square" aria-hidden="true"></i> ${esc(L2('Edytuj w planerze','Edit in the planner'))}</button>${budgetFoot(f)}`}</section>`;
     const side=[PVW.sideCardHtml({title:L2('Podział kosztów','Cost split'), value:esc(PVW.peopleText(n, L2)), sub:n>1&&costs?.total?esc(L2(`ok. ${fmt(Math.round(costs.total/n))} zł na osobę`,`about ${fmt(Math.round(costs.total/n))} zł per person`)):'', action:f.tid&&FAV.user&&!f.shared&&!locked?{label:L2('Zaproś','Invite'), attrs:'data-tp-share'}:null}),
       costs?.rows?.length?`<details class="tw-card tw-costdetails"><summary>${esc(L2('Szczegóły kosztów','Cost details'))}</summary>${costCard(costs, {head:false})}</details>`:''].join('');
     body=`<div class="tw-ov2"><div class="tw-col tw-col-main"><div class="tw-o1">${main}</div></div><div class="tw-col tw-col-side"><div class="tw-o3">${side}</div></div></div>`;
@@ -7716,6 +7722,141 @@ function budgetActions(f, T, {edit=true, people=1}={}){
   const rides=edit&&T.out&&ends&&FAV.user&&AIP.ask?[{icon:'wand-magic-sparkles', label:busy?L2('Agent Podavo liczy...','The Podavo agent is working...'):T.rides?L2('Przelicz ceny przejazdów','Recalculate ride prices'):L2('Zapytaj agenta Podavo o ceny','Ask the Podavo agent for prices'), attrs:`data-ride-costs${busy?' disabled aria-busy="true"':''}`}]:[];
   return {Loty:flights, ...(rides.length?{[PVW.RIDE_CITY]:rides}:{}), Nocleg:stay};
 }
+/* ---------- Budżet: zamrażanie cen, własne ceny i inne koszty (T.bud, logika w PVW.budgetApply) ---------- */
+const BUD={tid:'', edit:'', extra:null}; // otwarty formularz: kwota grupy (edit) albo inny koszt (extra: '' nowy, id - edycja)
+const PRICE_EVERY_H=8, BUD_CUR=['PLN','EUR','GBP','USD','CHF','CZK','SEK','NOK','DKK','HUF'];
+const tripEnds=f=>{ const T=f.trip, V=T?.ground||T?.multi?groundDates(f):null; return T?.ret?.day||V?.back||T?.out?.day||V?.day||''; };
+// Podróż, w której ceny można jeszcze uzupełnić i odświeżać: własna, nie z archiwum, jeszcze się nie skończyła.
+const tripCanPrice=f=>!f.shared&&!f.archived&&tripEnds(f)>=ymdOf(0);
+const tripBaseCosts=f=>f.trip.ground||f.trip.multi?groundCosts(f.trip, tripCanPrice(f)):tripCostsWithHotel(f.trip, tripCanPrice(f));
+const tripFixed=f=>PVW.budgetApply(tripBaseCosts(f), f.trip, L2)?.fixed||{};
+const budStamp=at=>{ const d=new Date(at||''); return isNaN(d)?'':d.toLocaleString(isEn()?'en-GB':'pl-PL',{day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'}); };
+const flightEveryH=f=>{ const fl=savedFlight(f); return (fl&&alertFor(fl)?.everyHours)||PRICE_EVERY_H; };
+function budgetExtras(f, T, costs, {edit=true, people=1, fmt=String}={}){
+  const actions=budgetActions(f, T, {edit, people}), chips={}, notes={}, more={}, open=BUD.tid===tidOf(f)?BUD:{edit:'', extra:null};
+  for(const g of [...new Set(costs.rows.map(r=>r.group))]){
+    const id=PVW.budgetId(g); if(!id) continue;
+    if(id==='extra'){ more[g]=budgetExtraList(T, people, edit, fmt); continue; }
+    const list=costs.rows.filter(r=>r.group===g), x=costs.fixed?.[id], unknown=list.some(r=>r.value==null), acts=[];
+    if(x) chips[g]=x.frz?{icon:'lock', cls:'st-frozen', text:[L2('Cena zamrożona','Price frozen'), x.at?fmtDay(String(x.at).slice(0,10)):''].filter(Boolean).join(' · ')}:{icon:'pen', cls:'st-frozen', text:L2('Twoja cena','Your price')};
+    else if(costs.stale?.[id]!=null) notes[g]=L2(`Poprzednia stała cena ${fmt(costs.stale[id])} zł dotyczyła innego wyboru.`,`The earlier fixed price of ${fmt(costs.stale[id])} zł was for a different choice.`);
+    else if(id==='flights' && !unknown) notes[g]=budgetFlightNote(f, T);
+    if(edit){
+      if(x?.frz) acts.push({icon:'lock-open', label:L2('Odmroź','Unfreeze'), attrs:`data-bud-unfreeze="${id}"`});
+      else if(!unknown) acts.push({icon:'lock', label:L2('Zamroź cenę','Freeze price'), attrs:`data-bud-freeze="${id}"`});
+      if(x || unknown) acts.push({icon:'pen', label:x?L2('Zmień kwotę','Change amount'):L2('Wpisz cenę','Enter a price'), attrs:`data-bud-edit="${id}" aria-expanded="${open.edit===id}"`});
+      if(x && !x.frz) acts.push({icon:'rotate-left', label:L2('Usuń moją cenę','Remove my price'), attrs:`data-bud-clear="${id}"`});
+      if(open.edit===id) more[g]=`<form class="tw-bform" data-bud-form="${id}"><label class="wide">${esc(L2(`Cena za całość w zł (${PVW.peopleText(people, L2)})`,`Price for everything in zł (${PVW.peopleText(people, L2)})`))}<input type="text" name="amount-${id}" inputmode="decimal" autocomplete="off" required maxlength="12" value="${x?esc(String(x.v).replace('.',L2(',','.'))):''}"></label>${budgetFormActs(L2('Zapisz cenę','Save price'))}</form>`;
+      if(acts.length) actions[g]=[...(actions[g]||[]), ...acts];
+    }
+  }
+  return {actions, chips, notes, more, foot:edit?budgetFoot(f):''};
+}
+const budgetFormActs=label=>`<div class="tw-bform-acts"><button type="submit" class="tw-btn primary">${esc(label)}</button><button type="button" class="tw-btn" data-bud-cancel>${esc(L2('Anuluj','Cancel'))}</button></div>`;
+// „Cena z 28 gru, 12:05 · sprawdzana co 8 godz.” - tylko dla linii, których ceny umiemy sprawdzić.
+function budgetFlightNote(f, T){
+  const legs=[T.out, T.ret].filter(Boolean), at=legs.map(x=>x.priceAt||T.savedAt||'').sort()[0], h=flightEveryH(f);
+  const auto=tripCanPrice(f)&&FAV.user&&legs.some(x=>x.day>=ymdOf(0))&&legs.every(x=>FLIGHT_ASK[x.airline]&&/^\d{2}:\d{2}$/.test(x.dep||''));
+  const every=h%24===0?(h===24?L2('raz dziennie','once a day'):L2(`co ${h/24} dni`,`every ${h/24} days`)):L2(`co ${h} godz.`,`every ${h} h`);
+  return [at?L2(`Cena z ${budStamp(at)}`,`Price from ${budStamp(at)}`):'', auto?L2(`sprawdzana ${every}`,`checked ${every}`):''].filter(Boolean).join(' · ');
+}
+function budgetExtraList(T, n, edit, fmt){
+  return `<ul class="tw-bextra">${(T.bud?.extra||[]).map(e=>{ const note=PVW.extraNote(e, n, L2); return `<li><span class="tw-step-tx"><b>${esc(e.n)}</b>${note?`<small>${esc(note)}</small>`:''}</span><b class="tw-bval">${esc(fmt(PVW.extraValue(e, n)))} zł</b>${edit?`<button type="button" data-bud-xedit="${esc(e.id)}" aria-label="${esc(L2(`Zmień: ${e.n}`,`Edit: ${e.n}`))}"><i class="fa-solid fa-pen" aria-hidden="true"></i></button><button type="button" data-bud-xdel="${esc(e.id)}" aria-label="${esc(L2(`Usuń: ${e.n}`,`Remove: ${e.n}`))}"><i class="fa-regular fa-trash-can" aria-hidden="true"></i></button>`:''}</li>`; }).join('')}</ul>`;
+}
+// Pod listą kosztów: „Dodaj inny koszt” albo jego formularz.
+function budgetFoot(f){
+  const T=f.trip, list=T.bud?.extra||[], n=Math.max(1,T.people||1), open=BUD.tid===tidOf(f)&&BUD.extra!=null;
+  if(!open) return list.length>=PVW.MAX_EXTRA?'':`<div class="tw-bfoot"><button type="button" class="tw-btn" data-bud-add><i class="fa-solid fa-plus" aria-hidden="true"></i> ${esc(L2('Dodaj inny koszt','Add another cost'))}</button></div>`;
+  const e=list.find(x=>x.id===BUD.extra), cur=e?.c||'PLN';
+  const presets=[L2('Parking','Parking'), L2('Wiza lub ETA','Visa or ETA'), L2('Ubezpieczenie','Insurance'), L2('Bagaż','Luggage'), L2('Jedzenie','Food'), L2('Bilety wstępu','Entry tickets')];
+  return `<div class="tw-bfoot"><form class="tw-bform" data-bud-xform>
+    ${e?'':`<div class="tw-bpresets" role="group" aria-label="${esc(L2('Podpowiedzi','Suggestions'))}">${presets.map(p=>`<button type="button" data-bud-preset="${esc(p)}">${esc(p)}</button>`).join('')}</div>`}
+    <label class="wide">${esc(L2('Za co','What for'))}<input type="text" name="xname" maxlength="80" required autocomplete="off" value="${esc(e?.n||'')}" placeholder="${esc(L2('np. Wiza do UK','e.g. UK visa'))}"></label>
+    <label>${esc(L2('Kwota','Amount'))}<input type="text" name="xamount" inputmode="decimal" autocomplete="off" required maxlength="12" value="${e?esc(String(e.a).replace('.',L2(',','.'))):''}"></label>
+    <label>${esc(L2('Waluta','Currency'))}<select name="xcur">${BUD_CUR.map(c=>`<option ${c===cur?'selected':''}>${c}</option>`).join('')}</select></label>
+    ${n>1?`<label class="check"><input type="checkbox" name="xper" ${e?.per?'checked':''}> ${esc(L2(`Kwota za osobę (razem × ${n})`,`Amount per person (total × ${n})`))}</label>`:''}
+    ${budgetFormActs(e?L2('Zapisz','Save'):L2('Dodaj koszt','Add cost'))}</form></div>`;
+}
+function budgetSave(f, bud){ f.trip={...f.trip, bud}; saveFavorites().catch(e=>console.warn('Nie zapisano podróży', e)); renderTripPage(); }
+const budgetOpen=(f, edit='', extra=null)=>{ Object.assign(BUD, {tid:tidOf(f), edit, extra}); renderTripPage(); if(edit||extra!=null) setTimeout(()=>document.querySelector(edit?'[data-bud-form] input':'[data-bud-xform] [name=xname]')?.focus(),40); };
+// Zapisuje stałą kwotę grupy razem z wyborem, którego dotyczy. change(poprzednia, obecna kwota) → {v, frz, man} albo null (usuń).
+function budgetFix(f, id, change){
+  const T=f.trip, base=tripBaseCosts(f), list=(base?.rows||[]).filter(r=>PVW.budgetId(r.group)===id); if(!list.length) return;
+  const now=PVW.budgetApply(base, T, L2), x=now.fixed?.[id]||null, sum=x?x.v:Math.round(list.reduce((s,r)=>s+(r.value||0),0)*100)/100;
+  const fix={...(T.bud?.fix||{})}, next=change(x, sum); delete fix[id];
+  if(next) fix[id]={...next, key:PVW.budgetKey(id, T, list, Math.max(1, base.people||T.people||1)), at:new Date().toISOString()};
+  Object.assign(BUD, {edit:''}); budgetSave(f, {...(T.bud||{}), fix});
+}
+document.addEventListener('click', e=>{
+  const b=e.target.closest?.('#tripPage :is([data-bud-freeze],[data-bud-unfreeze],[data-bud-edit],[data-bud-clear],[data-bud-cancel],[data-bud-add],[data-bud-xedit],[data-bud-xdel],[data-bud-preset])'); if(!b) return;
+  const f=findTrip(TRIPV.id), d=b.dataset; if(!f?.trip || f.shared) return;
+  if(d.budPreset!=null){ const i=b.closest('form').elements; i.xname.value=d.budPreset; i.xamount.focus(); return; }
+  if(d.budCancel!=null) return budgetOpen(f);
+  if(d.budAdd!=null) return budgetOpen(f, '', '');
+  if(d.budXedit) return budgetOpen(f, '', d.budXedit);
+  if(d.budEdit) return budgetOpen(f, BUD.tid===tidOf(f)&&BUD.edit===d.budEdit?'':d.budEdit);
+  if(d.budFreeze){ budgetFix(f, d.budFreeze, (x,v)=>({v, frz:1, ...(x?.man?{man:1}:{})})); toast(L2('Cena zamrożona. Nie zmieni się, dopóki jej nie odmrozisz.','Price frozen. It stays the same until you unfreeze it.')); return; }
+  if(d.budUnfreeze){ budgetFix(f, d.budUnfreeze, x=>x?.man?{v:x.v, man:1}:null); return; } // odświeżenie strony od razu sprawdza cenę
+  if(d.budClear){ budgetFix(f, d.budClear, ()=>null); return; }
+  if(d.budXdel){ const tid=tidOf(f), list=f.trip.bud?.extra||[], i=list.findIndex(x=>x.id===d.budXdel); if(i<0) return; const gone=list[i];
+    BUD.extra=null; budgetSave(f, {...f.trip.bud, extra:list.filter(x=>x!==gone)});
+    toast(L2(`Usunięto: ${gone.n}.`,`Removed: ${gone.n}.`), ()=>{ const g=findTrip(tid); if(!g) return; const l=[...(g.trip.bud?.extra||[])]; l.splice(i,0,gone); budgetSave(g, {...g.trip.bud, extra:l}); }); }
+});
+document.addEventListener('submit', async e=>{
+  const form=e.target.closest?.('#tripPage :is([data-bud-form],[data-bud-xform])'); if(!form) return;
+  e.preventDefault(); const f=findTrip(TRIPV.id); if(!f?.trip || f.shared) return;
+  const bad=()=>toast(L2('Wpisz kwotę, np. 250 albo 99,50.','Enter an amount, e.g. 250 or 99.50.')), id=form.dataset.budForm;
+  if(id){ const v=PVW.parseAmount(form.elements[`amount-${id}`].value); if(v==null) return bad();
+    budgetFix(f, id, x=>({v, ...(x?.frz?{frz:1}:{}), ...(!x||x.man?{man:1}:{})})); return; }
+  const el=form.elements, n=el.xname.value.trim().slice(0,80), a=PVW.parseAmount(el.xamount.value), c=el.xcur.value, per=!!el.xper?.checked, xid=BUD.extra, tid=tidOf(f);
+  if(!n) return; if(a==null) return bad();
+  let pln=1;
+  if(c!=='PLN'){ form.querySelector('[type=submit]').disabled=true;
+    pln=await fetch('/api/rates?currency='+c).then(r=>r.ok?r.json():null).then(d=>d?.pln>0?d.pln:null).catch(()=>null);
+    if(!pln){ const s=form.querySelector('[type=submit]'); if(s) s.disabled=false; toast(L2('Kurs waluty jest chwilowo niedostępny. Wpisz kwotę w PLN albo spróbuj za chwilę.','The exchange rate is unavailable right now. Enter the amount in PLN or try again in a moment.')); return; } }
+  const g=findTrip(tid); if(!g) return;
+  const list=[...(g.trip.bud?.extra||[])], i=list.findIndex(x=>x.id===xid), item={id:i>=0?xid:'x'+Date.now().toString(36), n, a, c, pln, ...(per?{per:1}:{})};
+  if(i>=0) list[i]=item; else if(list.length<PVW.MAX_EXTRA) list.push(item);
+  BUD.extra=null; budgetSave(g, {...(g.trip.bud||{}), extra:list});
+});
+/* Ceny, które nie są zamrożone ani wpisane, odświeżają się co 8 godzin (lot z alertem cenowym - tak często, jak ustawiono
+   w alercie). Serwer sprawdza loty w tle (src/trip-prices.js); strona podróży bierze zapisaną cenę, a gdy ta jest za stara,
+   pyta przewoźnika o ten jeden lot. Hotel z Booking.com sprawdzamy przy otwarciu podróży. */
+const FLIGHT_ASK={RYANAIR:'ryanair-time', WIZZ:'wizz-time'}, TPR=new Map();
+const olderThan=(at, h)=>!(Date.now()-Date.parse(at||'')<h*3600000);
+async function tripPriceRefresh(f){
+  const tid=tidOf(f); if(!FAV.user || !ALERTS.loaded || !f.trip?.out || !tripCanPrice(f)) return;
+  const fixed=tripFixed(f), key=['flights','stay'].filter(k=>!fixed[k]).join(); if(!key) return;
+  const last=TPR.get(tid); if(last?.busy || (last?.key===key && Date.now()-last.at<10*60000)) return;
+  TPR.set(tid, {key, at:Date.now(), busy:true});
+  const T=f.trip, every=flightEveryH(f), today=ymdOf(0), got=[], hotels=[];
+  try{
+    if(!fixed.flights) for(const dir of ['out','ret']){
+      const x=T[dir]; if(!x || x.day<today || !FLIGHT_ASK[x.airline] || !/^\d{2}:\d{2}$/.test(x.dep||'')) continue;
+      const read=async()=>{ const r=await fetch('/api/flights?'+new URLSearchParams({from:x.from, to:x.to, date:x.day})); return r.ok?(await r.json()).flights.find(y=>y.airline===x.airline && clockOf(y.departure)===x.dep && !y.priceUnknown && y.pricePln!=null)||null:null; };
+      let p=await read();
+      if(!p || olderThan(p.collectedAt, every)){ const r=await fetch('/api/flights/'+FLIGHT_ASK[x.airline],{method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({from:x.from, to:x.to, time:`${x.day}T${x.dep}`})}); if(r.ok) p=await read(); }
+      if(p && Date.parse(p.collectedAt)>(Date.parse(x.priceAt||T.savedAt||'')||0)) got.push({dir, x, price:p.pricePln, at:new Date(p.collectedAt).toISOString()});
+    }
+    if(!fixed.stay) for(const s of tripStays(T)){
+      if(s.h.manual || !s.h.id || s.h.price==null || s.from<today || !olderThan(s.h.priceAt||T.savedAt, PRICE_EVERY_H)) continue;
+      const r=await fetch('/api/hotels?'+new URLSearchParams(staySearch(T, s))), d=r.ok?await r.json():null;
+      const h=d?.configured&&!d.sandbox?d.hotels?.find(y=>String(y.id)===String(s.h.id)&&y.price!=null):null;
+      if(h) hotels.push({name:s.h.name, checkin:s.h.checkin, id:s.h.id, price:h.price, currency:h.currency});
+    }
+  }catch(e){ console.warn('Ceny podróży', e); }
+  TPR.set(tid, {key, at:Date.now()});
+  if(!got.length && !hotels.length) return;
+  // W międzyczasie podróż mogła się zmienić: cena trafia tylko do tego samego lotu i hotelu, których nie zamrożono.
+  const g=findTrip(tid); if(!g?.trip || g.shared) return;
+  const fx=tripFixed(g); let next=g.trip; const n=Math.max(1, next.costs?.people||next.people||1);
+  if(!fx.flights) for(const {dir, x, price, at} of got){ const y=next[dir]; if(y && ['from','to','day','dep','airline'].every(k=>y[k]===x[k])) next=PVW.withFlightPrice(next, dir, price, at, n, zl); }
+  if(!fx.stay) for(const s of hotels){ const up=h=>h&&h.id===s.id&&h.checkin===s.checkin?{...h, price:s.price, currency:s.currency, priceAt:new Date().toISOString()}:h; next={...next, ...(next.hotel?{hotel:up(next.hotel)}:{}), ...(next.stopHotels?{stopHotels:next.stopHotels.map(up)}:{})}; }
+  if(next===g.trip) return;
+  g.trip=next; saveFavorites().catch(e=>console.warn('Nie zapisano cen podróży', e));
+  if(S.sub==='trip' && TRIPV.id===tid) renderTripPage();
+}
+setInterval(()=>{ if(document.hidden || S.sub!=='trip') return; const f=findTrip(TRIPV.id); if(f) tripPriceRefresh(f); }, 10*60000);
 // Wiersz przebiegu dla PVW.stepRowHtml: tytuł i jedna linia pod nim jak we wzorze (lot: przewoźnik; wyjazd na lotnisko:
 // „Najpóźniej o tej godzinie”; lądowanie innego dnia: data), etykieta tylko dla szacunku, braku i w Planie dla rozkładu.
 // Przyjazd na miejsce (lot albo przejazd) i teraz - do „Rozpocznij zwiedzanie” na telefonie (PVW.canStartDay).
@@ -9952,12 +10093,12 @@ function multiTripBody(T){
     return `<section class="tp-card tp-ground"><div class="tp-ground-head"><h4><i class="fa-solid fa-${esc(L.icon||'route')}" aria-hidden="true"></i> Etap ${k+1}: ${esc(L.from)} → ${esc(L.to)}</h4><span class="tp-icons">${iconMap('ground','Trasa na mapie')}${link}</span></div><b class="tp-leg-title">${esc(L.title)}</b>${body}</section>${stop}`;
   }).join('');
 }
-function groundCosts(T){
+function groundCosts(T, open=false){
   const n=Math.max(1,T.people||1), rows=[];
   if(T.multi){
     T.legs.forEach((L,k)=>rows.push({group:'Etapy', icon:L.icon, label:`Etap ${k+1}: ${L.from} → ${L.to} · ${L.title}`, value:L.cost, note:L.cost==null?'cena nieznana':L.kind==='flight'?'lot z dojazdami':''}));
-    (T.stopHotels||[]).forEach(h=>{ if(h.price!=null) rows.push({group:'Nocleg', icon:'hotel', label:`${h.place?h.place+': ':''}${h.name}`, value:h.price, note:''}); });
-    if(T.hotel?.price!=null) rows.push({group:'Nocleg', icon:'hotel', label:T.hotel.name, value:T.hotel.price, note:''});
+    (T.stopHotels||[]).forEach(h=>{ if(h.price!=null||open) rows.push({group:'Nocleg', icon:'hotel', label:`${h.place?h.place+': ':''}${h.name}`, value:h.price, note:''}); });
+    if(T.hotel&&(T.hotel.price!=null||open)) rows.push({group:'Nocleg', icon:'hotel', label:T.hotel.name, value:T.hotel.price, note:''});
     const total=Math.round(rows.reduce((a,r)=>a+(r.value||0),0));
     return {rows, total, people:n, perPerson:Math.round(total/n), missing:rows.some(r=>r.value==null)};
   }
@@ -9967,7 +10108,7 @@ function groundCosts(T){
     const car=g.kind==='car', value=g.cost==null?null:car?g.cost*Math.ceil(n/CAR_SEATS):g.cost*n;
     rows.push({group:'Przejazdy', icon:g.icon, label:`${label}: ${g.title}`, value, note:g.cost==null?'cena nieznana':car?`paliwo, do ${CAR_SEATS} osób w aucie`:n>1?`${n} × ${zl(g.cost)}`:''});
   }
-  if(T.hotel?.price!=null) rows.push({group:'Nocleg', icon:'hotel', label:T.hotel.name, value:T.hotel.price, note:''});
+  if(T.hotel&&(T.hotel.price!=null||open)) rows.push({group:'Nocleg', icon:'hotel', label:T.hotel.name, value:T.hotel.price, note:''});
   const total=Math.round(rows.reduce((a,r)=>a+(r.value||0),0));
   return {rows, total, people:n, perPerson:Math.round(total/n), missing:rows.some(r=>r.value==null)};
 }
@@ -10290,7 +10431,7 @@ async function searchHotels(f, q=staySearch(f.trip, stayTarget(f))){
 // open: podróż można jeszcze uzupełnić, więc brakujące ceny przejazdów są widoczne jako „-” (archiwum i cudza podróż - bez nich).
 function tripCostsWithHotel(T, open=false){
   const c=T.costs; if(!c) return null;
-  const isAir=r=>/^Lotnisko ↔/.test(r.group||''), stays=tripStays(T).some(x=>x.h.price!=null)?tripStays(T):[];
+  const isAir=r=>/^Lotnisko ↔/.test(r.group||''), stays=open||tripStays(T).some(x=>x.h.price!=null)?tripStays(T):[];
   const rides=T.out&&typeof PVW!=='undefined'&&PVW.rideRows?PVW.rideRows(T, {people:c.people||T.people||1, seats:TAXI_SEATS, old:c.rows.find(isAir)||null, icon:(XMODE[T.xfer?.kind]||XMODE.bus)[0], open}, L2):null;
   if(!rides && !stays.length) return c;
   const rows=[...(rides?[...c.rows.filter(r=>!isAir(r)), ...rides]:c.rows), ...stays.map(({h, nights})=>{ const other=h.currency&&h.currency!=='PLN';

@@ -30,6 +30,7 @@ const { parseWizzMap, readNetwork } = require("./flight-network");
 const { createFlightStore } = require("./flights");
 const { createDuffelApi } = require("./duffel-api");
 const { createAlertDatabase, createPriceAlerts } = require("./price-alerts");
+const { createTripPriceDatabase, createTripPrices } = require("./trip-prices");
 const { createPush, createPushDatabase } = require("./push");
 const { createWizzTimetable } = require("./wizz-timetable");
 const { createRyanairApi } = require("./ryanair-api");
@@ -2546,6 +2547,9 @@ async function main() {
   const ryanair = createRyanairApi({ flights, toPln: createRates() });
   const alerts = createPriceAlerts({ db: createAlertDatabase(pool), flights, collector, sources: { RYANAIR: ryanair, WIZZ: wizz }, sendEmail: (message) => auth.sendNotice(message), sendPush: push.enabled() ? push.priceAlert : null });
   alerts.start();
+  // Flights of saved trips whose price is not frozen: checked again every 8 hours.
+  const tripPrices = createTripPrices({ db: createTripPriceDatabase(pool), flights, sources: { RYANAIR: ryanair, WIZZ: wizz } });
+  tripPrices.start();
   const transitous = createTransitous();
   // Lines of every city with city transport are collected into the database a minute after start and every 6 hours.
   const cityTransit = createCityTransit({ transitous, store: snapshots });
@@ -2643,6 +2647,7 @@ async function main() {
     live.stop();
     flights.stop();
     alerts.stop();
+    tripPrices.stop();
     clearTimeout(linesStart); clearInterval(linesTimer);
     await pool.close();
     process.exit(0);

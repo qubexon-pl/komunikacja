@@ -467,3 +467,24 @@ a.tw-bact{background:var(--rf-blue); border-color:var(--rf-blue); color:#fff} a.
   .tw-daycol .tw-note{margin:12px 4px 0; font-size:.8125rem}
 }
 @media (max-width:599.98px) and (prefers-reduced-motion:reduce){ .tw-dayhead>i{transition:none} }
+/* Budżet: zamrożona albo wpisana cena, formularz kwoty i inne koszty */
+.tw-blist .tw-bnote{display:block; margin-top:2px; font-size:.8rem; color:var(--rf-muted)}
+.tw-blist .tw-step-tx > .tw-chip{align-self:flex-start; margin-top:6px}
+.tw-chip.st-frozen{background:var(--rf-soft); color:var(--rf-ink)}
+.tw-bform{flex-basis:100%; display:flex; flex-wrap:wrap; align-items:flex-end; gap:10px; margin:4px 0 0; padding:14px; border-radius:14px; background:var(--rf-soft)}
+.tw-bform label{display:grid; gap:4px; flex:1 1 130px; min-width:0; margin:0; font-size:.84rem; font-weight:600; color:var(--rf-ink)}
+.tw-bform label.wide{flex-basis:100%}
+.tw-bform :is(input[type=text],select){width:100%; min-height:44px; padding:0 12px; border:1px solid var(--rf-line); border-radius:12px; background:var(--rf-card); color:var(--rf-ink); font-size:1rem}
+.tw-bform label.check{display:flex; flex-basis:100%; align-items:center; gap:10px; min-height:44px; font-size:.92rem}
+.tw-bform label.check input{width:20px; height:20px}
+.tw-bform :is(input,select):focus-visible{outline:3px solid var(--rf-gold); outline-offset:1px}
+.tw-bform-acts{display:flex; flex-basis:100%; gap:8px} .tw-bform-acts .tw-btn{flex:1 1 0}
+.tw-bpresets{display:flex; flex-wrap:wrap; flex-basis:100%; gap:8px}
+.tw-bpresets button{min-height:40px; padding:0 14px; border:1px solid var(--rf-line); border-radius:99px; background:var(--rf-card); color:var(--rf-ink); font-size:.86rem; font-weight:600}
+.tw-bextra{flex-basis:100%; list-style:none; margin:0; padding:0}
+.tw-blist .tw-bextra li{flex-wrap:nowrap; min-height:52px; padding:4px 0; gap:4px}
+.tw-bextra .tw-step-tx b{font-weight:600} .tw-bextra .tw-bval{font-weight:600; margin-right:4px}
+.tw-bextra button{flex:none; width:44px; height:44px; border:0; border-radius:12px; background:none; color:var(--rf-muted)} .tw-bextra button:hover{background:var(--rf-soft)}
+.tw-bfoot{padding-top:12px; border-top:1px solid var(--rf-line)} .tw-bfoot > .tw-btn{width:100%}
+@media (min-width:600px){ .tw-bfoot > .tw-btn{width:auto} .tw-bextra{padding-left:58px} }
+.tw .tw-sum{margin-top:16px} .tw-sum .tw-ess-tx{gap:1px} .tw-sum .warn .tw-ess-tx b{color:var(--rf-warn-ink)}

@@ -34,8 +34,8 @@ Texts use the app's `t(pl, en)` / `L2` mechanism.
 
 **Now:** only the essentials (`twEssentials` in `app.js`, `PVW.essentialsHtml`): home, flight (or ride), destination,
 each stay, return flight, home - icon, name, date and time in one card. Times of leaving and reaching home are estimates
-("ok."). A row opens its stage window. A missing stay shows "Dodaj nocleg". Budget, documents and sightseeing are in their
-tabs, sharing and the price alert in the ⋮ menu; what is still missing shows on the card in Moje podróże.
+("ok."). A row opens its stage window. A missing stay shows "Dodaj nocleg". Below it `PVW.overviewSummaryHtml`
+sums up Budżet, Plan and Dokumenty; each row opens its tab. Full lists stay in the tabs, sharing and the price alert in the ⋮ menu; what is still missing shows on the card in Moje podróże.
 
 Earlier layout, for reference:
 
@@ -187,6 +187,19 @@ their markup and styles. Styles are at the end of `assets/app.ref.css`.
 - **"Rozpocznij zwiedzanie"** shows only on today's day, during the trip, after arrival (`PVW.canStartDay`).
 - **Bottom bar:** "Alerty" instead of "Ulubione"; the Podróże badge counts trips leaving within 30 days that are not ready.
 - **PL/EN and Moje zdjęcia** are at the top of the account page; the top bar has the logo, bell and account.
+
+## Frozen prices, own prices and other costs in Budżet
+
+`trip.bud` holds what the traveller fixed: `fix` (per cost group: amount, `frz` frozen or `man` typed in, and the choice it was for)
+and `extra` (other costs: name, amount, currency with the NBP rate of that moment, per person or for everyone). `PVW.budgetApply`
+puts them into the trip's costs. A fixed amount belongs to one choice (flights with day and time, hotel with dates, number of
+people); after a change it stops counting and Budżet only reminds of it.
+
+Prices that are not fixed: flights of saved trips are checked every 8 hours by the server (`src/trip-prices.js`), or as often as
+the traveller's own price alert for that flight says. The trip page reads the stored price when it opens (`tripPriceRefresh`), asks
+the airline itself when that price is too old, and saves it in the trip. A Booking.com stay is read again when the page opens
+and its price is over 8 hours old (production API key only). Fuel, parking and the agent's ride prices are estimates without a live
+source, so they change only when the traveller recalculates them.
 
 ## Ride costs in Budżet
 
