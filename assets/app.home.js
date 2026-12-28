@@ -99,6 +99,21 @@
         <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></button></li>`).join('')}</ul>`;
   }
 
+  /* „Zapytaj o cokolwiek”: pytanie o jedną, wybraną podróż. trips: [{tid, title, day, back}], sel - wybrana podróż.
+     Bez nadchodzącej podróży nie ma o co pytać, więc karty nie ma. */
+  function askHtml(trips, {t=PL, sel=''}={}){
+    if(!trips?.length) return '';
+    const when=x=>x.day?` · ${day(x.day,t)}${x.back&&x.back!==x.day?` – ${day(x.back,t)}`:''}`:'';
+    return `<section class="pask-card" aria-labelledby="paTitle">
+      <div class="pask-head"><span class="pask-ic" aria-hidden="true"><i class="fa-solid fa-wand-magic-sparkles"></i></span><div><h2 id="paTitle">${esc(t('Zapytaj o cokolwiek','Ask anything'))}</h2>
+        <p>${esc(t('Pod.AI odpowie na pytanie o wybraną podróż, a polecone miejsce doda do planu, gdy się zgodzisz.','Pod.AI answers questions about the chosen trip and adds a place it recommends to the plan if you agree.'))}</p></div></div>
+      <form class="pask-form" data-plan-ask autocomplete="off">
+        <label class="pask-trip"><span>${esc(t('Podróż','Trip'))}</span><select name="tid">${trips.map(x=>`<option value="${esc(x.tid)}"${x.tid===sel?' selected':''}>${esc(x.title+when(x))}</option>`).join('')}</select></label>
+        <label class="pask-q"><span>${esc(t('Pytanie','Question'))}</span><input name="q" required minlength="3" maxlength="500" placeholder="${esc(t('np. muzeum z dinozaurami?','e.g. a dinosaur museum?'))}"></label>
+        <button type="submit" class="btn-grad"><i class="fa-solid fa-paper-plane" aria-hidden="true"></i> ${esc(t('Zapytaj','Ask'))}</button>
+      </form></section>`;
+  }
+
   /* data: {near, weekend, trips, recent} - near and weekend are /api/discover answers (or null while loading). */
   function home(data, o={}){
     const t=o.t||PL, out=[];
@@ -128,5 +143,5 @@
     return `${side.length?`<div class="ph-side">${side.join('')}</div>`:''}${out.join('')}`;
   }
 
-  root.PVH={home, warm, deals, weekend, poland, nextFriday, addDays, NOT_EUROPE, WARM};
+  root.PVH={home, askHtml, warm, deals, weekend, poland, nextFriday, addDays, NOT_EUROPE, WARM};
 })(typeof window!=='undefined'?window:this);
