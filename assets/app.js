@@ -13137,6 +13137,9 @@ async function boot(){
   await tick(true);
 }
 document.addEventListener('visibilitychange', ()=>{ if(!document.hidden) tick(false); });
+// ?install=1 (z podavo.pl): okno instalacji po starcie strony (installApp niżej); adres wraca do zwykłego.
+const askInstall=new URLSearchParams(location.search).get('install')==='1';
+if(askInstall){ const u=new URL(location.href); u.searchParams.delete('install'); history.replaceState(history.state,'',u.pathname+u.search+u.hash); }
 openPage(pageFromLocation(), false);
 boot();
 /* Inside Podavo's frame (app.embed.js): Podavo hides its single loader on the first podavo:path, so that goes out
@@ -13158,7 +13161,10 @@ weatherBoot();
    gdy przeglądarka pozwala zainstalować stronę (Chrome, Edge), a na iPhonie/iPadzie w Safari pokazuje instrukcję „Do ekranu początkowego”.
    W menu głównym „Zainstaluj aplikację” (#sideInstall: lewy panel na komputerze, „Na skróty” w Koncie na telefonie) zawsze
    instaluje z przeglądarki: jej oknem instalacji, a gdy przeglądarka go nie daje - krokami dla tej przeglądarki.
-   W aplikacji na Androida/iOS, w wersji już zainstalowanej i wewnątrz podavo.pl przycisku nie ma. */
+   To samo jest w menu pod logo (#menuInstall, #menuApk), jak w Podavo Clean.
+   Wewnątrz podavo.pl/voyage przeglądarka nie pozwala zainstalować strony z ramki, więc „Zainstaluj” otwiera Voyage w nowej
+   karcie z ?install=1, gdzie okno instalacji czeka od razu.
+   W aplikacji na Androida/iOS i w wersji już zainstalowanej przycisku nie ma. */
 (function installApp(){
   const btn=document.getElementById('installBtn'); if(!btn) return;
   const native=document.documentElement.classList.contains('is-native');
@@ -13169,7 +13175,10 @@ weatherBoot();
   let deferred=window.__installPrompt||null;
   const item=btn.closest('li')||btn, side=document.getElementById('sideInstall');
   let installed=false; // zainstalowano przed chwilą, a strona nadal jest otwarta w karcie
-  const web=()=>!native && !installed && !standalone() && !window.PVEMBED?.embedded;
+  const embedded=!!window.PVEMBED?.embedded;
+  const wrapped=embedded && /; wv\)/.test(navigator.userAgent); // podavo.pl w swojej aplikacji na Androida
+  const web=()=>!native && !wrapped && !installed && !standalone();
+  const openAlone=()=>window.open('/plan?install=1','_blank');
   // Nazwy z menu przeglądarek wg pomocy Google, Microsoft, Mozilla i Apple.
   function steps(){
     const ua=navigator.userAgent, b=(pl,en)=>`<strong>${L2(pl,en)}</strong>`;
@@ -13190,15 +13199,19 @@ weatherBoot();
     if(/safari/i.test(ua)) return [L2(`W menu Safari wybierz ${b('Plik')} → ${b('Dodaj do Docka')} (macOS Sonoma 14 lub nowszy).`,`In the Safari menu choose ${b('','File')} → ${b('','Add to Dock')} (macOS Sonoma 14 or later).`), L2(`Kliknij ${b('Dodaj')}.`,`Click ${b('','Add')}.`)];
     return [L2(`Otwórz Podavo w ${b('Chrome')} lub ${b('Edge')} i wybierz tam „Zainstaluj aplikację”.`,`Open Podavo in ${b('','Chrome')} or ${b('','Edge')} and choose “Install app” there.`)];
   }
+  // W oknie z krokami: przycisk „Zainstaluj”, gdy tylko przeglądarka udostępni swoje okno instalacji.
+  const goButton=()=>{ const go=document.getElementById('installGo'); if(go) go.hidden=!deferred; };
   function showSteps(){
     document.getElementById('installTitle').textContent=L2('Zainstaluj podavo.voyage','Install podavo.voyage');
     document.getElementById('installSteps').innerHTML=steps().map(s=>`<li>${s}</li>`).join('');
     const note=document.getElementById('installNote'); note.hidden=ios;
     note.textContent=L2('Nie widzisz tej opcji? Podavo może być już zainstalowane - poszukaj go wśród aplikacji.','Cannot see this option? Podavo may already be installed - look for it among your apps.');
+    goButton();
     bootstrap.Modal.getOrCreateInstance(document.getElementById('installModal')).show();
   }
   // Okno instalacji przeglądarki; zdarzenia można użyć tylko raz. Bez niego - kroki.
   async function installWeb(){
+    if(embedded){ openAlone(); return; }
     if(!deferred){ showSteps(); return; }
     const e=deferred; deferred=null; window.__installPrompt=null;
     try{ await e.prompt(); await e.userChoice; }catch(err){ showSteps(); }
@@ -13225,14 +13238,19 @@ weatherBoot();
     document.body.appendChild(el);
   };
   const show=()=>{
-    item.hidden= native || !(store || apk || web());
+    item.hidden= native || wrapped || !(store || apk || web());
     if(store||apk) btn.dataset.file='1';
     if(side){ side.hidden=!web(); side.title=L2('Zainstaluj aplikację','Install app'); }
-    banner();
+    for(const [id,on] of [['menuInstall',web()],['menuApk',!native && !wrapped && !!(store||apk)]]){ const li=document.getElementById(id)?.closest('li'); if(li) li.hidden=!on; }
+    goButton(); banner();
   };
   window.addEventListener('beforeinstallprompt', e=>{ e.preventDefault(); installed=false; deferred=e; window.__installPrompt=e; show(); });
   window.addEventListener('appinstalled', ()=>{ installed=true; deferred=null; window.__installPrompt=null; show(); toast(L2('Podavo jest zainstalowane','Podavo is installed')); });
   side?.addEventListener('click', installWeb);
+  const hideMenu=()=>bootstrap.Dropdown.getInstance(document.querySelector('.topbar a.brand'))?.hide();
+  document.getElementById('menuInstall')?.addEventListener('click', ()=>{ hideMenu(); installWeb(); });
+  document.getElementById('menuApk')?.addEventListener('click', ()=>{ hideMenu(); btn.click(); });
+  document.getElementById('installGo')?.addEventListener('click', ()=>{ bootstrap.Modal.getInstance(document.getElementById('installModal'))?.hide(); installWeb(); });
   btn.addEventListener('click', async ()=>{
     if(store){ location.href=store; return; }
     if(apk){
@@ -13244,16 +13262,18 @@ weatherBoot();
     installWeb();
   });
   document.getElementById('installPwaBtn')?.addEventListener('click', async ()=>{
+    if(embedded){ openAlone(); return; }
     if(!deferred){ document.getElementById('installPwaSteps').hidden=false; return; }
     const e=deferred; deferred=null; window.__installPrompt=null;
     try{ await e.prompt(); const r=await e.userChoice; if(r?.outcome==='accepted') bootstrap.Modal.getInstance(document.getElementById('androidModal'))?.hide(); }catch(err){ document.getElementById('installPwaSteps').hidden=false; }
     show();
   });
-  if(android){
+  const files= !android ? Promise.resolve() :
     fetch('/api/android-app', {cache:'no-store'}).then(r=>r.ok?r.json():null).then(d=>{ if(!d) return;
       store=d.store||null; apk=!!d.apk; if(d.apk) document.getElementById('androidDownload')?.setAttribute('href', d.apk); show(); }).catch(()=>{});
-  }
   show();
+  // Otwarte z podavo.pl (openAlone): od razu okno instalacji. Na Androidzie z wyborem: z przeglądarki albo plik APK.
+  if(askInstall && web()) files.then(()=>apk ? btn.click() : showSteps());
 })();
 // Zwinięte wyszukiwanie i porównanie środków transportu (Phase 2b).
 document.getElementById('planSum')?.addEventListener('click', e=>{
