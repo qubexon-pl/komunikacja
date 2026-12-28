@@ -23,31 +23,27 @@ function plan(PVP) {
   return p;
 }
 
-test("two steps: Miejsca do zwiedzania with Okolica and a Plan dni button (Zapytaj is the round button); then Plan dni with a clear way back", () => {
+test("Miejsca is only about places: the chosen count, no step to the days; the day planner starts with the days", () => {
   const { PVP } = load();
-  const one = PVP.tabsHtml("attr", { saved: 4, planned: 2, ask: true, days: 2, ready: 1 }, t);
-  assert.match(one, /ps-prog ps-one[\s\S]*Miejsca do zwiedzania[\s\S]*ps-chosen" data-xp-chosen[^>]*>[\s\S]*4 miejsca wybrano/, "the chosen count opens the list to remove places");
-  assert.match(one, /data-xa-tab="attr"[\s\S]*Okolica[\s\S]*ps-next" data-xa-tab="plan"[\s\S]*Plan dni <small>1\/2<\/small>/, "Okolica · Plan dni →");
-  assert.doesNotMatch(one, /data-xp-ai-more|Zapytaj AI/, "no Zapytaj tab: the round button bottom-right does it");
-  assert.doesNotMatch(one, /Moje miejsca|Odkrywaj|Najciekawsze|W całym kraju|data-xa-tab="ask"|data-xa-tab="mine"/);
-  assert.doesNotMatch(PVP.tabsHtml("mine", { saved: 4 }, t), /Moje miejsca/, "no My places tab at all");
-  const two = PVP.tabsHtml("plan", { saved: 4, ask: true, days: 2, ready: 1, unassigned: 3, ai: true }, t);
-  assert.doesNotMatch(two, /ps-prog|ps-unas|bez przypisanego dnia|miejsca wybrano/, "Plan dni starts with the days: no progress line, no yellow box");
-  assert.doesNotMatch(two, /ps-subs/, "no sub-tabs in step 2");
-  assert.match(two, /^<button type="button" class="ps-back" data-xa-tab="attr">[\s\S]*Wróć do szukania miejsc/, "the way back is the first, full-width button");
+  const one = PVP.tabsHtml("attr", { saved: 4 }, t);
+  assert.match(one, /ps-prog ps-one[\s\S]*ps-chosen" data-xp-chosen[^>]*>[\s\S]*4 miejsca wybrano/, "the chosen count opens the list to remove places");
+  assert.doesNotMatch(one, /data-xa-tab|krok 1|Plan dni|data-xp-ai-more|Zapytaj AI/);
+  assert.equal(PVP.tabsHtml("plan", { saved: 4 }, t), "", "nothing above the days");
   assert.match(PVP.tabsHtml("plan", { planned: 2, dayTrip: true }, t), /data-xa-tab="attr"[\s\S]*data-xa-tab="plan"/, "a day trip keeps its tabs");
 });
 
-test("Discover: choose places into My places (secondary Wybierz, pick bar, distance from the stay)", () => {
+test("Discover: choose places into My places (secondary Wybierz, collect all, distance from the stay)", () => {
   const { PVX } = load();
   const data = { attractions: [{ id: "Q1", title: "Wawel", kind: "castle" }, { id: "Q2", title: "Rynek", kind: "square" }] };
   const html = PVX.attrListHtml({ data, inPlan: new Set(["Q1"]), t, pick: true });
-  // Reorganization: no "Wybierz wszystkie"; "Wybierz" is a secondary button; distance from the stay when known.
-  assert.doesNotMatch(html, /data-xp-addall|Wybierz wszystkie/);
+  // "Zbierz wszystkie" only in Miejsca (all) and only while something is left; "Wybierz" is a secondary button.
+  assert.doesNotMatch(html, /data-xp-addall/);
+  assert.match(PVX.attrListHtml({ data, inPlan: new Set(["Q1"]), t, pick: true, all: true }), /data-xp-addall>[\s\S]*Zbierz wszystkie \(1\)/);
+  assert.doesNotMatch(PVX.attrListHtml({ data, inPlan: new Set(["Q1", "Q2"]), t, pick: true, all: true }), /data-xp-addall/);
   assert.match(html, /Wybrane/); assert.match(html, /class="xa-add pick" data-xp-add="Q2"[^>]*>[\s\S]*> Wybierz</);
   const near = PVX.attrListHtml({ data: { centre: { lat: 50.06, lon: 19.94 }, attractions: [{ id: "Q3", title: "Kazimierz", kind: "area", lat: 50.05, lon: 19.94 }] }, t, pick: true, from: { lat: 50.06, lon: 19.94 } });
   assert.match(near, /od noclegu/);
-  assert.match(read("assets/app.js"), /<div class="xa-pickbar" role="status"><span>\$\{esc\(L2\(`Wybrano \$\{plan\.places\.length\}`/);
+  assert.doesNotMatch(read("assets/app.js"), /xa-pickbar/, "no jump to the days from Miejsca");
 });
 
 test("a day is a journey: from where, then where to with the travel time; planned places are not offered again", () => {

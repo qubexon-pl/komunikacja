@@ -66,6 +66,19 @@ without a plan), check-out, flight or ride back, home. Each item opens the exist
 phone). Missing parts say "Wymaga uzupełnienia"; leaving home is "Szacunek"; flights are "Według rozkładu".
 A sightseeing day opens the Zwiedzanie tab on that day.
 
+## Plan: Miejsca and Dni
+
+- **Miejsca** (first, default) is only about places: the list to choose from, *Zbierz wszystkie* (collects every place shown,
+  with undo), own places and the chosen list. It has no way into day planning.
+- **Dni** is only about days. *Planuj dni* opens the day planner in a full-screen window (`TRIPV.sheet='dayplan'`) on the
+  first day without places; *+ Dodaj miejsce* opens it on that day with the place picker. *Rozpocznij / Kontynuuj zwiedzanie*
+  opens the same window in sightseeing mode. A tapped place opens only that place (`xpPlaceOn`, `twPlaceSheet`).
+- **Views in Dni**: *Wszystko*, *Transport* (flights, transfers and saved city rides) and *Zwiedzanie* (places of each day
+  grouped by activity, `PVP.byActivity`; the number is the place's order in the day).
+- Escape and Back close the innermost window first (`xpCloseInner`). Transport opened from the planner returns to it.
+
+The sections below describe the planner's content; where they say "tab", it is now this window.
+
 ## Zwiedzanie
 
 The sightseeing plan (Miejsca do zwiedzania → Plan dni, `docs/TRIP_PLAN_STEPS.md`) now lives in the tab instead of
@@ -176,7 +189,7 @@ their markup and styles. Styles are at the end of `assets/app.ref.css`.
 
 - **Header:** no picture. Back, the name on one line and ⋮; below, short dates, nights, people, countdown and weather.
   The full name is at the top of the ⋮ menu.
-- **Sticky area (up to 150 px):** four equal tabs, and in Plan a second row with Dni | Miejsca and the map button. When the
+- **Sticky area (up to 150 px):** four equal tabs, and in Plan a second row with Miejsca | Dni and the map button. When the
   header leaves the screen (IntersectionObserver), a navy bar with the name and dates appears and covers the app bar.
 - **Memories** are opened from ⋮ also during and after the trip, because a fifth tab does not fit at 360 px.
 - **Tab in the address, on every screen size:** `#plan`, `#places`, `#budget`, `#documents`, `#memories`; no hash is Przegląd.

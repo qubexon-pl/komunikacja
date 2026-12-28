@@ -75,9 +75,9 @@ test("menu ⋮: planner, rename, share, photos before the trip, delete last and 
   assert.match(app, /if\(e\.target\.closest\('\[data-tp-remove\]'\)\)\{ askConfirm\(/);
 });
 
-test("Plan: Dni and Miejsca; each day a band with 'dzień N z M', + Dodaj miejsce on days on site, empty day one line; map card with links", () => {
+test("Plan: Miejsca first, then Dni; each day a band with 'dzień N z M', + Dodaj miejsce on days on site, empty day one line; map card with links", () => {
   const { PVW } = load();
-  assert.match(PVW.planSwitchHtml("days", 3, t), /data-tw-sub="days">Dni<\/button>.*data-tw-sub="places">Miejsca · 3</s);
+  assert.match(PVW.planSwitchHtml("days", 3, t), /data-tw-sub="places">Miejsca · 3<\/button>.*data-tw-sub="days">Dni</s);
   const html = PVW.dayPlanHtml([{ label: "Czwartek, 14 stycznia", right: "dzień 2 z 3", rows: [], add: 'data-tw-day="2027-01-14"' }], t);
   assert.match(html, /<span class="tw-band-r">dzień 2 z 3<\/span>[\s\S]*<p class="tw-free">Czas wolny - nic nie zaplanowano<\/p>[\s\S]*<button type="button" class="tw-addplace" data-tw-day="2027-01-14">/);
   assert.match(ws, /twWide\(\)\?`<aside class="tw-card tw-planaside"[\s\S]*<div class="tp-map-slot"><\/div>/);

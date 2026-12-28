@@ -291,7 +291,6 @@ test("the sightseeing workspace shows only on the Plan dni tab of a wide screen 
   assert.match(app, /\[data-ws-assign\][\s\S]{0,400}PVP\.assignMany\(pl,\[pid\],day\)/);
   assert.match(css, /\.xa-ws-side\{display:none\}/);
   assert.match(css, /@media \(min-width:1360px\)\{\n  \.xa-ws\{display:grid; grid-template-columns:minmax\(260px, 300px\) minmax\(0,1fr\)/);
-  assert.match(css, /\.xa-ws-on \.ps-back\{display:none\}/);
 });
 
 // Phase 5b: Ulubione price alert cards - real numbers only (no made-up history), status and the next check.

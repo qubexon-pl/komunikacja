@@ -206,21 +206,13 @@
       </section>`;
   }
   /* ---------- Plan zwiedzania, faza 3 (docs/TRIP_WORKSPACE.md) ----------
-     Postęp planowania zamiast dwóch dużych kart kroków: w Planie dni jedna linia „✓ 17 miejsc wybrano · 4 z 4 dni
-     gotowe · Edytuj miejsca”, a gdy coś nie ma dnia - „3 miejsca bez przypisanego dnia” z przypisaniem ręcznym lub
-     automatycznym. W kroku 1 krótka linia „Krok 1 z 2” z przejściem do Planu dni i podzakładki jak dotąd. */
-  function progressHtml(tab, {saved=0, ask=false, days=0, ready=0, unassigned=0, ai=false}={}, t=PL){
+     Miejsca: jedna linia z liczbą zebranych miejsc. Plan dni jest osobno, w oknie nad zakładką Dni. */
+  function progressHtml(tab, {saved=0}={}, t=PL){
     const one=tab!=='plan';
-    /* Plan dni zaczyna się od dni: nad nimi tylko powrót do szukania miejsc (bez linii z liczbą wybranych miejsc i bez
-       żółtej ramki „bez przypisanego dnia” - wybrane miejsca są w oknie „Dodaj miejsca do dnia”). */
-    if(!one) return `<button type="button" class="ps-back" data-xa-tab="attr"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> ${esc(t('Wróć do szukania miejsc','Back to finding places'))}</button>`;
-    /* Krok 1 (Szukanie miejsc): jedna lista „Okolica” (najciekawsze i w okolicy razem, z oznaczeniami Obowiązkowe /
-       Polecane), obok „Zapytaj AI”, a zamiast „Moich miejsc” wyraźny przycisk przejścia do „Planu dni”. */
-    const head=`<div class="ps-prog ps-one"><span class="ps-progtx"><span class="ps-n" aria-hidden="true">1</span> <b>${esc(t('Miejsca do zwiedzania','Places to visit'))}</b> <small>${esc(t('krok 1 z 2','step 1 of 2'))}</small></span>${saved?`<button type="button" class="ps-chosen" data-xp-chosen aria-haspopup="dialog" title="${esc(t('Pokaż wybrane miejsca i usuń niepotrzebne','Show chosen places and remove the ones you don’t need'))}"><i class="fa-solid fa-bookmark" aria-hidden="true"></i> ${esc(t(`${placesWord(saved,t)} wybrano`,`${placesWord(saved,t)} chosen`))}</button>`:''}</div>`;
-    const subs=[['attr',t('Okolica','Nearby'),0,'location-dot']];
-    // „Zapytaj” nie jest już zakładką: robi to okrągły przycisk w prawym dolnym rogu (pełnoekranowe okno z filtrami).
-    const next=`<button type="button" class="xa-tab ps-next" data-xa-tab="plan"><span class="mp-ti"><i class="fa-solid fa-calendar-days" aria-hidden="true"></i></span><span class="mp-tl">${esc(t('Plan dni','Day plans'))}${days?` <small>${ready}/${days}</small>`:''} <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></span></button>`;
-    return `${head}<div class="xa-tabs xp-tabs mp-tabs ps-subs" role="tablist" style="--n:${subs.length+1}">${subs.map(([k,l,n,i])=>`<button type="button" role="tab" class="xa-tab${k===tab?' on':''}" aria-selected="${k===tab}" data-xa-tab="${k}"><span class="mp-ti"><i class="fa-solid fa-${i}" aria-hidden="true"></i>${n?`<span class="xa-count">${n}</span>`:''}</span><span class="mp-tl">${esc(l)}</span></button>`).join('')}${next}</div>`;
+    // Plan dni (okno na cały ekran) zaczyna się od razu od wyboru dnia.
+    if(!one) return '';
+    // Miejsca: tylko miejsca - co zebrano i lista do usuwania. Dni układa się w zakładce „Dni”.
+    return `<div class="ps-prog ps-one"><span class="ps-progtx">${esc(t('Zbierz tu miejsca, które chcesz zobaczyć. Na dni rozłożysz je w zakładce Dni.','Collect the places you want to see here. Spread them over days in the Days tab.'))}</span>${saved?`<button type="button" class="ps-chosen" data-xp-chosen aria-haspopup="dialog" title="${esc(t('Pokaż wybrane miejsca i usuń niepotrzebne','Show chosen places and remove the ones you don’t need'))}"><i class="fa-solid fa-bookmark" aria-hidden="true"></i> ${esc(t(`${placesWord(saved,t)} wybrano`,`${placesWord(saved,t)} chosen`))}</button>`:''}</div>`;
   }
   /* Podsumowanie dnia (DailySummary) + jedna główna akcja + pasek ikon (ContextualActionToolbar).
      Nazwa dnia (albo „Dzień N”), godziny i liczba miejsc; trzy liczby z planu: zwiedzanie, w drodze, czas wolny (klik →
@@ -325,11 +317,12 @@
   /* Szczegóły miejsca z osi dnia (DestinationDetails): rodzaj, opis, zdjęcie, okolica, planowane przyjście i czas,
      dojście - tylko to, co wiemy (nic nie dopisujemy: bez godzin otwarcia, gdy ich nie mamy). Działania zależą od trybu:
      planowanie - prowadź, czas wizyty, kolejność, inny dzień, usuń z planu; zwiedzanie - także zdjęcie i „odwiedzone”. */
-  function planPlaceSheetHtml(p, {entry=null, move=null, days=[], t=PL, run=false, photos=false, nav=''}={}){
+  function planPlaceSheetHtml(p, {entry=null, move=null, days=[], t=PL, run=false, photos=false, nav='', full=''}={}){
     const c=catInfo(catOf(p),t), i=days.findIndex(d=>d.value===p.day);
     const btn=(attrs,icon,label,extra='')=>`<button type="button" class="mp-act${extra}" ${attrs}><i class="fa-solid fa-${icon}" aria-hidden="true"></i> ${esc(label)}</button>`;
     const facts=[entry?[t('Przyjście','Arrival'), `${entry.arrive} · ${t('do','until')} ${entry.leave}`]:null, [t('Czas wizyty','Visit time'), fmtMin(pmin(p),t)], move?[t('Dojście','Getting there'), `${move.mode==='car'?t('Autem','By car'):move.mode==='ferry'?t('Łódź / prom','Boat / ferry'):move.mode==='transit'?t('Komunikacja','Public transport'):t('Pieszo','On foot')} · ${move.min} min${move.km!=null?` · ${kmTx(move.km,t)}`:''}${move.scheduled?` · ${t('wg rozkładu','scheduled')}`:move.verified?'':` · ≈ ${t('szacunek','estimate')}`}`]:null, p.area?[t('Okolica','Area'), p.area]:null, p.note?[t('Notatka','Note'), p.note]:null].filter(Boolean);
     const acts=[nav?`<a class="mp-act mp-go" href="${esc(nav)}" target="_blank" rel="noopener"><i class="fa-solid fa-diamond-turn-right" aria-hidden="true"></i> ${esc(t('Prowadź do miejsca','Navigate there'))}</a>`:'',
+      full?btn(`data-tw-full="${esc(full)}"`,'list-ol',t('Cały plan dnia','The full day plan')):'',
       p.sub?btn(`data-sub-open="${esc(p.id)}"`,'diagram-project',t('Osobny plan tego miejsca','This place’s own plan')):'',
       p.sub?'':btn(`data-mp-act="min" data-mp-pid="${esc(p.id)}"`,'hourglass-half',t('Zmień czas wizyty','Change visit time')),
       run?'':btn('data-ed-open','arrows-up-down',t('Zmień kolejność','Change the order')),
@@ -573,7 +566,7 @@
     const e=cur?entries.find(x=>x.type==='visit'&&x.id===cur.id):null, mv=e?entries.find(x=>x.type==='move'&&x.i===e.i):null;
     const late=live?runDelay(plan, day, entries):0, pct=total?Math.round((done+skipped)/total*100):0;
     const nextE=next?entries.find(x=>x.type==='visit'&&x.id===next.id):null;
-    const head=`<div class="act-head"><div><small><i class="fa-solid fa-person-hiking" aria-hidden="true"></i> ${esc(t('Tryb zwiedzania','Sightseeing mode'))}</small><h4>${esc(title)}</h4></div><button type="button" class="act-x" data-run-pause aria-label="${esc(t('Wyjdź z trybu zwiedzania (postęp zostaje)','Leave sightseeing mode (progress is kept)'))}"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>
+    const head=`<div class="act-head"><div><small><i class="fa-solid fa-person-hiking" aria-hidden="true"></i> ${esc(t('Tryb zwiedzania','Sightseeing mode'))}</small><h4>${esc(title)}</h4></div><button type="button" class="act-x" data-run-pause aria-label="${esc(t('Wyjdź z trybu zwiedzania (postęp zostaje)','Leave sightseeing mode (progress is kept)'))}"><i class="fa-solid fa-pause" aria-hidden="true"></i></button></div>
       <div class="act-prog"><div class="run-prog" role="progressbar" aria-label="${esc(t('Postęp dnia','Day progress'))}" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${done}"><span style="width:${pct}%"></span></div>
       <p class="act-progtx"><b>${esc(t(`${done} z ${total} miejsc odwiedzone`,`${done} of ${total} places visited`))}</b>${skipped?` · ${esc(t(`${skipped} pominięte`,`${skipped} skipped`))}`:''}${live?` <span class="act-sched${late>=15?' late':''}">${esc(late>=15?t(`+${fmtMin(late,t)} względem planu`,`+${fmtMin(late,t)} behind plan`):t('Zgodnie z planem','On schedule'))}</span>`:''}</p></div>`;
     const nav=`<nav class="act-nav" aria-label="${esc(t('Nawigacja zwiedzania','Sightseeing navigation'))}"><button type="button" data-run-view="plan"><i class="fa-solid fa-list-ol" aria-hidden="true"></i><span>${esc(t('Plan','Plan'))}</span></button><button type="button" data-xp-mapfull><i class="fa-solid fa-map" aria-hidden="true"></i><span>${esc(t('Mapa','Map'))}</span></button><button type="button" data-xp-transit><i class="fa-solid fa-bus" aria-hidden="true"></i><span>${esc(t('Transport','Transport'))}</span></button><button type="button" data-run-full aria-pressed="${full}"><i class="fa-solid fa-${full?'compress':'expand'}" aria-hidden="true"></i><span>${esc(full?t('Zamknij pełny ekran','Exit full screen'):t('Pełny ekran','Full screen'))}</span></button></nav>`;
@@ -658,6 +651,12 @@
   // Kategoria z rodzaju miejsca, a gdy go brak - z nazwy (katedra → kościół, mury/wieża → zamek, ulica → zabytek…).
   const catOf=p=>{ if(PCAT[p.kind]) return p.kind; const n=String(p.name||''); const hit=NAME_CAT.find(([re])=>re.test(n)); return hit?hit[1]:'other'; };
   const catInfo=(k,t)=>{ const c=PCAT[k]; return c?{icon:c[0], col:c[1], label:t(c[2],c[3])}:{icon:'location-dot', col:'#5C7FA8', label:t('Inne','Other')}; };
+  // Miejsca dnia pogrupowane po rodzaju zwiedzania (muzea, parki, jedzenie…); n - numer miejsca w kolejności dnia.
+  function byActivity(list, t=PL){
+    const out=new Map();
+    list.forEach((p,i)=>{ const k=PCAT[catOf(p)]?catOf(p):'other'; if(!out.has(k)){ const c=catInfo(k,t); out.set(k, {key:k, icon:c.icon, label:c.label, places:[]}); } out.get(k).places.push({p, n:i+1}); });
+    return [...out.values()];
+  }
   const DUR=[['short',t=>t('do 30 min','up to 30 min'),m=>m<=30],['mid',t=>t('30–90 min','30–90 min'),m=>m>30&&m<=90],['long',t=>t('ponad 1,5 h','over 1.5 h'),m=>m>90]];
   const SORTS=[['day','Wg dni','By day'],['name','Nazwa','Name'],['dur','Czas zwiedzania','Visit time'],['added','Data dodania','Date added']];
   const MP_DEFAULT={day:'', cat:'', dur:'', sort:'day'};
@@ -713,7 +712,7 @@
     return `${save}${bar}<div class="mp-cols"><div class="mp-main">${body}${own}${foot}</div></div>${bulk}`;
   }
   // Okna (na telefonie od dołu, na komputerze obok): filtry, menu miejsca, wybór dnia, czas zwiedzania, potwierdzenie.
-  const sheet=(title, body, t, cls='')=>`<div class="xp-modal mp-sheet ${cls}" role="dialog" aria-modal="true" aria-label="${esc(title)}" data-mp-sheet><div class="xp-modal-box"><div class="mp-shead"><h4>${esc(title)}</h4><button type="button" class="tp-sheet-x" data-mp-close aria-label="${esc(t('Zamknij','Close'))}"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>${body}</div></div>`;
+  const sheet=(title, body, t, cls='')=>`<div class="xp-modal mp-sheet ${cls}" role="dialog" aria-modal="true" aria-label="${esc(title)}" data-mp-sheet data-pv-trap><div class="xp-modal-box"><div class="mp-shead"><h4>${esc(title)}</h4><button type="button" class="tp-sheet-x" data-mp-close aria-label="${esc(t('Zamknij','Close'))}"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>${body}</div></div>`;
   function filtersSheetHtml(plan, f=MP_DEFAULT, {days=[], t=PL}={}){
     const cats=[...new Set(plan.places.map(catOf))], chip=(k,v,l,on)=>`<button type="button" class="xa-kind${on?' on':''}" data-mp-f="${k}" data-v="${esc(v)}" aria-pressed="${on}">${l}</button>`;
     return sheet(t('Filtry i sortowanie','Filters and sorting'), `
@@ -773,5 +772,5 @@
     return `<aside class="xa-ws-side" aria-label="${esc(t('Miejsca do zwiedzania','Places to visit'))}">${free}<section class="ws-sec ws-attr" aria-labelledby="wsAttrH"><h5 id="wsAttrH"><i class="fa-solid fa-landmark" aria-hidden="true"></i> ${esc(t('Okolica','Nearby'))}</h5>${attr}</section></aside>`;
   }
 
-  root.PVP={fitDay, wsSideHtml, subPlanSheetHtml, subTotal, activeHtml, runStatus, runDelay, trimPlan, progressHtml, dayPanelHtml, freeTimeHtml, addRowHtml, addPlaceSheetHtml, planPlaceSheetHtml, journeyHeadHtml, nextStopHtml, stepsHtml, editorHtml, segmentSheetHtml, DISC_ICON:CAT_IC, discoverHtml, parseMapLink, DISC_CATS, buildTimeline, timelineHtml, runHtml, current, summary, DEFAULTS, MAX_DAY, newPlan, fromGroups, toGroups, syncDay, assign, move, dayPlaces, unassigned, settingsFor, dayStats, optimise, distribute, routeLen, tabsHtml, collectionHtml, filtersSheetHtml, placeSheetHtml, daySheetHtml, minSheetHtml, confirmSheetHtml, chosenSheetHtml, placeInfoHtml, assignMany, mpList, mpGroups, MP_DEFAULT, PCAT, dayHeadHtml, settingsHtml, saveHtml, clock, toMin, id};
+  root.PVP={byActivity, fitDay, wsSideHtml, subPlanSheetHtml, subTotal, activeHtml, runStatus, runDelay, trimPlan, progressHtml, dayPanelHtml, freeTimeHtml, addRowHtml, addPlaceSheetHtml, planPlaceSheetHtml, journeyHeadHtml, nextStopHtml, stepsHtml, editorHtml, segmentSheetHtml, DISC_ICON:CAT_IC, discoverHtml, parseMapLink, DISC_CATS, buildTimeline, timelineHtml, runHtml, current, summary, DEFAULTS, MAX_DAY, newPlan, fromGroups, toGroups, syncDay, assign, move, dayPlaces, unassigned, settingsFor, dayStats, optimise, distribute, routeLen, tabsHtml, collectionHtml, filtersSheetHtml, placeSheetHtml, daySheetHtml, minSheetHtml, confirmSheetHtml, chosenSheetHtml, placeInfoHtml, assignMany, mpList, mpGroups, MP_DEFAULT, PCAT, dayHeadHtml, settingsHtml, saveHtml, clock, toMin, id};
 })(typeof window!=='undefined'?window:globalThis);
