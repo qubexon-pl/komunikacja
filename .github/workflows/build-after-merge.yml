@@ -227,6 +227,21 @@ jobs:
           echo "App state: $state"
           if [ "$state" != "Running" ]; then az webapp start -g "$AZURE_RESOURCE_GROUP" -n "$AZURE_WEBAPP_NAME"; fi
 
+      # E-mail through Infobip, as in Podavo Clean. Only settings that are missing are added, so values changed by hand in
+      # Azure stay. The key is a reference to the shared Key Vault, not the secret itself. A failure does not stop the deploy.
+      - name: Add the Infobip e-mail settings that are missing
+        continue-on-error: true
+        run: |
+          have=$(az webapp config appsettings list -g "$AZURE_RESOURCE_GROUP" -n "$AZURE_WEBAPP_NAME" --query "[].name" -o tsv)
+          add=()
+          want() { grep -qx "$1" <<< "$have" || add+=("$1=$2"); }
+          want INFOBIP_BASE_URL "https://8v6rg1.api.infobip.com"
+          want INFOBIP_EMAIL_SENDER "noreply@podavo.pl"
+          want INFOBIP_API_KEY "@Microsoft.KeyVault(VaultName=kv-podavo-core-sdc;SecretName=infobip-api-key)"
+          if [ "${#add[@]}" -eq 0 ]; then echo "Nothing is missing."; exit 0; fi
+          az webapp config appsettings set -g "$AZURE_RESOURCE_GROUP" -n "$AZURE_WEBAPP_NAME" --settings "${add[@]}" -o none
+          echo "Added ${#add[@]} settings."
+
       - name: Deploy zip
         run: |
           # Async: on B1 Kudu unpacking node_modules can outlast the 230 s gateway limit of a synchronous upload (HTTP 504).

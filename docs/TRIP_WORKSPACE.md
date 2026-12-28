@@ -225,8 +225,8 @@ airport, the ride or the stay changes.
 
 ## Sharing a trip
 
-The "Uczestnicy podróży" window searches while typing (`GET /api/trip-invites/people?q=`): people from shared trips from the first letter, every other account from 3 letters of a name or e-mail, with the address masked. A registered person gets the usual invitation in the bell (FastAPI, `dbo.TripShare`).
+The "Uczestnicy podróży" window searches while typing (`GET /api/trip-invites/people?q=`): people from shared trips from the first letter, every other account from 3 letters of a name or e-mail, with the address masked. A registered person gets the usual invitation in the bell (FastAPI, `dbo.TripShare`) and an e-mail (`notifyShared` in `src/trip-invites.js`, at most one per hour for the same person and trip). Its link, `/invites`, signs the person in and opens the bell.
 
-A whole address without an account offers "Zaproś" (`src/trip-invites.js`, `dbo.TripInvite`). The server e-mails the link when SMTP or SendGrid is configured; otherwise the organiser sends it with "Napisz e-mail", "Wyślij link" or "Kopiuj link". The link, `/invite/<token>`, works once and for 30 days. The trip appears in "Moje podróże" after signing in with the invited address, or after "Dodaj do moich podróży" on the link's page with any account.
+A whole address without an account offers "Zaproś" (`src/trip-invites.js`, `dbo.TripInvite`). The server e-mails the link when e-mail is configured (README: User sign-in); otherwise the organiser sends it with "Napisz e-mail", "Wyślij link" or "Kopiuj link". The link, `/invite/<token>`, works once and for 30 days. The trip appears in "Moje podróże" after signing in with the invited address, or after "Dodaj do moich podróży" on the link's page with any account.
 
 The table comes from `database/schema.sql`: run Actions → Database migration (voyage) after the merge. Until then search works and inviting says that the migration is missing.
