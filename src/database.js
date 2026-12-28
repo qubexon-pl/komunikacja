@@ -390,6 +390,21 @@ async function appendFareHistory(pool, fares) {
   }
 }
 
+// How the price of a route depends on how long before departure it was seen ("Zapytaj" on the alerts page).
+async function readFareLeadTimes(pool, from, to) {
+  const result = await pool.request().input("from", sql.Char(3), from).input("to", sql.Char(3), to).query(`
+    SELECT bucket, AVG(price_pln) AS avgPln, MIN(price_pln) AS minPln, COUNT(*) AS prices, COUNT(DISTINCT flight_day) AS flightDays, CONVERT(CHAR(10), MIN(collected_at), 23) AS since
+    FROM (
+      SELECT price_pln, flight_day, collected_at,
+             CASE WHEN lead_days < 7 THEN 0 WHEN lead_days < 14 THEN 7 WHEN lead_days < 28 THEN 14 WHEN lead_days < 56 THEN 28 WHEN lead_days < 84 THEN 56 ELSE 84 END AS bucket
+      FROM (SELECT price_pln, flight_day, collected_at, DATEDIFF(day, collected_at, flight_day) AS lead_days
+            FROM dbo.FlightPriceHistory WHERE from_airport = @from AND to_airport = @to AND price_pln > 0) seen
+      WHERE lead_days >= 0) grouped
+    GROUP BY bucket ORDER BY bucket;`);
+  const names = { 0: "0-6", 7: "7-13", 14: "14-27", 28: "28-55", 56: "56-83", 84: "84+" };
+  return result.recordset.map((r) => ({ daysBeforeDeparture: names[r.bucket], averagePln: Math.round(Number(r.avgPln)), lowestPln: Math.round(Number(r.minPln)), prices: r.prices, flightDays: r.flightDays, since: r.since }));
+}
+
 async function readFlightFares(pool, fromDay) {
   const result = await pool.request().input("fromDay", sql.Date, new Date(`${fromDay}T00:00:00Z`)).query(`
     SELECT airline, from_airport AS [from], to_airport AS [to], CONVERT(CHAR(10), flight_day, 23) AS day,
@@ -552,7 +567,7 @@ function createSnapshots(pool) {
 
 module.exports = {
   AGENCIES,
-  appendFareHistory,
+  appendFareHistory, readFareLeadTimes,
   createSnapshots,
   createSqlConfig,
   getSchedule,

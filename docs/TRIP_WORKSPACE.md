@@ -135,9 +135,8 @@ visited places (marked in sightseeing mode) and the rest of the plan, read-only.
 
 ## Zapytaj o cokolwiek (Ask anything)
 
-A chat with Pod.AI about one trip. It opens from the round *Zapytaj* button in the whole Plan tab (Dni and Miejsca; above
-*Planuj* in Plan dni) and from the "Zapytaj o cokolwiek" card on the Planuj page, where the traveller first picks one of
-their upcoming trips. `POST /api/ai/ask` (`src/city-ask.js`) gets the question, the city, the days with what is planned and
+A chat with Pod.AI about one trip. It opens from the round *Zapytaj* button on every tab of the trip (above *Planuj* in
+Plan dni) and from the same button on Moje podróże, where the traveller first picks one of their upcoming trips. `POST /api/ai/ask` (`src/city-ask.js`) gets the question, the city, the days with what is planned and
 the trip's flights, stays and cities; questions that have nothing to do with the trip are declined.
 
 Nothing is added without consent. When the answer recommends a place it ends with a question, and the place is added by its
@@ -146,6 +145,25 @@ traveller picks with the buttons. In a trip through several cities the chat is a
 
 The question field stays at the bottom of the window, above the keyboard; only the conversation scrolls. *Szukaj według
 zainteresowań* opens a second window; the phone's Back button, the arrow or Escape returns from it to the chat, × closes both.
+
+### The same button outside a trip
+
+`assets/app.ask.js` (`PVA`, look only) and `renderPageAsk` in `assets/app.js` show it on the main pages, `POST /api/ai/page-ask`
+(`src/page-ask.js`) answers. The page decides the subject and the data:
+
+| Page | Subject | Data | Buttons on the cards |
+| --- | --- | --- | --- |
+| Planuj | faster, cheaper, easier | stored fares, driving time, trains and coaches (Transitous) | Do planera, Ustaw alert |
+| Kierunki | where to go now | stored fares with the forecast | Do planera, Ustaw alert |
+| Podróże | one trip | the trip's own chat (above) | add a place to the plan |
+| Alerty | how prices move, when to book | the traveller's alerts, `dbo.FlightPriceHistory` by days before departure | Ustaw alert, Do planera |
+| Komunikacja | which line, where to get on and off | Transitous | Pokaż na mapie, add to a trip in that city and days, Zaplanuj podróż |
+
+The model is asked twice: to read places and dates from the question, then to answer from what the app found. It points at
+options by id; the cards show the app's own numbers. A start address from the planner is only looked up, not sent to the model.
+
+The painted icons are `assets/onward/icons/pod-ai-*.webp`, drawn in the `.svg` next to them. The app uses the raster files
+because SVG filters painted black on some Android phones.
 
 ## Więcej
 
