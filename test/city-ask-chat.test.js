@@ -68,3 +68,22 @@ test("Planuj: the card needs an upcoming trip, keeps the chosen one and escapes 
   assert.match(html, /<option value="b" selected>&lt;b&gt;Londyn&lt;\/b&gt; · 14 sty – 17 sty</);
   assert.match(html, /data-plan-ask/);
 });
+
+test("chat window: the question stays at the bottom, the asked question shows while waiting, places come as cards", () => {
+  const X = load("app.explore.js", "PVX"), t = (pl) => pl;
+  const first = X.askHtml({ chat: true, t, more: "<i>more</i>" });
+  assert.match(first, /W czym pomóc\?[\s\S]*data-xp-ask-ex=[\s\S]*<i>more<\/i><\/div><div class="xc-foot"><form/);
+  const wait = X.askHtml({ chat: true, t, busy: true, pending: "<b>Gdzie?</b>", more: "more" });
+  assert.match(wait, /&lt;b&gt;Gdzie\?&lt;\/b&gt;[\s\S]*xp-typing/);
+  assert.doesNotMatch(wait, /W czym pomóc|data-xp-ask-ex/);
+  const got = X.askHtml({ chat: true, t, dayLabel: (d) => d, thread: [{ q: "a", a: "b", places: [{ id: "", name: "Muzeum", day: "2027-01-15", minutes: 120, tip: "rano" }] }] });
+  assert.match(got, /xp-sugg-meta[\s\S]*2027-01-15[\s\S]*ok\. 2 godz\.[\s\S]*rano[\s\S]*data-xp-ask-add="0:0:2027-01-15"/);
+});
+
+test("Zapytaj o miejsca: Back returns to the chat, the page under it changes only after Szukaj miejsc", () => {
+  const app = fs.readFileSync(path.join(__dirname, "..", "assets", "app.js"), "utf8");
+  assert.match(app, /if\(askOpen\(\)\) PVUI\.layer\.enter\('ask', askBack\); else PVUI\.layer\.leave\('ask'\);/, "the phone's Back button closes the window, not the trip");
+  assert.match(app, /XP\.aiMoreOpen=''; XP\.chatOpen=more\|\|''; renderTripPage\(\);/);
+  assert.match(app, /data-xp-ai-more-back aria-label=/);
+  assert.match(app, /\[data-xp-ai-more\]'\)\)\{ XP\.chatOpen=''; XP\.aiMoreOpen=tidOf\(f\);(?:(?!xpOpenPlaces).)*return true; \}/);
+});
