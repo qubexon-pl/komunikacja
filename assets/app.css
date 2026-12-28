@@ -2932,6 +2932,17 @@ button.ctx-dep-open:focus-visible{outline:2px solid var(--btn, #2472C8); outline
 .tp-status-chip.pending{background:#FFF4DE; color:#8A5A00}
 .tp-status-chip.declined{background:#FDECEC; color:#B23B3B}
 .tp-status-chip.accepted{background:#E3F5EF; color:#16765A}
+/* Osoba bez konta: zaproszenie z linkiem */
+.tp-avatar-mail{background:#E5F1FD !important; color:#2060A8}
+span.tp-person-open{cursor:default} span.tp-person-open:hover{background:none !important}
+.tp-person-invited .tp-person-text b{overflow-wrap:anywhere}
+.tp-link-btns{order:9; flex:1 1 100%; display:flex; flex-wrap:wrap; gap:8px; padding:0 6px 6px}
+.tp-link-btns .btn-ghost{display:inline-flex; align-items:center; justify-content:center; gap:8px; flex:1 1 auto; min-height:40px; padding:6px 12px; text-decoration:none}
+.tp-invite-hint{color:#52637A; font-size:.8rem; line-height:1.4}
+#peopleBody .tp-invite-field:has(.tp-suggest:not([hidden])) + .tp-invite-hint{visibility:hidden}
+.tp-suggest li>span:last-child{min-width:0; overflow-wrap:anywhere}
+.tp-suggest li.off{opacity:.6; cursor:default} .tp-suggest li.off:hover{background:none}
+.tp-suggest li.tp-suggest-note{cursor:default; color:#52637A; font-size:.85rem} .tp-suggest li.tp-suggest-note:hover{background:none}
 
 /* podróż w obie strony bez wybranego powrotu */
 .tl-noreturn{color:#B45309; font-weight:600}
