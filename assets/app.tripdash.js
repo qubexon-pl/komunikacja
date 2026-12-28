@@ -378,7 +378,7 @@
   // ---------- Budżet ----------
   /* Szacowany koszt z kosztów zapisanych w podróży (costs.rows: {group, icon, label, note, value}). Pasek dzieli sumę
      na grupy (Nocleg, Loty, Dojazdy…); każda grupa to wiersz z kwotą. Nic nie jest dopisywane ani zmyślane. */
-  const BUDGET_TONES=['#173a70','#1f6bc4','#6f9fd8','#f3b94d','#6bb3a4','#c9733a'];
+  const BUDGET_TONES=['#173a70','#1f6bc4','#6f9fd8','#f3b94d','#6bb3a4','#c9733a'], LIGHT_TONES=new Set(['#6f9fd8','#f3b94d','#6bb3a4']); // na jasnych kolorach ikona jest ciemna
   // actions: przyciski grup, {'Loty':[{icon, label, href}|{icon, label, attrs}], …}; grupa bez kosztu ma je pod listą.
   const RIDE_AIR='Transfer z lotniska', RIDE_CITY='Komunikacja na miejscu';
   /* Dni z komunikacją na miejscu: od przylotu do powrotu, bez dnia przylotu po 18:00 i bez dnia powrotu przed 12:00
@@ -431,7 +431,8 @@
       const list=base.filter(r=>r.group===g), id=budgetId(g), x=fix[id];
       if(x?.v==null){ rows.push(...list); continue; }
       if(x.key!==budgetKey(id, T, list, n)){ stale[id]=x.v; rows.push(...list); continue; }
-      fixed[id]=x; rows.push({group:g, icon:list[0].icon, label:list.map(r=>[r.label, r.hint].filter(Boolean).join(' · ')).filter(Boolean).slice(0,3).join(', '), value:x.v, note:x.frz?t('zamrożona cena','frozen price'):t('Twoja cena','your price')});
+      const lines=list.map(r=>[r.label, r.hint].filter(Boolean).join(' · ')).filter(Boolean).slice(0,3);
+      fixed[id]=x; rows.push({group:g, icon:list[0].icon, label:lines.join(', '), lines, value:x.v, note:x.frz?t('zamrożona cena','frozen price'):t('Twoja cena','your price')});
     }
     for(const e of extra) rows.push({group:EXTRA, icon:'receipt', label:e.n, value:extraValue(e, n), note:extraNote(e, n, t)});
     const total=Math.round(rows.reduce((s,r)=>s+(r.value||0),0));
@@ -457,7 +458,7 @@
     const rows=costs?.rows||[];
     const acts=list=>list?.length?`<div class="tw-bacts">${list.map(a=>a.href?`<a class="tw-bact" href="${esc(a.href)}" target="_blank" rel="noopener">${ic(a.icon)} ${esc(a.label)}</a>`:`<button type="button" class="tw-bact" ${a.attrs}>${ic(a.icon)} ${esc(a.label)}</button>`).join('')}</div>`:'';
     const groups=[...new Set(rows.map(r=>r.group))].map((g,k)=>{ const list=rows.filter(r=>r.group===g), sum=list.reduce((s,r)=>s+(r.value||0),0);
-      return {g, sum, tone:BUDGET_TONES[k%BUDGET_TONES.length], icon:list[0]?.icon||'wallet', sub:list.map(r=>[r.label, r.hint].filter(Boolean).join(' · ')).filter(Boolean).slice(0,3).join(', '), unknown:list.some(r=>r.value==null)}; });
+      return {g, sum, tone:BUDGET_TONES[k%BUDGET_TONES.length], icon:list[0]?.icon||'wallet', light:LIGHT_TONES.has(BUDGET_TONES[k%BUDGET_TONES.length]), lines:list.flatMap(r=>r.lines||[[r.label, r.hint].filter(Boolean).join(' · ')]).filter(Boolean).slice(0,4), unknown:list.some(r=>r.value==null)}; });
     const total=costs?.total||0, n=people||1;
     const bar=total?`<div class="tw-stack" role="img" aria-label="${esc(t('Podział kosztów','Cost split'))}">${groups.filter(x=>x.sum>0).map(x=>`<span style="flex:${x.sum} 1 0;background:${x.tone}"></span>`).join('')}</div>`:'';
     return `<section class="tw-card tw-budget-main" aria-label="${esc(t('Szacowany koszt','Estimated cost'))}">
@@ -465,7 +466,7 @@
       <p class="tw-bigsum">${esc(costs?.missing?t('od ','from '):t('ok. ','about '))}${esc(fmt(total))} zł</p>
       <p class="tw-muted">${esc(t(`za całą podróż, ${n===1?'1 osoba':`${n} ${plural(n,'osoba','osoby','osób')}`}`,`for the whole trip, ${n} ${n===1?'person':'people'}`))}${n>1?esc(t(` · ok. ${fmt(Math.round(total/n))} zł na osobę`,` · about ${fmt(Math.round(total/n))} zł per person`)):''}${peopleEdit?` <button type="button" class="tw-link" ${peopleEdit}>${esc(t('Zmień liczbę osób','Change the number of people'))}</button>`:''}</p>
       ${bar}
-      <ul class="tw-blist">${groups.map(x=>`<li><span class="tw-dot" style="background:${x.tone}"></span>${ic(x.icon,'tw-bic')}<span class="tw-step-tx"><b>${esc(x.g)}</b>${x.sub?`<small>${esc(x.sub)}</small>`:''}${notes[x.g]?`<small class="tw-bnote">${esc(notes[x.g])}</small>`:''}${chips[x.g]?`<span class="tw-chip ${esc(chips[x.g].cls)}">${ic(chips[x.g].icon)} ${esc(chips[x.g].text)}</span>`:''}</span><b class="tw-bval">${x.unknown&&!x.sum?'-':`${esc(fmt(x.sum))} zł`}</b>${acts(actions[x.g])}${more[x.g]||''}</li>`).join('')}</ul>${Object.keys(actions).filter(g=>!groups.some(x=>x.g===g)).map(g=>acts(actions[g])).join('')}${foot}
+      <ul class="tw-blist">${groups.map(x=>`<li class="tw-bsec" style="--tone:${x.tone}"><div class="tw-bhead"><span class="tw-bic${x.light?' light':''}">${ic(x.icon)}</span><h3>${esc(x.g)}</h3><b class="tw-bval">${x.unknown&&!x.sum?'-':`${esc(fmt(x.sum))} zł`}</b></div><div class="tw-bbody">${more[x.g]&&x.g===EXTRA?'':x.lines.map(l=>`<p>${esc(l)}</p>`).join('')}${notes[x.g]?`<small class="tw-bnote">${esc(notes[x.g])}</small>`:''}${chips[x.g]?`<span class="tw-chip ${esc(chips[x.g].cls)}">${ic(chips[x.g].icon)} ${esc(chips[x.g].text)}</span>`:''}${acts(actions[x.g])}${more[x.g]||''}</div></li>`).join('')}</ul>${Object.keys(actions).filter(g=>!groups.some(x=>x.g===g)).map(g=>acts(actions[g])).join('')}${foot}
     </section>`;
   }
 
