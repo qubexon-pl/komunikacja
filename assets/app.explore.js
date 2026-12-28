@@ -357,23 +357,32 @@
   }
   /* Rozmowa z Pod.AI: pytanie, odpowiedź i przy polecanych miejscach sugestia (dzień, czas na miejscu, wskazówka) z „Dodaj
      na <dzień>” i „Do Moich miejsc”. planNames: nazwy miejsc już w planie (małymi literami); dayLabel: dzień → etykieta. */
-  function askHtml({thread=[], busy=false, err='', byId=new Map(), inPlan=new Set(), edit=true, t=PL, city='', planNames=new Set(), dayLabel=null}={}){
-    const ex=[t('Czy jest tu muzeum z dinozaurami?','Is there a museum with dinosaurs?'), t('Co warto zobaczyć tu w jeden dzień?',`What to see in ${city||'the city'} in one day?`), t('Czy warto zobaczyć Notting Hill?','Is Notting Hill worth seeing?').replace('Notting Hill', city&&/lond/i.test(city)?'Notting Hill':t('stare miasto','the old town')), t('Gdzie zjeść coś lokalnego blisko mojej trasy?','Where to eat local food near my route?')];
+  function askHtml({thread=[], busy=false, pending='', err='', byId=new Map(), inPlan=new Set(), edit=true, t=PL, city='', planNames=new Set(), dayLabel=null, chat=false, top='', more=''}={}){
+    const ex=[['landmark',t('Czy jest tu muzeum z dinozaurami?','Is there a museum with dinosaurs?')], ['calendar-day',t('Co warto zobaczyć tu w jeden dzień?',`What to see in ${city||'the city'} in one day?`)], ['location-dot',t('Czy warto zobaczyć Notting Hill?','Is Notting Hill worth seeing?').replace('Notting Hill', city&&/lond/i.test(city)?'Notting Hill':t('stare miasto','the old town'))], ['utensils',t('Gdzie zjeść coś lokalnego blisko mojej trasy?','Where to eat local food near my route?')]];
     const fmtM=m=>m<60?`${m} min`:`${Math.floor(m/60)} ${t('godz.','h')}${m%60?` ${m%60} min`:''}`;
+    const ic=(k,cls='solid')=>`<i class="fa-${cls} fa-${k}" aria-hidden="true"></i>`;
     const placeLi=(p,hi,pi)=>{ const a=p.id&&byId.get(p.id), name=a?.title||p.name, inp=(a&&inPlan.has(a.id))||planNames.has(String(name).toLowerCase());
-      const sugg=[p.day&&dayLabel?dayLabel(p.day):'', p.minutes?t(`ok. ${fmtM(p.minutes)}`,`about ${fmtM(p.minutes)}`):'', p.tip||''].filter(Boolean).join(' · ');
-      const acts=!edit?'':inp?`<span class="xp-in"><i class="fa-solid fa-check" aria-hidden="true"></i> ${esc(t('W planie','In the plan'))}</span>`
-        :p.day&&dayLabel?`<span class="xp-sugg-acts"><button type="button" class="btn-grad" data-xp-ask-add="${hi}:${pi}:${esc(p.day)}"><i class="fa-solid fa-plus" aria-hidden="true"></i> ${esc(t(`Dodaj na ${dayLabel(p.day)}`,`Add to ${dayLabel(p.day)}`))}</button><button type="button" class="btn-ghost" data-xp-ask-add="${hi}:${pi}:">${esc(t('Do Moich miejsc','To My places'))}</button></span>`
-        :`<button type="button" class="btn-ghost" data-xp-ask-add="${hi}:${pi}:"><i class="fa-solid fa-plus" aria-hidden="true"></i> ${esc(t('Dodaj do planu','Add to the plan'))}</button>`;
-      return `<li><span><b>${esc(name)}</b>${p.why?` <small>${esc(p.why)}</small>`:''}${sugg?`<small class="xp-sugg-when"><i class="fa-regular fa-lightbulb" aria-hidden="true"></i> ${esc(t('Sugestia','Suggestion'))}: ${esc(sugg)}</small>`:''}</span>${acts}</li>`; };
-    const turns=thread.map((h,hi)=>`<div class="xp-turn"><p class="xp-q"><i class="fa-regular fa-user" aria-hidden="true"></i> ${esc(h.q)}</p><div class="xp-a">${String(h.a||'').split(/\n{2,}/).map(p=>`<p>${esc(p).replace(/\n/g,'<br>')}</p>`).join('')}
-      ${(h.places||[]).length?`<ul class="xp-sugg">${h.places.map((p,pi)=>placeLi(p,hi,pi)).join('')}</ul>`:''}</div></div>`).join('');
+      const meta=[p.day&&dayLabel?`<span>${ic('calendar','regular')} ${esc(dayLabel(p.day))}</span>`:'', p.minutes?`<span>${ic('clock','regular')} ${esc(t(`ok. ${fmtM(p.minutes)}`,`about ${fmtM(p.minutes)}`))}</span>`:''].join('');
+      const acts=!edit?'':inp?`<span class="xp-in">${ic('circle-check')} ${esc(t('W planie','In the plan'))}</span>`
+        :p.day&&dayLabel?`<span class="xp-sugg-acts"><button type="button" class="btn-grad" data-xp-ask-add="${hi}:${pi}:${esc(p.day)}">${ic('plus')} ${esc(t(`Dodaj na ${dayLabel(p.day)}`,`Add to ${dayLabel(p.day)}`))}</button><button type="button" class="btn-ghost" data-xp-ask-add="${hi}:${pi}:">${esc(t('Do Moich miejsc','To My places'))}</button></span>`
+        :`<span class="xp-sugg-acts"><button type="button" class="btn-grad" data-xp-ask-add="${hi}:${pi}:">${ic('plus')} ${esc(t('Dodaj do planu','Add to the plan'))}</button></span>`;
+      return `<li><span class="xp-sugg-tx"><b>${esc(name)}</b>${p.why?`<small>${esc(p.why)}</small>`:''}${meta?`<span class="xp-sugg-meta">${meta}</span>`:''}${p.tip?`<small class="xp-sugg-tip">${ic('lightbulb','regular')} ${esc(p.tip)}</small>`:''}</span>${acts}</li>`; };
+    const quest=q=>`<p class="xp-q"><span class="visually-hidden">${esc(t('Ty:','You:'))}</span> ${esc(q)}</p>`;
+    const turns=thread.map((h,hi)=>`<div class="xp-turn">${quest(h.q)}<div class="xp-a">${String(h.a||'').split(/\n{2,}/).map(p=>`<p>${esc(p).replace(/\n/g,'<br>')}</p>`).join('')}</div>
+      ${(h.places||[]).length?`<ul class="xp-sugg">${h.places.map((p,pi)=>placeLi(p,hi,pi)).join('')}</ul>`:''}</div>`).join('');
+    const wait=busy?`<div class="xp-turn">${pending?quest(pending):''}<div class="xp-a xp-typing" role="status"><span class="visually-hidden">${esc(t('Myślę nad odpowiedzią…','Thinking…'))}</span><i></i><i></i><i></i></div></div>`:'';
+    const oops=err?`<div class="xp-err" role="alert">${ic('circle-exclamation')} <span>${esc(err)}</span></div>`:'';
+    const empty=!thread.length&&!busy;
+    const starts=empty?`<div class="xp-ex">${ex.map(([k,q])=>`<button type="button" class="near-cat" data-xp-ask-ex="${esc(q)}">${ic(k)} <span>${esc(q)}</span></button>`).join('')}</div>`:'';
+    const form=`<form class="xp-ask-form" data-xp-ask-form autocomplete="off"><label class="visually-hidden" for="xpAskQ">${esc(t('Twoje pytanie','Your question'))}</label><input id="xpAskQ" name="q" maxlength="500" required enterkeyhint="send" placeholder="${esc(chat?t('Napisz pytanie…','Type a question…'):t('Zapytaj o miasto, zabytki, jedzenie, dojazdy…','Ask about the city, sights, food, getting around…'))}" ${busy?'disabled':''}>
+        <button type="submit" class="btn-grad${chat?' xc-send':''}" ${busy?'disabled':''}${chat?` aria-label="${esc(t('Wyślij pytanie','Send the question'))}"`:''}>${ic(chat?'arrow-up':'paper-plane')}${chat?'':` ${esc(t('Zapytaj','Ask'))}`}</button>${thread.length&&!chat?`<button type="button" class="btn-ghost" data-xp-ask-clear>${esc(t('Nowa rozmowa','New chat'))}</button>`:''}</form>`;
+    const foot=`<small class="ai-foot">${esc(chat?t('AI może się mylić. Sprawdź godziny i ceny przed wyjściem.','AI can be wrong. Check hours and prices before you go.'):t('Odpowiada AI na podstawie Wikipedii i Twojej trasy. Godziny otwarcia i ceny sprawdź przed wyjściem.','Answered by AI from Wikipedia and your route. Check opening hours and prices before you go.'))}</small>`;
+    // Okno rozmowy: przewija się tylko rozmowa, a pole pytania stoi zawsze na dole (nad klawiaturą).
+    if(chat) return `<div class="xc-body">${top}${empty?`<div class="xc-hi"><span class="xc-av big" aria-hidden="true">${ic('wand-magic-sparkles')}</span><b>${esc(t('W czym pomóc?','How can I help?'))}</b><p>${esc(t('Zapytaj o miejsce, jedzenie, dojazd, swój lot albo nocleg. Gdy coś polecę, zapytam, czy dodać to do planu.','Ask about a place, food, getting around, your flight or stay. When I recommend something, I ask whether to add it to the plan.'))}</p></div>`:''}${turns}${wait}${oops}${starts}${busy?'':more}</div><div class="xc-foot">${form}${foot}</div>`;
     return `<div class="xa-ask">
-      ${turns}${busy?`<div class="empty-note" role="status">${esc(t('Myślę nad odpowiedzią…','Thinking…'))}</div>`:''}${err?`<div class="empty-note ai-err" role="alert">${esc(err)}</div>`:''}
-      ${!thread.length&&!busy?`<div class="xp-ex">${ex.map(q=>`<button type="button" class="near-cat" data-xp-ask-ex="${esc(q)}">${esc(q)}</button>`).join('')}</div>`:''}
-      <form class="xp-ask-form" data-xp-ask-form><label class="visually-hidden" for="xpAskQ">${esc(t('Twoje pytanie','Your question'))}</label><input id="xpAskQ" name="q" maxlength="500" required placeholder="${esc(t('Zapytaj o miasto, zabytki, jedzenie, dojazdy…','Ask about the city, sights, food, getting around…'))}" ${busy?'disabled':''}>
-        <button type="submit" class="btn-grad" ${busy?'disabled':''}><i class="fa-solid fa-paper-plane" aria-hidden="true"></i> ${esc(t('Zapytaj','Ask'))}</button>${thread.length?`<button type="button" class="btn-ghost" data-xp-ask-clear>${esc(t('Nowa rozmowa','New chat'))}</button>`:''}</form>
-      <small class="ai-foot">${esc(t('Odpowiada AI na podstawie Wikipedii i Twojej trasy. Godziny otwarcia i ceny sprawdź przed wyjściem.','Answered by AI from Wikipedia and your route. Check opening hours and prices before you go.'))}</small></div>`;
+      ${turns}${wait}${oops}${starts}
+      ${form}
+      ${foot}</div>`;
   }
 
 

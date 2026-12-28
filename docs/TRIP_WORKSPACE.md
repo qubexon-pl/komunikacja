@@ -140,6 +140,9 @@ Nothing is added without consent. When the answer recommends a place it ends wit
 button or by typing "tak" / "yes" (`PVX.askReply`): the app does it, the model only suggests. With several places the
 traveller picks with the buttons. In a trip through several cities the chat is about the city chosen at its top.
 
+The question field stays at the bottom of the window, above the keyboard; only the conversation scrolls. *Szukaj według
+zainteresowań* opens a second window; the phone's Back button, the arrow or Escape returns from it to the chat, × closes both.
+
 ## Więcej
 
 Groups: Narzędzia podróży (map, local transport, budget, about the place, packing), Wspomnienia (photos, visited

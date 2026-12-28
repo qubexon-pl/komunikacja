@@ -230,6 +230,7 @@
     // Extra room under the content while typing, so the field can scroll up even at the end of the page or dialog.
     function giveRoom(el){
       clearTimeout(roomTimer);
+      if(el.closest('.xc-foot')) return; // the chat's field already sits right above the keyboard
       const box = el.closest('.modal-body, .xp-modal-box') || document.body;
       if(roomEl && roomEl !== box) roomEl.classList.remove('kb-room');
       roomEl = box; box.classList.add('kb-room');
@@ -255,6 +256,7 @@
       const el = document.activeElement;
       if(!isTyping(el) || !el.isConnected) return;
       const open = measure();
+      if(el.closest('.xc-foot')) return;
       const onPhone = phone() && touch();
       if(!open && !onPhone) return;    // a computer without an on-screen keyboard: nothing to do
       // small pop-ups (calendar, tour, questions) only need the field visible
