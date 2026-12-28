@@ -28,7 +28,8 @@ Texts use the app's `t(pl, en)` / `L2` mechanism.
   shows the trip name, dates and stage, so the open trip is always clear. The full picture is never sticky.
 * **Tabs** (`PVW.tabsHtml`): Przegląd, Podróż, Zwiedzanie, Więcej - an underlined tablist (arrow keys, Home, End),
   visually different from the app's bottom navigation. The chosen tab is kept per trip for the browser session
-  (`sessionStorage['pv-tw-tab']`).
+  (`sessionStorage['pv-tw-tab']`). Below 600 px the tabs show only icons (overview grid, route, wallet, passport); the name
+  stays as the button's `aria-label` and `title`. Wider screens show the names.
 
 ## Przegląd
 

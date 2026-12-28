@@ -14,12 +14,12 @@
   /* Zakładki (reorganizacja, faza 2): Przegląd · Plan (dni i miejsca) · Budżet · Dokumenty i pakowanie, a od pierwszego
      dnia podróży także Wspomnienia (wcześniej otwierane z menu ⋮). Dawne zakładki prowadzą do nowych miejsc:
      Podróż → Plan/Dni, Zwiedzanie → Plan/Miejsca, Więcej → Przegląd (jej pozycje są w menu ⋮ i w prawej kolumnie). */
-  const TABS=[['overview','gauge','Przegląd','Overview'], ['plan','route','Plan','Plan'], ['budget','wallet','Budżet','Budget'], ['docs','suitcase','Dokumenty i pakowanie','Documents and packing'], ['memories','images','Wspomnienia','Memories']];
+  const TABS=[['overview','table-cells-large','Przegląd','Overview'], ['plan','route','Plan','Plan'], ['budget','wallet','Budżet','Budget'], ['docs','passport','Dokumenty i pakowanie','Documents and packing'], ['memories','images','Wspomnienia','Memories']];
   const TAB_IDS=TABS.map(x=>x[0]);
   const OLD_TABS={journey:['plan','days'], sights:['plan','places'], more:['overview','']};
   const tabOf=v=>TAB_IDS.includes(v)?v:OLD_TABS[v]?.[0]||'overview';
   const subOf=v=>OLD_TABS[v]?.[1]||'';
-  // Telefon (poniżej 600 px): cztery równe zakładki z krótkimi nazwami; Wspomnienia zostają w menu ⋮.
+  // Telefon (poniżej 600 px): cztery równe zakładki z samą ikoną, nazwa dla czytników ekranu; Wspomnienia zostają w menu ⋮.
   const SHORT={docs:['Dokumenty','Documents']};
   // Zakładka w adresie podróży (/trip?id=…#plan), żeby Wstecz wracał do poprzedniej zakładki. Przegląd - bez #.
   const HASH={'#plan':['plan','days'], '#places':['plan','places'], '#budget':['budget',''], '#documents':['docs',''], '#memories':['memories','']};
@@ -119,7 +119,7 @@
   function tabsHtml(current, t=PL, {memories=false, phone=false}={}){
     const cur=tabOf(current), list=TABS.filter(([id])=>id!=='memories'||(!phone&&(memories||cur==='memories')));
     // Wspomnienia na telefonie nie mają swojej zakładki: żadna nie jest wtedy zaznaczona, a klawiatura wchodzi na pierwszą.
-    if(phone) return `<nav class="tw-tabs" role="tablist" aria-label="${esc(t('Widoki podróży','Trip views'))}">${list.map(([id,,pl,en],i)=>`<button type="button" role="tab" id="tw-tab-${id}" aria-controls="tw-panel" aria-selected="${id===cur}" tabindex="${id===cur||(cur==='memories'&&!i)?0:-1}" class="${id===cur?'on':''}" data-dash-tab="${id}">${esc(t(...(SHORT[id]||[pl,en])))}</button>`).join('')}</nav>`;
+    if(phone) return `<nav class="tw-tabs" role="tablist" aria-label="${esc(t('Widoki podróży','Trip views'))}">${list.map(([id,icon,pl,en],i)=>{ const name=esc(t(...(SHORT[id]||[pl,en]))); return `<button type="button" role="tab" id="tw-tab-${id}" aria-controls="tw-panel" aria-selected="${id===cur}" tabindex="${id===cur||(cur==='memories'&&!i)?0:-1}" class="${id===cur?'on':''}" data-dash-tab="${id}" aria-label="${name}" title="${name}">${ic(icon)}</button>`; }).join('')}</nav>`;
     return `<nav class="tw-tabs" role="tablist" aria-label="${esc(t('Widoki podróży','Trip views'))}">${list.map(([id,icon,pl,en])=>`<button type="button" role="tab" id="tw-tab-${id}" aria-controls="tw-panel" aria-selected="${id===cur}" tabindex="${id===cur?0:-1}" class="${id===cur?'on':''}" data-dash-tab="${id}">${ic(icon)}<span>${esc(t(pl,en))}</span></button>`).join('')}</nav>`;
   }
 

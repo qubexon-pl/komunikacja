@@ -34,15 +34,18 @@ test("phone header: no picture, name in one row with back and ⋮, full name in 
   assert.match(headerHtml({ ...h, phone: false }, t), /tw-art/, "desktop keeps the picture");
 });
 
-test("phone tabs: always four with short labels in both languages; memories never add a fifth", () => {
+test("phone tabs: always four icons, named for screen readers in both languages; memories never add a fifth", () => {
   const { tabsHtml } = load();
   for (const cur of ["overview", "memories"]) {
     const out = tabsHtml(cur, t, { phone: true, memories: true });
     assert.equal((out.match(/role="tab"/g) || []).length, 4);
     assert.equal((out.match(/tabindex="0"/g) || []).length, 1, "the keyboard can always enter the tabs");
-    assert.match(out, />Dokumenty<\/button>/);
+    for (const [icon, name] of [["table-cells-large", "Przegląd"], ["route", "Plan"], ["wallet", "Budżet"], ["passport", "Dokumenty"]])
+      assert.match(out, new RegExp(`aria-label="${name}" title="${name}"><i class="fa-solid fa-${icon}" aria-hidden="true"></i></button>`));
   }
-  assert.match(tabsHtml("docs", en, { phone: true }), />Documents<\/button>/);
+  assert.match(tabsHtml("docs", en, { phone: true }), /aria-label="Documents"/);
+  assert.match(css, /\.tw \.is-phone \.tw-tabs button i\{display:inline-block/, "icons are hidden on wider screens only");
+  assert.match(tabsHtml("docs", t), /<span>Dokumenty i pakowanie<\/span>/, "desktop keeps the names");
 });
 
 test("the tab lives in the address and comes back with Back", () => {
