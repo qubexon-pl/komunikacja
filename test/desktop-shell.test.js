@@ -106,9 +106,9 @@ test("Kierunki destination card shows the city's own picture", () => {
   assert.match(js, /<div class="ec-art\$\{artUrl\?' has-city':''\}"/);
 });
 
-test("trip overview (reorganization): only the essentials, no main button before the trip", () => {
+test("trip overview (reorganization): the essentials and the tab summary, no main button before the trip", () => {
   const js = read("assets/app.js"), td = read("assets/app.tripdash.js");
-  assert.match(js, /body=PVW\.essentialsHtml\(twEssentials\(f, T, \{nights, locked\}\), L2\);/);
+  assert.match(js, /body=PVW\.essentialsHtml\(twEssentials\(f, T, \{nights, locked\}\), L2\)\+twSummary\(f, T, /);
   assert.match(js, /const prim=tab==='overview'&&!pre\?PVW\.primaryAction/, "no filled button before the trip");
   assert.match(td, /<div class="tw-bar">\$\{tabsHtml\(tab, t, \{memories\}\)\}\$\{primary\?/);
 });
