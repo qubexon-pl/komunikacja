@@ -602,3 +602,8 @@ button.tw-dayhead{cursor:pointer}
 .tw .tw-sum{margin-top:16px} .tw-sum .tw-ess-tx{gap:1px} .tw-sum .warn .tw-ess-tx b{color:var(--rf-warn-ink)}
 :root[data-theme="dark"] :is(button.tw-bact,.tw-bfoot .tw-btn:not(.primary),.tw-bform .tw-btn:not(.primary)){color:#8fbdf5}
 @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) :is(button.tw-bact,.tw-bfoot .tw-btn:not(.primary),.tw-bform .tw-btn:not(.primary)){color:#8fbdf5} }
+/* Dojazd na lotnisko: pozycje z kwotami i ich edycja */
+.tw-bbody > .tw-bline{display:flex; flex-wrap:wrap; column-gap:10px; width:100%} .tw-bline span{flex:1 1 0; min-width:0} .tw-bline b{white-space:nowrap} .tw-bline small{flex-basis:100%; font-size:.8rem; color:var(--rf-muted)}
+.tw-bacc{display:flex; flex-wrap:wrap; flex-basis:100%; gap:8px} .tw-bacc + .tw-bacc{padding-top:12px; border-top:1px solid var(--rf-line)}
+.tw-bacc > small,.tw-bacc-tip{flex-basis:100%; font-size:.8rem; line-height:1.4; color:var(--rf-muted)}
+.tw-bacc .tw-bpresets button{text-align:left; padding-block:8px}

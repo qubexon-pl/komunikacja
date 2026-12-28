@@ -7798,7 +7798,7 @@ const PRICE_EVERY_H=8, BUD_CUR=['PLN','EUR','GBP','USD','CHF','CZK','SEK','NOK',
 const tripEnds=f=>{ const T=f.trip, V=T?.ground||T?.multi?groundDates(f):null; return T?.ret?.day||V?.back||T?.out?.day||V?.day||''; };
 // Podróż, w której ceny można jeszcze uzupełnić i odświeżać: własna, nie z archiwum, jeszcze się nie skończyła.
 const tripCanPrice=f=>!f.shared&&!f.archived&&tripEnds(f)>=ymdOf(0);
-const tripBaseCosts=f=>f.trip.ground||f.trip.multi?groundCosts(f.trip, tripCanPrice(f)):tripCostsWithHotel(f.trip, tripCanPrice(f));
+const tripBaseCosts=f=>PVW.withAccess(f.trip.ground||f.trip.multi?groundCosts(f.trip, tripCanPrice(f)):tripCostsWithHotel(f.trip, tripCanPrice(f)), f.trip, L2);
 const tripFixed=f=>PVW.budgetApply(tripBaseCosts(f), f.trip, L2)?.fixed||{};
 const budStamp=at=>{ const d=new Date(at||''); return isNaN(d)?'':d.toLocaleString(isEn()?'en-GB':'pl-PL',{day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'}); };
 const flightEveryH=f=>{ const fl=savedFlight(f); return (fl&&alertFor(fl)?.everyHours)||PRICE_EVERY_H; };
@@ -7814,15 +7814,68 @@ function budgetExtras(f, T, costs, {edit=true, people=1, fmt=String}={}){
     if(edit){
       if(x?.frz) acts.push({icon:'lock-open', label:L2('Odmroź','Unfreeze'), attrs:`data-bud-unfreeze="${id}"`});
       else if(!unknown) acts.push({icon:'lock', label:L2('Zamroź cenę','Freeze price'), attrs:`data-bud-freeze="${id}"`});
-      if(x || unknown) acts.push({icon:'pen', label:x?L2('Zmień kwotę','Change amount'):L2('Wpisz cenę','Enter a price'), attrs:`data-bud-edit="${id}" aria-expanded="${open.edit===id}"`});
+      if(id==='access') acts.push({icon:'pen', label:L2('Edytuj koszty','Edit costs'), attrs:`data-bud-edit="access" aria-expanded="${open.edit===id}"`});
+      else if(x || unknown) acts.push({icon:'pen', label:x?L2('Zmień kwotę','Change amount'):L2('Wpisz cenę','Enter a price'), attrs:`data-bud-edit="${id}" aria-expanded="${open.edit===id}"`});
       if(x && !x.frz) acts.push({icon:'rotate-left', label:L2('Usuń moją cenę','Remove my price'), attrs:`data-bud-clear="${id}"`});
-      if(open.edit===id) more[g]=`<form class="tw-bform" data-bud-form="${id}"><label class="wide">${esc(L2(`Cena za całość w zł (${PVW.peopleText(people, L2)})`,`Price for everything in zł (${PVW.peopleText(people, L2)})`))}<input type="text" name="amount-${id}" inputmode="decimal" autocomplete="off" required maxlength="12" value="${x?esc(String(x.v).replace('.',L2(',','.'))):''}"></label>${budgetFormActs(L2('Zapisz cenę','Save price'))}</form>`;
+      if(open.edit===id) more[g]=id==='access'?budgetAccessForm(f, T, fmt):`<form class="tw-bform" data-bud-form="${id}"><label class="wide">${esc(L2(`Cena za całość w zł (${PVW.peopleText(people, L2)})`,`Price for everything in zł (${PVW.peopleText(people, L2)})`))}<input type="text" name="amount-${id}" inputmode="decimal" autocomplete="off" required maxlength="12" value="${x?esc(String(x.v).replace('.',L2(',','.'))):''}"></label>${budgetFormActs(L2('Zapisz cenę','Save price'))}</form>`;
       if(acts.length) actions[g]=[...(actions[g]||[]), ...acts];
     }
   }
   return {actions, chips, notes, more, foot:edit?budgetFoot(f):''};
 }
 const budgetFormActs=label=>`<div class="tw-bform-acts"><button type="submit" class="tw-btn primary">${esc(label)}</button><button type="button" class="tw-btn" data-bud-cancel>${esc(L2('Anuluj','Cancel'))}</button></div>`;
+/* Dojazd na lotnisko: każda pozycja osobno (paliwo, bilety, parking). Puste pole zostawia kwotę wyliczoną w planie.
+   Paliwo liczymy z trasy autem i aktualnej ceny Pb95, parking szacuje AI (to samo pytanie co w planerze). */
+const accBase=f=>tripCostsWithHotel(f.trip, tripCanPrice(f)); // bez kwot podróżnego
+const accRows=c=>(c?.rows||[]).filter(r=>PVW.budgetId(r.group)==='access');
+const accCars=T=>Math.ceil(Math.max(1, T.costs?.people||T.people||1)/CAR_SEATS);
+const accCanFuel=(T, rows)=>T.access?.mode==='car' && !!ptOf(T.home) && !!T.out?.fromPoint && rows.filter(r=>r.icon!==PVW.PARK_IC).every(r=>r.icon==='car');
+function budgetAccessForm(f, T, fmt){
+  const base=accBase(f), rows=accRows(base), a=T.bud?.acc?.key===PVW.accessKey(T, base.rows, Math.max(1, base.people||T.people||1))?T.bud.acc:null, A=BUD.acc||{};
+  const num=v=>esc(String(v).replace('.',L2(',','.'))), plan=rows.find(r=>r.icon===PVW.PARK_IC);
+  const field=(name, label, kind, val, calc, ask, help='')=>`<div class="tw-bacc"><label class="wide">${esc(label)}<input type="text" name="${name}" inputmode="decimal" autocomplete="off" maxlength="12" value="${val!=null?num(val):''}" placeholder="${esc(calc)}"></label>${ask?`<button type="button" class="tw-bact" data-bud-acc="${kind}" ${A.busy?`disabled${A.busy===kind?' aria-busy="true"':''}`:''}><i class="fa-solid fa-${A.busy===kind?'spinner fa-spin':ask[0]}" aria-hidden="true"></i> ${esc(A.busy===kind?L2('Liczę…','Working…'):ask[1])}</button>`:''}${help}</div>`;
+  const fields=rows.filter(r=>r!==plan).map(r=>{ const own=(a?.parts||[]).find(x=>x.i===r.icon), car=r.icon==='car';
+    return field(`acc-${r.icon}`, car?L2('Paliwo (zł)','Fuel (zł)'):`${r.label} (zł)`, 'car', car&&A.car?A.car.v:own?.v, r.value!=null?L2(`wyliczone: ${fmt(r.value)}`,`calculated: ${fmt(r.value)}`):L2('cena nieznana','price unknown'),
+      car&&accCanFuel(T, rows)?['gas-pump',L2('Oblicz paliwo z trasy','Work out fuel from the route')]:null, car&&A.car?`<small>${esc(A.car.text)}</small>`:''); });
+  if(rows.some(r=>r.icon==='car')){
+    const P=A.park, help=P?`<small>${esc(P.text)}</small>${P.options.length?`<div class="tw-bpresets" role="group" aria-label="${esc(L2('Parkingi','Car parks'))}">${P.options.map(o=>`<button type="button" data-bud-acc-pick="${o.v}">${esc(o.name)} ·&nbsp;${esc(fmt(o.v))}&nbsp;zł</button>`).join('')}</div>`:''}`:'';
+    fields.push(field('acc-park', L2('Parking przy lotnisku (zł)','Airport parking (zł)'), 'park', P?.v??a?.park?.v, plan?.value!=null?L2(`wyliczone: ${fmt(plan.value)}`,`calculated: ${fmt(plan.value)}`):plan?L2('cena nieznana','price unknown'):L2('bez parkingu','no parking'), AIP.ask&&FAV.user?['wand-magic-sparkles',L2('Zapytaj AI o parking','Ask AI about parking')]:null, help));
+  }
+  return `<form class="tw-bform" data-bud-aform>${fields.join('')}<small class="tw-bacc-tip">${esc(L2('Kwoty za wszystkich i w obie strony. Puste pole zostawia kwotę wyliczoną.','Amounts are for everyone, both ways. An empty field keeps the calculated amount.'))}</small>${budgetFormActs(L2('Zapisz koszty','Save costs'))}</form>`;
+}
+async function budgetAccessAsk(f, kind){
+  const T=f.trip, tid=tidOf(f), cars=accCars(T), A=BUD.acc=BUD.acc||{}; if(A.busy) return;
+  A.busy=kind; renderTripPage();
+  try{
+    if(kind==='car'){
+      const km=async(a,b)=>{ const r=await fetch(`/api/driving?from=${pointParam(a)}&to=${pointParam(b)}`), d=r.ok?(await r.json()).route:null; if(!(d?.km>=0)) throw new Error(L2('Nie udało się policzyć trasy. Wpisz kwotę ręcznie.','The route could not be worked out. Enter the amount by hand.')); return d.km; };
+      const home=ptOf(T.home), there=await km(home, T.out.fromPoint), back=T.ret?await km(T.ret.toPoint||T.out.fromPoint, home):0;
+      A.car={v:(fuelCost(there)+(T.ret?fuelCost(back):0))*cars, text:`${there+back} km${cars>1?` · ${L2(`${cars} auta`,`${cars} cars`)}`:''} · ${fuelNote()}`};
+    } else {
+      const r=await fetch('/api/ai/parking',{method:'POST', credentials:'same-origin', headers:{'Content-Type':'application/json'}, body:JSON.stringify({airport:{code:T.out.from, name:T.out.fromLabel||'', city:''}, from:T.out.day, to:T.ret?(T.ret.arrDay||T.ret.day):T.out.day, lang:xpLang()})});
+      const b=await r.json().catch(()=>({})); if(!r.ok) throw new Error(b.error||L2('AI jest chwilowo niedostępne.','AI is unavailable right now.'));
+      const options=(b.options||[]).filter(o=>o.pricePln!=null).map(o=>({name:o.name, v:o.pricePln*cars}));
+      if(b.averagePln==null && !options.length) throw new Error(L2('AI nie zna cen tego parkingu. Wpisz kwotę ręcznie.','AI does not know this parking’s prices. Enter the amount by hand.'));
+      A.park={v:(b.averagePln??options[0].v/cars)*cars, options, text:L2(`Szacunek AI, średnia za ${b.days} ${b.days===1?'dzień':'dni'}${cars>1?`, ${cars} auta`:''}. Sprawdź cenę u operatora.`,`AI estimate, average for ${b.days} ${b.days===1?'day':'days'}${cars>1?`, ${cars} cars`:''}. Check the price with the operator.`)};
+    }
+  }catch(e){ toast(e.message||L2('Brak połączenia.','No connection.')); }
+  A.busy=''; if(BUD.acc===A && S.sub==='trip' && TRIPV.id===tid) renderTripPage();
+}
+function budgetAccessSave(f, form, bad){
+  const T=f.trip, base=accBase(f), rows=accRows(base), n=Math.max(1, base.people||T.people||1), A=BUD.acc||{}, parts=[]; let park=null;
+  for(const el of form.querySelectorAll('input[name^="acc-"]')){
+    if(!el.value.trim()) continue; const v=PVW.parseAmount(el.value), i=el.name.slice(4); if(v==null){ el.focus(); return bad(); }
+    const was=T.bud?.acc, old=i==='park'?was?.park:(was?.parts||[]).find(x=>x.i===i);
+    if(i==='park') park={v, s:A.park&&(v===A.park.v||A.park.options.some(o=>o.v===v))?'ai':old?.v===v?old.s:'man'};
+    else parts.push({i, v, s:i==='car'&&A.car?.v===v?'calc':old?.v===v?old.s:'man'});
+  }
+  const {acc, ...bud}=T.bud||{}, fix={...(bud.fix||{})}, frozen=tripFixed(f).access?.frz; delete fix.access;
+  const next={...bud, fix, ...(parts.length||park?{acc:{key:PVW.accessKey(T, base.rows, n), parts, ...(park?{park}:{})}}:{})};
+  // Zamrożony dojazd zostaje zamrożony, już z nową kwotą.
+  const list=accRows(PVW.withAccess(base, {...T, bud:next}, L2)), known=rows.length&&list.every(r=>r.value!=null);
+  if(frozen && known) fix.access={v:Math.round(list.reduce((s,r)=>s+r.value,0)*100)/100, frz:1, key:PVW.budgetKey('access', T, list, n), at:new Date().toISOString()};
+  Object.assign(BUD, {edit:'', acc:null}); budgetSave(f, next);
+}
 // „Cena z 28 gru, 12:05 · sprawdzana co 8 godz.” - tylko dla linii, których ceny umiemy sprawdzić.
 function budgetFlightNote(f, T){
   const legs=[T.out, T.ret].filter(Boolean), at=legs.map(x=>x.priceAt||T.savedAt||'').sort()[0], h=flightEveryH(f);
@@ -7848,7 +7901,7 @@ function budgetFoot(f){
     ${budgetFormActs(e?L2('Zapisz','Save'):L2('Dodaj koszt','Add cost'))}</form></div>`;
 }
 function budgetSave(f, bud){ f.trip={...f.trip, bud}; saveFavorites().catch(e=>console.warn('Nie zapisano podróży', e)); renderTripPage(); }
-const budgetOpen=(f, edit='', extra=null)=>{ Object.assign(BUD, {tid:tidOf(f), edit, extra}); renderTripPage(); if(edit||extra!=null) setTimeout(()=>document.querySelector(edit?'[data-bud-form] input':'[data-bud-xform] [name=xname]')?.focus(),40); };
+const budgetOpen=(f, edit='', extra=null)=>{ Object.assign(BUD, {tid:tidOf(f), edit, extra, acc:null}); renderTripPage(); if(edit||extra!=null) setTimeout(()=>document.querySelector(edit?':is([data-bud-form],[data-bud-aform]) input':'[data-bud-xform] [name=xname]')?.focus(),40); };
 // Zapisuje stałą kwotę grupy razem z wyborem, którego dotyczy. change(poprzednia, obecna kwota) → {v, frz, man} albo null (usuń).
 function budgetFix(f, id, change){
   const T=f.trip, base=tripBaseCosts(f), list=(base?.rows||[]).filter(r=>PVW.budgetId(r.group)===id); if(!list.length) return;
@@ -7858,10 +7911,12 @@ function budgetFix(f, id, change){
   Object.assign(BUD, {edit:''}); budgetSave(f, {...(T.bud||{}), fix});
 }
 document.addEventListener('click', e=>{
-  const b=e.target.closest?.('#tripPage :is([data-bud-freeze],[data-bud-unfreeze],[data-bud-edit],[data-bud-clear],[data-bud-cancel],[data-bud-add],[data-bud-xedit],[data-bud-xdel],[data-bud-preset])'); if(!b) return;
+  const b=e.target.closest?.('#tripPage :is([data-bud-freeze],[data-bud-unfreeze],[data-bud-edit],[data-bud-clear],[data-bud-cancel],[data-bud-add],[data-bud-xedit],[data-bud-xdel],[data-bud-preset],[data-bud-acc],[data-bud-acc-pick])'); if(!b) return;
   const f=findTrip(TRIPV.id), d=b.dataset; if(!f?.trip || f.shared) return;
   if(d.budPreset!=null){ const i=b.closest('form').elements; i.xname.value=d.budPreset; i.xamount.focus(); return; }
   if(d.budCancel!=null) return budgetOpen(f);
+  if(d.budAcc){ budgetAccessAsk(f, d.budAcc); return; }
+  if(d.budAccPick){ b.closest('form').elements['acc-park'].value=d.budAccPick.replace('.',L2(',','.')); return; }
   if(d.budAdd!=null) return budgetOpen(f, '', '');
   if(d.budXedit) return budgetOpen(f, '', d.budXedit);
   if(d.budEdit) return budgetOpen(f, BUD.tid===tidOf(f)&&BUD.edit===d.budEdit?'':d.budEdit);
@@ -7873,9 +7928,10 @@ document.addEventListener('click', e=>{
     toast(L2(`Usunięto: ${gone.n}.`,`Removed: ${gone.n}.`), ()=>{ const g=findTrip(tid); if(!g) return; const l=[...(g.trip.bud?.extra||[])]; l.splice(i,0,gone); budgetSave(g, {...g.trip.bud, extra:l}); }); }
 });
 document.addEventListener('submit', async e=>{
-  const form=e.target.closest?.('#tripPage :is([data-bud-form],[data-bud-xform])'); if(!form) return;
+  const form=e.target.closest?.('#tripPage :is([data-bud-form],[data-bud-xform],[data-bud-aform])'); if(!form) return;
   e.preventDefault(); const f=findTrip(TRIPV.id); if(!f?.trip || f.shared) return;
   const bad=()=>toast(L2('Wpisz kwotę, np. 250 albo 99,50.','Enter an amount, e.g. 250 or 99.50.')), id=form.dataset.budForm;
+  if(form.dataset.budAform!=null) return budgetAccessSave(f, form, bad);
   if(id){ const v=PVW.parseAmount(form.elements[`amount-${id}`].value); if(v==null) return bad();
     budgetFix(f, id, x=>({v, ...(x?.frz?{frz:1}:{}), ...(!x||x.man?{man:1}:{})})); return; }
   const el=form.elements, n=el.xname.value.trim().slice(0,80), a=PVW.parseAmount(el.xamount.value), c=el.xcur.value, per=!!el.xper?.checked, xid=BUD.extra, tid=tidOf(f);
