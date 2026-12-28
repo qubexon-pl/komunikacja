@@ -15,8 +15,8 @@ test("Transport i okolica opens as a trip window from the Plan tab (under the ma
   // every old way in (Transport in sightseeing mode, route to a place, W pobliżu) lands in the window
   assert.match(app, /if\(window\.PVW && XP\.tab==='more'\)\{ XP\.tab='plan';[^}]*TRIPV\.sheet='transit';/);
   assert.match(app, /if\(TRIPV\.city && !window\.PVW\) XP\.tab='more';/);
-  assert.match(app, /function xpShown\(\)\{ if\(TRIPV\.sheet==='city'\|\|TRIPV\.sheet==='transit'\) return true;/);
-  assert.match(app, /const done=\(\)=>\{ if\(TRIPV\.sheet==='transit'\) TRIPV\.city=false;/, "closing the window stops the transit search");
+  assert.match(app, /function xpShown\(\)\{ if\(\['city','transit','dayplan'\]\.includes\(TRIPV\.sheet\)\) return true;/);
+  assert.match(app, /const done=\(\)=>\{[^\n]*if\(TRIPV\.sheet==='transit'\) TRIPV\.city=false;/, "closing the window stops the transit search");
   assert.doesNotMatch(read("assets/app.places.js"), /t\('Komunikacja lokalna','Local transport'\)/);
 });
 

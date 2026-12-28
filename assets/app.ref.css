@@ -153,8 +153,6 @@ button.tw-sc-body:hover{background:var(--rf-soft)}
 .tw-sightsws .xa-add.on{background:var(--rf-soft); color:var(--rf-navy); border-color:var(--rf-blue)}
 .tw-sightsws .xa-kind{min-height:44px; padding:0 18px; border-radius:99px}
 .tw-sightsws .xa-badge.must{background:var(--rf-est-bg); color:var(--rf-est-ink)}
-.xa-pickbar{position:sticky; bottom:calc(var(--app-bottom,0px) + 12px); top:auto; z-index:20; margin:16px 0 0; padding:12px 12px 12px 22px; border:0; border-radius:18px; background:var(--rf-navy); color:#fff; box-shadow:0 10px 24px -14px rgba(16,40,72,.6)}
-.xa-pickbar .btn-grad{background:var(--rf-gold); color:#14284a; border-radius:12px; min-height:46px; padding:0 20px; font-weight:700}
 
 /* ---------- Budżet ---------- */
 .tw-bigsum{margin:0; font-size:2.8rem; line-height:1.1; font-weight:800; letter-spacing:-1px; color:var(--rf-ink)}
@@ -467,6 +465,37 @@ a.tw-bact{background:var(--rf-blue); border-color:var(--rf-blue); color:#fff} a.
   .tw-daycol .tw-note{margin:12px 4px 0; font-size:.8125rem}
 }
 @media (max-width:599.98px) and (prefers-reduced-motion:reduce){ .tw-dayhead>i{transition:none} }
+
+/* Plan → Dni: „Planuj dni”, wybór widoku (wszystko, transport, zwiedzanie) i grupy zwiedzania */
+.tw-daysbar{display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin:0 0 12px}
+.tw-planbtn{display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:48px; padding:0 18px; border:0; border-radius:12px; background:var(--rf-blue); color:#fff; font-weight:800; cursor:pointer}
+.tw-planbtn small{padding:2px 8px; border-radius:99px; background:rgba(255,255,255,.2); font-size:.78rem; font-weight:700}
+.tw-shows{display:grid; grid-template-columns:repeat(3,auto); border:1px solid var(--rf-line); border-radius:12px; background:var(--rf-card); overflow:hidden}
+.tw-show{display:inline-flex; align-items:center; justify-content:center; gap:6px; min-width:0; min-height:44px; padding:0 14px; border:0; background:transparent; color:var(--rf-ink); font-size:.9rem; font-weight:600; cursor:pointer}
+.tw-show + .tw-show{border-left:1px solid var(--rf-line)}
+.tw-show i{color:var(--rf-blue)}
+.tw-show.on{background:var(--rf-navy); color:#fff} .tw-show.on i{color:var(--rf-gold)}
+.tw-planbtn:focus-visible{outline:3px solid var(--rf-gold); outline-offset:2px}
+.tw-show:focus-visible{outline:3px solid var(--rf-gold); outline-offset:-3px}
+.tw-actgroup{display:flex; align-items:center; gap:8px; margin:12px 0 0; padding:0 12px; font-size:.86rem; font-weight:800; color:var(--rf-ink)}
+.tw-actgroup i{width:20px; text-align:center; color:var(--rf-blue)} .tw-actgroup small{color:var(--rf-muted); font-weight:700}
+@media (max-width:599.98px){ .tw-daysbar{display:grid; gap:8px; margin-bottom:10px} .tw-shows{grid-template-columns:1fr 1.15fr 1.25fr} .tw-show{padding:0 6px} .tw-actgroup{padding:0 6px} }
+/* Planer dni i tryb zwiedzania: okno na cały ekran nad Dniami. Paski w środku kleją się do góry okna, nie strony. */
+.tp-sheet-dayplan{--tw-top:0px; --tw-bar:0px; --tp-accent:var(--gold)}
+.tp-sheet-dayplan .tp-sheet-body{padding-top:0 !important}
+@media (min-width:768px){ .tp-sheet-dayplan{width:min(1480px,100%); height:100%; max-height:100%} }
+.tw-dayplan{padding:0 !important}
+.tw-dayplan > .tp-city{border:0; background:none; padding:0}
+/* okna w oknie planera: bez odstępu listy nad nimi i z krzyżykiem na jasnym tle */
+.tw-sightsws .xa-panel > .xp-modal{margin-top:0}
+.tp-sheet-dayplan .mp-shead .tp-sheet-x{background:var(--soft,#EEF3F9) !important; color:var(--ink) !important}
+.xa-pickall .btn-ghost{display:inline-flex; align-items:center; gap:8px; min-height:44px}
+.ps-prog .ps-progtx{font-weight:600}
+@media (min-width:768px){ .tp-sheet-dayplan .xa-fab.xa-fab{right:40px; bottom:36px} .tp-sheet-dayplan:has(.xa-fab[data-agent-day]) .xa-fab.xa-fab-ask{bottom:108px} }
+.tw-dayplan .xa-dayplan:has(.ds-days){background:var(--tp-sheet-bg)}
+.tp-sheet-dayplan .xa-fab{right:18px; bottom:calc(18px + env(safe-area-inset-bottom,0px))}
+.tp-sheet-dayplan:has(.xa-fab[data-agent-day]) .xa-fab-ask{bottom:calc(90px + env(safe-area-inset-bottom,0px))}
+.tp-sheet-dayplan:has(.xa-fab[data-agent-day]) .tw-dayplan{padding-bottom:160px}
 /* Budżet: zamrożona albo wpisana cena, formularz kwoty i inne koszty */
 .tw-blist .tw-bnote{display:block; margin-top:2px; font-size:.8rem; color:var(--rf-muted)}
 .tw-blist .tw-step-tx > .tw-chip{align-self:flex-start; margin-top:6px}

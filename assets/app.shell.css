@@ -124,8 +124,8 @@
   .pv-sheet,.pv-sheet-lg,.pv-sheet-wide,.tp-sheet{
     width:100%; max-height:calc(100% - 16px); border-radius:20px 20px 0 0; transform:translateY(24px);
   }
-  .tp-sheet-map,.tp-sheet-city{ max-height:100%; height:100%; border-radius:0; }
-  .pv-sheet-grip,.tp-sheet:not(.tp-sheet-map):not(.tp-sheet-city)::before{
+  .tp-sheet-map,.tp-sheet-city,.tp-sheet-dayplan{ max-height:100%; height:100%; border-radius:0; }
+  .pv-sheet-grip,.tp-sheet:not(.tp-sheet-map):not(.tp-sheet-city):not(.tp-sheet-dayplan)::before{
     content:""; display:block; flex:none; width:40px; height:4px; margin:8px auto 0; border-radius:2px; background:var(--line);
   }
 }
@@ -133,15 +133,15 @@
 /* desktop: a panel on the right under the top bar; wide sheets (map, city plan) stay a centred window */
 @media (min-width:1024px){
   .pv-sheet-layer:not(:has(.pv-sheet-wide)),
-  .tp-sheet-layer:not(:has(.tp-sheet-map, .tp-sheet-city)){
+  .tp-sheet-layer:not(:has(.tp-sheet-map, .tp-sheet-city, .tp-sheet-dayplan)){
     top:var(--pv-topbar-h); padding:0; justify-content:flex-end; align-items:stretch;
   }
   .pv-sheet:not(.pv-sheet-wide),
-  .tp-sheet:not(.tp-sheet-map):not(.tp-sheet-city){
+  .tp-sheet:not(.tp-sheet-map):not(.tp-sheet-city):not(.tp-sheet-dayplan){
     width:var(--pv-drawer-w,min(480px,40vw)); max-height:none; height:100%; border-radius:0; border-left:1px solid var(--line);
     transform:translateX(24px);
   }
-  .tp-sheet-layer.show .tp-sheet:not(.tp-sheet-map):not(.tp-sheet-city){ transform:none; }
+  .tp-sheet-layer.show .tp-sheet:not(.tp-sheet-map):not(.tp-sheet-city):not(.tp-sheet-dayplan){ transform:none; }
   .pv-sheet-lg,.tp-sheet-step{ width:min(640px,50vw) !important; }
 }
 

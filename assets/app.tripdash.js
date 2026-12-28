@@ -316,13 +316,16 @@
   function dayPlanHtml(days, t=PL, {phone=false}={}){
     // d.run: „Rozpocznij zwiedzanie” dnia (tryb zwiedzania z aparatem przy każdym miejscu); d.runLabel - np. „Kontynuuj zwiedzanie”.
     const runBtn=d=>d.run?`<button type="button" class="tw-runbtn" ${d.run}>${ic('person-hiking')} <span>${esc(d.runLabel||t('Rozpocznij zwiedzanie','Start sightseeing'))}</span></button>`:'';
+    // d.groups: [{icon, label, rows}] - miejsca dnia pogrupowane po rodzaju zwiedzania (widok „Zwiedzanie”).
+    const list=(d,ph)=>d.groups?.length?d.groups.map(g=>`<h4 class="tw-actgroup">${ic(g.icon)} ${esc(g.label)} <small>${g.rows.length}</small></h4><ol class="tw-steps">${g.rows.map(r=>stepRowHtml(r,ph)).join('')}</ol>`).join('')
+      :d.rows.length?`<ol class="tw-steps">${d.rows.map(r=>stepRowHtml(r,ph)).join('')}</ol>`:`<p class="tw-free">${esc(d.empty||t('Czas wolny - nic nie zaplanowano','Free time - nothing planned'))}</p>`;
     if(phone) return `<section class="tw-days is-phone" aria-label="${esc(t('Plan dzień po dniu','Day by day plan'))}">${days.map((d,i)=>`<div class="tw-card tw-daycard">
       <h3 class="tw-dayh"><button type="button" class="tw-dayhead" data-tw-dayfold="${esc(d.day||'')}" aria-expanded="${!!d.open}" aria-controls="tw-day-${i}"><b>${esc(d.label)}</b>${d.right?`<span class="tw-band-r">${esc(d.right)}</span>`:''}${ic('chevron-down')}</button></h3>
       <div class="tw-daybody" id="tw-day-${i}"${d.open?'':' hidden'}>${runBtn(d)}
-      ${d.rows.length?`<ol class="tw-steps">${d.rows.map(r=>stepRowHtml(r,true)).join('')}</ol>`:`<p class="tw-free">${esc(d.empty||t('Czas wolny - nic nie zaplanowano','Free time - nothing planned'))}</p>`}
+      ${list(d,true)}
       ${d.add?`<button type="button" class="tw-addplace" ${d.add}>${ic('plus')} ${esc(t('Dodaj miejsce','Add a place'))}</button>`:''}</div></div>`).join('')}</section>`;
     return `<section class="tw-card tw-days" aria-label="${esc(t('Plan dzień po dniu','Day by day plan'))}">${days.map(d=>`<div class="tw-sec">${bandHtml(d.label, d.right)}${runBtn(d)}
-      ${d.rows.length?`<ol class="tw-steps">${d.rows.map(r=>stepRowHtml(r)).join('')}</ol>`:`<p class="tw-free">${esc(d.empty||t('Czas wolny - nic nie zaplanowano','Free time - nothing planned'))}</p>`}
+      ${list(d,false)}
       ${d.add?`<button type="button" class="tw-addplace" ${d.add}>${ic('plus')} ${esc(t('Dodaj miejsce','Add a place'))}</button>`:''}</div>`).join('')}</section>`;
   }
 
@@ -335,13 +338,28 @@
     return `<section class="tw-card tw-sidecard${art?' has-art':''}">${art}${attrs?`<${tag} class="tw-sc-body" type="button" ${attrs}>${inner}</${tag}>`:`<div class="tw-sc-body">${inner}${action?`<button type="button" class="tw-btn" ${action.attrs}>${esc(action.label)}</button>`:''}</div>`}</section>`;
   }
 
-  // ---------- Plan: przełącznik Dni / Miejsca ----------
+  // ---------- Plan: przełącznik Miejsca / Dni ----------
   function planSwitchHtml(sub, places=0, t=PL){
     const b=(id,label)=>`<button type="button" role="tab" class="tw-pill${sub===id?' on':''}" aria-selected="${sub===id}" data-dash-tab="plan" data-tw-sub="${id}">${esc(label)}</button>`;
-    return `<div class="tw-pills" role="tablist" aria-label="${esc(t('Widok planu','Plan view'))}">${b('days',t('Dni','Days'))}${b('places',t(`Miejsca · ${places}`,`Places · ${places}`))}</div>`;
+    return `<div class="tw-pills" role="tablist" aria-label="${esc(t('Widok planu','Plan view'))}">${b('places',t(`Miejsca · ${places}`,`Places · ${places}`))}${b('days',t('Dni','Days'))}</div>`;
   }
 
-  // Telefon: drugi wiersz przyklejonego paska w Planie - przełącznik Dni | Miejsca na całą szerokość i mapa z prawej.
+  // Dni: „Planuj dni” (okno na cały ekran) i wybór widoku - wszystko, transport albo zwiedzanie.
+  function daysBarHtml({show='all', plan=false, loose=0}={}, t=PL){
+    const b=(id,icon,label)=>`<button type="button" class="tw-show${show===id?' on':''}" data-tw-show="${id}" aria-pressed="${show===id}">${icon?ic(icon)+' ':''}<span>${esc(label)}</span></button>`;
+    return `<div class="tw-daysbar">${plan?`<button type="button" class="tw-planbtn" data-tw-plandays aria-haspopup="dialog">${ic('calendar-days')} <span>${esc(t('Planuj dni','Plan the days'))}</span>${loose?`<small>${esc(t(`${loose} ${plural(loose,'miejsce','miejsca','miejsc')} bez dnia`,`${loose} place${loose===1?'':'s'} without a day`))}</small>`:''}</button>`:''}
+      <div class="tw-shows" role="group" aria-label="${esc(t('Pokaż w dniach','Show in days'))}">${b('all','',t('Wszystko','All'))}${b('move','bus',t('Transport','Transport'))}${b('see','person-hiking',t('Zwiedzanie','Sightseeing'))}</div></div>`;
+  }
+  // Transport w dniach: loty, dojazdy i transfery - bez noclegu i zwiedzania.
+  const isMove=x=>!/data-tp-sheet="hotel"|data-tw-day=/.test(x.attrs||'');
+  // Zapisane przejazdy po mieście wchodzą między wiersze dnia według godziny (wiersze bez godziny zostają na miejscu).
+  function withRides(rows, rides){
+    const out=[...rows];
+    for(const r of [...rides].sort((a,b)=>String(a.time).localeCompare(String(b.time)))){ const i=out.findIndex(x=>x.time && r.time && x.time>r.time); out.splice(i<0?out.length:i, 0, r); }
+    return out;
+  }
+
+  // Telefon: drugi wiersz przyklejonego paska w Planie - przełącznik Miejsca | Dni na całą szerokość i mapa z prawej.
   function planRowHtml(sw, t=PL){
     return `<div class="tw-planrow${sw?'':' only-map'}">${sw}<button type="button" class="tw-mapbtn" data-tp-sheet="map" aria-haspopup="dialog" aria-label="${esc(t('Mapa podróży','Trip map'))}" title="${esc(t('Mapa podróży','Trip map'))}">${ic('map')}</button></div>`;
   }
@@ -487,5 +505,5 @@
     return `<section class="tw-card tw-ctx" aria-label="${esc(t('W skrócie','At a glance'))}"><h4 class="tw-h">${esc(t('W skrócie','At a glance'))}</h4><ul class="tw-ctx-list">${list.map(row).join('')}</ul></section>`;
   }
 
-  root.PVW={EXTRA, MAX_EXTRA, budgetId, budgetKey, budgetApply, extraValue, extraNote, parseAmount, withFlightPrice, TABS, OLD_TABS, subOf, placeCity, essentialsHtml, overviewSummaryHtml, stepRowHtml, dayPlanHtml, budgetHtml, docsPackHtml, sideCardHtml, planSwitchHtml, planRowHtml, rideRows, rideKey, localDays, RIDE_AIR, RIDE_CITY, openDays, canStartDay, hashTab, tabHash, dateShort, contextHtml, journeyAsideHtml, TAB_IDS, tabOf, dateRange, nightsText, peopleText, headerHtml, menuHtml, stickyHtml, tabsHtml, readinessHtml, tasksHtml, primaryAction, primaryHtml, journeySummaryHtml, sightsSummaryHtml, toolCardHtml, toolsHtml, moreHtml, timelineItemHtml, timelineHtml, groupByDay};
+  root.PVW={EXTRA, MAX_EXTRA, budgetId, budgetKey, budgetApply, extraValue, extraNote, parseAmount, withFlightPrice, TABS, OLD_TABS, subOf, placeCity, essentialsHtml, overviewSummaryHtml, stepRowHtml, dayPlanHtml, budgetHtml, docsPackHtml, sideCardHtml, planSwitchHtml, planRowHtml, daysBarHtml, isMove, withRides, rideRows, rideKey, localDays, RIDE_AIR, RIDE_CITY, openDays, canStartDay, hashTab, tabHash, dateShort, contextHtml, journeyAsideHtml, TAB_IDS, tabOf, dateRange, nightsText, peopleText, headerHtml, menuHtml, stickyHtml, tabsHtml, readinessHtml, tasksHtml, primaryAction, primaryHtml, journeySummaryHtml, sightsSummaryHtml, toolCardHtml, toolsHtml, moreHtml, timelineItemHtml, timelineHtml, groupByDay};
 })(typeof window!=='undefined'?window:globalThis);
