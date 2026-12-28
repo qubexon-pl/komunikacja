@@ -242,8 +242,8 @@ button.tw-sc-body:hover{background:var(--rf-soft)}
 .xa-chat .ag-head h4 b{display:block; font-size:1.05rem}
 .xa-chat .ag-head h4 small{display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--ink-soft); font-size:.82rem; font-weight:500}
 :is(.xa-chat,.xa-aimodal) .ag-x{flex:none; display:grid; place-items:center; width:44px; height:44px; padding:0; border-radius:50%}
-.xc-av{flex:none; display:grid; place-items:center; width:40px; height:40px; border-radius:50%; background:linear-gradient(135deg,#2878D0 0%,#6D4CD6 55%,#C2489A 100%); color:#fff}
-.xc-av.big{width:60px; height:60px; font-size:1.5rem}
+.xc-av{flex:none; display:block; width:42px; height:42px} .xc-av img{display:block; width:100%; height:100%}
+.xc-av.big{width:84px; height:84px}
 .xc-body{flex:1 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain; display:flex; flex-direction:column; gap:14px; padding:16px}
 .xc-body>*{flex:none}
 .xc-hi{display:grid; justify-items:center; gap:6px; padding:14px 8px 4px; text-align:center}
@@ -602,6 +602,20 @@ button.tw-dayhead{cursor:pointer}
 .tw .tw-sum{margin-top:16px} .tw-sum .tw-ess-tx{gap:1px} .tw-sum .warn .tw-ess-tx b{color:var(--rf-warn-ink)}
 :root[data-theme="dark"] :is(button.tw-bact,.tw-bfoot .tw-btn:not(.primary),.tw-bform .tw-btn:not(.primary)){color:#8fbdf5}
 @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) :is(button.tw-bact,.tw-bfoot .tw-btn:not(.primary),.tw-bform .tw-btn:not(.primary)){color:#8fbdf5} }
+
+/* „Zapytaj” poza stroną podróży (app.ask.js): ten sam przycisk i okno co w podróży, karty lotów i przejazdów */
+#pageAsk .pa-fab{z-index:1030}
+@media (max-width:1023px){ #pageAsk .pa-fab{right:14px; bottom:calc(var(--app-bottom,62px) + 14px)} }
+body:has(.edit-badge:not([hidden])) #pageAsk .pa-fab{bottom:calc(var(--app-bottom,62px) + 78px)}
+body:is(.xa-map-full,.keyboard-open):not(:has(#paChat)) #pageAsk, html.keyboard-open #pageAsk .pa-fab, body:has(.city-panel.map-full) #pageAsk .pa-fab{display:none}
+@media (max-width:1023px){ body.has-page-ask main, body.has-page-ask .page-foot-space{padding-bottom:84px} }
+.pa-chat .xp-sugg-tx small>i{width:16px; color:var(--rf-blue,#1f6fd6)}
+.pa-chat .xp-sugg-tx>b>i{color:var(--rf-blue,#1f6fd6)}
+.pa-steps{list-style:none; margin:8px 0 0; padding:0; display:grid; gap:10px}
+.xp-sugg .pa-steps li{display:flex; justify-content:flex-start; align-items:flex-start; gap:10px; padding:0; border:0; border-radius:0; background:none}
+.pa-steps li>i{flex:none; width:22px; margin-top:3px; text-align:center; color:var(--rf-blue,#1f6fd6)} .pa-steps .walk{color:var(--ink-soft); font-size:.86rem} .pa-steps .walk>i{color:var(--ink-soft)}
+.pa-steps li>span{min-width:0; overflow-wrap:anywhere; font-size:.92rem} .pa-steps small{display:block} .pa-steps .late{color:var(--rf-bad,#b3261e); font-weight:600}
+
 /* Dojazd na lotnisko: pozycje z kwotami i ich edycja */
 .tw-bbody > .tw-bline{display:flex; flex-wrap:wrap; column-gap:10px; width:100%} .tw-bline span{flex:1 1 0; min-width:0} .tw-bline b{white-space:nowrap} .tw-bline small{flex-basis:100%; font-size:.8rem; color:var(--rf-muted)}
 .tw-bacc{display:flex; flex-wrap:wrap; flex-basis:100%; gap:8px} .tw-bacc + .tw-bacc{padding-top:12px; border-top:1px solid var(--rf-line)}

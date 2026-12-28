@@ -31,7 +31,7 @@ test("the schema asks for day, minutes and tip", () => {
 test("trip page: the Zapytaj button opens the Pod.AI chat; a suggestion adds the place to the suggested day", () => {
   const app = fs.readFileSync(path.join(__dirname, "..", "assets", "app.js"), "utf8"), ex = fs.readFileSync(path.join(__dirname, "..", "assets", "app.explore.js"), "utf8");
   assert.match(app, /class="xa-fab xa-fab-ask" data-xp-chat-open/);
-  assert.match(app, /\$\{tab==='plan'&&cityBox&&!locked&&TRIPV\.sheet!=='dayplan'\?askLayerHtml\(f, sub\):''\}/, "in the whole Plan tab: Miejsca and Dni");
+  assert.match(app, /\$\{cityBox&&!locked&&TRIPV\.sheet!=='dayplan'\?askLayerHtml\(f, sub\):''\}/, "on every tab of the trip");
   assert.match(app, /if\(k==='dayplan'\) return [^\n]*askLayerHtml\(f,'days'\)/, "and over the full-screen day planner");
   assert.match(app, /days:\(\(\)=>\{ const pl=window\.PVP&&!f\.shared\?expPlan\(f,localKey\(c\)\):null; return xpTripDays\(f\)\.map\(d=>\(\{date:d\.value, planned:/);
   assert.match(app, /if\(day\) PVP\.assign\(plan, mine\.id, day\);/);
@@ -58,15 +58,6 @@ test("a typed yes or no is recognised; a real question is not", () => {
   for (const q of ["tak", "Tak!", "Tak, dodaj", "tak, poproszę", "yes", "Yes please", "ok", "yes, add it to the plan", "dodaj do planu"]) assert.equal(askReply(q), "yes", q);
   for (const q of ["nie", "No.", "nie, dzięki", "no thanks"]) assert.equal(askReply(q), "no", q);
   for (const q of ["", "tak, a ile to kosztuje?", "nie lubię muzeów, co innego?", "dodaj Hyde Park", "ok, and where to eat?", "okolica hotelu"]) assert.equal(askReply(q), "", q);
-});
-
-test("Planuj: the card needs an upcoming trip, keeps the chosen one and escapes titles", () => {
-  const PVH = load("app.home.js", "PVH"), t = (pl) => pl;
-  assert.equal(PVH.askHtml([], { t }), "");
-  const html = PVH.askHtml([{ tid: "a", title: "Rzym", day: "2027-01-02", back: "" }, { tid: "b", title: "<b>Londyn</b>", day: "2027-01-14", back: "2027-01-17" }], { t, sel: "b" });
-  assert.match(html, /Zapytaj o cokolwiek/);
-  assert.match(html, /<option value="b" selected>&lt;b&gt;Londyn&lt;\/b&gt; · 14 sty – 17 sty</);
-  assert.match(html, /data-plan-ask/);
 });
 
 test("chat window: the question stays at the bottom, the asked question shows while waiting, places come as cards", () => {

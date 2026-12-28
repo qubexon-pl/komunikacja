@@ -23,7 +23,7 @@ const { listCities, findCity, listProviders } = require("./transport");
 const { createTransportDepartures } = require("./transport-adapters");
 const { createTransitous } = require("./transitous");
 const { publicCities } = require("./pl-cities");
-const { AGENCIES, createSnapshots, createSqlConfig, getSchedule, importedHash, readAirportFares, readAirportTransfers, readFlightFares, readFlightNetwork, readSchedule, readSetting, replaceAirportFares, replaceAirportTransfers, replaceFlightFares, appendFareHistory, replaceSchedule, saveFlightNetwork, saveSetting } = require("./database");
+const { AGENCIES, createSnapshots, createSqlConfig, getSchedule, importedHash, readAirportFares, readAirportTransfers, readFlightFares, readFlightNetwork, readSchedule, readSetting, replaceAirportFares, replaceAirportTransfers, replaceFlightFares, appendFareHistory, readFareLeadTimes, replaceSchedule, saveFlightNetwork, saveSetting } = require("./database");
 const { MAX_WALK_TARGETS, PATH_URLS, createDrivingRouter, createPathRouter, createTourRouter, createWalkTable, parsePoint, parsePoints } = require("./driving");
 const { createFlightCollector, trackerDatabase } = require("./flight-collector");
 const { parseWizzMap, readNetwork } = require("./flight-network");
@@ -41,6 +41,7 @@ const { createKnowledge } = require("./knowledge");
 const { createNearby } = require("./nearby");
 const { createAttractions } = require("./attractions");
 const { createCityAsk } = require("./city-ask");
+const { createPageAsk } = require("./page-ask");
 const { createPackingAi } = require("./packing-ai");
 const { createTransferAi } = require("./transfer-ai");
 const { createParkingAi } = require("./parking-ai");
@@ -784,9 +785,9 @@ async function serveTripsSummary(req, res, url, placeInfo, explorePlans) {
   json(res, 200, { explore: plans ? explore : null, art });
 }
 
-async function serveAiPlan(req, res, url, aiPlanner, segments, cityAsk = null, planAgent = null, aiAgents = null) {
+async function serveAiPlan(req, res, url, aiPlanner, segments, cityAsk = null, planAgent = null, aiAgents = null, pageAsk = null) {
   if (segments.length === 3 && segments[2] === "status" && req.method === "GET") {
-    json(res, 200, { enabled: !!aiPlanner?.enabled(), ask: !!cityAsk?.enabled(), agent: !!planAgent?.enabled(), ...(aiAgents && { names: aiAgents.names() }) });
+    json(res, 200, { enabled: !!aiPlanner?.enabled(), ask: !!cityAsk?.enabled(), pageAsk: !!pageAsk?.enabled(), agent: !!planAgent?.enabled(), ...(aiAgents && { names: aiAgents.names() }) });
     return;
   }
   if (!aiPlanner) {
@@ -1775,7 +1776,7 @@ function sharedModel(llm, aiAgents) {
   };
 }
 
-function createServer({ database, auth, fetchSource = fetch, geocode = createGeocoder({ fetchSource }), suggestStreets = createStreetSuggester({ fetchSource }), timetables = null, snapshots = null, plk = null, flights = null, collector = null, drive = createDrivingRouter({ fetchSource }), findPath = createPathRouter({ fetchSource }), tour = createTourRouter({ fetchSource }), walkDistances = createWalkTable({ fetchSource }), alerts = null, fareRates = createRates({ fetchSource }), wizz = null, pksFares = createPksFares({ fetchSource }), tripWeather = createTripWeather({ fetchSource, reverseName: typeof geocode?.reverse === "function" ? async (lat, lon) => (await geocode.reverse(lat, lon))?.locality || null : null }), transfers = null, cityTransit = null, ryanair = null, duffel = null, hotels = createHotels({ fetchSource }), aiPlanner = null, explorePlans = null, dayPlanner = null, placeCatalog = null, push = null, knowledge = createKnowledge({ fetchSource }), nearbyPlaces = createNearby({ fetchSource }), cityAttractions = createAttractions({ fetchSource }), cityAsk = null, packingAi = null, transferAi = null, parkingAi = null, rideCostsAi = null, planAgent = null, sharedSettings = null, adminUsers = null, plans = null, payments = null, llmSettings = null, llm = null, infra = null, aiAgents = null, photos = null, perf = null, tripInvites = null, staticRoot = ROOT }) {
+function createServer({ database, auth, fetchSource = fetch, geocode = createGeocoder({ fetchSource }), suggestStreets = createStreetSuggester({ fetchSource }), timetables = null, snapshots = null, plk = null, flights = null, collector = null, drive = createDrivingRouter({ fetchSource }), findPath = createPathRouter({ fetchSource }), tour = createTourRouter({ fetchSource }), walkDistances = createWalkTable({ fetchSource }), alerts = null, fareRates = createRates({ fetchSource }), wizz = null, pksFares = createPksFares({ fetchSource }), tripWeather = createTripWeather({ fetchSource, reverseName: typeof geocode?.reverse === "function" ? async (lat, lon) => (await geocode.reverse(lat, lon))?.locality || null : null }), transfers = null, cityTransit = null, ryanair = null, duffel = null, hotels = createHotels({ fetchSource }), aiPlanner = null, explorePlans = null, dayPlanner = null, placeCatalog = null, push = null, knowledge = createKnowledge({ fetchSource }), nearbyPlaces = createNearby({ fetchSource }), cityAttractions = createAttractions({ fetchSource }), cityAsk = null, pageAskOf = null, packingAi = null, transferAi = null, parkingAi = null, rideCostsAi = null, planAgent = null, sharedSettings = null, adminUsers = null, plans = null, payments = null, llmSettings = null, llm = null, infra = null, aiAgents = null, photos = null, perf = null, tripInvites = null, staticRoot = ROOT }) {
   if (perf) isPerfTraffic = (header) => perf.isPerfRequest(header);
   // Database first: geocoding, driving routes, paths, walking times, weather, hotel and PKS prices are read from the
   // stored answers and only asked from the outside service when nothing fresh is stored.
@@ -1796,6 +1797,13 @@ function createServer({ database, auth, fetchSource = fetch, geocode = createGeo
   const city = cityTransit || createCityTransit({ transitous: transitClient, store: snapshots });
   const transportDepartures = createTransportDepartures({ snapshots, city });
   const discovery = createDiscover({ flights, weather: tripWeather });
+  // The chat outside a trip answers from the same data as the pages themselves, stored answers first.
+  const pageAsk = pageAskOf?.({
+    flights, geocode, drive, alerts,
+    discover: (q) => createDiscover({ flights, weather: tripWeather, weatherFor: 16 }).discover(q),
+    suggest: typeof suggestStreets?.places === "function" ? suggestStreets.places : null,
+    transit: (q) => city.plan(q),
+  }) || null;
   // 7a: places around a point (OpenStreetMap), kept 14 days; an empty answer is not kept.
   const placesNearby = nearbyPlaces?.nearby ? keep.wrap("osm", 14 * DAY_MS, nearbyPlaces.nearby, (q) => [q.lat.toFixed(3), q.lon.toFixed(3), q.radius, [...q.cats].sort().join(","), q.lang], (v) => v?.places?.length > 0) : null;
   // 6a: place facts kept for 30 days; "not found" too, for a day, so a miss is not asked again at once.
@@ -2324,8 +2332,13 @@ function createServer({ database, auth, fetchSource = fetch, geocode = createGeo
           await serveCityAsk(req, res, cityAsk);
           return;
         }
+        // The same chat on Planuj, Kierunki, Alerty and Komunikacja (src/page-ask.js): the page decides what it knows.
+        if (segments[1] === "ai" && segments.length === 3 && segments[2] === "page-ask") {
+          await serveCityAsk(req, res, pageAsk);
+          return;
+        }
         if (segments[1] === "ai" && segments.length === 3) {
-          await serveAiPlan(req, res, url, aiPlanner, segments, cityAsk, planAgent, aiAgents);
+          await serveAiPlan(req, res, url, aiPlanner, segments, cityAsk, planAgent, aiAgents, pageAsk);
           return;
         }
         if (segments[1] === "alerts" && segments.length <= 3) {
@@ -2705,6 +2718,7 @@ async function main() {
     infra,
     aiAgents,
     cityAsk: createCityAsk({ llm: aiAgents.wrap(llm, "ask") }),
+    pageAskOf: (sources) => createPageAsk({ ...sources, llm: aiAgents.wrap(llm, "ask"), leadTimes: (from, to) => readFareLeadTimes(pool, from, to).catch((error) => { console.error("Price history by lead time:", error.message); return null; }) }),
     // Dojazd z lotniska: ta sama droga do AI co „Zapytaj” i lista pakowania (karta „Zapytaj AI”: jej agent Foundry, model
     // z Admin → AI albo wspólny agent). Wspólny agent to zwykle agent planu zwiedzania, który oczekuje narzędzi aplikacji,
     // więc sam nie odpowiadał na prośbę o plan dojazdu (AI jest chwilowo niedostępne).

@@ -227,7 +227,6 @@
   </section>
   <datalist id="stopNames"></datalist>
   <div id="planResults" class="mt-3 only-plan"></div>
-  <div id="planAsk" class="pask only-plan" hidden></div>
   <div id="planHome" class="pv-home only-plan" hidden></div>
 
   <div class="sec-head only-kolej" id="route-sec"><span class="sec-num">01</span><h2>Szukaj połączenia</h2><span class="sec-rule"></span></div>
@@ -590,6 +589,8 @@
   <button class="side-install" id="sideInstall" type="button" hidden><i class="fa-solid fa-download" aria-hidden="true"></i><span>Zainstaluj aplikację</span></button>
   <button class="side-toggle" id="sideToggle" type="button" aria-expanded="true" aria-controls="sideNav"><i class="fa-solid fa-angles-left" aria-hidden="true"></i><span>Zwiń menu</span></button>
 </nav>
+<!-- „Zapytaj”: okrągły przycisk i rozmowa o tym, co jest na stronie (app.ask.js) -->
+<div id="pageAsk"></div>
 <div class="edit-badge" id="editBadge" role="status" hidden><i class="fa-solid fa-pen" aria-hidden="true"></i> <b>Tryb edycji</b> <span id="editBadgeLabel"></span><button type="button" id="editBadgeEnd" title="Zakończ edycję" aria-label="Zakończ edycję">×</button></div>
 <div class="offline-bar" role="status" aria-live="polite">Jesteś offline - pokazujemy zapisane podróże, a zmiany wyślemy po powrocie połączenia.</div>
 <script src="/assets/app.photos.js"></script>
@@ -603,6 +604,7 @@
 <script src="/assets/app.mapstyle.js"></script>
 <script src="/assets/app.discover.js"></script>
 <script src="/assets/app.home.js"></script>
+<script src="/assets/app.ask.js"></script>
 <script src="/assets/app.explore.js"></script>
 <script src="/assets/app.map.js"></script>
 <script src="/assets/app.places.js"></script>

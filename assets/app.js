@@ -5648,34 +5648,130 @@ async function loadPlanHome(){
   if(seq!==HOME.seq) return;
   HOME.near=near; HOME.weekend=weekend; renderPlanHome();
 }
-/* „Zapytaj o cokolwiek” na stronie Planuj (telefon i komputer): wybór podróży i pytanie. Odpowiedź przychodzi w rozmowie
-   Pod.AI na stronie tej podróży, bo tam jest jej plan. Podróże udostępnione przez kogoś pomijamy (nie można ich zmieniać). */
+/* „Zapytaj” poza stroną podróży (assets/app.ask.js): okrągły przycisk na Planuj, Kierunkach, Podróżach, Alertach
+   i Komunikacji. Temat rozmowy zależy od strony; odpowiada /api/ai/page-ask, a o konkretną podróż pytamy w jej rozmowie. */
+const PASK={open:false, page:'', chats:new Map(), busy:'', q:'', err:'', tid:''};
+// Nadchodzące podróże do wyboru (bez udostępnionych przez kogoś: ich planu nie można zmieniać).
 function askTrips(){
   const today=ymdOf(0);
-  return FAV.items.filter(f=>f.type==='trip' && f.trip && !f.shared && tidOf(f)).map(f=>{ const T=f.trip, x=T.out?.day?{day:T.out.day, back:T.ret?.day}:groundDates(f)||savedFlight(f); return {tid:tidOf(f), title:tripName(f), day:x?.day||'', back:x?.back||''}; })
-    .filter(x=>!(x.back||x.day) || (x.back||x.day)>=today).sort((a,b)=>(a.day||'9999').localeCompare(b.day||'9999'));
+  return FAV.items.filter(f=>f.type==='trip' && f.trip && !f.shared && tidOf(f) && tripCities(f.trip,f).some(c=>c.centre)).map(f=>{ const T=f.trip, x=T.out?.day?{day:T.out.day, back:T.ret?.day}:groundDates(f)||savedFlight(f); return {tid:tidOf(f), title:tripName(f), day:x?.day||'', back:x?.back||''}; })
+    .filter(x=>!(x.back||x.day) || (x.back||x.day)>=today).sort((a,b)=>(a.day||'9999').localeCompare(b.day||'9999'))
+    .map(x=>({...x, when:x.day?fmtDay(x.day)+(x.back&&x.back!==x.day?` – ${fmtDay(x.back)}`:''):''}));
 }
-function renderPlanAsk(){
-  const el=document.getElementById('planAsk'); if(!el || !globalThis.PVH?.askHtml) return;
+function pageAskKey(){
+  if(!FAV.user || S.sub==='trip') return ''; // strona podróży ma własny przycisk
+  if(TRANSIT.includes(S.sub==='ulubione'?FAVF.kind:S.agency)) return AIP.pageAsk?'transit':'';
+  if(S.sub==='moje' && AIP.ask && askTrips().length) return 'trips';
+  if(!AIP.pageAsk) return '';
+  return S.sub==='kierunki'?'destinations':S.sub==='ulubione'?'alerts':'plan';
+}
+// Podróż w mieście i w dniach tego przejazdu: do jej planu można go dodać.
+function askRideTrip(c){
+  if(c.type!=='ride') return null;
+  for(const x of askTrips()){
+    if(!x.day || c.day<x.day || c.day>(x.back||x.day)) continue;
+    const f=findTrip(x.tid), at=tripCities(f.trip,f).find(y=>y.centre && hav([y.centre.lat,y.centre.lon],c.b)<=40000);
+    if(at) return {f, city:at, title:x.title};
+  }
+  return null;
+}
+function renderPageAsk(){
+  const el=document.getElementById('pageAsk'); if(!el || !globalThis.PVA) return;
+  let page='';
+  try{ if(FAV.user && AIP.enabled===null) aiInit(); page=pageAskKey(); }catch(e){ return; } // zapisane podróże i AI wczytują się dalej w pliku
+  if(PASK.open && page!==PASK.page) PASK.open=false;
+  const was=el.querySelector('.xc-body'), top=was?.scrollTop, draft=el.querySelector('#paQ')?.value||'', typing=document.activeElement?.id==='paQ';
   let html='';
-  try{ // zapisane podróże i AI wczytują się dalej w pliku
-    if(S.agency==='podroz' && !S.sub && FAV.user){
-      if(AIP.enabled===null) aiInit();
-      const trips=AIP.ask?askTrips():[], old=el.querySelector('select')?.value, has=id=>trips.some(x=>x.tid===id);
-      html=PVH.askHtml(trips, {t:L2, sel:[old, S.editing?.tid, TRIPV.id].find(id=>id&&has(id))||trips[0]?.tid||''});
-    }
-  }catch(e){ return; }
-  el.hidden=!html;
-  if(el.dataset.html===html) return;
-  const q=el.querySelector('input[name=q]')?.value||''; el.innerHTML=html; el.dataset.html=html;
-  const i=el.querySelector('input[name=q]'); if(i && q) i.value=q;
+  if(page && PASK.open){
+    const trips=page==='trips'?askTrips():[]; if(page==='trips' && !trips.some(x=>x.tid===PASK.tid)) PASK.tid=trips[0]?.tid||'';
+    html=PVA.windowHtml({page, t:L2, thread:PASK.chats.get(page)||[], busy:PASK.busy===page, pending:PASK.q, err:PASK.err, city:TCITY.name, trips, sel:PASK.tid,
+      card:{dayLabel:d=>longDay(d,{weekday:'short', day:'numeric', month:'short'}), tripFor:c=>askRideTrip(c)?.title}});
+  } else if(page) html=PVA.buttonHtml({t:L2, page});
+  if(el.dataset.html!==html){
+    el.innerHTML=html; el.dataset.html=html;
+    const body=el.querySelector('.xc-body'), q=el.querySelector('#paQ'); if(body && top) body.scrollTop=top;
+    if(q){ q.value=draft; if(typing && !q.disabled) q.focus({preventScroll:true}); }
+  }
+  document.body.classList.toggle('has-page-ask', !!page);
+  if(page && PASK.open) PVUI.layer.enter('page-ask', ()=>{ PASK.open=false; renderPageAsk(); }); else window.PVUI?.layer.leave('page-ask');
 }
-document.getElementById('planAsk')?.addEventListener('submit', e=>{
-  e.preventDefault(); const form=e.target, f=findTrip(form.tid.value), q=form.q.value.trim(); if(!f || q.length<3) return;
-  form.q.value=''; twSetTab(f,'plan','days'); openTrip(tidOf(f)); XP.chatOpen=tidOf(f); xpAsk(f,q);
+// Zamyka okno i czeka, aż przeglądarka zdejmie jego wpis z historii: dopiero wtedy można otworzyć inną stronę.
+async function closePageAsk(){
+  PASK.open=false; renderPageAsk();
+  for(let i=0; i<20 && history.state?.pvSheet==='page-ask'; i++) await new Promise(ok=>setTimeout(ok,25));
+}
+function pageAskScroll(){ setTimeout(()=>{ const t=document.querySelectorAll('#paChat .xp-turn'); t[t.length-1]?.scrollIntoView({block:'start', behavior:'smooth'}); },60); }
+async function pageAskSend(question){
+  const page=PASK.page, q=String(question||'').trim(); if(PASK.busy || !PASK.open) return;
+  const input=document.getElementById('paQ'), before=PASK.chats.get(page)||[], last=before[before.length-1], reply=PVX.askReply(q);
+  if(page!=='trips' && reply && last?.cards?.length){ // „tak” / „nie” na propozycję: robi to aplikacja, nie AI
+    if(input) input.value='';
+    if(reply==='yes' && last.cards.length===1 && !last.cards[0].done){ await pageAskDo(before.length-1, 0, {plan:'plan', destinations:'plan', alerts:'alert', transit:'show'}[page]); return; }
+    PASK.chats.set(page, [...before, {q, a:reply==='no'?L2('Dobrze, nic nie zmieniam.','OK, I change nothing.'):L2('Wybierz jedną z propozycji przyciskiem przy niej.','Pick one of the options with its button.'), cards:[]}].slice(-8)); renderPageAsk(); pageAskScroll(); return;
+  }
+  if(q.length<3) return;
+  if(page==='trips'){ // rozmowa o podróży jest na jej stronie, bo tam jest jej plan
+    const f=findTrip(PASK.tid); if(!f) return;
+    await closePageAsk(); twSetTab(f,'plan','days'); openTrip(tidOf(f)); XP.chatOpen=tidOf(f); xpAsk(f,q); return;
+  }
+  if(input) input.value='';
+  PASK.busy=page; PASK.q=q; PASK.err=''; renderPageAsk(); pageAskScroll();
+  const home=exploreHome(), tx=searchTxCity();
+  try{
+    const r=await fetch('/api/ai/page-ask',{method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({page, question:q, history:before.slice(-4).map(h=>({q:h.q, a:h.a})),
+      home:{lat:+(+home[0]).toFixed(2), lon:+(+home[1]).toFixed(2)}, ...(page==='plan'&&plFrom.value.trim()?{start:plFrom.value.trim()}:{}),
+      ...(page==='transit'?{city:{name:TCITY.name, centre:tx?{lat:tx.centre[0], lon:tx.centre[1]}:null}}:{})})});
+    const body=await r.json().catch(()=>({})); if(!r.ok) throw new Error(body.error||'');
+    PASK.chats.set(page, [...before, {q, a:body.answer, cards:body.cards||[]}].slice(-8));
+  }catch(e){ PASK.err=e instanceof TypeError||!e.message?L2('Brak połączenia. Spróbuj ponownie.','No connection. Try again.'):e.message; }
+  PASK.busy=''; renderPageAsk();
+  if(PASK.open && PASK.page===page){ pageAskScroll(); if(PASK.err){ const i=document.getElementById('paQ'); if(i && !i.value) i.value=q; } }
+}
+// Przycisk przy opcji: do planera, alert cenowy, połączenie na mapie albo przejazd do planu podróży.
+async function pageAskDo(hi, ci, act){
+  const c=PASK.chats.get(PASK.page)?.[hi]?.cards?.[ci]; if(!c) return;
+  if(act==='trip'){
+    const hit=askRideTrip(c); if(!hit) return; const key=localKey(hit.city), before=localItems(hit.f.trip,key);
+    if(before.length>=LOCAL_MAX){ toast(L2(`W planie jednego miasta mieści się ${LOCAL_MAX} przejazdów.`,`A city plan holds up to ${LOCAL_MAX} rides.`)); return; }
+    hit.f.trip=withLocal(hit.f.trip, key, [...before, {id:xpId(), from:c.from, to:c.to, a:c.a, b:c.b, day:c.day, dep:c.dep, arr:c.arr, minutes:c.minutes, transfers:c.transfers, walkMin:c.walkMin||0, steps:c.steps, savedAt:new Date().toISOString()}]);
+    try{ await saveFavorites(); }catch(e){ console.warn('Przejazd w planie podróży', e); }
+    c.done=L2(`W planie: ${hit.title}`,`In the plan: ${hit.title}`); renderPageAsk(); return;
+  }
+  await closePageAsk();
+  if(act==='alert'){
+    const o=c.outbound, r=c.ret, read=[o.collectedAt, r?.collectedAt].map(x=>Date.parse(x||'')).filter(Number.isFinite);
+    openAlertDialog({from:o.from, to:o.to, day:o.day, back:r?.day||'', outTime:clockOf(o.departure), backTime:clockOf(r?.departure), airline:o.airline, price:c.pricePln, checkedAt:read.length?new Date(Math.min(...read)).toISOString():null, label:`${o.fromLabel} → ${o.toLabel}`}); return;
+  }
+  if(act==='show'){
+    if(!(S.agency==='ztm' && S.sub==='')) goPage('ztm','');
+    const form=CITY.el?.isConnected?CITY.el.querySelector('.cp-form'):null; if(!form){ window.open(gDir(c.a,c.b,'transit'),'_blank','noopener'); return; }
+    form.arrive.checked=false; form.when.value=`${c.day}T${c.dep}`; setEnd('from', c.a, c.from, true); setEnd('to', c.b, c.to);
+    CITY.el.scrollIntoView({behavior:'smooth', block:'start'}); return;
+  }
+  if(c.type==='flight') discPlanFrom(c);
+  else {
+    goPage('podroz',''); plTo.value=c.to;
+    const day=c.planDay||(c.type==='car'?'':c.day), back=c.planBack||'';
+    document.querySelector(`[data-round="${back?1:0}"]`)?.click(); plDate.value=day; if(back) plBack.value=back;
+    syncReturn(); syncRange();
+    setPlanModes(c.type==='car'?['car']:['bus','train']);
+    document.getElementById('planHint').textContent=L2(`Wpisano z rozmowy: ${c.to}. Sprawdź datę i kliknij „Szukaj”.`,`Filled in from the chat: ${c.to}. Check the date and press “Search”.`);
+    document.querySelector('.search-box')?.scrollIntoView({behavior:'smooth', block:'center'});
+  }
+  const from=c.type==='ride'?c.from:c.fromName; if(from) plFrom.value=from;
+}
+document.getElementById('pageAsk')?.addEventListener('click', e=>{
+  const g=s=>e.target.closest(s); let b;
+  if(g('[data-pa-open]')){ PASK.page=pageAskKey(); PASK.open=true; PASK.err=''; renderPageAsk(); if(!twPhone()) setTimeout(()=>document.getElementById('paQ')?.focus({preventScroll:true}),60); return; }
+  if(g('[data-pa-close]') || e.target.id==='paChat'){ PASK.open=false; renderPageAsk(); document.querySelector('[data-pa-open]')?.focus({preventScroll:true}); return; }
+  if(g('[data-pa-clear]')){ PASK.chats.delete(PASK.page); PASK.err=''; renderPageAsk(); return; }
+  if((b=g('[data-pa-trip]'))){ PASK.tid=b.dataset.paTrip; renderPageAsk(); return; }
+  if((b=g('[data-pa-ex]'))){ pageAskSend(b.dataset.paEx); return; }
+  if((b=g('[data-pa-act]'))){ const [hi,ci,act]=b.dataset.paAct.split(':'); pageAskDo(+hi,+ci,act); }
 });
+document.getElementById('pageAsk')?.addEventListener('submit', e=>{ e.preventDefault(); pageAskSend(e.target.q.value); });
 function renderPlanHome(){
-  renderPlanAsk();
+  renderPageAsk();
   const el=document.getElementById('planHome'); if(!el || !HOME || !globalThis.PVH) return;
   const on=HOME_MQ.matches && S.agency==='podroz' && !S.sub;
   if(!on){ el.hidden=true; document.body.classList.remove('pv-home-on'); return; }
@@ -5788,6 +5884,7 @@ function discPlanFrom(d){
   plDate.value=d.outbound.day;
   if(d.ret){ document.querySelector('[data-round="1"]')?.click(); plBack.value=d.ret.day; }
   else if(plRound.checked) document.querySelector('[data-round="0"]')?.click();
+  syncReturn(); syncRange(); // pole „Termin podróży” pokazuje wpisane dni
   document.getElementById('planHint').textContent=L2(`Wybrano: ${d.city}, ${fmtDay(d.outbound.day)}${d.ret?' – '+fmtDay(d.ret.day):''}. Kliknij „Szukaj”, by sprawdzić aktualne ceny.`, `Chosen: ${d.city}, ${fmtDay(d.outbound.day)}${d.ret?' – '+fmtDay(d.ret.day):''}. Press “Search” to check current prices.`);
 }
 document.getElementById('explore').addEventListener('click', e=>{
@@ -7768,7 +7865,7 @@ function twWorkspace(v){
   }
   // Telefon: skrócona nazwa zakładki dostaje pełny tytuł sekcji, a Wspomnienia (z menu ⋮) - swój nagłówek.
   const phoneH=phone&&(tab==='docs'||tab==='memories')?`<h2 class="tw-ph">${esc(tab==='docs'?L2('Dokumenty i pakowanie','Documents and packing'):L2('Wspomnienia','Memories'))}</h2>`:'';
-  return `<div class="tw is-${tab}${tab==='plan'?` sub-${sub}`:''} dash-${st.toLowerCase()}" data-tw>${head}${sticky}<div class="tw-panel" id="tw-panel" role="tabpanel" ${phone&&tab==='memories'?`aria-label="${esc(L2('Wspomnienia','Memories'))}"`:`aria-labelledby="tw-tab-${tab}"`}>${phoneH}${body}</div>${tab==='plan'&&cityBox&&!locked&&TRIPV.sheet!=='dayplan'?askLayerHtml(f, sub):''}${xpPlaceOn()&&!locked?twPlaceSheet(f):''}</div>`;
+  return `<div class="tw is-${tab}${tab==='plan'?` sub-${sub}`:''} dash-${st.toLowerCase()}" data-tw>${head}${sticky}<div class="tw-panel" id="tw-panel" role="tabpanel" ${phone&&tab==='memories'?`aria-label="${esc(L2('Wspomnienia','Memories'))}"`:`aria-labelledby="tw-tab-${tab}"`}>${phoneH}${body}</div>${cityBox&&!locked&&TRIPV.sheet!=='dayplan'?askLayerHtml(f, sub):''}${xpPlaceOn()&&!locked?twPlaceSheet(f):''}</div>`;
 }
 // Okno jednego miejsca nad zakładką Dni (szczegóły, czas wizyty, inny dzień, osobny plan).
 function twPlaceSheet(f){ const c=aiCity(f); return c?mpSheet(f, c, expPlan(f, localKey(c)), xpTripDays(f)):''; }
@@ -8960,7 +9057,7 @@ function exploreBox(f, c, more){
   let fab='';
   if(doc && edit && FAV.user && !picking && !XP.aiMoreOpen && !AGENT.open && !EXP.mp.sheet){
     if(XP.tab==='plan' && (AIP.agent||AIP.ask)){ const day=xpActiveDay(f.trip,localKey(c)), busy=!!(EXP.aiBusy||AGENT.busy);
-      fab=`<button type="button" class="xa-fab" data-agent-day="${esc(day)}" ${busy?'disabled aria-busy="true"':''} aria-label="${esc(busy?L2('Układam plan…','Planning…'):L2('Planuj','Plan'))}" title="${esc(L2('Planuj dni','Plan the days'))}"><i class="fa-solid fa-${busy?'spinner fa-spin':'wand-magic-sparkles'}" aria-hidden="true"></i><span>${esc(L2('Planuj','Plan'))}</span></button>`; }
+      fab=`<button type="button" class="xa-fab" data-agent-day="${esc(day)}" ${busy?'disabled aria-busy="true"':''} aria-label="${esc(busy?L2('Układam plan…','Planning…'):L2('Planuj','Plan'))}" title="${esc(L2('Planuj dni','Plan the days'))}">${busy?'<i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i>':'<img src="/assets/onward/icons/pod-ai-plan.webp" alt="" width="60" height="60">'}<span>${esc(L2('Planuj','Plan'))}</span></button>`; }
   }
   return `<div class="xa${doc||c.dayTrip?' xa-v2':''}${XP.tab==='mine'?' xa-mine':''}${side?' xa-ws-on':''}">${trip}${agent}${tabs}${side?`<div class="xa-ws">${side}${body}</div>`:body}${fab}${XP.doneAsk?xpDoneAskHtml(XP.doneAsk):''}</div>`;
 }
@@ -9621,7 +9718,7 @@ function askBack(){
   XP.aiMoreOpen=''; XP.chatOpen=more||''; renderTripPage(); askFocus();
 }
 function askFocus(){ setTimeout(()=>document.querySelector(twPhone()?'#tripPage :is(#xpChat,#xpAiMoreForm) [data-xp-chat-close]':'#xpAskQ, #xpAiMoreForm [data-xp-ai-more-back]')?.focus({preventScroll:true}),60); }
-// „Zapytaj” w zakładce Plan (Dni i Miejsca): okrągły przycisk albo otwarta rozmowa o tej podróży.
+// „Zapytaj” na stronie podróży (każda zakładka): okrągły przycisk albo otwarta rozmowa o tej podróży.
 function askLayerHtml(f, sub){
   if(FAV.user && AIP.enabled===null) aiInit();
   if(!FAV.user || !AIP.ask || f.shared || !window.PVX || !window.PVP) return '';
@@ -9632,7 +9729,7 @@ function askLayerHtml(f, sub){
   }
   if(XP.aiMoreOpen===tidOf(f)) return aiMoreFormHtml(f);
   if(AGENT.open || EXP.mp.sheet) return '';
-  return `<button type="button" class="xa-fab xa-fab-ask" data-xp-chat-open aria-label="${esc(L2('Zapytaj Pod.AI o tę podróż','Ask Pod.AI about this trip'))}" title="${esc(L2('Zapytaj Pod.AI o cokolwiek w tej podróży','Ask Pod.AI anything about this trip'))}"><i class="fa-solid fa-comments" aria-hidden="true"></i><span>${esc(L2('Zapytaj','Ask'))}</span></button>`;
+  return `<button type="button" class="xa-fab xa-fab-ask" data-xp-chat-open aria-label="${esc(L2('Zapytaj Pod.AI o tę podróż','Ask Pod.AI about this trip'))}" title="${esc(L2('Zapytaj Pod.AI o cokolwiek w tej podróży','Ask Pod.AI anything about this trip'))}"><img src="/assets/onward/icons/pod-ai-chat.webp" alt="" width="60" height="60"><span>${esc(L2('Zapytaj','Ask'))}</span></button>`;
 }
 function xpChatHtml(f, c, plan, byId, inPlan, edit){
   const ck=`${f.tid}|${localKey(c)}`, planNames=new Set((plan?.places||[]).map(p=>String(p.name||'').toLowerCase()));
@@ -9641,7 +9738,7 @@ function xpChatHtml(f, c, plan, byId, inPlan, edit){
   const pick=base.length>1?`<div class="xp-ex xa-chat-city" role="group" aria-label="${esc(L2('Miasto rozmowy','City of the chat'))}">${base.map(x=>`<button type="button" class="near-cat${localKey(x)===localKey(c)?' on':''}" aria-pressed="${localKey(x)===localKey(c)}" data-lp-city="${all.indexOf(x)}">${esc(xpCityName(x))}</button>`).join('')}</div>`:'';
   const T=f.trip||{}, days=xpTripDays(f), when=days.length&&window.PVW?PVW.dateShort(T.out?.day||days[0].value, T.ret?.day||days[days.length-1].value, isEn()?'en':'pl'):'', thread=XP.chats.get(ck)||[], busy=XP.asking===ck;
   return `<div class="xp-modal ag-modal xa-chat" role="dialog" aria-modal="true" aria-labelledby="xpChatTitle" id="xpChat"><div class="xp-modal-box" data-pv-trap>
-    <div class="ag-head"><span class="xc-av" aria-hidden="true"><i class="fa-solid fa-wand-magic-sparkles"></i></span><h4 id="xpChatTitle"><b>Pod.AI</b><small>${esc([xpCityName(c), when].filter(Boolean).join(' · '))}</small></h4>${thread.length&&!busy?`<button type="button" class="btn-ghost ag-x" data-xp-ask-clear aria-label="${esc(L2('Nowa rozmowa','New chat'))}" title="${esc(L2('Nowa rozmowa','New chat'))}"><i class="fa-solid fa-pen-to-square" aria-hidden="true"></i></button>`:''}<button type="button" class="btn-ghost ag-x" data-xp-chat-close aria-label="${esc(L2('Zamknij','Close'))}"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>
+    <div class="ag-head"><span class="xc-av" aria-hidden="true"><img src="/assets/onward/icons/pod-ai-chat.webp" alt=""></span><h4 id="xpChatTitle"><b>Pod.AI</b><small>${esc([xpCityName(c), when].filter(Boolean).join(' · '))}</small></h4>${thread.length&&!busy?`<button type="button" class="btn-ghost ag-x" data-xp-ask-clear aria-label="${esc(L2('Nowa rozmowa','New chat'))}" title="${esc(L2('Nowa rozmowa','New chat'))}"><i class="fa-solid fa-pen-to-square" aria-hidden="true"></i></button>`:''}<button type="button" class="btn-ghost ag-x" data-xp-chat-close aria-label="${esc(L2('Zamknij','Close'))}"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>
     ${PVX.askHtml({chat:true, thread, busy, pending:XP.askQ||'', err:XP.askErr, byId, inPlan, edit, t:L2, city:xpCityName(c), planNames, dayLabel:xpDayLabel, top:pick,
       more:`<button type="button" class="xa-chat-more" data-xp-ai-more><i class="fa-solid fa-sliders" aria-hidden="true"></i><span><b>${esc(L2('Szukaj według zainteresowań','Search by interests'))}</b><small>${esc(L2('Muzea, kuchnia, widoki i więcej','Museums, food, views and more'))}</small></span><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>`})}
   </div></div>`;
@@ -9997,8 +10094,8 @@ const AI_PACE=[['relaxed','Spokojne'],['balanced','Umiarkowane'],['packed','Inte
 const aiKey=(f,c)=>`${f.tid}|${c.label}`;
 async function aiInit(){
   if(AIP.enabled!==null || !FAV.user) return; AIP.enabled=false;
-  try{ const r=await fetch('/api/ai/status'), b=r.ok?await r.json():{}; AIP.enabled=!!b.enabled; AIP.ask=!!b.ask; AIP.agent=!!b.agent; AIP.names=b.names||{}; }catch(e){ console.warn('Plan od AI', e); }
-  if(S.sub!=='trip') renderPlanAsk(); else if(AIP.enabled || AIP.ask || AIP.agent) renderTripPage();
+  try{ const r=await fetch('/api/ai/status'), b=r.ok?await r.json():{}; AIP.enabled=!!b.enabled; AIP.ask=!!b.ask; AIP.pageAsk=!!b.pageAsk; AIP.agent=!!b.agent; AIP.names=b.names||{}; }catch(e){ console.warn('Plan od AI', e); }
+  if(S.sub!=='trip') renderPageAsk(); else if(AIP.enabled || AIP.ask || AIP.agent) renderTripPage();
 }
 async function aiLoad(f, c){
   const key=aiKey(f,c); if(AIP.plans.has(key)) return; AIP.plans.set(key, undefined);

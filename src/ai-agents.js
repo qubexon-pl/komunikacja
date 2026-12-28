@@ -10,7 +10,7 @@
 
 const AGENTS = {
   agent: { title: "Agent planu zwiedzania", what: "Układa cały Plan zwiedzania miasta z formularza (narzędzia: atrakcje, OpenStreetMap, pogoda, sprawdzenie dnia).", name: "Przewodnik Podavo", timeoutSec: 150 },
-  ask: { title: "Zapytaj AI", what: "Odpowiada na pytania o miasto w zakładce „Zapytaj” zwiedzania.", name: "Podavo AI", timeoutSec: 60 },
+  ask: { title: "Zapytaj AI", what: "Odpowiada na pytania w rozmowie „Zapytaj”: o podróż i miasto, a na stronach Planuj, Kierunki, Alerty i Komunikacja o to, co jest na danej stronie.", name: "Podavo AI", timeoutSec: 60 },
   day: { title: "Planer dni", what: "Rozkłada zebrane miejsca na dni w „Moich miejscach”.", name: "Planer Podavo", timeoutSec: 90 },
 };
 const KEYS = Object.keys(AGENTS);
