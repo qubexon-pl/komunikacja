@@ -9,29 +9,28 @@ const read = (f) => fs.readFileSync(path.resolve(__dirname, "..", f), "utf8");
 const CHROME = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36";
 
 // Runs the installApp block of app.js against a small stand-in for the page.
-function boot({ ua = CHROME, standalone = false, native = false, embedded = false } = {}) {
+function boot({ ua = CHROME, standalone = false, native = false, embedded = false, askInstall = false } = {}) {
   const js = read("assets/app.js");
   const start = js.indexOf("(function installApp(){");
   const code = js.slice(start, js.indexOf("\n})();", start) + 6);
-  const els = {}, winOn = {}, log = { modals: [], toasts: [] };
-  const make = (id) => els[id] ||= { id, hidden: false, dataset: {}, on: {}, closest: () => null, remove() {}, setAttribute() {},
-    querySelector: () => make("sub"), addEventListener(t, f) { this.on[t] = f; } };
+  const lis = {}, els = {}, winOn = {}, log = { modals: [], toasts: [], opened: [] };
+  const make = (id) => els[id] ||= { id, hidden: false, dataset: {}, on: {}, closest() { return lis[id] ||= { hidden: true }; }, remove() {}, setAttribute() {},
+    querySelector: () => make("sub"), addEventListener(t, f) { this.on[t] = f; }, click() { return this.on.click(); } };
   const document = { documentElement: { classList: { contains: (c) => c === "is-native" && native } }, body: { appendChild() {} },
-    getElementById: (id) => (id === "installBanner" ? null : make(id)), createElement: () => make("banner") };
-  const window = { PVEMBED: { embedded }, addEventListener: (t, f) => { winOn[t] = f; } };
+    querySelector: () => null, getElementById: (id) => (id === "installBanner" ? null : make(id)), createElement: () => make("banner") };
+  const window = { PVEMBED: { embedded }, open: (u, t) => log.opened.push([u, t]), addEventListener: (t, f) => { winOn[t] = f; } };
   const ctx = { document, window, navigator: { userAgent: ua, platform: "", maxTouchPoints: 0 }, matchMedia: () => ({ matches: standalone }),
-    localStorage: { getItem: () => null, setItem() {} }, L2: (pl) => pl, toast: (t) => log.toasts.push(t), Date,
-    bootstrap: { Modal: { getOrCreateInstance: (el) => ({ show: () => log.modals.push(el.id) }), getInstance: () => null } },
+    localStorage: { getItem: () => null, setItem() {} }, L2: (pl) => pl, toast: (t) => log.toasts.push(t), Date, askInstall,
+    bootstrap: { Modal: { getOrCreateInstance: (el) => ({ show: () => log.modals.push(el.id) }), getInstance: () => null }, Dropdown: { getInstance: () => null } },
     fetch: () => Promise.resolve({ ok: true, json: () => Promise.resolve({ store: null, apk: "/download/voyage.apk" }) }) };
   require("node:vm").runInNewContext(code, ctx);
-  return { side: els.sideInstall, els, winOn, log };
+  return { side: els.sideInstall, els, lis, winOn, log };
 }
 
 test("the option is in the menu in a browser, and gone when there is nothing to install", () => {
   assert.equal(boot().side.hidden, false);
   assert.equal(boot({ standalone: true }).side.hidden, true, "already running as an app");
   assert.equal(boot({ native: true }).side.hidden, true, "store app");
-  assert.equal(boot({ embedded: true }).side.hidden, true, "inside podavo.pl");
 });
 
 test("one click opens the browser's own install window, then the option goes away", async () => {
@@ -68,4 +67,34 @@ test("without the browser's window it shows the steps for that browser", async (
 test("phones reach it from the shortcuts in Konto", () => {
   assert.match(read("index.html"), /<button class="side-install" id="sideInstall"[^>]*hidden>/);
   assert.match(read("assets/app.account.js"), /act:'sideInstall'/);
+});
+
+const PHONE = "Mozilla/5.0 (Linux; Android 16) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36";
+const settle = () => new Promise((done) => setImmediate(done));
+
+test("inside podavo.pl/voyage the option is there and opens Voyage on its own, ready to install", async () => {
+  const p = boot({ ua: PHONE, embedded: true });
+  await settle();
+  assert.equal(p.side.hidden, false);
+  assert.equal(p.lis.menuInstall.hidden, false, "in the menu under the logo");
+  assert.equal(p.lis.menuApk.hidden, false, "with the APK next to it on Android");
+  p.els.menuInstall.on.click();
+  assert.deepEqual(p.log.opened, [["/plan?install=1", "_blank"]]);
+  assert.doesNotMatch(read("assets/app.loader.css"), /pv-embedded [^{]*install/i, "no rule hides it in the frame");
+  const app = boot({ ua: PHONE.replace("Android 16)", "Android 16; wv)"), embedded: true });
+  await settle();
+  assert.equal(app.lis.menuInstall.hidden, true, "not inside Podavo's own Android app");
+  assert.equal(app.lis.menuApk.hidden, true);
+});
+
+test("the page opened from podavo.pl starts with the install window", async () => {
+  const phone = boot({ ua: PHONE, askInstall: true });
+  await settle(); await settle();
+  assert.deepEqual(phone.log.modals, ["androidModal"], "browser or APK");
+  const pc = boot({ askInstall: true });
+  await settle();
+  assert.deepEqual(pc.log.modals, ["installModal"]);
+  assert.equal(pc.els.installGo.hidden, true);
+  pc.winOn.beforeinstallprompt({ preventDefault() {}, prompt: async () => {}, userChoice: Promise.resolve({}) });
+  assert.equal(pc.els.installGo.hidden, false, "the button appears once the browser can install");
 });
