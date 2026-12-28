@@ -881,7 +881,6 @@ body.trip-mode .hero-right{display:none !important}
 .mt-views{ align-items:center; }
 @media (max-width:767.98px){ .mt-new{ display:none !important; } }
 .mt-new{ margin-left:auto; display:inline-flex; align-items:center; gap:8px; padding:9px 18px; border:0; border-radius:999px; font-weight:700; }
-.mt-lead{ margin:-4px 0 12px; font-size:.86rem; color:var(--ink-soft); }
 
 /* ================================================================
    Ulubione → price alert cards (Phase 5b): status, the price now / before / limit / to the limit, the price chart

@@ -251,31 +251,7 @@
     return out;
   }
 
-  // ---------- Przegląd: Co zostało ----------
-  /* Układ z wzoru (pages/Main): postęp jako odcinki (po jednym na wymagany punkt), pierwszy brak jako wyróżnione pole
-     „Brakuje: …” z jedynym wypełnionym przyciskiem widoku, kolejne braki jako wiersze, potem „Opcjonalnie”.
-     Komplet: jedna linia „Wszystko gotowe” (z odliczaniem). R: PVT.readiness; optional: [{label, attrs}];
-     hint: {id: podpowiedź pod brakiem}; soon: np. „wyjazd za 3 dni”. */
-  function remainingHtml(R, optional=[], t=PL, {hint={}, soon=''}={}){
-    if(!R) return '';
-    const head=t('Co zostało','What’s left');
-    if(R.done) return `<section class="tw-card tw-left done" aria-label="${esc(head)}" role="status"><span class="tw-left-ok">${ic('check')}</span><span class="tw-rtx"><b>${esc(t('Wszystko gotowe','All set'))}</b><small>${esc([t(`${R.ready} z ${R.of}`,`${R.ready} of ${R.of}`), soon].filter(Boolean).join(' · '))}</small></span></section>`;
-    const todo=R.items.filter(i=>i.required && (i.status==='missing'||i.status==='estimated'));
-    const first=todo.find(i=>i.status==='missing')||todo[0];
-    const word=i=>String(i.label||'').toLowerCase();
-    const segs=Array.from({length:R.of}, (_,k)=>`<span class="${k<R.ready?'on':''}"></span>`).join('');
-    const callout=first?`<div class="tw-callout"><div class="tw-callout-tx"><b>${esc(first.status==='missing'?t(`Brakuje: ${word(first)}`,`Missing: ${word(first)}`):t(`Do sprawdzenia: ${word(first)}`,`To check: ${word(first)}`))}</b>${hint[first.id]||first.note?`<small>${esc(hint[first.id]||first.note)}</small>`:''}</div><button type="button" class="tw-btn primary" ${first.attrs}>${esc(t('Uzupełnij','Complete'))}</button></div>`:'';
-    const rest=todo.filter(i=>i!==first).map(i=>`<button type="button" class="tw-optrow" ${i.attrs}><span>${esc(i.status==='missing'?t(`Brakuje: ${word(i)}`,`Missing: ${word(i)}`):t(`Do sprawdzenia: ${word(i)}`,`To check: ${word(i)}`))}${i.note?` <small>${esc(i.note)}</small>`:''}</span>${ic('chevron-right')}</button>`).join('');
-    const opt=optional.filter(Boolean);
-    return `<section class="tw-card tw-left" aria-label="${esc(head)}">
-      <div class="tw-cardhead"><h2 class="tw-ch">${esc(head)}</h2><span class="tw-chs">${esc(t(`${R.ready} z ${R.of} gotowe`,`${R.ready} of ${R.of} ready`))}</span></div>
-      <div class="tw-segbar" role="img" aria-label="${esc(t(`Gotowe ${R.ready} z ${R.of}`,`${R.ready} of ${R.of} ready`))}">${segs}</div>
-      ${callout}${rest?`<div class="tw-optlist">${rest}</div>`:''}
-      ${opt.length?`<p class="tw-optlabel">${esc(t('Opcjonalnie','Optional'))}</p><div class="tw-optlist">${opt.map(o=>`<button type="button" class="tw-optrow" ${o.attrs}><span>${esc(o.label)}</span>${ic('chevron-right')}</button>`).join('')}</div>`:''}
-    </section>`;
-  }
-
-  // ---------- Wiersze przebiegu (Przegląd i Plan/Dni) ----------
+  // ---------- Wiersze przebiegu (Plan/Dni) ----------
   /* Wspólny wiersz: godzina | ikona | tytuł z jedną linią pod spodem | etykieta stanu. Wiersz z attrs otwiera
      szczegóły; quick: mała akcja obok (np. „Zmień lot”). Godzina liczona przez aplikację bez wartości → „--:--”. */
   const chipOf=r=>r.statusText?`<span class="tw-chip st-${esc(r.status||'planned')}">${esc(r.statusText)}</span>`:'';
@@ -292,14 +268,26 @@
   }
   const bandHtml=(label, right)=>`<h3 class="tw-band"><span>${esc(label)}</span>${right?`<span class="tw-band-r">${esc(right)}</span>`:''}</h3>`;
 
-  // ---------- Przegląd: przebieg podróży ----------
-  // sections: [{label, right, rows:[{time, icon, title, sub, status, statusText, attrs, calc}], add:{label, attrs}|null}]
-  function routeHtml(sections, {more=null}={}, t=PL){
-    const list=(sections||[]).filter(s=>s.rows.length), head=t('Przebieg podróży','Journey');
-    if(!list.length) return `<section class="tw-card tw-route empty"><h2 class="tw-ch">${esc(head)}</h2><p class="tw-muted">${esc(t('Nie ma jeszcze zapisanego dojazdu. Uzupełnij go w planerze.','No journey saved yet. Add it in the planner.'))}</p><button type="button" class="tw-btn" data-tp-plan>${ic('pen')} ${esc(t('Edytuj w planerze','Edit in the planner'))}</button></section>`;
-    return `<section class="tw-card tw-route" aria-label="${esc(head)}">
-      <div class="tw-cardhead"><h2 class="tw-ch">${esc(head)}</h2>${more?`<button type="button" class="tw-more" ${more}>${esc(t('Zobacz cały plan','See the full plan'))} ${ic('chevron-right')}</button>`:''}</div>
-      ${list.map(s=>`<div class="tw-sec">${bandHtml(s.label, s.right)}<ol class="tw-steps">${s.rows.map(r=>stepRowHtml(r)).join('')}</ol>${s.add?`<button type="button" class="tw-addplace" ${s.add.attrs}>${ic('plus')} ${esc(s.add.label)}</button>`:''}</div>`).join('')}</section>`;
+  // ---------- Przegląd: najważniejsze punkty ----------
+  // Miejscowość z etykiety adresu: „Lwowska 12, 35-301 Rzeszów, Polska” → „Rzeszów”, „Zurych, Szwajcaria” → „Zurych”.
+  let COUNTRIES=null;
+  function isCountry(name){
+    if(!COUNTRIES){ COUNTRIES=new Set(); const A='ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+      try{ for(const lang of ['pl','en']){ const names=new Intl.DisplayNames([lang],{type:'region', fallback:'none'}); for(const a of A) for(const b of A){ const n=names.of(a+b); if(n) COUNTRIES.add(n.toLowerCase()); } } }catch(e){} }
+    return COUNTRIES.has(String(name).toLowerCase());
+  }
+  function placeCity(label){
+    const parts=String(label||'').split(',').map(x=>x.trim()).filter(Boolean);
+    if(parts.length>1 && isCountry(parts[parts.length-1])) parts.pop();
+    return (parts[parts.length-1]||'').replace(/^\d{2}-\d{3}\s+/,'');
+  }
+  /* Prosta lista: ikona | co to jest i nazwa | data, a pod nią godzina albo liczba nocy.
+     rows: [{icon, label, value, sub, date, time, attrs, gap}] - gap: brak do uzupełnienia (np. „Dodaj nocleg”). */
+  function essentialsHtml(rows, t=PL){
+    const head=t('Najważniejsze informacje','Trip essentials');
+    if(!rows?.length) return `<section class="tw-card tw-ess empty" aria-label="${esc(head)}"><p class="tw-muted">${esc(t('Nie ma jeszcze zapisanego dojazdu. Uzupełnij go w planerze.','No journey saved yet. Add it in the planner.'))}</p><button type="button" class="tw-btn" data-tp-plan>${ic('pen')} ${esc(t('Edytuj w planerze','Edit in the planner'))}</button></section>`;
+    return `<section class="tw-card tw-ess" aria-label="${esc(head)}"><ol>${rows.map(r=>{ const tag=r.attrs?'button':'div';
+      return `<li${r.gap?' class="gap"':''}><${tag} class="tw-ess-row"${r.attrs?` type="button" ${r.attrs}`:''}><span class="tw-ess-ic">${ic(r.icon)}</span><span class="tw-ess-tx"><small>${esc(r.label)}</small><b>${esc(r.value)}</b>${r.sub?`<small>${esc(r.sub)}</small>`:''}</span>${r.date||r.time?`<span class="tw-ess-when">${r.date?`<b>${esc(r.date)}</b>`:''}${r.time?`<small>${esc(r.time)}</small>`:''}</span>`:''}</${tag}></li>`; }).join('')}</ol></section>`;
   }
 
   // ---------- Plan: dni ----------
@@ -318,20 +306,13 @@
       ${d.add?`<button type="button" class="tw-addplace" ${d.add}>${ic('plus')} ${esc(t('Dodaj miejsce','Add a place'))}</button>`:''}</div>`).join('')}</section>`;
   }
 
-  // ---------- Przegląd: karty w prawej kolumnie ----------
+  // ---------- Karty w prawej kolumnie ----------
   /* Jedna karta na sprawę: etykieta, wartość, linia pod spodem i (opcjonalnie) akcja z prawej. attrs: cała karta
      prowadzi dalej; action: {label, attrs} - osobny przycisk (np. „Zaproś”, „Włącz”). art: obrazek u góry (Nocleg). */
   function sideCardHtml({title, value, sub='', attrs='', action=null, big=false, art=''}){
     const tag=attrs?'button':'div';
     const inner=`<span class="tw-sc-tx"><span class="tw-sc-k">${esc(title)}</span><b class="tw-sc-v${big?' big':''}">${value}</b>${sub?`<small class="tw-sc-s">${sub}</small>`:''}</span>`;
     return `<section class="tw-card tw-sidecard${art?' has-art':''}">${art}${attrs?`<${tag} class="tw-sc-body" type="button" ${attrs}>${inner}</${tag}>`:`<div class="tw-sc-body">${inner}${action?`<button type="button" class="tw-btn" ${action.attrs}>${esc(action.label)}</button>`:''}</div>`}</section>`;
-  }
-
-  // ---------- Plan zwiedzania (ostatnia karta w prawej kolumnie) ----------
-  function sightsBriefHtml({collected=0, plannedDays=0, locked=false}, t=PL){
-    const head=t('Plan zwiedzania','Sightseeing plan');
-    if(!collected) return `<section class="tw-card tw-sbrief" aria-label="${esc(head)}"><h2 class="tw-ch sm">${esc(head)}</h2><p class="tw-muted">${esc(t('Nie masz jeszcze zapisanych miejsc.','No places saved yet.'))}</p>${locked?'':`<button type="button" class="tw-btn" data-dash-tab="plan" data-tw-sub="places">${esc(t('Dodaj miejsca','Add places'))}</button>`}</section>`;
-    return `<section class="tw-card tw-sbrief" aria-label="${esc(head)}"><h2 class="tw-ch sm">${esc(head)}</h2><p><b>${esc(t(`${collected} ${plural(collected,'miejsce','miejsca','miejsc')}`,`${collected} place${collected===1?'':'s'}`))}</b> · ${esc(t(`${plannedDays} ${plural(plannedDays,'dzień','dni','dni')} z planem`,`${plannedDays} day${plannedDays===1?'':'s'} planned`))}</p><button type="button" class="tw-btn" data-dash-tab="plan" data-tw-sub="places">${esc(locked?t('Zobacz odwiedzone miejsca','See visited places'):t('Zobacz miejsca','See places'))}</button></section>`;
   }
 
   // ---------- Plan: przełącznik Dni / Miejsca ----------
@@ -444,5 +425,5 @@
     return `<section class="tw-card tw-ctx" aria-label="${esc(t('W skrócie','At a glance'))}"><h4 class="tw-h">${esc(t('W skrócie','At a glance'))}</h4><ul class="tw-ctx-list">${list.map(row).join('')}</ul></section>`;
   }
 
-  root.PVW={TABS, OLD_TABS, subOf, remainingHtml, routeHtml, stepRowHtml, dayPlanHtml, budgetHtml, docsPackHtml, sideCardHtml, sightsBriefHtml, planSwitchHtml, planRowHtml, rideRows, rideKey, localDays, RIDE_AIR, RIDE_CITY, openDays, canStartDay, hashTab, tabHash, dateShort, contextHtml, journeyAsideHtml, TAB_IDS, tabOf, dateRange, nightsText, peopleText, headerHtml, menuHtml, stickyHtml, tabsHtml, readinessHtml, tasksHtml, primaryAction, primaryHtml, journeySummaryHtml, sightsSummaryHtml, toolCardHtml, toolsHtml, moreHtml, timelineItemHtml, timelineHtml, groupByDay};
+  root.PVW={TABS, OLD_TABS, subOf, placeCity, essentialsHtml, stepRowHtml, dayPlanHtml, budgetHtml, docsPackHtml, sideCardHtml, planSwitchHtml, planRowHtml, rideRows, rideKey, localDays, RIDE_AIR, RIDE_CITY, openDays, canStartDay, hashTab, tabHash, dateShort, contextHtml, journeyAsideHtml, TAB_IDS, tabOf, dateRange, nightsText, peopleText, headerHtml, menuHtml, stickyHtml, tabsHtml, readinessHtml, tasksHtml, primaryAction, primaryHtml, journeySummaryHtml, sightsSummaryHtml, toolCardHtml, toolsHtml, moreHtml, timelineItemHtml, timelineHtml, groupByDay};
 })(typeof window!=='undefined'?window:globalThis);

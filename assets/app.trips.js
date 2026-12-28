@@ -1,5 +1,5 @@
 /* Moje podróże jako kolekcja (docs/TRIP_DASHBOARD.md → „My Trips”). Bez DOM i serwera: gotowość podróży
-   (deterministyczna, bez AI), grupy W trakcie / Nadchodzące / Archiwum z etapem z pulpitu (PVD.lifecycle),
+   (deterministyczna, bez AI), grupy W ciągu 30 dni / Pozostałe / Zakończone / Archiwum (etap z PVD.lifecycle),
    zbiorcze podsumowanie planów zwiedzania (unikalne miejsca vs wpisy w dniach), karta podróży, wiersz listy
    i menu „⋯”. Każda karta otwiera pulpit podróży; plan zwiedzania otwiera moduł Lokalne zwiedzanie. */
 (function(root){
@@ -34,7 +34,7 @@
   /* ---------- Grupy i kolejność ----------
      vm: {key, day, back, life:{state}, archived} → active (w trakcie i dzień wyjazdu/powrotu), upcoming (rosnąco),
      archive (zakończone i zarchiwizowane ręcznie, od najnowszych). Podróż bez dat - w nadchodzących, na końcu. */
-  function group(vms){
+  function group(vms, today=new Date().toISOString().slice(0,10)){
     const active=[], upcoming=[], archive=[];
     for(const v of vms){ const s=v.life?.state;
       if(v.archived || s==='COMPLETED') archive.push(v);
@@ -43,11 +43,12 @@
     upcoming.sort((a,b)=>(a.day||'9999').localeCompare(b.day||'9999'));
     active.sort((a,b)=>(a.day||'').localeCompare(b.day||''));
     archive.sort((a,b)=>(b.back||b.day||'').localeCompare(a.back||a.day||''));
-    /* Podział do widoku (Phase 3): nadchodzące gotowe do wyjazdu (gotowość pełna albo podróż udostępniona, bez
-       gotowości) i te w przygotowaniu (czegoś wymaganego brakuje); zakończone osobno od zarchiwizowanych ręcznie. */
-    const prep=upcoming.filter(v=>v.readiness && !v.readiness.done), ready=upcoming.filter(v=>!prep.includes(v));
+    /* Podział do widoku: trwająca podróż i te, które zaczynają się w ciągu 30 dni, potem pozostałe (także bez daty);
+       zakończone osobno od zarchiwizowanych ręcznie. Czego brakuje, mówi plakietka na karcie. */
+    const limit=new Date(Date.parse(today)+30*864e5).toISOString().slice(0,10), near=v=>!!v.day && v.day<=limit;
+    const soon=[...active, ...upcoming.filter(near)], later=upcoming.filter(v=>!near(v));
     const archived=archive.filter(v=>v.archived), completed=archive.filter(v=>!v.archived);
-    return {active, upcoming, archive, ready, prep, completed, archived, nearest:active[0]||upcoming.find(v=>v.day)||null};
+    return {active, upcoming, archive, soon, later, completed, archived, nearest:active[0]||upcoming.find(v=>v.day)||null};
   }
 
   /* ---------- Plany zwiedzania podróży, zsumowane ----------
