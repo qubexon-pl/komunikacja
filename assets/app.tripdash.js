@@ -290,6 +290,26 @@
       return `<li${r.gap?' class="gap"':''}><${tag} class="tw-ess-row"${r.attrs?` type="button" ${r.attrs}`:''}><span class="tw-ess-ic">${ic(r.icon)}</span><span class="tw-ess-tx"><small>${esc(r.label)}</small><b>${esc(r.value)}</b>${r.sub?`<small>${esc(r.sub)}</small>`:''}</span>${r.date||r.time?`<span class="tw-ess-when">${r.date?`<b>${esc(r.date)}</b>`:''}${r.time?`<small>${esc(r.time)}</small>`:''}</span>`:''}</${tag}></li>`; }).join('')}</ol></section>`;
   }
 
+  /* Podsumowanie pod przebiegiem: Budżet, Plan i Dokumenty, każdy wiersz otwiera swoją zakładkę.
+     budget: koszty podróży; plan: {collected, plannedDays, unassigned, next} i days (dni pobytu); docs: lista dokumentów, pack: grupy pakowania. */
+  function overviewSummaryHtml({costs=null, fmt=String, plan=null, days=0, docs=null, pack=[]}={}, t=PL){
+    const rows=[], add=(tab, icon, label, value, sub, warn=false)=>rows.push({tab, icon, label, value, sub:sub.filter(Boolean), warn});
+    if(costs?.rows?.length){
+      const n=costs.people||1, sums=[...new Set(costs.rows.map(r=>r.group))].map(g=>({g, v:costs.rows.filter(r=>r.group===g).reduce((s,r)=>s+(r.value||0),0), unknown:costs.rows.some(r=>r.group===g&&r.value==null)}));
+      const top=sums.filter(x=>x.v>0).sort((a,b)=>b.v-a.v).slice(0,3), miss=sums.filter(x=>x.unknown).length;
+      add('budget','wallet',t('Budżet','Budget'),`${costs.missing?t('od ','from '):t('ok. ','about ')}${fmt(costs.total)} zł${n>1?t(` · ok. ${fmt(Math.round(costs.total/n))} zł na osobę`,` · about ${fmt(Math.round(costs.total/n))} zł per person`):''}`,
+        [...top.map(x=>[x.g, `${fmt(Math.round(x.v))} zł`]), miss?t(`Brakuje cen: ${miss}`,`Prices missing: ${miss}`):'']);
+    } else add('budget','wallet',t('Budżet','Budget'),t('Brak kosztów','No costs yet'),[]);
+    if(plan){ const c=plan.collected||0, d=plan.plannedDays||0;
+      add('plan','route','Plan',c?t(`${c} ${plural(c,'miejsce','miejsca','miejsc')}`,`${c} ${c===1?'place':'places'}`):t('Brak zapisanych miejsc','No saved places yet'),
+        c?[days?t(`Zaplanowane dni: ${Math.min(d,days)} z ${days}`,`Days planned: ${Math.min(d,days)} of ${days}`):t(`Zaplanowane dni: ${d}`,`Days planned: ${d}`), plan.unassigned?t(`Bez dnia: ${plan.unassigned}`,`Without a day: ${plan.unassigned}`):'']:[]); }
+    if(docs){ const left=docs.filter(x=>!x.d), all=pack.flatMap(g=>g.i||[]), done=all.filter(x=>x.d).length;
+      add('docs','passport',t('Dokumenty','Documents'),!docs.length?t('Lista jest pusta','The list is empty'):left.length?t(`Brakuje ${left.length} z ${docs.length}`,`${left.length} of ${docs.length} missing`):t('Komplet','All set'),
+        [left.slice(0,3).map(x=>x.t).join(', ')+(left.length>3?t(` i ${left.length-3} więcej`,` and ${left.length-3} more`):''), all.length?t(`Spakowane: ${done} z ${all.length}`,`Packed: ${done} of ${all.length}`):''], left.length>0); }
+    // Nazwa grupy kosztów stoi osobno, bo tłumaczy ją warstwa językowa (i18n.js).
+    return `<section class="tw-card tw-ess tw-sum" aria-label="${esc(t('Podsumowanie','Summary'))}"><ol>${rows.map(r=>`<li${r.warn?' class="warn"':''}><button type="button" class="tw-ess-row" data-dash-tab="${r.tab}"${r.tab==='plan'?' data-tw-sub="days"':''}><span class="tw-ess-ic">${ic(r.icon)}</span><span class="tw-ess-tx"><small>${esc(r.label)}</small><b>${esc(r.value)}</b>${r.sub.map(s=>`<small>${Array.isArray(s)?`<span>${esc(s[0])}</span> <span>${esc(s[1])}</span>`:esc(s)}</small>`).join('')}</span>${ic('chevron-right','tw-chev')}</button></li>`).join('')}</ol></section>`;
+  }
+
   // ---------- Plan: dni ----------
   // days: [{label, right, rows, add:attrs|null, empty:text}]
   // phone: każdy dzień to osobna karta z nagłówkiem-przyciskiem (zwija i rozwija dzień); d.open - czy rozwinięty.
@@ -391,7 +411,49 @@
     else if(days && open) rows.push({group:RIDE_CITY, icon:'train-subway', label:t('Metro, tramwaj, autobus','Metro, tram, bus'), value:null, note:t('cena nieznana','price unknown')});
     return rows;
   }
-  function budgetHtml(costs, {people=1, fmt=(n)=>String(n), peopleEdit='', actions={}}={}, t=PL){
+  /* Zamrożone i wpisane ceny oraz inne koszty: T.bud={fix:{id:{v, key, at, frz, man}}, extra:[{id, n, a, c, pln, per}]}.
+     Kwota dotyczy całej grupy i jednego wyboru (key: loty z datą i godziną, hotel z terminem, liczba osób); po zmianie
+     wyboru przestaje obowiązywać i jest tylko przypomniana. */
+  const EXTRA='Inne koszty', MAX_EXTRA=20;
+  const budgetId=g=>g==='Loty'?'flights':/^Dojazd na lotnisko/.test(g)?'access':g===RIDE_AIR||/^Lotnisko ↔/.test(g)?'transfer':g===RIDE_CITY?'local':g==='Nocleg'?'stay':g==='Etapy'?'legs':g==='Przejazdy'?'rides':g===EXTRA?'extra':'';
+  function budgetKey(id, T, rows=[], n=1){
+    const leg=x=>x?[x.from, x.to, x.day, x.dep]:[];
+    const parts={flights:()=>[...leg(T.out), ...leg(T.ret)], access:()=>[T.out?.from, ...rows.map(r=>r.icon)], transfer:()=>[rideKey(T)], local:()=>[T.out?.to, T.out?.day, T.ret?.day],
+      stay:()=>[T.hotel, ...(T.stopHotels||[])].filter(Boolean).flatMap(h=>[h.name, h.checkin, h.checkout])}[id];
+    return [n, ...(parts?parts():rows.map(r=>r.label))].map(x=>x??'').join('|').slice(0,280);
+  }
+  // Koszty podróży z zamrożonymi i wpisanymi kwotami oraz innymi kosztami. fixed: grupy ze stałą kwotą, stale: kwoty dla poprzedniego wyboru.
+  function budgetApply(costs, T, t=PL){
+    const bud=T?.bud, extra=bud?.extra||[], fix=bud?.fix||{};
+    if(!extra.length && !Object.keys(fix).length) return costs;
+    const n=Math.max(1, costs?.people||T.people||1), base=costs?.rows||[], fixed={}, stale={}, rows=[];
+    for(const g of [...new Set(base.map(r=>r.group))]){
+      const list=base.filter(r=>r.group===g), id=budgetId(g), x=fix[id];
+      if(x?.v==null){ rows.push(...list); continue; }
+      if(x.key!==budgetKey(id, T, list, n)){ stale[id]=x.v; rows.push(...list); continue; }
+      fixed[id]=x; rows.push({group:g, icon:list[0].icon, label:list.map(r=>[r.label, r.hint].filter(Boolean).join(' · ')).filter(Boolean).slice(0,3).join(', '), value:x.v, note:x.frz?t('zamrożona cena','frozen price'):t('Twoja cena','your price')});
+    }
+    for(const e of extra) rows.push({group:EXTRA, icon:'receipt', label:e.n, value:extraValue(e, n), note:extraNote(e, n, t)});
+    const total=Math.round(rows.reduce((s,r)=>s+(r.value||0),0));
+    return {...costs, rows, total, people:n, perPerson:Math.round(total/n), missing:rows.some(r=>r.value==null), fixed, stale};
+  }
+  const extraValue=(e, n=1)=>Math.round(e.a*(e.pln||1)*(e.per?n:1)*100)/100;
+  const extraNote=(e, n=1, t=PL)=>(e.per&&n>1)||(e.c&&e.c!=='PLN')?`${e.per&&n>1?`${n} × `:''}${Number(e.a).toLocaleString(t('pl-PL','en-GB'))} ${!e.c||e.c==='PLN'?'zł':e.c}`:'';
+  // Wpisana kwota: „1 678,83”, „1678.83 zł”; null, gdy to nie kwota.
+  function parseAmount(s){ const x=String(s??'').replace(/zł|pln/gi,'').replace(/\s/g,'').replace(',','.'); if(!/^\d+(\.\d+)?$/.test(x)) return null; const v=Math.round(+x*100)/100; return v<=1e6?v:null; }
+  // Nowa cena lotu za osobę w zapisanej podróży: etap, jego wiersz w kosztach i suma lotów. Zwraca nową podróż.
+  function withFlightPrice(T, dir, price, at, n=1, zl=v=>`${v} zł`){
+    const leg=T[dir]; if(!leg) return T;
+    const icon=dir==='out'?'plane-departure':'plane-arrival', next={...T, [dir]:{...leg, price:Math.round(price), priceAt:at}};
+    next.total=Math.round((next.out?.price||0)+(next.ret?.price||0));
+    if(T.costs?.rows){
+      const rows=T.costs.rows.map(r=>r.group==='Loty'&&r.icon===icon?{...r, value:Math.round(price*n*100)/100, note:n>1?`${n} × ${zl(price)}`:''}:r), total=Math.round(rows.reduce((s,r)=>s+(r.value||0),0));
+      next.costs={...T.costs, rows, total, perPerson:Math.round(total/n), missing:rows.some(r=>r.value==null)};
+    }
+    return next;
+  }
+  // chips: etykieta grupy ({text, cls}), notes: linia pod opisem grupy, more: dodatkowa treść grupy (HTML), foot: pod listą (HTML).
+  function budgetHtml(costs, {people=1, fmt=(n)=>String(n), peopleEdit='', actions={}, chips={}, notes={}, more={}, foot=''}={}, t=PL){
     const rows=costs?.rows||[];
     const acts=list=>list?.length?`<div class="tw-bacts">${list.map(a=>a.href?`<a class="tw-bact" href="${esc(a.href)}" target="_blank" rel="noopener">${ic(a.icon)} ${esc(a.label)}</a>`:`<button type="button" class="tw-bact" ${a.attrs}>${ic(a.icon)} ${esc(a.label)}</button>`).join('')}</div>`:'';
     const groups=[...new Set(rows.map(r=>r.group))].map((g,k)=>{ const list=rows.filter(r=>r.group===g), sum=list.reduce((s,r)=>s+(r.value||0),0);
@@ -403,7 +465,7 @@
       <p class="tw-bigsum">${esc(costs?.missing?t('od ','from '):t('ok. ','about '))}${esc(fmt(total))} zł</p>
       <p class="tw-muted">${esc(t(`za całą podróż, ${n===1?'1 osoba':`${n} ${plural(n,'osoba','osoby','osób')}`}`,`for the whole trip, ${n} ${n===1?'person':'people'}`))}${n>1?esc(t(` · ok. ${fmt(Math.round(total/n))} zł na osobę`,` · about ${fmt(Math.round(total/n))} zł per person`)):''}${peopleEdit?` <button type="button" class="tw-link" ${peopleEdit}>${esc(t('Zmień liczbę osób','Change the number of people'))}</button>`:''}</p>
       ${bar}
-      <ul class="tw-blist">${groups.map(x=>`<li><span class="tw-dot" style="background:${x.tone}"></span>${ic(x.icon,'tw-bic')}<span class="tw-step-tx"><b>${esc(x.g)}</b>${x.sub?`<small>${esc(x.sub)}</small>`:''}</span><b class="tw-bval">${x.unknown&&!x.sum?'-':`${esc(fmt(x.sum))} zł`}</b>${acts(actions[x.g])}</li>`).join('')}</ul>${Object.keys(actions).filter(g=>!groups.some(x=>x.g===g)).map(g=>acts(actions[g])).join('')}
+      <ul class="tw-blist">${groups.map(x=>`<li><span class="tw-dot" style="background:${x.tone}"></span>${ic(x.icon,'tw-bic')}<span class="tw-step-tx"><b>${esc(x.g)}</b>${x.sub?`<small>${esc(x.sub)}</small>`:''}${notes[x.g]?`<small class="tw-bnote">${esc(notes[x.g])}</small>`:''}${chips[x.g]?`<span class="tw-chip ${esc(chips[x.g].cls)}">${ic(chips[x.g].icon)} ${esc(chips[x.g].text)}</span>`:''}</span><b class="tw-bval">${x.unknown&&!x.sum?'-':`${esc(fmt(x.sum))} zł`}</b>${acts(actions[x.g])}${more[x.g]||''}</li>`).join('')}</ul>${Object.keys(actions).filter(g=>!groups.some(x=>x.g===g)).map(g=>acts(actions[g])).join('')}${foot}
     </section>`;
   }
 
@@ -443,5 +505,5 @@
     return `<section class="tw-card tw-ctx" aria-label="${esc(t('W skrócie','At a glance'))}"><h4 class="tw-h">${esc(t('W skrócie','At a glance'))}</h4><ul class="tw-ctx-list">${list.map(row).join('')}</ul></section>`;
   }
 
-  root.PVW={TABS, OLD_TABS, subOf, placeCity, essentialsHtml, stepRowHtml, dayPlanHtml, budgetHtml, docsPackHtml, sideCardHtml, planSwitchHtml, planRowHtml, daysBarHtml, isMove, withRides, rideRows, rideKey, localDays, RIDE_AIR, RIDE_CITY, openDays, canStartDay, hashTab, tabHash, dateShort, contextHtml, journeyAsideHtml, TAB_IDS, tabOf, dateRange, nightsText, peopleText, headerHtml, menuHtml, stickyHtml, tabsHtml, readinessHtml, tasksHtml, primaryAction, primaryHtml, journeySummaryHtml, sightsSummaryHtml, toolCardHtml, toolsHtml, moreHtml, timelineItemHtml, timelineHtml, groupByDay};
+  root.PVW={EXTRA, MAX_EXTRA, budgetId, budgetKey, budgetApply, extraValue, extraNote, parseAmount, withFlightPrice, TABS, OLD_TABS, subOf, placeCity, essentialsHtml, overviewSummaryHtml, stepRowHtml, dayPlanHtml, budgetHtml, docsPackHtml, sideCardHtml, planSwitchHtml, planRowHtml, daysBarHtml, isMove, withRides, rideRows, rideKey, localDays, RIDE_AIR, RIDE_CITY, openDays, canStartDay, hashTab, tabHash, dateShort, contextHtml, journeyAsideHtml, TAB_IDS, tabOf, dateRange, nightsText, peopleText, headerHtml, menuHtml, stickyHtml, tabsHtml, readinessHtml, tasksHtml, primaryAction, primaryHtml, journeySummaryHtml, sightsSummaryHtml, toolCardHtml, toolsHtml, moreHtml, timelineItemHtml, timelineHtml, groupByDay};
 })(typeof window!=='undefined'?window:globalThis);
