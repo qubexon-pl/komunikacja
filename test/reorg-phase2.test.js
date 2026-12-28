@@ -100,11 +100,11 @@ test("Budżet: split by group from the saved costs; Dokumenty i pakowanie: two c
   const b = PVW.budgetHtml(costs, { people: 1, fmt: String }, t);
   assert.match(b, /<p class="tw-bigsum">ok\. 3290 zł<\/p>/);
   assert.match(b, /za całą podróż, 1 osoba/);
-  assert.equal((b.match(/<li>/g) || []).length, 2, "one row per group");
+  assert.equal((b.match(/<li class="tw-bsec"/g) || []).length, 2, "one block per group");
   const withActs = PVW.budgetHtml(costs, { people: 1, fmt: String, actions: { Loty: [{ icon: "ticket", label: "Kup bilety", href: "https://www.ryanair.com/x" }], Nocleg: [{ icon: "rotate", label: "Zmień hotel", attrs: 'data-tp-sheet="hotel"' }] } }, t);
-  assert.match(withActs, /640 zł<\/b><div class="tw-bacts"><a class="tw-bact" href="https:\/\/www\.ryanair\.com\/x" target="_blank" rel="noopener">/);
+  assert.match(withActs, /640 zł<\/b><\/div><div class="tw-bbody"><p>KRK → STN<\/p><p>STN → KRK<\/p><div class="tw-bacts"><a class="tw-bact" href="https:\/\/www\.ryanair\.com\/x" target="_blank" rel="noopener">/);
   assert.match(withActs, /<button type="button" class="tw-bact" data-tp-sheet="hotel">/);
-  assert.match(b, /<b>Loty<\/b><small>KRK → STN, STN → KRK<\/small><\/span><b class="tw-bval">640 zł<\/b>/);
+  assert.match(b, /<h3>Loty<\/h3><b class="tw-bval">640 zł<\/b><\/div><div class="tw-bbody"><p>KRK → STN<\/p><p>STN → KRK<\/p>/);
   const prep = { docs: [{ t: "Paszport", d: true }, { t: "ETA", x: "Elektroniczna zgoda", d: false }], pack: [{ n: "Ubrania", i: [{ t: "Kurtka", d: false }, { t: "Strój", d: true }] }] };
   const d = PVW.docsPackHtml(prep, { edit: true }, t);
   assert.match(d, /<div class="tw-2col">/);
