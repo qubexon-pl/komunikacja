@@ -543,6 +543,19 @@ test("ON/WARD brand assets are served to everyone, but not the pack's notes", as
   }
 });
 
+test("every picture the app names and every file kept for offline use is really served", async (t) => {
+  const baseUrl = await startServer(t, {});
+  const root = path.join(__dirname, ".."), read = (f) => fs.readFileSync(path.join(root, f), "utf8");
+  const sources = ["index.html", "login.html", "welcome.html", ...fs.readdirSync(path.join(root, "assets")).filter((f) => /\.(js|css)$/.test(f)).map((f) => `assets/${f}`)];
+  const files = new Set(sources.flatMap((f) => read(f).match(/\/assets\/[\w/.-]+\.(?:svg|png|webp|jpe?g)\b/g) || []));
+  for (const f of read("assets/app.sw.js").match(/const PRECACHE = \[([\s\S]*?)\];/)[1].match(/'\/assets[^']+'/g)) files.add(f.slice(1, -1));
+  assert.ok(files.has("/assets/onward/icons/pod-ai-chat.webp") && files.size > 40);
+  const missing = [];
+  for (const file of files) { const res = await fetch(`${baseUrl}${file}`); await res.arrayBuffer(); if (res.status !== 200) missing.push(`${res.status} ${file}`); }
+  assert.deepEqual(missing, []);
+  assert.equal((await fetch(`${baseUrl}/assets/onward/icons/pod-ai-chat.webp`)).headers.get("content-type"), "image/webp");
+});
+
 test("unsupported agencies and missing source keys are rejected", async (t) => {
   const baseUrl = await startServer(t, {});
   const unsupported = await fetch(`${baseUrl}/api/gtfs/other?sourceKey=test`, { headers: { Cookie: "rzbus_session=test-session" } });

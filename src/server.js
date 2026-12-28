@@ -84,6 +84,7 @@ const MIME_TYPES = new Map([
   [".json", "application/json; charset=utf-8"],
   [".svg", "image/svg+xml"],
   [".png", "image/png"],
+  [".webp", "image/webp"],
   [".ico", "image/x-icon"],
   [".webmanifest", "application/manifest+json"],
   [".apk", "application/vnd.android.package-archive"],
@@ -946,7 +947,7 @@ function serveStatic(res, pathname, root, search = "") {
   const isLoginAsset = pathname === "/assets/login.css" || pathname === "/assets/login.js" || pathname === "/assets/i18n.js";
   const isLogo = /^\/assets\/logo(-\d+)?\.png$/.test(pathname); // the app logo, in the sizes it is used
   // ON/WARD brand pack: logos, icons, banners, illustrations, tokens and PWA icons (not its guide or manifest notes)
-  const isBrand = /^\/assets\/onward\/(logos|icons|banners|page-banners|decorations|illustrations|weather|map|png|css)\/[a-z0-9-]+\.(svg|png|css)$/.test(pathname)
+  const isBrand = /^\/assets\/onward\/(logos|icons|banners|page-banners|decorations|illustrations|weather|map|png|css)\/[a-z0-9-]+\.(svg|png|webp|css)$/.test(pathname)
     || /^\/assets\/onward\/i18n\/(pl-PL|en-GB)\.json$/.test(pathname)
     || pathname === "/assets/hero.svg" || pathname === "/assets/manifest.webmanifest";
   // The service worker must live at the site root to cover every page.
