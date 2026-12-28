@@ -430,8 +430,26 @@
       stay:()=>[T.hotel, ...(T.stopHotels||[])].filter(Boolean).flatMap(h=>[h.name, h.checkin, h.checkout])}[id];
     return [n, ...(parts?parts():rows.map(r=>r.label))].map(x=>x??'').join('|').slice(0,280);
   }
+  /* Dojazd na lotnisko z kwotami podróżnego: T.bud.acc={key, parts:[{i: ikona wiersza, v, s}], park:{v, s}}; s: man - wpisana,
+     ai - szacunek AI, calc - paliwo przeliczone z trasy. Czego tu nie ma, zostaje wyliczone. Można nałożyć ponownie (ten sam wynik). */
+  const PARK_IC='square-parking', isAccess=r=>budgetId(r.group)==='access';
+  const accessKey=(T, rows, n=1)=>[n, T.out?.from, T.out?.day, T.ret?.day, ...rows.filter(r=>isAccess(r)&&r.icon!==PARK_IC).map(r=>r.icon)].map(x=>x??'').join('|').slice(0,280);
+  function withAccess(costs, T, t=PL){
+    const a=T?.bud?.acc, rows=costs?.rows||[], n=Math.max(1, costs?.people||T?.people||1);
+    if(!a || !rows.some(isAccess) || a.key!==accessKey(T, rows, n)) return costs;
+    const note=s=>s==='ai'?t('szacunek AI','AI estimate'):s==='calc'?t('z trasy i ceny paliwa','from the route and fuel price'):t('Twoja cena','your price'), out=[];
+    const last=rows.reduce((k,r,i)=>isAccess(r)?i:k,-1);
+    rows.forEach((r,i)=>{
+      const p=isAccess(r)&&(a.parts||[]).find(x=>x.i===r.icon), park=isAccess(r)&&r.icon===PARK_IC;
+      if(!(park&&a.park)) out.push(p?{...r, value:p.v, note:note(p.s)}:r);
+      if(i===last && a.park) out.push({group:r.group, icon:PARK_IC, label:rows.find(x=>isAccess(x)&&x.icon===PARK_IC)?.label||t(`Parking przy lotnisku ${T.out?.from||''}`,`Parking at ${T.out?.from||''} airport`), value:a.park.v, note:note(a.park.s)});
+    });
+    const total=Math.round(out.reduce((s,r)=>s+(r.value||0),0));
+    return {...costs, rows:out, total, perPerson:Math.round(total/n), missing:out.some(r=>r.value==null)};
+  }
   // Koszty podróży z zamrożonymi i wpisanymi kwotami oraz innymi kosztami. fixed: grupy ze stałą kwotą, stale: kwoty dla poprzedniego wyboru.
   function budgetApply(costs, T, t=PL){
+    costs=withAccess(costs, T, t);
     const bud=T?.bud, extra=bud?.extra||[], fix=bud?.fix||{};
     if(!extra.length && !Object.keys(fix).length) return costs;
     const n=Math.max(1, costs?.people||T.people||1), base=costs?.rows||[], fixed={}, stale={}, rows=[];
@@ -466,7 +484,7 @@
     const rows=costs?.rows||[];
     const acts=list=>list?.length?`<div class="tw-bacts">${list.map(a=>a.href?`<a class="tw-bact" href="${esc(a.href)}" target="_blank" rel="noopener">${ic(a.icon)} ${esc(a.label)}</a>`:`<button type="button" class="tw-bact" ${a.attrs}>${ic(a.icon)} ${esc(a.label)}</button>`).join('')}</div>`:'';
     const groups=[...new Set(rows.map(r=>r.group))].map((g,k)=>{ const list=rows.filter(r=>r.group===g), sum=list.reduce((s,r)=>s+(r.value||0),0);
-      return {g, sum, tone:BUDGET_TONES[k%BUDGET_TONES.length], icon:list[0]?.icon||'wallet', light:LIGHT_TONES.has(BUDGET_TONES[k%BUDGET_TONES.length]), lines:list.flatMap(r=>r.lines||[[r.label, r.hint].filter(Boolean).join(' · ')]).filter(Boolean).slice(0,4), unknown:list.some(r=>r.value==null)}; });
+      return {g, sum, tone:BUDGET_TONES[k%BUDGET_TONES.length], icon:list[0]?.icon||'wallet', light:LIGHT_TONES.has(BUDGET_TONES[k%BUDGET_TONES.length]), lines:list.flatMap(r=>r.lines||[budgetId(g)==='access'&&r.value!=null?[r.label, `${fmt(r.value)} zł`, /AI|Twoja|your/.test(r.note||'')?r.note:'']:[r.label, r.hint].filter(Boolean).join(' · ')]).filter(x=>x.length).slice(0,4), unknown:list.some(r=>r.value==null)}; });
     const total=costs?.total||0, n=people||1;
     const bar=total?`<div class="tw-stack" role="img" aria-label="${esc(t('Podział kosztów','Cost split'))}">${groups.filter(x=>x.sum>0).map(x=>`<span style="flex:${x.sum} 1 0;background:${x.tone}"></span>`).join('')}</div>`:'';
     return `<section class="tw-card tw-budget-main" aria-label="${esc(t('Szacowany koszt','Estimated cost'))}">
@@ -474,7 +492,7 @@
       <p class="tw-bigsum">${esc(costs?.missing?t('od ','from '):t('ok. ','about '))}${esc(fmt(total))} zł</p>
       <p class="tw-muted">${esc(t(`za całą podróż, ${n===1?'1 osoba':`${n} ${plural(n,'osoba','osoby','osób')}`}`,`for the whole trip, ${n} ${n===1?'person':'people'}`))}${n>1?esc(t(` · ok. ${fmt(Math.round(total/n))} zł na osobę`,` · about ${fmt(Math.round(total/n))} zł per person`)):''}${peopleEdit?` <button type="button" class="tw-link" ${peopleEdit}>${esc(t('Zmień liczbę osób','Change the number of people'))}</button>`:''}</p>
       ${bar}
-      <ul class="tw-blist">${groups.map(x=>`<li class="tw-bsec" style="--tone:${x.tone}"><div class="tw-bhead"><span class="tw-bic${x.light?' light':''}">${ic(x.icon)}</span><h3>${esc(x.g)}</h3><b class="tw-bval">${x.unknown&&!x.sum?'-':`${esc(fmt(x.sum))} zł`}</b></div><div class="tw-bbody">${more[x.g]&&x.g===EXTRA?'':x.lines.map(l=>`<p>${esc(l)}</p>`).join('')}${notes[x.g]?`<small class="tw-bnote">${esc(notes[x.g])}</small>`:''}${chips[x.g]?`<span class="tw-chip ${esc(chips[x.g].cls)}">${ic(chips[x.g].icon)} ${esc(chips[x.g].text)}</span>`:''}${acts(actions[x.g])}${more[x.g]||''}</div></li>`).join('')}</ul>${Object.keys(actions).filter(g=>!groups.some(x=>x.g===g)).map(g=>acts(actions[g])).join('')}${foot}
+      <ul class="tw-blist">${groups.map(x=>`<li class="tw-bsec" style="--tone:${x.tone}"><div class="tw-bhead"><span class="tw-bic${x.light?' light':''}">${ic(x.icon)}</span><h3>${esc(x.g)}</h3><b class="tw-bval">${x.unknown&&!x.sum?'-':`${esc(fmt(x.sum))} zł`}</b></div><div class="tw-bbody">${more[x.g]&&x.g===EXTRA?'':x.lines.map(l=>Array.isArray(l)?`<p class="tw-bline"><span>${esc(l[0])}</span><b>${esc(l[1])}</b>${l[2]?`<small>${esc(l[2])}</small>`:''}</p>`:`<p>${esc(l)}</p>`).join('')}${notes[x.g]?`<small class="tw-bnote">${esc(notes[x.g])}</small>`:''}${chips[x.g]?`<span class="tw-chip ${esc(chips[x.g].cls)}">${ic(chips[x.g].icon)} ${esc(chips[x.g].text)}</span>`:''}${acts(actions[x.g])}${more[x.g]||''}</div></li>`).join('')}</ul>${Object.keys(actions).filter(g=>!groups.some(x=>x.g===g)).map(g=>acts(actions[g])).join('')}${foot}
     </section>`;
   }
 
@@ -514,5 +532,5 @@
     return `<section class="tw-card tw-ctx" aria-label="${esc(t('W skrócie','At a glance'))}"><h4 class="tw-h">${esc(t('W skrócie','At a glance'))}</h4><ul class="tw-ctx-list">${list.map(row).join('')}</ul></section>`;
   }
 
-  root.PVW={EXTRA, MAX_EXTRA, budgetId, budgetKey, budgetApply, extraValue, extraNote, parseAmount, withFlightPrice, TABS, OLD_TABS, subOf, placeCity, essentialsHtml, overviewSummaryHtml, stepRowHtml, dayPlanHtml, budgetHtml, docsPackHtml, sideCardHtml, planSwitchHtml, planRowHtml, daysBarHtml, isMove, withRides, rideRows, rideKey, localDays, RIDE_AIR, RIDE_CITY, openDays, canStartDay, hashTab, tabHash, dateShort, contextHtml, journeyAsideHtml, TAB_IDS, tabOf, dateRange, nightsText, peopleText, headerHtml, menuHtml, stickyHtml, tabsHtml, readinessHtml, tasksHtml, primaryAction, primaryHtml, journeySummaryHtml, sightsSummaryHtml, toolCardHtml, toolsHtml, moreHtml, timelineItemHtml, timelineHtml, groupByDay};
+  root.PVW={EXTRA, MAX_EXTRA, budgetId, budgetKey, budgetApply, withAccess, accessKey, PARK_IC, extraValue, extraNote, parseAmount, withFlightPrice, TABS, OLD_TABS, subOf, placeCity, essentialsHtml, overviewSummaryHtml, stepRowHtml, dayPlanHtml, budgetHtml, docsPackHtml, sideCardHtml, planSwitchHtml, planRowHtml, daysBarHtml, isMove, withRides, rideRows, rideKey, localDays, RIDE_AIR, RIDE_CITY, openDays, canStartDay, hashTab, tabHash, dateShort, contextHtml, journeyAsideHtml, TAB_IDS, tabOf, dateRange, nightsText, peopleText, headerHtml, menuHtml, stickyHtml, tabsHtml, readinessHtml, tasksHtml, primaryAction, primaryHtml, journeySummaryHtml, sightsSummaryHtml, toolCardHtml, toolsHtml, moreHtml, timelineItemHtml, timelineHtml, groupByDay};
 })(typeof window!=='undefined'?window:globalThis);

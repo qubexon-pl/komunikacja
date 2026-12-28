@@ -78,3 +78,17 @@ test("Przegląd sums up Budżet, Plan and Dokumenty, and each row opens its tab"
   for (const s of ["od 1680 zł · ok. 560 zł na osobę", "Brakuje cen: 1", "15 miejsc", "Zaplanowane dni: 2 z 3", "Bez dnia: 3", "Brakuje 1 z 2", "ETA &lt;UK&gt;", "Spakowane: 1 z 2"]) assert.ok(html.includes(s), s);
   assert.deepEqual([...html.matchAll(/data-dash-tab="(\w+)"/g)].map((m) => m[1]), ["budget", "plan", "docs"]);
 });
+
+test("getting to the airport: own fuel or parking, the rest stays calculated", () => {
+  const T = trip(), g = "Dojazd na lotnisko i z powrotem", costs = { people: 3, rows: [{ group: "Loty", icon: "plane-departure", label: "Wylot", value: 900 }, { group: g, icon: "car", label: "Samochód (paliwo)", value: 128, note: "bez parkingu" }] };
+  const key = PVW.accessKey(T, costs.rows, 3), rows = (acc, c = costs, x = T) => j(PVW.withAccess(c, { ...x, bud: { acc } }, t).rows.filter((r) => r.group === g).map((r) => [r.icon, r.value, r.note]));
+  assert.deepEqual(rows({ key, parts: [], park: { v: 150, s: "man" } }), [["car", 128, "bez parkingu"], ["square-parking", 150, "Twoja cena"]], "parking by hand, fuel calculated");
+  assert.deepEqual(rows({ key, parts: [{ i: "car", v: 140, s: "calc" }], park: { v: 180, s: "ai" } }), [["car", 140, "z trasy i ceny paliwa"], ["square-parking", 180, "szacunek AI"]]);
+  const paid = { ...costs, rows: [...costs.rows, { group: g, icon: "square-parking", label: "Parking przy lotnisku KRK", value: 180 }] };
+  assert.deepEqual(rows({ key, parts: [], park: { v: 0, s: "man" } }, paid).map((r) => r[1]), [128, 0], "replaces the planned parking");
+  assert.deepEqual(rows({ key, parts: [], park: { v: 150 } }, costs, { ...T, ret: { ...T.ret, day: "2027-01-16" } }).length, 1, "other dates: calculated again");
+  const once = PVW.withAccess(costs, { ...T, bud: { acc: { key, parts: [], park: { v: 150, s: "man" } } } }, t), X = { ...T, bud: { acc: { key, parts: [], park: { v: 150, s: "man" } } } };
+  assert.deepEqual(j(PVW.withAccess(once, X, t)), j(once), "applied twice: the same"); assert.equal(once.total, 1178);
+  const [saved] = normalizeFavorites([{ type: "trip", view: "podroz", id: "f:1", from: "a", to: "b", name: "n", trip: { bud: { acc: { key, parts: [{ i: "bus-simple", v: 12, s: "man" }], park: { v: 1, s: "ai" } } } } }]);
+  assert.deepEqual(saved.trip.bud.acc.parts, [{ i: "bus-simple", v: 12, s: "man" }]);
+});

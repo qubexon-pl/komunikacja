@@ -239,6 +239,10 @@ the airline itself when that price is too old, and saves it in the trip. A Booki
 and its price is over 8 hours old (production API key only). Fuel, parking and the agent's ride prices are estimates without a live
 source, so they change only when the traveller recalculates them.
 
+**Dojazd na lotnisko** is edited item by item ("Edytuj koszty"): fuel or tickets, and parking for a trip by car. An empty field keeps
+the calculated amount. Fuel can be worked out again from the driving route and today's Pb95 price; parking can be estimated by AI
+(`POST /api/ai/parking`). The amounts are in `trip.bud.acc` (`PVW.withAccess`) and count for the same airport, dates, people and way of getting there.
+
 ## Ride costs in Budżet
 
 `PVW.rideRows` adds two groups to the saved costs of a trip with a flight: **Transfer z lotniska** and **Komunikacja na
