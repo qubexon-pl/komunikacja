@@ -90,7 +90,7 @@ jobs:
           failed=""
           open() {
             host="$1"; [ -z "$host" ] && return 0
-            found=$(az sql server list --query "[?fullyQualifiedDomainName=='$host' || name=='${host%%.*}'] | [0].[resourceGroup, name]" -o tsv)
+            found=$(az sql server list --query "[?fullyQualifiedDomainName=='$host' || name=='${host%%.*}'] | [0].[resourceGroup, name]" -o tsv | tr '\n' ' ')
             if [ -z "$found" ]; then
               echo "::error::$host is not visible to github-tidy-deploy. Give the app the role \"SQL Server Contributor\" on that SQL server (README: Database migrations from GitHub)."
               failed="$failed $host"; return 0

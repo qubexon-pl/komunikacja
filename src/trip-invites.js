@@ -10,6 +10,7 @@
    it opens one trip, read-only, and the organiser must be able to copy the link again. */
 const crypto = require("node:crypto");
 const sql = require("mssql");
+const { brandedEmail, escapeHtml } = require("./email-template");
 const { tripDays } = require("./push");
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -161,17 +162,40 @@ function describeTrip(trip) {
   const route = [trip.from, trip.to].filter(Boolean).join(" → ");
   return { name: oneLine(trip.title || route, 80), route: oneLine(route, 120), dates: [shortDay(day), shortDay(back)].filter(Boolean).join(" – ") };
 }
-function inviteEmail({ inviter, trip, link, lang }) {
-  const what = [trip.name, trip.dates].filter(Boolean).join(", ");
-  if (lang === "en") {
-    return { subject: `${inviter} invites you to a trip: ${trip.name} - podavo.voyage`,
-      text: `${inviter} has shared a trip with you in podavo.voyage: ${what}.\n\nOpen the link and sign in to see it:\n${link}\n\nNo account yet? Your first sign-in creates it. The link works for ${INVITE_DAYS} days.\nIf you do not know this person, ignore this message.` };
-  }
-  return { subject: `${inviter} zaprasza Cię do podróży: ${trip.name} - podavo.voyage`,
-    text: `${inviter} udostępnia Ci podróż w podavo.voyage: ${what}.\n\nOtwórz link i zaloguj się, aby ją zobaczyć:\n${link}\n\nNie masz jeszcze konta? Utworzy je pierwsze logowanie. Link jest ważny ${INVITE_DAYS} dni.\nJeśli nie znasz tej osoby, zignoruj tę wiadomość.` };
+const tripCard = (trip) => ({ title: trip.name, lines: [trip.route !== trip.name && trip.route, trip.dates] });
+/** To someone without an account: the link that adds the trip. */
+function inviteEmail({ inviter, trip, link, lang, baseUrl }) {
+  const en = lang === "en";
+  return {
+    subject: en ? `${inviter} invites you to a trip: ${trip.name} - podavo.voyage` : `${inviter} zaprasza Cię do podróży: ${trip.name} - podavo.voyage`,
+    ...brandedEmail({
+      baseUrl, lang, card: tripCard(trip),
+      preheader: en ? "Sign in to see the plan of the trip." : "Zaloguj się, aby zobaczyć plan podróży.",
+      title: en ? `${inviter} has shared a trip with you` : `${inviter} udostępnia Ci podróż`,
+      paragraphs: [en ? "Open the link and sign in to see the plan of this trip in podavo.voyage." : "Otwórz link i zaloguj się, aby zobaczyć plan tej podróży w podavo.voyage."],
+      button: { label: en ? "See the trip" : "Zobacz podróż", url: link },
+      note: en
+        ? [`No account yet? Your first sign-in creates it. The link works for ${INVITE_DAYS} days.`, "If you do not know this person, ignore this message."]
+        : [`Nie masz jeszcze konta? Utworzy je pierwsze logowanie. Link jest ważny ${INVITE_DAYS} dni.`, "Jeśli nie znasz tej osoby, zignoruj tę wiadomość."],
+    }),
+  };
+}
+/** To a registered person: the invitation waits in the app, where they accept or decline it. */
+function sharedEmail({ inviter, trip, link, lang, baseUrl }) {
+  const en = lang === "en";
+  return {
+    subject: en ? `${inviter} has shared a trip with you: ${trip.name} - podavo.voyage` : `${inviter} udostępnia Ci podróż: ${trip.name} - podavo.voyage`,
+    ...brandedEmail({
+      baseUrl, lang, card: tripCard(trip),
+      preheader: en ? "Accept the invitation to see the plan of the trip." : "Przyjmij zaproszenie, aby zobaczyć plan podróży.",
+      title: en ? `${inviter} has shared a trip with you` : `${inviter} udostępnia Ci podróż`,
+      paragraphs: [en ? "The invitation is waiting in podavo.voyage. Once you accept it, the trip appears in My trips." : "Zaproszenie czeka w podavo.voyage. Gdy je przyjmiesz, podróż pojawi się w Moich podróżach."],
+      button: { label: en ? "See the invitation" : "Zobacz zaproszenie", url: link },
+      note: [en ? "If you do not know this person, you can decline the invitation or ignore this message." : "Jeśli nie znasz tej osoby, odrzuć zaproszenie albo zignoruj tę wiadomość."],
+    }),
+  };
 }
 
-const escapeHtml = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 /** The page behind the link. view: { state: "open" | "gone", inviter, trip, user, token }. No scripts. */
 function invitePage(view, lang = "pl") {
   const L = (pl, en) => (lang === "en" ? en : pl);
@@ -207,12 +231,13 @@ main{width:100%;max-width:440px;padding:28px 24px;background:#fff;border:1px sol
 
 /* ---------- what the server calls ---------- */
 /**
- * repo: createInviteRepo(pool); getFavorites(userId): a person's saved trips; sendEmail({to, subject, text});
+ * repo: createInviteRepo(pool); getFavorites(userId): a person's saved trips; sendEmail({to, subject, text, html});
  * emailEnabled(): whether the server can send e-mail (otherwise the organiser sends the link themselves).
  */
 function createTripInvites({ repo, getFavorites, sendEmail = null, emailEnabled = () => false, now = Date.now, log = console }) {
   const searches = rateLimit(120, 60 * 1000, now);
   const invitations = rateLimit(20, 60 * 60 * 1000, now);
+  const sharedOnce = rateLimit(1, EMAIL_AGAIN_MS, now);
 
   async function tripOf(ownerId, tid) {
     if (typeof tid !== "string" || !tid || tid.length > 24) return null;
@@ -255,7 +280,7 @@ function createTripInvites({ repo, getFavorites, sendEmail = null, emailEnabled 
       let emailed = Boolean(recent);
       if (!recent && sendEmail && emailEnabled()) {
         try {
-          const text = inviteEmail({ inviter: oneLine(user.displayName, 60) || "Podavo", trip: describeTrip(trip), link: publicInvite(saved, baseUrl).link, lang: body?.lang === "en" ? "en" : "pl" });
+          const text = inviteEmail({ inviter: oneLine(user.displayName, 60) || "Podavo", trip: describeTrip(trip), link: publicInvite(saved, baseUrl).link, lang: body?.lang === "en" ? "en" : "pl", baseUrl });
           await sendEmail({ to: email, ...text });
           emailed = true;
           await repo.emailed(saved.token);
@@ -263,6 +288,19 @@ function createTripInvites({ repo, getFavorites, sendEmail = null, emailEnabled 
       }
       return { invite: { ...publicInvite(saved, baseUrl), emailed } };
     });
+  }
+
+  /** A registered person was added to a trip (FastAPI's answer: member). They get an e-mail while the invitation waits
+   *  for their answer. Never fails: the share itself is already saved. Returns whether an e-mail went out. */
+  async function notifyShared(user, tid, member, lang, baseUrl) {
+    try {
+      const email = cleanEmail(member?.email);
+      if (member?.status !== "pending" || !email || email.endsWith(NO_EMAIL_DOMAIN) || !sendEmail || !emailEnabled()) return false;
+      const trip = await tripOf(user.id, tid);
+      if (!trip || !sharedOnce(`${user.id}|${tid}|${email}`)) return false;
+      await sendEmail({ to: email, ...sharedEmail({ inviter: oneLine(user.displayName, 60) || "Podavo", trip: describeTrip(trip), link: `${baseUrl}/invites`, lang: lang === "en" ? "en" : "pl", baseUrl }) });
+      return true;
+    } catch (error) { log.error("Shared trip e-mail failed:", error.message); return false; }
   }
 
   async function list(user, tid, baseUrl) {
@@ -300,7 +338,7 @@ function createTripInvites({ repo, getFavorites, sendEmail = null, emailEnabled 
     return seen;
   }
 
-  return { people, create, list, cancel, claimForUser, view, accept };
+  return { people, create, notifyShared, list, cancel, claimForUser, view, accept };
 }
 
-module.exports = { InviteError, createInviteRepo, createTripInvites, inviteEmail, invitePage, maskEmail };
+module.exports = { InviteError, createInviteRepo, createTripInvites, inviteEmail, invitePage, maskEmail, sharedEmail };

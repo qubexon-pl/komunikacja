@@ -4,6 +4,7 @@ const crypto = require("node:crypto");
 const { promisify } = require("node:util");
 const sql = require("mssql");
 const { createSharedCalendar, voyageEvents } = require("./shared-calendar");
+const { infobipSettings, isInfobipConfigured, sendInfobipEmail } = require("./infobip");
 const { AuthError, SESSION_TTL_SECONDS, createAccounts, mdmConfig } = require("./accounts");
 
 const scrypt = promisify(crypto.scrypt);
@@ -61,14 +62,28 @@ function isSmtpConfigured(env = process.env) {
   return Boolean(env.SMTP_HOST?.trim() && env.SMTP_USER?.trim() && env.SMTP_PASS?.trim() && env.SMTP_FROM?.trim());
 }
 
-function isEmailConfigured(env = process.env) {
-  return Boolean(
-    (isConsoleEmailEnabled(env) || isSmtpConfigured(env) || (env.SENDGRID_API_KEY?.trim() && env.SENDGRID_FROM_EMAIL?.trim()))
-    && env.AUTH_CODE_PEPPER?.length >= 32,
-  );
+/** The service that sends e-mail: the first one configured, in this order. */
+function emailProvider(env = process.env) {
+  if (isConsoleEmailEnabled(env)) return "console";
+  if (isInfobipConfigured(env)) return "infobip";
+  if (isSmtpConfigured(env)) return "smtp";
+  return env.SENDGRID_API_KEY?.trim() && env.SENDGRID_FROM_EMAIL?.trim() ? "sendgrid" : null;
 }
 
-async function sendSmtpEmail(env, { to, subject, text }) {
+function isEmailConfigured(env = process.env) {
+  return Boolean(emailProvider(env) && env.AUTH_CODE_PEPPER?.length >= 32);
+}
+
+/** For the admin page: what is configured, never the values. */
+function emailStatus(env = process.env) {
+  return {
+    enabled: isEmailConfigured(env),
+    provider: emailProvider(env),
+    settings: [...infobipSettings(env), { name: "AUTH_CODE_PEPPER", state: env.AUTH_CODE_PEPPER?.length >= 32 ? "set" : "missing" }],
+  };
+}
+
+async function sendSmtpEmail(env, { to, subject, text, html }) {
   const nodemailer = require("nodemailer");
   const port = Number(env.SMTP_PORT?.trim() || 465);
   const transport = nodemailer.createTransport({
@@ -80,7 +95,7 @@ async function sendSmtpEmail(env, { to, subject, text }) {
     greetingTimeout: 10000,
     socketTimeout: 20000,
   });
-  await transport.sendMail({ from: env.SMTP_FROM.trim(), to, subject, text });
+  await transport.sendMail({ from: env.SMTP_FROM.trim(), to, subject, text, ...(html ? { html } : {}) });
 }
 
 // Sign-in is the Podavo family's shared account (src/accounts.js, database podavo-mdm). This service adds what is
@@ -94,11 +109,11 @@ function createAuthService(pool, {
   admitNewUser = null,
   onSignIn = null,
 } = {}) {
-  async function sendSendGridEmail({ to, subject, text }) {
+  async function sendSendGridEmail({ to, subject, text, html }) {
     if (!isEmailConfigured(emailConfig)) throw new AuthError("Usługa e-mail nie jest skonfigurowana.", 503);
     const sendgrid = require("@sendgrid/mail");
     sendgrid.setApiKey(emailConfig.SENDGRID_API_KEY.trim());
-    const [response] = await sendgrid.send({ to, from: emailConfig.SENDGRID_FROM_EMAIL.trim(), subject, text });
+    const [response] = await sendgrid.send({ to, from: emailConfig.SENDGRID_FROM_EMAIL.trim(), subject, text, ...(html ? { html } : {}) });
     if (!response || !Number.isInteger(response.statusCode) || response.statusCode < 200 || response.statusCode >= 300) {
       throw new Error(`SendGrid returned status ${response?.statusCode ?? "unknown"}.`);
     }
@@ -107,8 +122,10 @@ function createAuthService(pool, {
     console.log(`[AUTH_EMAIL_CONSOLE] To: ${to}\nSubject: ${subject}\n${text}`);
   }
   function defaultDelivery() {
-    if (isConsoleEmailEnabled(emailConfig)) return logEmailToConsole;
-    if (isSmtpConfigured(emailConfig)) return (message) => sendSmtpEmail(emailConfig, message);
+    const provider = emailProvider(emailConfig);
+    if (provider === "console") return logEmailToConsole;
+    if (provider === "infobip") return (message) => sendInfobipEmail(emailConfig, message);
+    if (provider === "smtp") return (message) => sendSmtpEmail(emailConfig, message);
     return sendSendGridEmail;
   }
   const deliverEmail = sendEmailOverride || defaultDelivery();
@@ -243,6 +260,7 @@ module.exports = {
   SESSION_TTL_SECONDS,
   createAuthService,
   hashPassword,
+  emailStatus,
   isEmailConfigured,
   normalizeEmail,
   safeReturnTo,

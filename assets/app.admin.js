@@ -63,7 +63,7 @@
     document.querySelectorAll('[data-tab-extra]').forEach((el) => { el.hidden = el.dataset.tabExtra !== tab.dataset.tab; });
     history.replaceState(null, '', '#' + tab.dataset.tab);
     if (tab.dataset.tab === 'users' && !USERS.loaded) loadUsers();
-    if (tab.dataset.tab === 'keys') loadPlkStatus();
+    if (tab.dataset.tab === 'keys') { loadPlkStatus(); loadMailStatus(); }
     if (tab.dataset.tab === 'users') loadUserLimit();
     if (tab.dataset.tab === 'plans') loadPlans();
     if (tab.dataset.tab === 'ai') { loadLlm(); loadAgents(); }
@@ -517,6 +517,24 @@
       $('sPlk').value = ''; note.textContent = 'Zapisano. Klucz działa teraz dla wszystkich użytkowników.';
     } catch (err) { note.textContent = err.message; }
     finally { $('sPlkSave').disabled = false; }
+  });
+
+  /* ---------- wysyłanie e-maili: co jest ustawione (serwer nie odsyła wartości) i wiadomość testowa ---------- */
+  const MAIL_PROVIDER = { infobip: 'Infobip', smtp: 'SMTP', sendgrid: 'SendGrid', console: 'konsola serwera (tylko lokalnie)' };
+  const MAIL_STATE = { set: ['fa-circle-check', 'ustawione'], missing: ['fa-circle-xmark', 'brak'], unresolved: ['fa-triangle-exclamation', 'Azure nie może odczytać sekretu z Key Vault'] };
+  async function loadMailStatus() {
+    try {
+      const { enabled, provider, settings } = await api('/api/admin/email');
+      message($('mailMsg'), enabled ? `Włączone, wysyła ${MAIL_PROVIDER[provider] || provider}.` : 'Wyłączone: brakuje ustawień.', enabled ? 'ok' : 'err');
+      $('mailSettings').innerHTML = settings.map((s) => { const [icon, label] = MAIL_STATE[s.state]; return `<li><i class="fa-solid ${icon}" aria-hidden="true"></i> <code>${esc(s.name)}</code>: ${label}</li>`; }).join('');
+      $('mailTest').disabled = !enabled;
+    } catch (e) { message($('mailMsg'), e.message, 'err'); }
+  }
+  $('mailTest').addEventListener('click', async () => {
+    $('mailTest').disabled = true; message($('mailMsg'), 'Wysyłam…', 'ok');
+    try { const { sentTo } = await api('/api/admin/email/test', { method: 'POST', body: '{}' }); message($('mailMsg'), `Wysłano na ${sentTo}. Jeśli nie dotrze, sprawdź spam.`, 'ok'); }
+    catch (e) { message($('mailMsg'), e.message, 'err'); }
+    finally { $('mailTest').disabled = false; }
   });
 
   /* ---------- wylogowanie po bezczynności, tak jak w aplikacji (ten sam znacznik, wspólny dla kart) ---------- */

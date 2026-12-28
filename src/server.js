@@ -71,8 +71,9 @@ const { ageOf } = require("./snapshots");
 const { createScheduleStore } = require("./schedule");
 const { createTimetableStore } = require("./timetable");
 const { createAdminUsers, createSharedSettings } = require("./admin");
+const { brandedEmail } = require("./email-template");
 const { createInviteRepo, createTripInvites, invitePage } = require("./trip-invites");
-const { AuthError, SESSION_TTL_SECONDS, createAuthService, isEmailConfigured, safeReturnTo } = require("./auth");
+const { AuthError, SESSION_TTL_SECONDS, createAuthService, emailStatus, isEmailConfigured, safeReturnTo } = require("./auth");
 
 const ROOT = path.resolve(__dirname, "..");
 const MIME_TYPES = new Map([
@@ -1653,6 +1654,7 @@ async function proxyGtfsSource(res, url, fetchSource = fetch) {
 // Upload-Offset: zdjęcia z podróży wysyłane są kawałkami i FastAPI sprawdza, od którego bajtu jest dany kawałek.
 const FORWARD_HEADERS = ["cookie", "content-type", "accept", "accept-language", "origin", "authorization", "user-agent", "upload-offset"];
 const PHOTO_CHUNK_BYTES = 4 * 1024 * 1024; // photo_chunk_bytes w api/app/config.py
+/** Returns { status, sent, answer } (the bodies as buffers), or null when FastAPI did not answer. */
 async function forwardToApi(req, res, url, fetchSource = fetch, maxBody = 64 * 1024) {
   const upstream = (process.env.API_UPSTREAM || "http://127.0.0.1:8000").replace(/\/+$/, "");
   const headers = {};
@@ -1664,7 +1666,7 @@ async function forwardToApi(req, res, url, fetchSource = fetch, maxBody = 64 * 1
     answer = await fetchSource(upstream + url.pathname + url.search, { method: req.method, headers, body, redirect: "manual", signal: AbortSignal.timeout(15000) });
   } catch {
     json(res, 503, { error: "Udostępnianie i zdjęcia z podróży wymagają serwera API (FastAPI). Uruchom aplikację poleceniem: npm run dev:all", code: "api-offline" });
-    return;
+    return null;
   }
   const bytes = Buffer.from(await answer.arrayBuffer());
   res.writeHead(answer.status, {
@@ -1674,6 +1676,33 @@ async function forwardToApi(req, res, url, fetchSource = fetch, maxBody = 64 * 1
     "X-Content-Type-Options": "nosniff",
   });
   res.end(bytes);
+  return { status: answer.status, sent: body, answer: bytes };
+}
+
+/** After FastAPI added a registered person to a trip: e-mail them (src/trip-invites.js). The share was already answered. */
+async function emailSharedTrip(req, tid, forwarded, auth, tripInvites) {
+  const { member } = JSON.parse(forwarded.answer.toString("utf8"));
+  const user = await auth.resolveSession(readCookie(req, SESSION_COOKIE));
+  if (user) await tripInvites.notifyShared(user, tid, member, JSON.parse(forwarded.sent.toString("utf8")).lang, publicBaseUrl(req));
+}
+
+// /api/admin/email: whether the server can send e-mail (GET) and a test message to the signed-in administrator (POST …/test).
+const emailTests = new Map(); // administrator → when they last sent a test
+async function serveAdminEmail(req, res, segments, auth) {
+  if (!isAppAdmin(req.user)) { json(res, 403, { error: "Ta część jest tylko dla administratorów." }); return; }
+  if (req.method === "GET" && segments.length === 3) { json(res, 200, emailStatus()); return; }
+  if (req.method !== "POST" || segments[3] !== "test") { json(res, 405, { error: "Method not allowed." }); return; }
+  requireSameOrigin(req);
+  if (Date.now() - (emailTests.get(req.user.id) || 0) < 20000) { json(res, 429, { error: "Poczekaj chwilę przed kolejnym testem." }); return; }
+  emailTests.set(req.user.id, Date.now());
+  try {
+    await auth.sendNotice({ to: req.user.email, subject: "Testowy e-mail - podavo.voyage", ...brandedEmail({ baseUrl: publicBaseUrl(req), title: "E-maile działają", preheader: "Wiadomość testowa z panelu administratora.",
+      paragraphs: ["To wiadomość testowa z panelu administratora podavo.voyage. Tak samo wychodzą zaproszenia do podróży, kody i alerty cenowe."] }) });
+    json(res, 200, { sentTo: req.user.email });
+  } catch (error) {
+    console.error("Test e-mail failed:", error.message);
+    json(res, 502, { error: `Nie udało się wysłać: ${error.message}` });
+  }
 }
 
 async function serveTour(res, url, tour) {
@@ -1794,7 +1823,10 @@ function createServer({ database, auth, fetchSource = fetch, geocode = createGeo
 
       // Udostępnianie podróży żyje w FastAPI; gdy aplikację otwiera się przez Node, te zapytania idą dalej do FastAPI.
       if (segments[0] === "api" && segments[1] === "trips") {
-        await forwardToApi(req, res, url, fetchSource);
+        const forwarded = await forwardToApi(req, res, url, fetchSource);
+        if (forwarded?.status === 201 && req.method === "POST" && segments.length === 4 && segments[3] === "members" && tripInvites) {
+          emailSharedTrip(req, segments[2], forwarded, auth, tripInvites).catch((error) => console.error("Shared trip e-mail:", error.message));
+        }
         return;
       }
       // Zdjęcia z podróży: Node answers them itself (src/photos.js); only Node is deployed to Azure. Without a photo API
@@ -2361,6 +2393,10 @@ function createServer({ database, auth, fetchSource = fetch, geocode = createGeo
           await servePerf(req, res, segments, perf);
           return;
         }
+        if (segments[1] === "admin" && segments[2] === "email" && segments.length <= 4) {
+          await serveAdminEmail(req, res, segments, auth);
+          return;
+        }
         if (segments[1] === "admin" && segments[2] === "users" && (segments.length === 3 || segments.length === 4)) {
           await serveAdminUsers(req, res, url, segments, adminUsers);
           return;
@@ -2454,6 +2490,12 @@ function createServer({ database, auth, fetchSource = fetch, geocode = createGeo
 
       if (segments[0] === "invite" && segments.length === 2) {
         await serveInvitePage(req, res, segments[1], auth, tripInvites);
+        return;
+      }
+      // The link in the "shared a trip with you" e-mail: sign in first, then Moje podróże opens with the invitations.
+      if (url.pathname === "/invites") {
+        const user = await auth.resolveSession(readCookie(req, SESSION_COOKIE)).catch(() => null);
+        authRedirect(res, user ? "/my-trips?invites=1" : `/login?returnTo=${encodeURIComponent("/invites")}`);
         return;
       }
       if (infra && req.method === "GET" && ["/", "/plan", "/welcome"].includes(url.pathname) && !isPerfTraffic(req.headers[PERF_HEADER])) infra.countVisit(clientAddress(req));

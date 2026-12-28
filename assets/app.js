@@ -1408,6 +1408,9 @@ const FAVF={kind:'all'};
 const TRIPV={id:'', city:false, map:false, sheet:'', back:'', hash:'', hashNew:''}; // hash: zakładka podróży w adresie (#plan, #places…)
 // Moje podróże: nadchodzące (domyślnie), archiwum minionych (/my-trips#archive), kalendarz (/my-trips#calendar); galeria wszystkich zdjęć nad stroną (/my-trips#photos).
 const MYT={tab:'upcoming'};
+// Link z e-maila „udostępnia Ci podróż” (/invites → /my-trips?invites=1): po wczytaniu otwórz zaproszenia w dzwonku.
+// Czytane od razu, bo adres strony jest zaraz porządkowany.
+let openInvites=new URLSearchParams(location.search).has('invites');
 function pageFromLocation(){
   if(location.pathname==='/destinations') return {view:'podroz', sub:'kierunki', kind:'all'};
   if(location.pathname==='/my-trips'){ MYT.tab=pageHash()==='#archive'?'archive':pageHash()==='#calendar'?'calendar':pageHash()==='#photos'?'photos':'upcoming'; return {view:'podroz', sub:'moje', kind:'all'}; }
@@ -10951,7 +10954,7 @@ PEOPLE_EL.addEventListener('submit', async e=>{
     const known=await findPeople(picked.email).catch(()=>null);
     if(known && !known.registered){ await sendInvite(known.email||picked.email, withLocation); return; }
   }
-  fetch('/api/trips/'+encodeURIComponent(f.tid)+'/members',{method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({...picked, withLocation})})
+  fetch('/api/trips/'+encodeURIComponent(f.tid)+'/members',{method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({...picked, withLocation, lang:xpLang()})})
     .then(async r=>{ const body=await r.json().catch(()=>({})); if(!r.ok){ msg.textContent=body.error||L2('Nie udało się udostępnić podróży.','Could not share the trip.'); msg.className='tp-invite-msg err'; return; }
       input.value=''; delete input.dataset.userId; delete input.dataset.label; closeInviteList();
       const done=body.member.status==='accepted'?L2(`${body.member.name} już jest w tej podróży.`,`${body.member.name} is already on this trip.`)
@@ -11209,7 +11212,8 @@ document.addEventListener('click', e=>{
 const favsReady=sessionUser.then(async user=>{
   if(!user) return;
   FAV.user=user;
-  loadShared(); startSending(); loadInbox();
+  loadShared(); startSending();
+  loadInbox().then(()=>{ if(openInvites){ openInvites=false; document.getElementById('alertsBtn').click(); } });
   setInterval(()=>{ if(!document.hidden) loadInbox(); }, 120000);
   // Zmiany zrobione bez internetu są nowsze niż kopia na serwerze: wysyłamy je zamiast łączyć.
   if(store('onward.favsPending')){ if(navigator.onLine!==false) await saveFavorites(); renderFavorites(); return; }

@@ -156,7 +156,9 @@ Accounts are optional: guests can use every transit feature. Favourites are save
 
 The app supports verified email/password registration and Google sign-in. New local accounts are created only after the user enters the emailed verification code. Password-reset codes expire after 10 minutes and changing a password revokes existing sessions. Account deletion requires a signed-in session and an emailed confirmation code; it removes the account's credentials, provider identities, and sessions. Google accounts require a Google-verified email. Shared GTFS imports are restricted to administrator accounts.
 
-Email codes are sent through any SMTP account, or through SendGrid. For a free setup, turn on 2-Step Verification for a Gmail account, create an App Password, and set `SMTP_HOST=smtp.gmail.com`, `SMTP_PORT=465`, `SMTP_USER` and `SMTP_FROM` to the address, and `SMTP_PASS` to the App Password. SMTP is used instead of SendGrid when both are configured.
+E-mails (codes, trip invitations, shared trips, price alerts) go through Infobip with the same settings as Podavo Clean: `INFOBIP_BASE_URL`, `INFOBIP_API_KEY` and `INFOBIP_EMAIL_SENDER` (`src/infobip.js`), plus `AUTH_CODE_PEPPER` (below). On Azure the deploy adds the missing ones; the key is a Key Vault reference (`infobip-api-key`). Admin → Klucze i e-mail shows what is set and sends a test message.
+
+Without Infobip, e-mails are sent through any SMTP account, or through SendGrid. For a free setup, turn on 2-Step Verification for a Gmail account, create an App Password, and set `SMTP_HOST=smtp.gmail.com`, `SMTP_PORT=465`, `SMTP_USER` and `SMTP_FROM` to the address, and `SMTP_PASS` to the App Password. SMTP is used instead of SendGrid when both are configured.
 
 The database stores only an HMAC of each short-lived code, and code attempts and resend frequency are limited. Azure Communication Services Email was not selected for new deployments because Microsoft has announced its retirement by September 30, 2028; its Azure-managed domains also have fixed sending limits. To enable registration, recovery, and account deletion:
 

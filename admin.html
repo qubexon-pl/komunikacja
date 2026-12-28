@@ -53,7 +53,7 @@
     <button type="button" role="tab" class="adm-tab" data-tab="ai" aria-selected="false"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> AI</button>
     <button type="button" role="tab" class="adm-tab" data-tab="infra" aria-selected="false"><i class="fa-solid fa-server" aria-hidden="true"></i> Infrastruktura</button>
     <button type="button" role="tab" class="adm-tab" data-tab="perf" aria-selected="false"><i class="fa-solid fa-gauge-high" aria-hidden="true"></i> Wydajność</button>
-    <button type="button" role="tab" class="adm-tab" data-tab="keys" aria-selected="false"><i class="fa-solid fa-key" aria-hidden="true"></i> Klucze</button>
+    <button type="button" role="tab" class="adm-tab" data-tab="keys" aria-selected="false"><i class="fa-solid fa-key" aria-hidden="true"></i> Klucze i e-mail</button>
   </nav>
 
   <!-- Wspólne ustawienia -->
@@ -379,6 +379,12 @@
       <button class="btn-grad" type="button" id="sPlkSave">Zapisz dla wszystkich</button>
     </div>
     <div class="form-text text-soft" id="sPlkNote" role="status"></div>
+
+    <h2 class="adm-h2 mt-4">Wysyłanie e-maili (Infobip)</h2>
+    <p class="text-soft small">Zaproszenia do podróży, kody i alerty cenowe. Ustawienia są w Azure (zmienne środowiskowe aplikacji), a klucz w Key Vault, ten sam co w Podavo Clean.</p>
+    <div class="adm-msg" id="mailMsg" role="status" aria-live="polite" hidden></div>
+    <ul class="list-unstyled small" id="mailSettings"></ul>
+    <button class="btn-grad" type="button" id="mailTest" disabled>Wyślij testowy e-mail do mnie</button>
   </section>
 </main>
 

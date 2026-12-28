@@ -174,6 +174,6 @@ test("over HTTP: the link asks for sign-in, the button adds the trip, and only f
 
 test("the app never keeps an invitation page offline, and sign-in opens the invited trips", () => {
   const read = (f) => fs.readFileSync(path.resolve(__dirname, "..", f), "utf8");
-  assert.match(read("assets/app.sw.js"), /startsWith\('\/invite\/'\)\) return;/);
+  assert.match(read("assets/app.sw.js"), /startsWith\('\/invite\/'\)\)\) return;/);
   assert.match(read("src/accounts.js"), /if \(onSignIn\) await onSignIn\(user\);/);
 });
