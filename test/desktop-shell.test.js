@@ -285,7 +285,7 @@ test("the sightseeing side column lists chosen places without a day, with one-cl
 test("the sightseeing workspace shows only on the Plan dni tab of a wide screen and keeps the phone steps", () => {
   const app = read("assets/app.js"), css = read("assets/app.explore.css");
   assert.match(app, /var XP_WIDE=window\.matchMedia\?\.\('\(min-width:1360px\)'\)/);
-  assert.match(app, /if\(doc && XP\.tab==='plan' && xpWide\(\) && PVP\.wsSideHtml\)/);
+  assert.match(app, /if\(doc && XP\.tab==='plan' && !picking && xpWide\(\) && PVP\.wsSideHtml\)/);
   assert.match(app, /xpAddAttraction\(f,a,\{side:!!b\.closest\('\.xa-ws-side'\)\}\)/, "choosing from the side column saves to My places");
   assert.match(app, /if\(window\.PVP && \(XP\.tab!=='plan' \|\| opt\.side\)\)/);
   assert.match(app, /\[data-ws-assign\][\s\S]{0,400}PVP\.assignMany\(pl,\[pid\],day\)/);

@@ -179,8 +179,8 @@
     const row=(x,back)=>{ if(!x) return '';
       const lbl=plane?(back?t('Lot powrotny','Return flight'):t('Lot tam','Outbound flight')):(back?t('Powrót','Return'):t('Tam','Outbound'));
       const tag=x.step?'button':'div';
-      return `<${tag} class="tw-leg"${x.step?` type="button" data-tp-step="${esc(x.step)}" aria-haspopup="dialog"`:''}><small class="tw-leg-l">${esc(lbl)}${x.date?` - ${esc(x.date)}`:''}</small>
-        <span class="tw-leg-r"><b class="tw-time">${esc(x.dep||'-')}</b><span class="tw-code" title="${esc(x.from||'')}">${esc(x.fromCode||x.from||'')}</span><span class="tw-arrow" aria-hidden="true">${ic(mic)}</span><span class="tw-code" title="${esc(x.to||'')}">${esc(x.toCode||x.to||'')}</span><b class="tw-time">${x.arrDate?`<small class="tw-date">${esc(x.arrDate)}</small> `:''}${esc(x.arr||'-')}</b></span>
+      return `<${tag} class="tw-way"${x.step?` type="button" data-tp-step="${esc(x.step)}" aria-haspopup="dialog"`:''}><small class="tw-way-l">${esc(lbl)}${x.date?` - ${esc(x.date)}`:''}</small>
+        <span class="tw-way-r"><b class="tw-time">${esc(x.dep||'-')}</b><span class="tw-code" title="${esc(x.from||'')}">${esc(x.fromCode||x.from||'')}</span><span class="tw-arrow" aria-hidden="true">${ic(mic)}</span><span class="tw-code" title="${esc(x.to||'')}">${esc(x.toCode||x.to||'')}</span><b class="tw-time">${x.arrDate?`<small class="tw-date">${esc(x.arrDate)}</small> `:''}${esc(x.arr||'-')}</b></span>
         ${plane&&(x.from||x.to)?`<small class="tw-cities">${esc(x.from||'')} → ${esc(x.to||'')}</small>`:''}</${tag}>`; };
     const st=[j.out,j.ret].filter(Boolean).every(x=>x.status==='scheduled')?t('Według rozkładu','Scheduled'):[j.out,j.ret].some(x=>x&&x.status==='missing')?t('Brak części danych','Some details missing'):t('Szacunek','Estimate');
     return `<section class="tw-card tw-jsum" aria-label="${esc(head)}"><h4 class="tw-h">${ic(mic,'tw-hi')} ${esc(head)}${j.carrier?` · ${esc(j.carrier)}`:''}</h4>
@@ -257,6 +257,13 @@
   const chipOf=r=>r.statusText?`<span class="tw-chip st-${esc(r.status||'planned')}">${esc(r.statusText)}</span>`:'';
   function stepRowHtml(r, phone=false){
     const tag=r.attrs?'button':'div';
+    // Dojście, przerwa: spokojny wiersz z własnymi godzinami między miejscami.
+    if(r.leg) return `<li class="tw-step tw-way"><span class="tw-way-ic">${ic(r.icon||'route')}</span><span class="tw-way-tx"><b>${esc(r.range)}</b> <span>${esc(r.title)}</span>${r.sub?` <small>${esc(r.sub)}</small>`:''}</span></li>`;
+    // Miejsce ze zwiedzania: numer w dniu, godziny od-do, nazwa i czas na miejscu.
+    if(r.range){
+      const cam=r.quick?`<button type="button" class="tw-step-quick" ${r.quick.attrs}>${ic(r.quick.icon||'pen')} <span class="visually-hidden">${esc(r.quick.label)}</span></button>`:'';
+      return `<li class="tw-step tw-visit${r.done?' done':''}"><${tag} class="tw-step-row"${r.attrs?` type="button" ${r.attrs}`:''}><span class="tw-n">${r.done?ic('check'):esc(r.n)}</span><span class="tw-step-tx"><span class="tw-range">${esc(r.range)}</span><b>${esc(r.title)}</b>${r.sub?`<small>${esc(r.sub)}</small>`:''}</span></${tag}>${cam}</li>`;
+    }
     if(phone){
       // Telefon: etykieta stanu obok tytułu (pod nim, gdy się nie mieści), szybka akcja (aparat) jako sama ikona.
       const cam=r.quick?`<button type="button" class="tw-step-quick" ${r.quick.attrs}>${ic(r.quick.icon||'pen')} <span class="visually-hidden">${esc(r.quick.label)}</span></button>`:'';
@@ -266,7 +273,6 @@
     const quick=r.quick?`<button type="button" class="tw-step-quick" ${r.quick.attrs}>${ic(r.quick.icon||'pen')} <span>${esc(r.quick.label)}</span></button>`:'';
     return `<li class="tw-step${r.status==='missing'?' gap':''}${quick?' has-quick':''}"><${tag} class="tw-step-row"${r.attrs?` type="button" ${r.attrs}`:''}>${body}</${tag}>${quick}</li>`;
   }
-  const bandHtml=(label, right)=>`<h3 class="tw-band"><span>${esc(label)}</span>${right?`<span class="tw-band-r">${esc(right)}</span>`:''}</h3>`;
 
   // ---------- Przegląd: najważniejsze punkty ----------
   // Miejscowość z etykiety adresu: „Lwowska 12, 35-301 Rzeszów, Polska” → „Rzeszów”, „Zurych, Szwajcaria” → „Zurych”.
@@ -317,16 +323,18 @@
     // d.run: „Rozpocznij zwiedzanie” dnia (tryb zwiedzania z aparatem przy każdym miejscu); d.runLabel - np. „Kontynuuj zwiedzanie”.
     const runBtn=d=>d.run?`<button type="button" class="tw-runbtn" ${d.run}>${ic('person-hiking')} <span>${esc(d.runLabel||t('Rozpocznij zwiedzanie','Start sightseeing'))}</span></button>`:'';
     // d.groups: [{icon, label, rows}] - miejsca dnia pogrupowane po rodzaju zwiedzania (widok „Zwiedzanie”).
-    const list=(d,ph)=>d.groups?.length?d.groups.map(g=>`<h4 class="tw-actgroup">${ic(g.icon)} ${esc(g.label)} <small>${g.rows.length}</small></h4><ol class="tw-steps">${g.rows.map(r=>stepRowHtml(r,ph)).join('')}</ol>`).join('')
+    const list=(d,ph)=>d.groups?.length?d.groups.map(g=>`<h4 class="tw-actgroup">${ic(g.icon)} ${esc(g.label)} <small>${g.n??g.rows.length}</small></h4><ol class="tw-steps">${g.rows.map(r=>stepRowHtml(r,ph)).join('')}</ol>`).join('')
       :d.rows.length?`<ol class="tw-steps">${d.rows.map(r=>stepRowHtml(r,ph)).join('')}</ol>`:`<p class="tw-free">${esc(d.empty||t('Czas wolny - nic nie zaplanowano','Free time - nothing planned'))}</p>`;
+    // Każdy dzień to osobna karta z granatowym paskiem: numer dnia, data, a pod nią ile miejsc i w jakich godzinach.
+    const no=d=>d.no>0?`<span class="tw-dayno" aria-hidden="true">${d.no}</span>`:'', name=d=>`<span class="tw-daynm"><b>${esc(d.label)}</b>${d.sum?`<small>${esc(d.sum)}</small>`:''}</span>`, right=d=>d.today?`<span class="tw-band-r is-today">${esc(t('dziś','today'))}</span>`:d.right?`<span class="tw-band-r">${esc(d.right)}</span>`:'';
     if(phone) return `<section class="tw-days is-phone" aria-label="${esc(t('Plan dzień po dniu','Day by day plan'))}">${days.map((d,i)=>`<div class="tw-card tw-daycard">
-      <h3 class="tw-dayh"><button type="button" class="tw-dayhead" data-tw-dayfold="${esc(d.day||'')}" aria-expanded="${!!d.open}" aria-controls="tw-day-${i}"><b>${esc(d.label)}</b>${d.right?`<span class="tw-band-r">${esc(d.right)}</span>`:''}${ic('chevron-down')}</button></h3>
+      <h3 class="tw-dayh"><button type="button" class="tw-dayhead" data-tw-dayfold="${esc(d.day||'')}" aria-expanded="${!!d.open}" aria-controls="tw-day-${i}">${no(d)}${name(d)}${right(d)}${ic('chevron-down')}</button></h3>
       <div class="tw-daybody" id="tw-day-${i}"${d.open?'':' hidden'}>${runBtn(d)}
       ${list(d,true)}
       ${d.add?`<button type="button" class="tw-addplace" ${d.add}>${ic('plus')} ${esc(t('Dodaj miejsce','Add a place'))}</button>`:''}</div></div>`).join('')}</section>`;
-    return `<section class="tw-card tw-days" aria-label="${esc(t('Plan dzień po dniu','Day by day plan'))}">${days.map(d=>`<div class="tw-sec">${bandHtml(d.label, d.right)}${runBtn(d)}
+    return `<section class="tw-days" aria-label="${esc(t('Plan dzień po dniu','Day by day plan'))}">${days.map(d=>`<div class="tw-card tw-daycard"><h3 class="tw-dayh"><span class="tw-dayhead">${no(d)}${name(d)}${right(d)}</span></h3><div class="tw-daybody">${runBtn(d)}
       ${list(d,false)}
-      ${d.add?`<button type="button" class="tw-addplace" ${d.add}>${ic('plus')} ${esc(t('Dodaj miejsce','Add a place'))}</button>`:''}</div>`).join('')}</section>`;
+      ${d.add?`<button type="button" class="tw-addplace" ${d.add}>${ic('plus')} ${esc(t('Dodaj miejsce','Add a place'))}</button>`:''}</div></div>`).join('')}</section>`;
   }
 
   // ---------- Karty w prawej kolumnie ----------
@@ -368,7 +376,7 @@
     const now=days.includes(today);
     return days.map((d,i)=>saved && (saved[d]===0||saved[d]===1)?!!saved[d]:now?d===today:i<2);
   }
-  /* „Rozpocznij zwiedzanie” na telefonie: tylko w trakcie podróży, tylko dziś i dopiero po przylocie albo przyjeździe.
+  /* „Rozpocznij zwiedzanie” w Przeglądzie na telefonie (w Dniach przycisk ma każdy dzień z miejscami): tylko w trakcie podróży, tylko dziś i dopiero po przylocie albo przyjeździe.
      arr: {day, time} przyjazdu na miejsce; now: {day, time} teraz. */
   function canStartDay(day, {now, arr, back}={}){
     if(!day || !now || day!==now.day || !arr?.day || now.day<arr.day || (back && now.day>back)) return false;

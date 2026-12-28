@@ -220,7 +220,7 @@
      Kontynuuj zwiedzanie (trwa), Dokończ plan dnia (dzień pusty albo niezatwierdzony), Rozpocznij zwiedzanie (gotowy). */
   // „4h 15m”, „36 min” - zwięzły zapis w liczbach podsumowania dnia.
   const hm=m=>{ m=Math.max(0,Math.round(m)); return m<60?`${m} min`:`${Math.floor(m/60)}h${m%60?` ${String(m%60).padStart(2,'0')}m`:''}`; };
-  function dayPanelHtml(plan, day, stats, {days=[], edit=true, t=PL, proposal=null, ai=false, aiBusy=false, next='', canStart=true}={}){
+  function dayPanelHtml(plan, day, stats, {days=[], edit=true, t=PL, proposal=null, ai=false, aiBusy=false, next='', run=false}={}){
     const s=stats.settings, i=days.findIndex(d=>d.value===day), title=s.title||(i>=0?t(`Dzień ${i+1}`,`Day ${i+1}`):'');
     // Dzień bez miejsc nie jest „gotowy” (np. po „Wyczyść dzień” w starszej wersji, która zostawiała status).
     const n=stats.count, ready=!!plan.days?.[day]?.ready && n>0;
@@ -233,8 +233,8 @@
     const metrics=n?`<div class="ds-metrics">${metric('person-hiking',t('Zwiedzanie','Sightseeing'),hm(stats.visit))}${metric('route',t('W drodze','On the way'),stats.travel?hm(stats.travel):'-')}${metric('mug-hot',t('Czas wolny','Free time'),free>0?hm(free):t('brak','none'),freeOk?`data-xp-fill="${free}" aria-label="${esc(t(`Czas wolny ${fmtMin(free,t)} - zaplanuj`,`Free time ${fmtMin(free,t)} - plan it`))}"`:'',freeOk?' ds-free':free<0?' ds-over':'')}</div>`:'';
     const primary=!edit?'':stats.runStarted?{a:'data-run-start', i:'person-hiking', l:t('Kontynuuj zwiedzanie','Continue sightseeing')}
       :!n?{a:'data-jr-add', i:'plus', l:t('Dokończ plan dnia','Finish the day plan')}
-      :!ready?{a:`data-jr-next="${esc(next)}"`, i:'check', l:t('Dokończ plan dnia','Finish the day plan')}
-      :stats.dayDone||!canStart?null:{a:'data-run-start', i:'person-hiking', l:t('Rozpocznij zwiedzanie','Start sightseeing')};
+      :!ready&&!run?{a:`data-jr-next="${esc(next)}"`, i:'check', l:t('Dokończ plan dnia','Finish the day plan')}
+      :stats.dayDone?null:{a:'data-run-start', i:'person-hiking', l:t('Rozpocznij zwiedzanie','Start sightseeing')};
     const tool=(attrs,icon,label,cls='')=>`<button type="button" class="ds-tool${cls}" ${attrs} aria-label="${esc(label)}" title="${esc(label)}"><i class="fa-solid fa-${icon}" aria-hidden="true"></i><span>${esc(label)}</span></button>`;
     const tools=edit?`<div class="ds-tools" role="toolbar" aria-label="${esc(t('Działania dnia','Day actions'))}">${n?tool('data-xp-mapfull','map',t('Mapa trasy','Route map')):''}${n?tool('data-ed-open','pen',t('Edytuj plan','Edit plan')):''}${tool('data-xp-settings','sliders',t('Ustawienia dnia','Day settings'))}${n&&!stats.runStarted?tool(`data-xp-day-clear="${n}"`,'broom',t('Wyczyść dzień','Clear the day'),' ds-clear'):''}</div>`:'';
     return `<section class="xp-dayhead ds" aria-label="${esc(t('Podsumowanie dnia','Day summary'))}">
@@ -244,6 +244,44 @@
       ${cf.length?`<ul class="xp-conf" role="alert">${cf.map(x=>`<li><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> ${esc(x)}</li>`).join('')}</ul>`:''}
       ${primary?`<button type="button" class="ds-primary" ${primary.a}><i class="fa-solid fa-${primary.i}" aria-hidden="true"></i> ${esc(primary.l)}</button>`:''}
       ${tools}${proposal?proposalHtml(proposal,t):''}</section>`;
+  }
+  // Godziny jednego odcinka albo wizyty: „11:00 – 12:30”.
+  const span=(a,b)=>`${a} – ${b}`;
+  const moveName=(m,t)=>m==='ferry'?t('Łódź / prom','Boat / ferry'):m==='car'?t('Autem','By car'):m==='transit'?t('Komunikacją','By public transport'):t('Pieszo','On foot');
+  /* Dni: oś dnia jako wiersze listy. Dojście i zwiedzanie są osobno, każde ze swoimi godzinami:
+     {leg, icon, range, title, from} - odcinek; {id, n, range, title, sub} - miejsce; {brk, …} - przerwa albo czekanie. */
+  function dayRows(entries, t=PL){
+    return entries.map(e=>{
+      if(e.type==='move') return {leg:true, icon:MODE_IC[e.mode]||'route', range:span(e.dep,e.arr), from:e.back?'':e.from, title:`${e.back?`${t('Powrót','Way back')} · `:''}${e.back?moveName(e.mode,t).toLowerCase():moveName(e.mode,t)} ${e.verified||e.scheduled?'':'≈ '}${fmtMin(e.min,t)}${e.km!=null?` · ${kmTx(e.km,t).replace(' ','\u00a0')}`:''}`};
+      if(e.type==='visit') return {id:e.id, n:e.i+1, done:e.visited, range:span(e.arrive,e.leave), title:e.name, sub:[t(`Zwiedzanie ${fmtMin(e.min,t)}`,`Visit ${fmtMin(e.min,t)}`), e.fixed?t(`rezerwacja ${e.fixed}`,`booked ${e.fixed}`):'', e.visited?t('odwiedzone','visited'):''].filter(Boolean).join(' · ')};
+      if(e.type==='wait'||e.type==='break') return {leg:true, icon:e.type==='wait'?'hourglass-half':e.kind==='meal'?'utensils':'mug-hot', range:span(e.start,e.end), title:`${e.type==='wait'?(e.ride?t('Czekanie na odjazd','Waiting for the departure'):t('Czekanie na rezerwację','Waiting for the booking')):e.kind==='meal'?t('Przerwa na posiłek','Meal break'):t('Przerwa','Break')} ${fmtMin(e.min,t)}`};
+      return null; }).filter(Boolean);
+  }
+  // Skrót dnia do nagłówka: „8 miejsc · 09:00 – 17:40”.
+  function daySum(entries, t=PL){
+    const n=entries.filter(e=>e.type==='visit').length, a=entries.find(e=>e.type==='start'), z=entries.find(e=>e.type==='end');
+    return [placesWord(n,t), a&&z?span(a.time,z.time):''].filter(Boolean).join(' · ');
+  }
+  /* „Planuj dni”: jeden prosty widok dla każdego dnia, bez trybu zwiedzania. Najpierw wybrane miejsca bez dnia (dotknięcie
+     dodaje do otwartego dnia), potem to, co już jest w tym dniu (z godzinami i ×), na końcu miejsca z innych dni. */
+  function dayPickHtml(plan, day, {entries=[], stats=null, days=[], from=null, fromLabel='', mode='walk', ai=false, aiBusy=false, t=PL}={}){
+    const di=days.findIndex(d=>d.value===day), name=di>=0?t(`Dzień ${di+1}`,`Day ${di+1}`):t('Dzień','Day'), to=di>=0?t(`do Dnia ${di+1}`,`to Day ${di+1}`):t('do dnia','to the day');
+    const near=p=>has(from)&&has(p)?dist(from,p):null, by=(a,b)=>(a.k??1e9)-(b.k??1e9), withK=l=>l.map(p=>({p, k:near(p)})).sort(by);
+    const pool=withK(unassigned(plan).filter(p=>!p.skipped)), other=withK(plan.places.filter(p=>p.day&&p.day!==day&&!p.skipped&&!p.visited)), visits=entries.filter(e=>e.type==='visit');
+    const pic=c=>`<span class="mp-ic" style="--c:${c.col}"><i class="fa-solid fa-${c.icon}" aria-hidden="true"></i></span>`;
+    const add=({p,k})=>{ const c=catInfo(catOf(p),t), oi=p.day?days.findIndex(d=>d.value===p.day):-1, m=k!=null?legEst(k,mode):null;
+      const sub=[p.day?(oi>=0?t(`teraz Dzień ${oi+1}`,`now Day ${oi+1}`):p.day):c.label, t(`zwiedzanie ${fmtMin(pmin(p),t)}`,`visit ${fmtMin(pmin(p),t)}`), m!=null?`≈ ${fmtMin(m,t)} ${mode==='car'?t('autem','by car'):t('pieszo','on foot')}`:''].filter(Boolean).join(' · ');
+      return `<li><button type="button" class="dp-row" data-dp-add="${esc(p.id)}" aria-label="${esc(t(`Dodaj ${to}: ${p.name}`,`Add ${to}: ${p.name}`))}">${pic(c)}<span class="jr-ctx"><b>${esc(p.name)}</b><small>${esc(sub)}</small></span><span class="dp-plus" aria-hidden="true"><i class="fa-solid fa-${p.day?'arrow-right-to-bracket':'plus'}"></i></span></button></li>`; };
+    const cf=(stats?.conflicts||[]).filter(c=>c.kind==='time').map(c=>`<p class="dp-over" role="alert"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> ${esc(t(`Za dużo na ten dzień o ${fmtMin(c.over,t)} - zdejmij miejsce albo wydłuż dzień.`,`Too much for this day by ${fmtMin(c.over,t)} - take a place off or make the day longer.`))}</p>`).join('');
+    const tool=(attrs,icon,label)=>`<button type="button" class="dp-tool" ${attrs}><i class="fa-solid fa-${icon}" aria-hidden="true"></i> ${esc(label)}</button>`;
+    const none=plan.places.length?t('Wszystkie wybrane miejsca mają już swój dzień.','All your chosen places already have a day.'):t('Nie masz jeszcze wybranych miejsc. Zbierz je w zakładce Miejsca.','No places chosen yet. Collect them in the Places tab.');
+    return `<div class="dp"><section class="dp-col" aria-labelledby="dpAdd"><div class="dp-h"><h4 id="dpAdd">${esc(t(`Dodaj ${to}`,`Add ${to}`))}</h4>${pool.length>1?`<button type="button" class="xa-linkbtn" data-dp-all>${esc(t(`Dodaj wszystkie (${pool.length})`,`Add all (${pool.length})`))}</button>`:''}</div>
+        ${pool.length?`<ul class="dp-list">${pool.map(add).join('')}</ul>${has(from)&&fromLabel?`<small class="xa-note">${esc(t(`Najbliższe są na górze. Czas dojścia liczymy od: ${fromLabel}.`,`Nearest first. Walking time is from: ${fromLabel}.`))}</small>`:''}`:`<p class="dp-none">${esc(none)}</p>`}
+        <div class="dp-tools">${tool('data-ap-step1','map-location-dot',t('Więcej miejsc','More places'))}${ai?`<button type="button" class="dp-tool" data-agent-day="${esc(day)}" ${aiBusy?'disabled aria-busy="true"':''}><i class="fa-solid fa-${aiBusy?'spinner fa-spin':'wand-magic-sparkles'}" aria-hidden="true"></i> ${esc(aiBusy?t('Układam plan…','Planning…'):t('Ułóż z AI','Plan with AI'))}</button>`:''}</div></section>
+      <section class="dp-col" aria-labelledby="dpIn"><div class="dp-h"><h4 id="dpIn">${esc(name)}</h4><span class="dp-sum">${esc(visits.length?daySum(entries,t):t('jeszcze pusty','still empty'))}</span></div>${cf}
+        ${visits.length?`<ol class="dp-list">${visits.map(e=>`<li class="dp-in"><button type="button" class="dp-row" data-tl-open="${esc(e.id)}" data-xp-tl="${e.i}" aria-haspopup="dialog"><span class="dp-n" aria-hidden="true">${e.i+1}</span><span class="jr-ctx"><b>${esc(e.name)}</b><small>${esc(`${span(e.arrive,e.leave)} · ${fmtMin(e.min,t)}`)}</small></span></button><button type="button" class="dp-x" data-dp-off="${esc(e.id)}" aria-label="${esc(t(`Zdejmij z dnia: ${e.name}`,`Take off the day: ${e.name}`))}"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></li>`).join('')}</ol>`:''}
+        <div class="dp-tools">${visits.length?tool('data-ed-open','arrows-up-down',t('Kolejność i czas','Order and times')):''}${tool('data-xp-settings','sliders',t('Ustawienia dnia','Day settings'))}</div></section>
+      ${other.length?`<section class="dp-col dp-other" aria-labelledby="dpOther"><div class="dp-h"><h4 id="dpOther">${esc(t('Przenieś z innego dnia','Move from another day'))}</h4></div><ul class="dp-list">${other.map(add).join('')}</ul></section>`:''}</div>`;
   }
   // Czas wolny jako element dnia (FreeTimeCard): odpoczynek albo coś w okolicy - propozycja do podglądu, nic bez zgody.
   function freeTimeHtml(free, {edit=true, t=PL}={}){
@@ -772,5 +810,5 @@
     return `<aside class="xa-ws-side" aria-label="${esc(t('Miejsca do zwiedzania','Places to visit'))}">${free}<section class="ws-sec ws-attr" aria-labelledby="wsAttrH"><h5 id="wsAttrH"><i class="fa-solid fa-landmark" aria-hidden="true"></i> ${esc(t('Okolica','Nearby'))}</h5>${attr}</section></aside>`;
   }
 
-  root.PVP={byActivity, fitDay, wsSideHtml, subPlanSheetHtml, subTotal, activeHtml, runStatus, runDelay, trimPlan, progressHtml, dayPanelHtml, freeTimeHtml, addRowHtml, addPlaceSheetHtml, planPlaceSheetHtml, journeyHeadHtml, nextStopHtml, stepsHtml, editorHtml, segmentSheetHtml, DISC_ICON:CAT_IC, discoverHtml, parseMapLink, DISC_CATS, buildTimeline, timelineHtml, runHtml, current, summary, DEFAULTS, MAX_DAY, newPlan, fromGroups, toGroups, syncDay, assign, move, dayPlaces, unassigned, settingsFor, dayStats, optimise, distribute, routeLen, tabsHtml, collectionHtml, filtersSheetHtml, placeSheetHtml, daySheetHtml, minSheetHtml, confirmSheetHtml, chosenSheetHtml, placeInfoHtml, assignMany, mpList, mpGroups, MP_DEFAULT, PCAT, dayHeadHtml, settingsHtml, saveHtml, clock, toMin, id};
+  root.PVP={dayRows, daySum, dayPickHtml, proposalHtml, byActivity, fitDay, wsSideHtml, subPlanSheetHtml, subTotal, activeHtml, runStatus, runDelay, trimPlan, progressHtml, dayPanelHtml, freeTimeHtml, addRowHtml, addPlaceSheetHtml, planPlaceSheetHtml, journeyHeadHtml, nextStopHtml, stepsHtml, editorHtml, segmentSheetHtml, DISC_ICON:CAT_IC, discoverHtml, parseMapLink, DISC_CATS, buildTimeline, timelineHtml, runHtml, current, summary, DEFAULTS, MAX_DAY, newPlan, fromGroups, toGroups, syncDay, assign, move, dayPlaces, unassigned, settingsFor, dayStats, optimise, distribute, routeLen, tabsHtml, collectionHtml, filtersSheetHtml, placeSheetHtml, daySheetHtml, minSheetHtml, confirmSheetHtml, chosenSheetHtml, placeInfoHtml, assignMany, mpList, mpGroups, MP_DEFAULT, PCAT, dayHeadHtml, settingsHtml, saveHtml, clock, toMin, id};
 })(typeof window!=='undefined'?window:globalThis);
