@@ -243,7 +243,8 @@ button.tw-sc-body:hover{background:var(--rf-soft)}
 .xp-sugg li>span:first-child{flex:1 1 220px; min-width:0}
 .xp-sugg-when{display:block; margin-top:2px; color:var(--rf-ink,#14213d)} .xp-sugg-when i{color:var(--rf-gold,#f2b33d)}
 .xp-sugg-acts{display:flex; flex-wrap:wrap; gap:6px} .xp-sugg-acts .btn-grad,.xp-sugg-acts .btn-ghost{min-height:40px}
-.xa-chat-more{align-self:flex-start; min-height:40px}
+.xa-chat .xp-turn{scroll-margin-top:72px}
+.xa-chat-more{align-self:flex-start; height:auto; min-height:40px; white-space:normal; text-align:left}
 /* Atrakcje na telefonie: „Wybierz” / „Wybrano” jako sam okrągły przycisk z plusem albo ptaszkiem (nazwa zostaje
    w aria-label), żeby tytuł i opis miejsca miały całą szerokość. */
 @media (max-width:599.98px){

@@ -737,6 +737,21 @@ body.trip-mode .hero-right{display:none !important}
   #favPage .tl-card,#myTripsPage .tl-card{ max-width:none; }
 }
 
+/* Planuj: „Zapytaj o cokolwiek” - pytanie o wybraną podróż (telefon i komputer); wyniki wyszukiwania ją zastępują. */
+#planResults:not(:empty) ~ .pask{ display:none; }
+.pask{ margin:14px 0 18px; }
+.pask-card{ padding:16px; border:1px solid var(--line); border-radius:var(--pv-radius-md,16px); background:var(--bg-alt); box-shadow:var(--shadow-soft); }
+.pask-head{ display:flex; gap:12px; align-items:flex-start; margin-bottom:12px; }
+.pask-ic{ flex:0 0 auto; display:grid; place-items:center; width:40px; height:40px; border-radius:50%; background:linear-gradient(135deg,#2878D0 0%,#6D4CD6 55%,#C2489A 100%); color:#fff; }
+.pask-head h2{ margin:0 0 2px; font-size:1.125rem; font-weight:800; color:var(--ink); }
+.pask-head p{ margin:0; font-size:.86rem; color:var(--ink-soft); }
+.pask-form{ display:grid; gap:10px; }
+.pask-form label{ display:grid; gap:4px; min-width:0; margin:0; }
+.pask-form label span{ font-size:.78rem; font-weight:700; color:var(--ink-soft); }
+.pask-form :is(input,select){ width:100%; min-width:0; min-height:46px; padding:8px 12px; border:1.5px solid var(--line); border-radius:12px; background:var(--bg); color:var(--ink); font:inherit; }
+.pask-form .btn-grad{ min-height:46px; justify-content:center; }
+@media (min-width:768px){ .pask-form{ grid-template-columns:minmax(0,2fr) minmax(0,3fr) auto; align-items:end; } }
+
 /* ================================================================
    Planuj homepage sections (Phase 2a, assets/app.home.js). Desktop only; phones keep today's planner.
    Trips and recent searches sit side by side on top; destination rows fill the width below.
