@@ -37,5 +37,6 @@ test("server sends walk distance; card, AI toggle and map fixes are wired", () =
   const app = read("assets/app.js");
   assert.match(app, /function xaAiToggle\(el\)/);
   assert.match(app, /CITY\.el\.querySelector\('\.cp-map'\)\?\.scrollIntoView/);
-  assert.match(app, /CITY\.map\.invalidateSize\(\); if\(CITY\.route\) CITY\.map\.fitBounds\(CITY\.route\.getBounds\(\),\{padding:\[30,30\], maxZoom:16\}\); \},400\);/);
+  assert.match(app, /CITY\.map\.invalidateSize\(\); fitCityRoute\(\); \},400\);/);
+  assert.match(app, /CITY\.map\.fitBounds\(CITY\.route\.getBounds\(\), full\?\{paddingTopLeft:[^}]*\}:\{padding:\[30,30\], maxZoom:16\}\);/);
 });

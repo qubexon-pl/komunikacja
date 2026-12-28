@@ -780,9 +780,10 @@ if(TOUCH_MAPS) L.Map.addInitHook(function(){
     el.classList.add('two-finger-show'); clearTimeout(timer); timer=setTimeout(()=>el.classList.remove('two-finger-show'), 1200); };
   const hideHint=()=>{ clearTimeout(timer); el.classList.remove('two-finger-show'); };
   // Dwa palce: przeciąganie włączone (Leaflet przesuwa i przybliża mapę gestem szczypania). Jeden palec: wyłączone, strona się przewija.
-  el.addEventListener('touchstart', e=>{ if(e.touches.length>1){ m.dragging?.enable(); hideHint(); } else m.dragging?.disable(); }, {passive:true});
-  el.addEventListener('touchmove', e=>{ if(e.touches.length===1 && !el.classList.contains('leaflet-drag-target')) showHint(); else if(e.touches.length>1) hideHint(); }, {passive:true});
-  el.addEventListener('touchend', e=>{ if(e.touches.length===0) m.dragging?.disable(); }, {passive:true});
+  // Mapa na całym ekranie (m.oneFinger): pod spodem nie ma czego przewijać, więc jeden palec przesuwa mapę.
+  el.addEventListener('touchstart', e=>{ if(m.oneFinger) return; if(e.touches.length>1){ m.dragging?.enable(); hideHint(); } else m.dragging?.disable(); }, {passive:true});
+  el.addEventListener('touchmove', e=>{ if(m.oneFinger) return; if(e.touches.length===1 && !el.classList.contains('leaflet-drag-target')) showHint(); else if(e.touches.length>1) hideHint(); }, {passive:true});
+  el.addEventListener('touchend', e=>{ if(m.oneFinger) return; if(e.touches.length===0) m.dragging?.disable(); }, {passive:true});
 });
 const map = L.map('map', {zoomControl:true, preferCanvas:false}).setView(RZ_CENTER, 13);
 map.attributionControl.setPrefix(false);
@@ -4317,24 +4318,33 @@ function setCityMap(on){
   if(full && !el.classList.contains('map-full')) CITY.listScroll=window.scrollY;
   const leaving=!full && el.classList.contains('map-full');
   el.classList.toggle('map-hidden', !on);
-  if(full) fitCityMapToBars();
   el.classList.toggle('map-full', full);
   document.body.classList.toggle('cp-map-open', full);
+  cityMapLayer(full, leaving);
   if(leaving && CITY.listScroll!=null){ const y=CITY.listScroll; CITY.listScroll=null; setTimeout(()=>window.scrollTo(0,y),0); }
   if(CTX.on && inTx) CITY.txMapOpen=phoneWidth()?false:on;
   const b=el.querySelector('[data-cp-map]'); b.setAttribute('aria-expanded', String(on));
   b.querySelector('span').textContent=on?L2('Ukryj mapę','Hide map'):L2('Pokaż mapę','Show map');
   if(!on){ setCityStatus(''); return; }
-  setTimeout(()=>{ if(!CITY.map) return; CITY.map.invalidateSize(); if(CITY.route) CITY.map.fitBounds(CITY.route.getBounds(),{padding:[30,30], maxZoom:16}); loadVehicles(true); },0);
+  setTimeout(()=>{ if(!CITY.map) return; CITY.map.invalidateSize(); fitCityRoute(); loadVehicles(true); },0);
   // W wysuwanym oknie (Transport i okolica) rozmiar mapy ustala się dopiero po animacji: drugi pomiar, inaczej szare kafelki.
-  setTimeout(()=>{ if(!CITY.map || CITY.el?.classList.contains('map-hidden')) return; CITY.map.invalidateSize(); if(CITY.route) CITY.map.fitBounds(CITY.route.getBounds(),{padding:[30,30], maxZoom:16}); },400);
+  setTimeout(()=>{ if(!CITY.map || CITY.el?.classList.contains('map-hidden')) return; CITY.map.invalidateSize(); fitCityRoute(); },400);
 }
-// Pełnoekranowa mapa zajmuje dokładnie miejsce między górnym a dolnym paskiem (ich wysokość zależy od telefonu i aplikacji).
-function fitCityMapToBars(){
-  const top=document.querySelector('.topbar')?.getBoundingClientRect().bottom||56;
-  const nav=document.querySelector('.bottom-nav'), navTop=nav&&getComputedStyle(nav).display!=='none'?nav.getBoundingClientRect().top:window.innerHeight;
-  CITY.el.style.setProperty('--cp-top', Math.max(0,Math.round(top))+'px');
-  CITY.el.style.setProperty('--cp-bottom', Math.max(0,Math.round(window.innerHeight-navTop))+'px');
+// Pełnoekranowa mapa zakrywa cały ekran (też górny i dolny pasek). Zachowuje się jak okno: Wstecz w telefonie ją zamyka,
+// strona pod spodem się nie przewija, a mapę przesuwa jeden palec.
+function cityMapLayer(full, leaving){
+  const wrap=CITY.el.querySelector('.cp-map-wrap'), m=CITY.map;
+  wrap.toggleAttribute('data-pv-trap', full);
+  if(m && TOUCH_MAPS){ m.oneFinger=full; if(full) m.dragging?.enable(); else m.dragging?.disable(); }
+  if(full){ window.PVUI?.layer.enter('citymap', ()=>setCityMap(false)); wrap.querySelector('.cp-map-close').focus({preventScroll:true}); }
+  else if(leaving) window.PVUI?.layer.leave('citymap');
+}
+// Cała trasa w widocznej części mapy: na pełnym ekranie nad podsumowaniem trasy i pod przyciskiem „Zamknij mapę”.
+function fitCityRoute(){
+  if(!CITY.map || !CITY.route) return;
+  const full=CITY.el.classList.contains('map-full'), sheet=full?CITY.el.querySelector('.cp-summary').offsetHeight:0;
+  if(full) CITY.el.style.setProperty('--cp-sheet', sheet+'px');
+  CITY.map.fitBounds(CITY.route.getBounds(), full?{paddingTopLeft:[36,84], paddingBottomRight:[36,sheet+36], maxZoom:16}:{padding:[30,30], maxZoom:16});
 }
 // Esc zamyka pełnoekranową mapę.
 document.addEventListener('keydown', e=>{ if(e.key==='Escape' && CITY.el?.classList.contains('map-full')) setCityMap(false); });
@@ -4370,7 +4380,7 @@ function cityHere(){
   {enableHighAccuracy:true, timeout:15000, maximumAge:60000});
 }
 // Obrót telefonu albo zmiana szerokości okna: pełnoekranowa mapa tylko na wąskim ekranie.
-window.addEventListener('resize', ()=>{ const el=CITY.el; if(!el?.classList.contains('map-full')) return; if(!phoneWidth()) setCityMap(true); else fitCityMapToBars(); });
+window.addEventListener('resize', ()=>{ const el=CITY.el; if(!el?.classList.contains('map-full')) return; if(!phoneWidth()) setCityMap(true); else { CITY.map?.invalidateSize(); fitCityRoute(); } });
 const cityMapShown=()=>!!CITY.map && !CITY.el?.classList.contains('map-hidden');
 function setCityStatus(text){ const s=CITY.el?.querySelector('.cp-status'); if(s) s.textContent=text; }
 function localNow(zone){ try{ return new Date().toLocaleString('sv-SE',{timeZone:zone}).slice(0,16).replace(' ','T'); }catch{ return ''; } }
@@ -4418,7 +4428,7 @@ function drawShape(shape, fit=true){
   for(const s of shape){ const walk=s.kind==='walk';
     L.polyline(s.points,{color:'#fff', weight:walk?5:9, opacity:.9}).addTo(g);
     L.polyline(s.points,{color:walk?'#555':(s.color||VCOLORS[s.kind]||'#333'), weight:walk?3:6, dashArray:walk?'4 7':null, opacity:1}).addTo(g); }
-  CITY.route=g.addTo(CITY.map); if(fit && cityMapShown()) CITY.map.fitBounds(g.getBounds(),{padding:[30,30], maxZoom:16});
+  CITY.route=g.addTo(CITY.map); if(fit && cityMapShown()) fitCityRoute();
 }
 async function placeOf(which){
   const f=CITY.el.querySelector('.cp-form'), text=f[which].value.trim(), known=CITY.ends[which];

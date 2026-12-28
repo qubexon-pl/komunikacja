@@ -43,5 +43,11 @@ test("the full-screen city map can always be closed", () => {
   assert.match(app, /data-cp-map-close aria-label=/);
   assert.match(app, /e\.key==='Escape' && CITY\.el\?\.classList\.contains\('map-full'\)/);
   assert.match(app, /function setSubpage\(sub\)\{[\s\S]{0,240}map-full[^\n]*setCityMap\(false\)/);
-  assert.match(read("assets/app.transport.css"), /\.map-full \.cp-map-wrap\{position:fixed;[^}]*top:var\(--cp-top/);
+  assert.match(app, /layer\.enter\('citymap', \(\)=>setCityMap\(false\)\)/); // the phone's Back button
+});
+
+test("the phone city map covers the whole screen, bars included", () => {
+  const css = read("assets/app.transport.css");
+  assert.match(css, /\.map-full \.cp-map-wrap\{position:fixed; inset:0;/);
+  assert.match(css, /body\.cp-map-open :is\(\.topbar,\.bottom-nav\)\{visibility:hidden\}/);
 });

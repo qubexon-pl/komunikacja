@@ -59,7 +59,7 @@ The scope is the city transport workspace (Komunikacja miejska → planner) and 
   - 900–1199 px: a 40/60 split.
   - 761–899 px: stacked.
   - The map is open by default except on phones. "Ukryj mapę" collapses it.
-- **Phone (≤760 px)**: the list comes first. "Pokaż mapę" / "Pokaż na mapie" opens a full-screen map between the top bar and the bottom nav, with a "Lista" button. The scroll position is restored on return, and rotating to a wider screen leaves full-screen mode.
+- **Phone (≤760 px)**: the list comes first. "Pokaż mapę" / "Pokaż na mapie" opens a map over the whole screen (the top bar and the bottom nav are hidden), with a "Zamknij mapę" button; Back and Escape close it too, and one finger moves the map. The scroll position is restored on return, and rotating to a wider screen leaves full-screen mode.
 - **Search panel**:
   - Swap button, "Moja lokalizacja" (geolocation plus reverse geocoding, only when permitted), and picking a point on the map.
   - The primary search button is amber.

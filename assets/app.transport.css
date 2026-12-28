@@ -126,17 +126,29 @@
 .ms-sep{flex:0 0 auto; font-size:.55rem; color:var(--ink-soft)}
 .cp-map-close{display:none}
 
-/* ---------- Phone: list first, map full screen on demand with the summary as a bottom sheet ---------- */
+/* ---------- Phone: list first, map over the whole screen on demand with the summary as a bottom sheet ---------- */
 @media (max-width:767px){
   .city-panel .cp-body{grid-template-columns:minmax(0,1fr) !important}
   .cp-map-wrap{position:relative; top:auto}
   .city-panel:not(.map-full) .cp-map{height:min(55vh,380px) !important}
-  .city-panel.map-full .cp-map-wrap{position:fixed; left:0; right:0; top:var(--cp-top,calc(56px + env(safe-area-inset-top,0px))); bottom:var(--cp-bottom,calc(72px + env(safe-area-inset-bottom,0px))); z-index:1064; background:var(--bg)}
+  /* The whole screen, over the top bar and the bottom nav (both 1065). */
+  body.cp-map-open :is(.topbar,.bottom-nav){visibility:hidden}
+  .city-panel.map-full .cp-map-wrap{position:fixed; inset:0; z-index:1200; max-width:none; background:var(--bg)}
   .city-panel.map-full .cp-map{height:100% !important; min-height:0; max-height:none; border:0; border-radius:0}
-  .city-panel.map-full .cp-map-close{display:inline-flex; align-items:center; gap:8px; position:absolute; top:12px; right:12px; z-index:1001; min-height:var(--pv-target,44px); padding:0 16px; border-radius:999px; border:1px solid var(--line); background:var(--bg-alt); color:var(--ink); font-weight:800; font-size:.86rem; box-shadow:0 6px 18px -10px rgba(23,43,73,.5)}
+  .city-panel.map-full .cp-map-close{display:inline-flex; align-items:center; gap:8px; position:absolute; top:calc(12px + env(safe-area-inset-top,0px)); right:calc(12px + env(safe-area-inset-right,0px)); z-index:1001; min-height:var(--pv-target,44px); padding:0 16px; border-radius:999px; border:1px solid var(--line); background:var(--bg-alt); color:var(--ink); font-weight:800; font-size:.86rem; box-shadow:0 6px 18px -10px rgba(23,43,73,.5)}
   .city-panel.map-full .cp-map-close i{color:var(--red)}
   .city-panel.map-full .cp-legend{display:none}
-  .city-panel.map-full .cp-summary{z-index:1001; left:0; right:0; bottom:0; max-width:none; border-radius:18px 18px 0 0; padding:16px 16px 14px; border-bottom:0}
+  .city-panel.map-full .cp-summary{z-index:1001; left:0; right:0; bottom:0; max-width:none; border-radius:18px 18px 0 0; padding:16px 16px calc(12px + env(safe-area-inset-bottom,0px)); border-bottom:0}
+  /* Title and "Szczegóły" share the first line, so the sheet stays low and leaves the screen to the map. */
+  .city-panel.map-full .ms-head > b{flex:1 1 0; min-width:0; font-size:.95rem}
+  .city-panel.map-full .ms-head > .ms-detail{order:1; min-height:40px}
+  .city-panel.map-full .ms-head > span{order:2}
+  .city-panel.map-full .ms-head::after{content:""; order:1; flex-basis:100%}
+  .city-panel.map-full .ms-legs{scrollbar-width:none}
+  .city-panel.map-full .ms-legs::-webkit-scrollbar{display:none}
+  .city-panel.map-full .leaflet-top{top:env(safe-area-inset-top,0px)}
+  .city-panel.map-full .leaflet-bottom{bottom:env(safe-area-inset-bottom,0px)}
+  .city-panel.map-full:has(.cp-summary:not([hidden])) .leaflet-bottom{bottom:var(--cp-sheet,0px)}
   .city-panel.map-full .cp-summary::before{content:""; position:absolute; top:6px; left:50%; width:36px; height:4px; margin-left:-18px; border-radius:2px; background:var(--line)}
   .city-panel:not(.map-full) .cp-summary{display:none}
   body.cp-map-open{overflow:hidden}
