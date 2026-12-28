@@ -209,3 +209,11 @@ Podavo o ceny" (`POST /api/ai/ride-costs`, `src/ride-costs-ai.js`, the Zapytaj A
 the local currency, the server converts them at NBP rates, and the app multiplies them by people, days and directions.
 The answer is kept in the trip (`trip.rides`) and never changes by itself. A transfer estimate stops counting when the
 airport, the ride or the stay changes.
+
+## Sharing a trip
+
+The "Uczestnicy podróży" window searches while typing (`GET /api/trip-invites/people?q=`): people from shared trips from the first letter, every other account from 3 letters of a name or e-mail, with the address masked. A registered person gets the usual invitation in the bell (FastAPI, `dbo.TripShare`).
+
+A whole address without an account offers "Zaproś" (`src/trip-invites.js`, `dbo.TripInvite`). The server e-mails the link when SMTP or SendGrid is configured; otherwise the organiser sends it with "Napisz e-mail", "Wyślij link" or "Kopiuj link". The link, `/invite/<token>`, works once and for 30 days. The trip appears in "Moje podróże" after signing in with the invited address, or after "Dodaj do moich podróży" on the link's page with any account.
+
+The table comes from `database/schema.sql`: run Actions → Database migration (voyage) after the merge. Until then search works and inviting says that the migration is missing.

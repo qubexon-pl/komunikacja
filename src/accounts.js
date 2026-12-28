@@ -88,7 +88,7 @@ function mdmConfig(env = process.env) {
  * codePepper: secret for sign-in code hashes; adminEmails: e-mails that are always Voyage admins.
  */
 function createAccounts({ mdm, local, deliver, codePepper = process.env.AUTH_CODE_PEPPER || "", adminEmails = process.env.ADMIN_EMAILS || "",
-  devCodes = false, googleAudiences = [], fetchSource = fetch, admitNewUser = null } = {}) {
+  devCodes = false, googleAudiences = [], fetchSource = fetch, admitNewUser = null, onSignIn = null } = {}) {
   const admins = new Set(String(adminEmails).split(",").map((e) => e.trim().toLowerCase()).filter(Boolean));
   const m = async () => (typeof mdm === "function" ? mdm() : mdm);
   const pwFails = new Map(); // e-mail → failed password times (this instance): 10 in 15 min lock passwords for 15 min
@@ -150,7 +150,10 @@ function createAccounts({ mdm, local, deliver, codePepper = process.env.AUTH_COD
       .query(`INSERT INTO mdm.Session (TokenHash, AccountId, AppCode, ExpiresAt) VALUES (@h, @id, @app, DATEADD(day, @days, SYSUTCDATETIME()));
               UPDATE mdm.AccountApp SET LastSignInAt = SYSUTCDATETIME() WHERE AccountId = @id AND AppCode = @app;
               IF @@ROWCOUNT = 0 INSERT INTO mdm.AccountApp (AccountId, AppCode) VALUES (@id, @app);`);
-    return { user: await localUser(account), session: { token, expiresIn: SESSION_TTL_SECONDS } };
+    const user = await localUser(account);
+    // Trips this e-mail address was invited to (src/trip-invites.js) are there from the first page on.
+    if (onSignIn) await onSignIn(user);
+    return { user, session: { token, expiresIn: SESSION_TTL_SECONDS } };
   }
   async function resolveSession(token) {
     if (typeof token !== "string" || token.length < 20 || token.length > 200) return null;

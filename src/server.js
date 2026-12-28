@@ -71,6 +71,7 @@ const { ageOf } = require("./snapshots");
 const { createScheduleStore } = require("./schedule");
 const { createTimetableStore } = require("./timetable");
 const { createAdminUsers, createSharedSettings } = require("./admin");
+const { createInviteRepo, createTripInvites, invitePage } = require("./trip-invites");
 const { AuthError, SESSION_TTL_SECONDS, createAuthService, isEmailConfigured, safeReturnTo } = require("./auth");
 
 const ROOT = path.resolve(__dirname, "..");
@@ -1692,6 +1693,49 @@ async function serveTour(res, url, tour) {
   }
 }
 
+/** The address people open the app at, for links that leave it (invitations). */
+function publicBaseUrl(req) {
+  return (process.env.APP_BASE_URL || `http://${req.headers.host}`).replace(/\/+$/, "");
+}
+
+// /api/trip-invites: people to share a trip with (?q= while typing) and invitations for people without an account.
+async function serveTripInvites(req, res, url, segments, tripInvites) {
+  if (!tripInvites) { json(res, 503, { error: "Zaproszenia są niedostępne na tym serwerze.", code: "invites-off" }); return; }
+  try {
+    if (req.method === "GET" && segments.length === 3 && segments[2] === "people") { json(res, 200, await tripInvites.people(req.user, url.searchParams.get("q"))); return; }
+    if (req.method === "GET" && segments.length === 2) { json(res, 200, await tripInvites.list(req.user, url.searchParams.get("tid"), publicBaseUrl(req))); return; }
+    requireSameOrigin(req);
+    if (req.method === "POST" && segments.length === 2) { json(res, 201, await tripInvites.create(req.user, await readJson(req, 4 * 1024), publicBaseUrl(req))); return; }
+    if (req.method === "DELETE" && segments.length === 3) { json(res, 200, await tripInvites.cancel(req.user, segments[2])); return; }
+    json(res, 405, { error: "Method not allowed." });
+  } catch (error) {
+    if (!error.statusCode) throw error;
+    json(res, error.statusCode, { error: error.message, ...(error.code ? { code: error.code } : {}) });
+  }
+}
+
+// /invite/<token>: the page behind an invitation link. Opening it changes nothing; the button (POST) adds the trip.
+async function serveInvitePage(req, res, token, auth, tripInvites) {
+  const post = req.method === "POST";
+  if (!post && req.method !== "GET" && req.method !== "HEAD") { res.setHeader("Allow", "GET, POST"); json(res, 405, { error: "Method not allowed." }); return; }
+  const user = await auth.resolveSession(readCookie(req, SESSION_COOKIE)).catch(() => null);
+  if (post) {
+    requireSameOrigin(req);
+    if (!user) { authRedirect(res, `/login?returnTo=${encodeURIComponent(`/invite/${token}`)}`); return; }
+  }
+  const view = !tripInvites ? { state: "gone" } : post ? await tripInvites.accept(token, user) : await tripInvites.view(token, user);
+  if (view.state === "member") { authRedirect(res, `/trip?id=${encodeURIComponent(view.tid)}`); return; }
+  const lang = /^\s*pl\b/i.test(req.headers["accept-language"] || "pl") ? "pl" : "en";
+  const body = Buffer.from(invitePage(view, lang));
+  const frames = frameAncestors();
+  res.writeHead(view.state === "gone" ? 404 : 200, {
+    "Content-Type": "text/html; charset=utf-8", "Content-Length": body.length, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "same-origin", Vary: "Cookie, Accept-Language",
+    "Content-Security-Policy": `default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors ${frames.length ? `'self' ${frames.join(" ")}` : "'none'"}`,
+  });
+  res.end(req.method === "HEAD" ? undefined : body);
+}
+
 /** The app's shared model for features without their own agent card: the model set in Admin → AI → Połączenie,
  *  or, when none is set, the shared Foundry agent (the first agent card with a Foundry agent). */
 function sharedModel(llm, aiAgents) {
@@ -1702,7 +1746,7 @@ function sharedModel(llm, aiAgents) {
   };
 }
 
-function createServer({ database, auth, fetchSource = fetch, geocode = createGeocoder({ fetchSource }), suggestStreets = createStreetSuggester({ fetchSource }), timetables = null, snapshots = null, plk = null, flights = null, collector = null, drive = createDrivingRouter({ fetchSource }), findPath = createPathRouter({ fetchSource }), tour = createTourRouter({ fetchSource }), walkDistances = createWalkTable({ fetchSource }), alerts = null, fareRates = createRates({ fetchSource }), wizz = null, pksFares = createPksFares({ fetchSource }), tripWeather = createTripWeather({ fetchSource, reverseName: typeof geocode?.reverse === "function" ? async (lat, lon) => (await geocode.reverse(lat, lon))?.locality || null : null }), transfers = null, cityTransit = null, ryanair = null, duffel = null, hotels = createHotels({ fetchSource }), aiPlanner = null, explorePlans = null, dayPlanner = null, placeCatalog = null, push = null, knowledge = createKnowledge({ fetchSource }), nearbyPlaces = createNearby({ fetchSource }), cityAttractions = createAttractions({ fetchSource }), cityAsk = null, packingAi = null, transferAi = null, parkingAi = null, rideCostsAi = null, planAgent = null, sharedSettings = null, adminUsers = null, plans = null, payments = null, llmSettings = null, llm = null, infra = null, aiAgents = null, photos = null, perf = null, staticRoot = ROOT }) {
+function createServer({ database, auth, fetchSource = fetch, geocode = createGeocoder({ fetchSource }), suggestStreets = createStreetSuggester({ fetchSource }), timetables = null, snapshots = null, plk = null, flights = null, collector = null, drive = createDrivingRouter({ fetchSource }), findPath = createPathRouter({ fetchSource }), tour = createTourRouter({ fetchSource }), walkDistances = createWalkTable({ fetchSource }), alerts = null, fareRates = createRates({ fetchSource }), wizz = null, pksFares = createPksFares({ fetchSource }), tripWeather = createTripWeather({ fetchSource, reverseName: typeof geocode?.reverse === "function" ? async (lat, lon) => (await geocode.reverse(lat, lon))?.locality || null : null }), transfers = null, cityTransit = null, ryanair = null, duffel = null, hotels = createHotels({ fetchSource }), aiPlanner = null, explorePlans = null, dayPlanner = null, placeCatalog = null, push = null, knowledge = createKnowledge({ fetchSource }), nearbyPlaces = createNearby({ fetchSource }), cityAttractions = createAttractions({ fetchSource }), cityAsk = null, packingAi = null, transferAi = null, parkingAi = null, rideCostsAi = null, planAgent = null, sharedSettings = null, adminUsers = null, plans = null, payments = null, llmSettings = null, llm = null, infra = null, aiAgents = null, photos = null, perf = null, tripInvites = null, staticRoot = ROOT }) {
   if (perf) isPerfTraffic = (header) => perf.isPerfRequest(header);
   // Database first: geocoding, driving routes, paths, walking times, weather, hotel and PKS prices are read from the
   // stored answers and only asked from the outside service when nothing fresh is stored.
@@ -2193,6 +2237,10 @@ function createServer({ database, auth, fetchSource = fetch, geocode = createGeo
           await fetchTripFlights(req, res, collector, flights, tripAsked, wizz, ryanair, duffel);
           return;
         }
+        if (segments[1] === "trip-invites" && segments.length <= 3) {
+          await serveTripInvites(req, res, url, segments, tripInvites);
+          return;
+        }
         if (segments[1] === "preferences" && segments.length === 2) {
           await servePreferences(req, res, auth);
           return;
@@ -2404,6 +2452,10 @@ function createServer({ database, auth, fetchSource = fetch, geocode = createGeo
         return;
       }
 
+      if (segments[0] === "invite" && segments.length === 2) {
+        await serveInvitePage(req, res, segments[1], auth, tripInvites);
+        return;
+      }
       if (infra && req.method === "GET" && ["/", "/plan", "/welcome"].includes(url.pathname) && !isPerfTraffic(req.headers[PERF_HEADER])) infra.countVisit(clientAddress(req));
       // Visitors who are not signed in start on the welcome page; signed-in users go straight to the app.
       if (url.pathname === "/") {
@@ -2502,7 +2554,8 @@ async function main() {
   const aiAgents = createAiAgents({ read: settingsStore.readSetting, save: settingsStore.saveSetting });
   aiAgents.start();
   const infra = createInfra();
-  const auth = createAuthService(pool, { admitNewUser: (email) => plans.assertRoomForNewUser(email) });
+  const auth = createAuthService(pool, { admitNewUser: (email) => plans.assertRoomForNewUser(email), onSignIn: (user) => tripInvites.claimForUser(user) });
+  const tripInvites = createTripInvites({ repo: createInviteRepo(pool), getFavorites: (userId) => auth.getFavorites(userId), sendEmail: (message) => auth.sendNotice(message), emailEnabled: () => isEmailConfigured() });
   const timetables = createTimetableStore();
   timetables.start();
   const snapshots = createSnapshots(pool);
@@ -2580,6 +2633,7 @@ async function main() {
       saveSetting: (key, value) => saveSetting(pool, key, JSON.stringify(value)),
     }),
     push,
+    tripInvites,
     sharedSettings: createSharedSettings({ read: (key) => readSetting(pool, key), save: (key, value) => saveSetting(pool, key, value) }),
     adminUsers: createAdminUsers(pool),
     transfers,

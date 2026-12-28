@@ -76,6 +76,7 @@ self.addEventListener('fetch', (event) => {
   if(request.method !== 'GET') return;
   const url = new URL(request.url);
   const same = url.origin === self.location.origin;
+  if(same && url.pathname.startsWith('/invite/')) return; // an invitation link: always the server, never kept
   if(request.mode === 'navigate' && same){
     event.respondWith(networkFirst(request, SHELL, '/plan'));
     return;
