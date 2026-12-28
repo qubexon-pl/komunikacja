@@ -70,9 +70,12 @@ A sightseeing day opens the Zwiedzanie tab on that day.
 
 - **Miejsca** (first, default) is only about places: the list to choose from, *Zbierz wszystkie* (collects every place shown,
   with undo), own places and the chosen list. It has no way into day planning.
-- **Dni** is only about days. *Planuj dni* opens the day planner in a full-screen window (`TRIPV.sheet='dayplan'`) on the
-  first day without places; *+ Dodaj miejsce* opens it on that day with the place picker. *Rozpocznij / Kontynuuj zwiedzanie*
-  opens the same window in sightseeing mode. A tapped place opens only that place (`xpPlaceOn`, `twPlaceSheet`).
+- **Dni** is only about days. *Planuj dni* opens a full-screen window (`TRIPV.sheet='dayplan'`, `TRIPV.dayMode='plan'`,
+  `PVP.dayPickHtml`) on the first day without places; *+ Dodaj miejsce* opens it on that day. It only adds places: tap to add,
+  × to take off, move from another day. Every day looks the same there and it never shows sightseeing mode.
+  *Rozpocznij / Kontynuuj zwiedzanie* is on every day with places and opens the full day plan (`dayMode='run'`). A tapped place opens only that place (`xpPlaceOn`, `twPlaceSheet`).
+- **Day cards**: navy bar with the day number, date, number of places and hours. The way there and the visit are separate
+  rows (`PVP.dayRows`), each with its own "11:00 – 12:30", from the same timeline as the full day plan (`xpDayEntries`).
 - **Views in Dni**: *Wszystko*, *Transport* (flights, transfers and saved city rides) and *Zwiedzanie* (places of each day
   grouped by activity, `PVP.byActivity`; the number is the place's order in the day).
 - Escape and Back close the innermost window first (`xpCloseInner`). Transport opened from the planner returns to it.
@@ -197,7 +200,7 @@ their markup and styles. Styles are at the end of `assets/app.ref.css`.
 - **Days fold.** Open by default: today during the trip, otherwise the first two. The choice is kept per trip on the device
   (`podavo.trip.days`).
 - **No "Zmień…" buttons in rows.** Tapping the row opens the same window; "Zmień lot" is in the flight window.
-- **"Rozpocznij zwiedzanie"** shows only on today's day, during the trip, after arrival (`PVW.canStartDay`).
+- **"Rozpocznij zwiedzanie"** as the main action in Przegląd shows only on today's day, during the trip, after arrival (`PVW.canStartDay`).
 - **Bottom bar:** "Alerty" instead of "Ulubione"; the Podróże badge counts trips leaving within 30 days that are not ready.
 - **PL/EN and Moje zdjęcia** are at the top of the account page; the top bar has the logo, bell and account.
 
