@@ -20,7 +20,7 @@ These cities come from [Transitous](https://transitous.org), which already impor
 
 ## Timetables
 
-The server downloads each timetable once a day into `.cache/timetables` (or `TIMETABLE_CACHE_DIR`). When the feed changes it is imported into Azure SQL in one transaction, so a failed import keeps the previous timetable. Visitors load it from `/api/schedule/<agency>`, a compressed copy built from the database once per import. If the database has no copy, `/api/timetable/<agency>` serves the downloaded file instead. Custom timetable addresses from Ustawienia are fetched directly.
+The server downloads each timetable once a day into `.cache/timetables` (or `TIMETABLE_CACHE_DIR`). When the feed changes it is imported into Azure SQL in one transaction, so a failed import keeps the previous timetable. The app loads it from `/api/schedule/<agency>?format=2`, a brief compressed copy built from the database once per import (`compactSchedule` in `src/schedule.js`); `/api/schedule/<agency>` keeps the full copy for installed app versions that do not know the brief one. If the database has no copy, `/api/timetable/<agency>` serves the downloaded file instead. Custom timetable addresses from Ustawienia are fetched directly.
 
 Bus and PKS pages list every departure from a stop for today or the next six days, 20 per page, and open on the page with the next departure. The train board lists today's trains, 15 per page. The journey planner has earlier and later buttons to move beyond its search window.
 

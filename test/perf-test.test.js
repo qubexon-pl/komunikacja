@@ -71,7 +71,7 @@ test("virtual users load a server, mark their own traffic, sign in where needed,
 test("answers are read whole but not unpacked, and a slow one is counted as a timeout", async (t) => {
   // Not real gzip: unpacking it would fail, so only a reader that leaves it alone counts it as an answer.
   const server = http.createServer((req, res) => {
-    if (req.url === "/api/schedule/ztm") return; // never answers
+    if (req.url === "/api/schedule/ztm?format=2") return; // never answers
     res.writeHead(200, { "content-type": "application/json", "content-encoding": "gzip" }).end("not gzip");
   });
   await new Promise((r) => server.listen(0, "127.0.0.1", r));

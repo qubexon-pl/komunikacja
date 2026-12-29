@@ -352,6 +352,21 @@ function clearGtfsFeed(agency){
   for(const id of serviceIds){ GT.cal.delete(id); GT.calDates.delete(id); }
   for(const id of new Set(trips.map(trip=>trip.shape).filter(Boolean))) GT.shapes.delete(id);
 }
+// Krótki zapis rozkładu z serwera (opis pól: compactSchedule w src/schedule.js) → te same mapy co z pełnego.
+function unpackSchedule(feed){
+  for(const route of feed.routes) GT.routes.set(route.id, route);
+  for(const stop of feed.stops) GT.stops.set(stop.id, stop);
+  for(const [id,route,service,headsign,dir,shape,block,brigade,pattern,start] of feed.trips){
+    GT.trips.set(id, {id,route,service,headsign,dir,shape,block,brigade});
+    if(pattern<0) continue;
+    const p=feed.patterns[pattern], rows=[]; let seq=0, arr=start;
+    for(let i=0;i<p.length;i+=4){ seq+=p[i+1]; arr+=p[i+2]; rows.push({seq, stop:feed.stops[p[i]].id, arr, dep:arr+p[i+3]}); }
+    GT.stopTimes.set(id,rows);
+  }
+  const lines=feed.lines.map(line=>{ const points=[]; let lat=0, lon=0; for(let i=0;i<line.length;i+=2){ lat+=line[i]; lon+=line[i+1]; points.push([lat/1e5,lon/1e5]); } return points; });
+  for(const [id,line] of feed.shapes) GT.shapes.set(id,lines[line]);
+  hydrateCalendar(feed);
+}
 function hydrateGtfsFeed(feed){
   for(const route of feed.routes) GT.routes.set(route.id, route);
   for(const trip of feed.trips) GT.trips.set(trip.id, trip);
@@ -362,13 +377,16 @@ function hydrateGtfsFeed(feed){
     rows.push({seq:stopTime.sequence, stop:stopTime.stop_id, arr:stopTime.arrival_seconds, dep:stopTime.departure_seconds});
   }
   for(const rows of GT.stopTimes.values()) rows.sort((a,b)=>a.seq-b.seq);
+  for(const shape of feed.shapes) GT.shapes.set(shape.id,shape.points);
+  hydrateCalendar(feed);
+}
+function hydrateCalendar(feed){
   for(const service of feed.calendar) GT.cal.set(service.service_id,{days:service.days,start:service.start,end:service.end});
   for(const exception of feed.calendarDates){
     let dates=GT.calDates.get(exception.service_id);
     if(!dates){ dates=new Map(); GT.calDates.set(exception.service_id,dates); }
     dates.set(exception.date,exception.exception_type);
   }
-  for(const shape of feed.shapes) GT.shapes.set(shape.id,shape.points);
 }
 async function loadGtfsFeed(urls, pfx, agency, cacheKey, progress){
   const P = x => (x==null||x==='') ? x : pfx + x;
@@ -377,7 +395,9 @@ async function loadGtfsFeed(urls, pfx, agency, cacheKey, progress){
   if(shared){ // własne adresy z Ustawień pobieramy bezpośrednio
     try{
       progress(`Pobieranie rozkładu ${agency.toUpperCase()} w tle…`);
-      const stored=await withTimeout(fetch('/api/schedule/'+agency), 60000);
+      const brief=await withTimeout(fetch(`/api/schedule/${agency}?format=2`), 60000);
+      if(brief.ok){ const feed=await brief.json(); clearGtfsFeed(agency); unpackSchedule(feed); return 'baza danych'; }
+      const stored=await withTimeout(fetch('/api/schedule/'+agency), 60000); // krótka kopia jeszcze się przygotowuje
       if(stored.ok){ const feed=await stored.json(); clearGtfsFeed(agency); hydrateGtfsFeed(feed); return 'baza danych'; }
     }catch(e){ console.warn(`Baza nie udostępniła rozkładu ${agency.toUpperCase()}.`,e); }
     try{

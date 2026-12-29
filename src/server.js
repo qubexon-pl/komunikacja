@@ -69,7 +69,7 @@ const { LIVE_SOURCES, createLiveCollector } = require("./live-data");
 const { createPerfTest, readPerfOptions, PROFILES: PERF_PROFILES, MAX_USERS: PERF_MAX_USERS, MAX_SECONDS: PERF_MAX_SECONDS, PERF_HEADER } = require("./perf-test");
 const { OPERATIONS_KEY, createPlkCollector, scheduleKey } = require("./plk");
 const { ageOf, createSnapshotCache } = require("./snapshots");
-const { createScheduleStore } = require("./schedule");
+const { compactKey, createScheduleStore } = require("./schedule");
 const { createTimetableStore } = require("./timetable");
 const { createAdminUsers, createSharedSettings } = require("./admin");
 const { brandedEmail } = require("./email-template");
@@ -1994,7 +1994,7 @@ function createServer({ database, auth, fetchSource = fetch, geocode = createGeo
           return;
         }
         if (publicRoute === "schedule") {
-          await serveSnapshot(req, res, prepared, `schedule:${segments[2]}`);
+          await serveSnapshot(req, res, prepared, url.searchParams.get("format") === "2" ? compactKey(segments[2]) : `schedule:${segments[2]}`);
           return;
         }
         if (publicRoute === "timetable") {
