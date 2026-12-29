@@ -1412,6 +1412,8 @@ const MYT={tab:'upcoming'};
 // Link z e-maila „udostępnia Ci podróż” (/invites → /my-trips?invites=1): po wczytaniu otwórz zaproszenia w dzwonku.
 // Czytane od razu, bo adres strony jest zaraz porządkowany.
 let openInvites=new URLSearchParams(location.search).has('invites');
+// Strzałka z panelu administratora (/plan?account=1): po wczytaniu otwórz Konto (app.account.js).
+const askAccount=new URLSearchParams(location.search).get('account')==='1';
 function pageFromLocation(){
   if(location.pathname==='/destinations') return {view:'podroz', sub:'kierunki', kind:'all'};
   if(location.pathname==='/my-trips'){ MYT.tab=pageHash()==='#archive'?'archive':pageHash()==='#calendar'?'calendar':pageHash()==='#photos'?'photos':'upcoming'; return {view:'podroz', sub:'moje', kind:'all'}; }

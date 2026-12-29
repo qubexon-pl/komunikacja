@@ -37,3 +37,9 @@ test("Konto has no photos section: trip photos are managed in Moje podróże", (
   assert.doesNotMatch(js, /Twoje zdjęcia/);
   assert.doesNotMatch(js, /key:'photos'/);
 });
+
+test("the back arrow of the admin panel opens Konto", () => {
+  assert.match(read("admin.html"), /<a class="nav-link-btn" href="\/plan\?account=1" aria-label="Wróć do konta">/);
+  assert.match(read("assets/app.js"), /const askAccount=new URLSearchParams\(location\.search\)\.get\('account'\)==='1'/);
+  assert.match(read("assets/app.account.js"), /if\(reopen\) Promise\.resolve\([^;]*sessionUser[^;]*\.then\(open\);/);
+});

@@ -8,7 +8,7 @@ const vm = require("node:vm");
 
 const read = (file) => fs.readFileSync(path.resolve(__dirname, "..", file), "utf8");
 
-function runEmbed({ framed = false, href = "https://voyage.podavo.pl/start", config = { groupUrl: "https://podavo.pl" } } = {}) {
+function runEmbed({ framed = false, href = "https://voyage.podavo.pl/start", config = { groupUrl: "https://podavo.pl" }, referrer = "https://podavo.pl/", navType = "navigate" } = {}) {
   const sent = [], listeners = {}, docListeners = {}, timers = [], classes = new Set();
   const loc = new URL(href);
   const parent = { postMessage: (m, o) => sent.push([JSON.parse(JSON.stringify(m)), o]) };
@@ -18,9 +18,10 @@ function runEmbed({ framed = false, href = "https://voyage.podavo.pl/start", con
     URL, sent,
     setTimeout: (f, ms) => { if (!ms) f(); else timers.push(f); },
     fetch: async (url) => { assert.equal(url, "/api/auth/config"); await configLoaded; return { ok: true, json: async () => config }; },
-    location: { get pathname() { return loc.pathname; }, get search() { return loc.search; }, href: loc.href },
+    location: { get pathname() { return loc.pathname; }, get search() { return loc.search; }, href: loc.href, origin: loc.origin },
+    performance: { getEntriesByType: () => [{ type: navType }] },
     history: { pushState(_s, _t, u) { const n = new URL(u, loc.href); loc.pathname = n.pathname; loc.search = n.search; }, replaceState(_s, _t, u) { const n = new URL(u, loc.href); loc.pathname = n.pathname; loc.search = n.search; } },
-    document: { readyState: "complete", documentElement: { classList: { add: (...c) => c.forEach((x) => classes.add(x)), remove: (c) => classes.delete(c) } }, addEventListener: (t, f) => { docListeners[t] = f; } },
+    document: { readyState: "complete", referrer, documentElement: { classList: { add: (...c) => c.forEach((x) => classes.add(x)), remove: (c) => classes.delete(c) } }, addEventListener: (t, f) => { docListeners[t] = f; } },
     addEventListener: (t, f) => { listeners[t] = f; },
   };
   ctx.window = ctx;
@@ -61,6 +62,17 @@ test("no podavo:path before the first page is ready; then the page, then every r
   ctx.PVEMBED.ready();
   ctx.history.replaceState(null, "", "/favourites");
   assert.equal(sent.filter(([m]) => m.type === "podavo:path").length, 2, "ready twice or the same path does not repeat it");
+});
+
+test("a page opened from inside Voyage is never left blank: Podavo's loader covers only the first page", () => {
+  const booting = (o) => runEmbed({ framed: true, href: "https://voyage.podavo.pl/plan?account=1", ...o }).classes.has("pv-booting");
+  assert.equal(booting({}), true, "opened by Podavo");
+  assert.equal(booting({ referrer: "" }), true, "unknown: as opened by Podavo");
+  assert.equal(booting({ referrer: "https://voyage.podavo.pl/sso" }), true, "Podavo's loader is still up after the sign-in ticket");
+  assert.equal(booting({ referrer: "https://voyage.podavo.pl/admin" }), false, "back from the admin panel");
+  assert.equal(booting({ navType: "back_forward" }), false, "the phone's Back button");
+  assert.equal(booting({ navType: "reload" }), false, "the language switch");
+  assert.equal(booting({ href: "https://voyage.podavo.pl/sso", navType: "reload" }), true, "/sso stays empty");
 });
 
 test("/sso never sends podavo:path, even when marked ready or after the fallback timer; no Voyage loader in the frame", async () => {
