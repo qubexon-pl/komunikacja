@@ -894,3 +894,13 @@ test("the deploy package holds every page the server serves, the admin page too"
   const copy = workflow.split("\n").find((line) => /^\s*cp -r src assets/.test(line));
   for (const page of ["index.html", "login.html", "welcome.html", "admin.html"]) assert.ok(copy.split(/\s+/).includes(page), `${page} is copied into the package`);
 });
+
+test("the Komunikacja status row says what runs and who runs it, without repeating the city", () => {
+  const context = {};
+  const at = source.indexOf("const txOperator=");
+  vm.runInNewContext(source.slice(at, source.indexOf("\n", at)).replace("const ", "var "), context);
+  assert.equal(context.txOperator({ name: "Warszawa", operator: "ZTM Warszawa" }), "ZTM");
+  assert.equal(context.txOperator({ name: "Rzeszów", operator: "ZTM Rzeszów · PKS Rzeszów" }), "ZTM · PKS");
+  assert.equal(context.txOperator({ name: "Katowice", operator: "Metropolia GZM" }), "Metropolia GZM");
+  assert.equal(context.txOperator({ name: "Radom", operator: "" }), "");
+});
