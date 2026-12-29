@@ -10785,6 +10785,14 @@ function hotelQuery(T){
 }
 // Dokąd prowadzi link hotelu: Booking.com albo strona rezerwacji wyszukiwarki (LITEAPI_SITE).
 function hotelSite(h){ try{ return /(^|\.)booking\.com$/.test(new URL(h.url).hostname)?'Booking.com':L2('Rezerwacja','Booking'); }catch(e){ return L2('Rezerwacja','Booking'); } }
+// Linki hotelu: strona rezerwacji i ten sam hotel na Booking.com (h.booking = wyszukiwanie po nazwie).
+// stay = {from, to} zapisanej podróży: daty mogły się zmienić po wyborze hotelu, więc link do Booking.com dostaje aktualne.
+function hotelLinks(h, stay){
+  let same=h.manual?'':h.booking||'';
+  if(same && stay?.from && stay.to>stay.from) try{ const u=new URL(same); u.searchParams.set('checkin', stay.from); u.searchParams.set('checkout', stay.to); same=u.href; }catch(e){}
+  const own=h.url && h.url!==h.booking?linkBtn(h.url,'arrow-up-right-from-square',h.manual?L2('Rezerwacja','Booking'):hotelSite(h)):'';
+  return own+(same?linkBtn(same,'magnifying-glass',L2('Znajdź na Booking.com','Find on Booking.com')):'');
+}
 function hotelCard(h, actions){
   return `<div class="hotel-card">${h.photo?`<img src="${esc(h.photo)}" alt="" loading="lazy">`:'<span class="hotel-noimg"><i class="fa-solid fa-hotel" aria-hidden="true"></i></span>'}<div class="hotel-body">
     <b>${esc(h.name)}</b>${h.stars?`<span class="hotel-stars">${'★'.repeat(Math.round(h.stars))}</span>`:''}
@@ -11022,7 +11030,7 @@ function hotelSection(f, T){
   const from=T.out?.toPoint, more=stayAddDays(T).length>0;
   const card=(x,i)=>{ const h=x.h, p=h.lat!=null?[h.lat,h.lon]:null;
     return `<section class="hs-stay"><div class="hs-stay-h"><b>${esc(list.length>1?L2(`Nocleg ${i+1} z ${list.length}`,`Stay ${i+1} of ${list.length}`):L2('Twój nocleg','Your stay'))}</b><small>${esc(stayDates(x))}</small></div>
-      ${hotelCard(h, `<button type="button" class="btn-grad" data-tp-hotel-change="${esc(x.key)}"><i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i> ${esc(L2('Zmień nocleg','Change the stay'))}</button>${h.manual?`<button type="button" class="btn-ghost" data-tp-stay-edit="${esc(x.key)}"><i class="fa-solid fa-pen" aria-hidden="true"></i> ${esc(L2('Popraw dane','Edit details'))}</button>`:''}${h.url?linkBtn(h.url,'arrow-up-right-from-square',h.manual?L2('Rezerwacja','Booking'):hotelSite(h)):''}${p&&x.key==='dest'?mapBtn('hotel'):''}${linkBtn(gPlace(p, `${h.name}, ${h.address||T.airport?.city||''}`),'location-dot','Google Maps')}${i===0?linkBtn(gDir(from,p,'transit'),'diamond-turn-right',L2('Z lotniska do hotelu','From the airport')):''}<button type="button" class="btn-ghost" data-tp-hotel-remove="${esc(x.key)}"><i class="fa-regular fa-trash-can" aria-hidden="true"></i> ${esc(L2('Usuń z podróży','Remove'))}</button>`)}</section>`; };
+      ${hotelCard(h, `<button type="button" class="btn-grad" data-tp-hotel-change="${esc(x.key)}"><i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i> ${esc(L2('Zmień nocleg','Change the stay'))}</button>${h.manual?`<button type="button" class="btn-ghost" data-tp-stay-edit="${esc(x.key)}"><i class="fa-solid fa-pen" aria-hidden="true"></i> ${esc(L2('Popraw dane','Edit details'))}</button>`:''}${hotelLinks(h, x)}${p&&x.key==='dest'?mapBtn('hotel'):''}${linkBtn(gPlace(p, `${h.name}, ${h.address||T.airport?.city||''}`),'location-dot','Google Maps')}${i===0?linkBtn(gDir(from,p,'transit'),'diamond-turn-right',L2('Z lotniska do hotelu','From the airport')):''}<button type="button" class="btn-ghost" data-tp-hotel-remove="${esc(x.key)}"><i class="fa-regular fa-trash-can" aria-hidden="true"></i> ${esc(L2('Usuń z podróży','Remove'))}</button>`)}</section>`; };
   return `<div class="hs">${list.map(card).join('')}${S2?.mode==='first'?hotelSearchHtml(f, T, q, st, S2):''}
     ${more?`<button type="button" class="btn-ghost hs-more" data-tp-stay-new><i class="fa-solid fa-plus" aria-hidden="true"></i> ${esc(L2('Dodaj kolejny nocleg','Add another stay'))}</button>`:''}</div>`;
 }
@@ -11038,7 +11046,7 @@ function hotelSearchHtml(f, T, q, st, S2){
   else if(st.error) body=`<div class="empty-note">${esc(st.error)}</div>`;
   else if(st.configured===false) body=''; // bez klucza Booking.com zostaje wyszukiwanie na ich stronie (przycisk niżej)
   else if(!st.hotels?.length) body='<div class="empty-note">Brak wolnych pokoi w okolicy w tych dniach.</div>';
-  else body=`${st.sandbox?'<small class="text-soft">Dane testowe - tych cen nie da się zarezerwować.</small>':''}<div class="hotel-list">${st.hotels.map(x=>hotelCard(x, `<button type="button" class="btn-grad" data-tp-hotel-add="${esc(x.id)}"><i class="fa-solid fa-plus" aria-hidden="true"></i> ${esc(L2('Wybierz','Choose'))}</button>${x.url?linkBtn(x.url,'arrow-up-right-from-square',hotelSite(x)):''}`)).join('')}</div>`;
+  else body=`${st.sandbox?'<small class="text-soft">Dane testowe - tych cen nie da się zarezerwować.</small>':''}<div class="hotel-list">${st.hotels.map(x=>hotelCard(x, `<button type="button" class="btn-grad" data-tp-hotel-add="${esc(x.id)}"><i class="fa-solid fa-plus" aria-hidden="true"></i> ${esc(L2('Wybierz','Choose'))}</button>${hotelLinks(x)}`)).join('')}</div>`;
   const link=st?.bookingUrl||`https://www.booking.com/searchresults.html?${new URLSearchParams({ss:q.city, checkin:q.checkin, checkout:q.checkout, group_adults:String(Math.min(8,Math.max(1,q.adults||1))), no_rooms:'1', group_children:'0'})}`;
   return `<section class="hs-box"><h6>${esc(L2('Znajdź hotel','Find a hotel'))}</h6>${body}${search}${bookingSearchLink(link)}</section>
     <section class="hs-box"><h6>${esc(L2('Mam już hotel','I already have a hotel'))}</h6>${form}</section>`;
@@ -11147,13 +11155,13 @@ function staySlotHtml(H, s, people, many){
   const part=s.parts>1?`${L2(`Nocleg ${s.part} z ${s.parts}`,`Stay ${s.part} of ${s.parts}`)}${s.city?` · ${s.city}`:''}`:(s.city||'Na miejscu');
   const unsplit=s.part>1?`<button type="button" class="btn-ghost stay-unsplit" data-stay-unsplit="${esc(s.checkin)}" aria-label="${esc(L2(`Usuń nocleg od ${fmtDay(s.checkin)}`,`Remove the stay from ${fmtDay(s.checkin)}`))}"><i class="fa-solid fa-xmark" aria-hidden="true"></i> ${esc(L2('Usuń ten nocleg','Remove this stay'))}</button>`:'';
   const head=`<div class="stay-head"><b><i class="fa-solid fa-location-dot" aria-hidden="true"></i> ${esc(part)}</b><small>${fmtDay(s.checkin)} – ${fmtDay(stayCheckout(s))}</small>${h||s.parts>1?'':nights}${unsplit}</div>`;
-  if(h) return `<div class="stay-slot" data-stay-slot="${esc(s.key)}">${head}<div class="hotel-chosen">${hotelCard(h, `${h.url?linkBtn(h.url,'arrow-up-right-from-square',h.manual||hotelSite(h)!=='Booking.com'?'Rezerwacja':'Zarezerwuj na Booking.com'):''}<button type="button" class="btn-ghost" data-stay-remove="${esc(s.key)}"><i class="fa-regular fa-trash-can" aria-hidden="true"></i> Zmień nocleg</button>`)}</div></div>`;
+  if(h) return `<div class="stay-slot" data-stay-slot="${esc(s.key)}">${head}<div class="hotel-chosen">${hotelCard(h, `${hotelLinks(h)}<button type="button" class="btn-ghost" data-stay-remove="${esc(s.key)}"><i class="fa-regular fa-trash-can" aria-hidden="true"></i> Zmień nocleg</button>`)}</div></div>`;
   let body='', search=`<button type="button" class="btn-ghost stay-search" data-stay-search="${esc(s.key)}"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i> Szukaj noclegu</button>`;
   if(live?.loading){ body=searching('Szukam noclegów…'); search=''; }
   else if(live?.error) body=`<div class="empty-note">${esc(live.error)}</div>`;
   else if(live?.configured===false){ body='<div class="empty-note">Wyszukiwarka noclegów w aplikacji nie jest jeszcze włączona. Szukaj na Booking.com przyciskiem obok i dodaj wybrany hotel ręcznie.</div>'; search=''; }
   else if(live && !live.hotels?.length){ body='<div class="empty-note">Brak wolnych pokoi w okolicy w tych dniach.</div>'; search=''; }
-  else if(live){ search=''; body=`${live.sandbox?'<small class="text-soft">Dane testowe - tych cen nie da się zarezerwować.</small>':''}<div class="hotel-list">${live.hotels.slice(0,many?4:6).map(x=>hotelCard(x, `<button type="button" class="btn-grad" data-stay-add="${esc(s.key)}" data-stay-id="${esc(x.id)}"><i class="fa-solid fa-plus" aria-hidden="true"></i> Wybierz</button>${x.url?linkBtn(x.url,'arrow-up-right-from-square',hotelSite(x)):''}`)).join('')}</div>`; }
+  else if(live){ search=''; body=`${live.sandbox?'<small class="text-soft">Dane testowe - tych cen nie da się zarezerwować.</small>':''}<div class="hotel-list">${live.hotels.slice(0,many?4:6).map(x=>hotelCard(x, `<button type="button" class="btn-grad" data-stay-add="${esc(s.key)}" data-stay-id="${esc(x.id)}"><i class="fa-solid fa-plus" aria-hidden="true"></i> Wybierz</button>${hotelLinks(x)}`)).join('')}</div>`; }
   return `<div class="stay-slot" data-stay-slot="${esc(s.key)}">${head}${body}<div class="hotel-bar">${search}${search&&link?'<span class="stay-or">albo szukaj na Booking.com</span>':''}${bookingSearchLink(link)}
     ${hotelManualHtml('stay:'+s.key, 'Mam już nocleg - dodaj ręcznie', 'Dodaj nocleg', `data-stay-form="${esc(s.key)}"`)}</div></div>`;
 }
@@ -13484,6 +13492,19 @@ async function cityPoint(name){
   const st=cityStations(name).find(x=>RAIL_BY_NAME.has(x.name));
   return st?RAIL_BY_NAME.get(st.name):null;
 }
+// Najpierw nasz serwer; gdy nie odpowie w 4 s albo zgłosi błąd, przeglądarka pyta Open-Meteo sama (to samo źródło,
+// te same pola). Wysyłamy tylko środek wybranego miasta, nigdy położenia użytkownika.
+async function fetchCityWeather(pt){
+  const lat=pt[0].toFixed(2), lon=pt[1].toFixed(2);
+  const read=buf=>{ const d=JSON.parse(new TextDecoder().decode(buf)); if(!d?.current) throw new Error(d?.error||'błąd'); return d; };
+  let hurry; const wait=new Promise(r=>{ hurry=r; setTimeout(r,4000); });
+  const own=fetchTimeout('/api/weather/now?'+new URLSearchParams({lat, lon}), 15000).then(read);
+  let got=false; own.then(()=>{ got=true; hurry(); }, ()=>hurry());
+  const direct=wait.then(()=>got?own:fetchTimeout('https://api.open-meteo.com/v1/forecast?'+new URLSearchParams({latitude:lat, longitude:lon,
+    current:'temperature_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m,is_day',
+    hourly:'temperature_2m,precipitation_probability,precipitation,weather_code', forecast_hours:'8', timezone:'auto'}), 12000).then(read));
+  return Promise.any([own, direct]);
+}
 async function loadCityWeather(force){
   const name=weatherCity(); if(!name) return;
   const had=WXC.get(name);
@@ -13491,11 +13512,11 @@ async function loadCityWeather(force){
   const w={data:had?.data||null, at:had?.at||0, busy:true, err:null}; WXC.set(name,w);
   try{
     const pt=await cityPoint(name); if(!pt) throw new Error('brak położenia miasta');
-    const buf=await fetchTimeout('/api/weather/now?'+new URLSearchParams({lat:pt[0].toFixed(2), lon:pt[1].toFixed(2)}), 15000);
-    const d=JSON.parse(new TextDecoder().decode(buf)); if(!d?.current) throw new Error(d?.error||'błąd');
-    w.data=d; w.at=Date.now();
+    w.data=await fetchCityWeather(pt); w.at=Date.now();
   }catch(e){ w.err='Brak danych pogodowych'; if(Date.now()-w.at>60*60*1000) w.data=null; console.warn('Pogoda miasta', name, e); }
   w.busy=false;
+  // Nieudane pobranie ponawiamy po minucie, dopóki to miasto jest na ekranie; nie dopiero przy odświeżeniu co 45 minut.
+  if(w.err){ clearTimeout(WX.cityRetry); WX.cityRetry=setTimeout(()=>{ if(!document.hidden && weatherCity()===name) loadCityWeather(true); }, 60*1000); WX.cityRetry?.unref?.(); }
   if(weatherCity()===name) renderWeather();
 }
 function followCityWeather(){

@@ -16,7 +16,7 @@ function page({ answer = async () => ({ current: { temperature_2m: 5 } }) } = {}
     CFG: {}, TCITY: { name: "Rzeszów" }, RZ_CITY: { name: "Rzeszów", centre: [50.0413, 21.999] },
     TXC: { byName: new Map([["Kraków", { name: "Kraków", centre: [50.0614, 19.9366] }], ["Gdańsk", { name: "Gdańsk", centre: [54.352, 18.6466] }]]) },
     RAIL_NAMES: new Map([[1, "Sanok"]]), RAIL_BY_NAME: new Map([["Sanok", [49.5607, 22.2076]]]), cityStations: (name) => (name === "Sanok" ? [{ name: "Sanok", id: 1 }] : []),
-    WX: { local: true, data: { place: "Tyczyn" }, spot: {} }, L2: (pl) => pl, esc: (s) => s, URLSearchParams, TextDecoder, Date, console: { warn() {} },
+    WX: { local: true, data: { place: "Tyczyn" }, spot: {} }, L2: (pl) => pl, esc: (s) => s, URLSearchParams, TextDecoder, Date, clearTimeout, setTimeout: (f, ms) => { const t = setTimeout(f, ms); t.unref(); return t; }, console: { warn() {} },
     document: { getElementById: () => tabs },
     fetchTimeout: async (url) => { asked.push(url); return new TextEncoder().encode(JSON.stringify(await answer(url))); }
   };
@@ -54,6 +54,15 @@ test("a slow answer for the previous city does not redraw the page, and a failur
   assert.equal(drawn.length, before);
   assert.equal(ctx.saved.get("Gdańsk").err, "Brak danych pogodowych");
   assert.equal(ctx.saved.get("Gdańsk").data, null);
+});
+
+test("when our server fails, the browser asks Open-Meteo itself for the city", async () => {
+  const { ctx, asked } = page({ answer: (url) => (url.startsWith("/api/") ? Promise.reject(new Error("502")) : { current: { temperature_2m: 3 } }) });
+  ctx.TCITY.name = "Kraków"; ctx.followCityWeather(); await settle();
+  assert.equal(asked.length, 2);
+  assert.match(asked[1], /^https:\/\/api\.open-meteo\.com\/v1\/forecast\?latitude=50\.06&longitude=19\.94&/);
+  assert.equal(ctx.saved.get("Kraków").data.current.temperature_2m, 3);
+  assert.equal(ctx.saved.get("Kraków").err, null);
 });
 
 test("the weather is checked on every page and city change", () => {

@@ -3381,7 +3381,8 @@ span.tp-person-open{cursor:default} span.tp-person-open:hover{background:none !i
 .stay-slot .hotel-manual{flex-basis:100%; padding-top:10px; border-top:1px dashed var(--line)}
 .stay-slot .hotel-manual summary{color:var(--ink-soft)}
 @media (max-width:767px){
-  .stay-slot .hotel-bar{flex-direction:column; align-items:stretch}
+  .stay-slot .hotel-bar{flex-direction:column; flex-wrap:nowrap; align-items:stretch}
+  .stay-slot .hotel-manual, .stay-slot .hotel-bar .hotel-manual[open]{flex-basis:auto}
   .stay-slot .stay-search{display:inline-flex; align-items:center; gap:6px; justify-content:center; min-height:44px; background:var(--red,#2878D0); border-color:transparent; color:#fff; font-weight:700}
   .stay-slot .book-opts{display:grid; grid-template-columns:minmax(0,1fr) 88px; gap:8px}
   .stay-slot .book-opts .btn-ghost{grid-column:1 / -1; justify-content:center}

@@ -49,8 +49,11 @@ test("a hotel links to a Booking.com search, or to the own booking site when the
   const plain = (await lite().hotels.search(query)).hotels[1];
   assert.equal(new URL(plain.url).hostname, "www.booking.com");
   assert.equal(new URL(plain.url).searchParams.get("ss"), "Hotel A, Barcelona");
+  assert.equal(plain.booking, plain.url);
   const own = await lite({ liteKey: "prod_x", liteSite: "https://voyage.nuitee.link" }).hotels.search(query);
   assert.equal(own.sandbox, false);
+  assert.equal(new URL(own.hotels[0].booking).searchParams.get("ss"), "Hotel B, Barcelona");
+  assert.equal(new URL(own.hotels[0].booking).searchParams.get("checkin"), "2027-03-20");
   const url = new URL(own.hotels[0].url);
   assert.equal(url.origin + url.pathname, "https://voyage.nuitee.link/hotels/lp2");
   assert.equal(url.searchParams.get("checkout"), "2027-03-27");

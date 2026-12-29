@@ -5,7 +5,7 @@
 //   LITEAPI_KEY   the key; one starting with "sand" returns test data and the app says so
 //   LITEAPI_SITE  optional address of the white-label booking site from the same account (https://…). Hotel links then
 //                 open that hotel there with the dates filled in, and its bookings earn the commission set in the account.
-//                 Without it a hotel links to a Booking.com search for its name.
+//                 Every hotel also links to a Booking.com search for its name; without LITEAPI_SITE that is its only link.
 // Two questions per search: hotels near the place, then the cheapest offer of each. The key never leaves the server.
 
 const BASE = "https://api.liteapi.travel/v3.0";
@@ -63,7 +63,7 @@ function createLiteApi({ key = "", site = "", base = BASE, fetchSource = fetch, 
     return response.json();
   }
 
-  return async function search({ lat, lon, checkin, checkout, adults, radius = 3, city = "" }, fallbackUrl = () => "") {
+  return async function search({ lat, lon, checkin, checkout, adults, radius = 3, city = "" }, bookingUrl = () => "") {
     const id = `${lat.toFixed(3)},${lon.toFixed(3)}|${checkin}|${checkout}|${adults}|${radius}|${city}`;
     const hit = cache.get(id);
     if (hit && now() - hit.at < KEEP_MS) return hit.result;
@@ -80,11 +80,12 @@ function createLiteApi({ key = "", site = "", base = BASE, fetchSource = fetch, 
     const prices = new Map((rates?.data || []).map((r) => [String(r?.hotelId), offerPrice(r)]));
     const hotels = places.filter((p) => prices.get(String(p.h.id))).map(({ h, lat: hLat, lon: hLon, km }) => {
       const price = prices.get(String(h.id)), name = text(h.name);
+      const booking = bookingUrl([name, text(h.city) || city].filter(Boolean).join(", "));
       return {
         id: String(h.id), name, address: [text(h.address), text(h.zip), text(h.city)].filter(Boolean).join(", "), lat: hLat, lon: hLon, km,
         stars: num(h.stars) || null, score: num(h.rating) || null, reviews: num(h.reviewCount) || null,
         photo: https(h.main_photo) || https(h.thumbnail), price: price.total, currency: price.currency, ...(price.fees ? { fees: price.fees } : {}),
-        url: siteLink(site, h.id, { checkin, checkout, adults }) || fallbackUrl([name, text(h.city) || city].filter(Boolean).join(", ")),
+        url: siteLink(site, h.id, { checkin, checkout, adults }) || booking, booking,
       };
     }).sort((a, b) => a.price - b.price).slice(0, MAX_RESULTS);
     const result = { hotels, sandbox: /^sand/i.test(key), fetchedAt: now() };
