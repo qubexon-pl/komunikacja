@@ -8,6 +8,9 @@
    the value ("@Microsoft.KeyVault(…)"): that counts as missing. */
 
 const isUnresolved = (value) => /^@Microsoft\.KeyVault\(/i.test(value);
+/** Mail apps show "Podavo" as the sender, not "noreply". A setting that already has a name ("X <a@b>") stays as it is. */
+const SENDER_NAME = "Podavo";
+const namedSender = (address) => (!address || address.includes("<") ? address : `${SENDER_NAME} <${address}>`);
 const setting = (env, name) => {
   const value = (env[name] || "").trim();
   return isUnresolved(value) ? "" : value;
@@ -44,7 +47,7 @@ async function sendInfobipEmail(env, { to, subject, text, html }, { fetchSource 
     response = await fetchSource(`${baseUrl}/email/4/messages`, {
       method: "POST",
       headers: { Authorization: `App ${apiKey}`, "Content-Type": "application/json", Accept: "application/json" },
-      body: JSON.stringify({ messages: [{ destinations: [{ to: [{ destination: to }] }], sender, content: { subject, text, ...(html ? { html } : {}) } }] }),
+      body: JSON.stringify({ messages: [{ destinations: [{ to: [{ destination: to }] }], sender: namedSender(sender), content: { subject, text, ...(html ? { html } : {}) } }] }),
       signal: AbortSignal.timeout(15000),
     });
     raw = await response.text();
@@ -64,4 +67,4 @@ async function sendInfobipEmail(env, { to, subject, text, html }, { fetchSource 
   return { status: status.name || "", messageId: message?.messageId || "" };
 }
 
-module.exports = { infobipSettings, isInfobipConfigured, sendInfobipEmail };
+module.exports = { infobipSettings, isInfobipConfigured, namedSender, sendInfobipEmail };
