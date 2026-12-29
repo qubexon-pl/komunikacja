@@ -100,7 +100,7 @@ test("server: Google in the browser ends with a link that opens the app, and the
   const html = await back.text();
   assert.equal(back.status, 200);
   assert.equal(back.headers.get("cache-control"), "no-store");
-  assert.match(html, new RegExp(`href="intent://signin\\?code=one-time&amp;c=${CHALLENGE}#Intent;scheme=app\\.podavo\\.voyage;package=app\\.podavo\\.voyage;end"`));
+  assert.match(html, new RegExp(`href="intent://signin\\?code=one-time&amp;c=${CHALLENGE}#Intent;scheme=pl\\.podavo\\.voyage;package=pl\\.podavo\\.voyage;end"`));
   assert.doesNotMatch(String(back.headers.get("set-cookie")), /session/i);
   assert.deepEqual(calls[0], { profile: { subject: "g-1", email: "ola@example.com", displayName: "Ola" }, challenge: CHALLENGE });
 
@@ -149,10 +149,10 @@ test("app: Google opens in the browser and the link back signs in, without a cli
   const done = a.ON.googleSignIn("https://voyage.example/api/auth/google");
   await settle();
   const challenge = new URL(a.opened[0]).searchParams.get("app");
-  a.on.appUrlOpen({ url: "app.podavo.voyage://signin?code=stolen&c=someone-else" });
+  a.on.appUrlOpen({ url: "pl.podavo.voyage://signin?code=stolen&c=someone-else" });
   await settle();
   assert.equal(a.posts.length, 0, "a link this app did not ask for is ignored");
-  a.on.appUrlOpen({ url: `app.podavo.voyage://signin?code=abc&c=${challenge}` });
+  a.on.appUrlOpen({ url: `pl.podavo.voyage://signin?code=abc&c=${challenge}` });
   await done;
   assert.equal(a.posts[0].url, "https://api.example/api/auth/google/app");
   assert.equal(a.posts[0].body.code, "abc");
@@ -164,7 +164,7 @@ test("app: a refusal at Google and a closed browser give a readable message", as
   const a = app();
   const refused = a.ON.googleSignIn("https://voyage.example/api/auth/google");
   await settle();
-  a.on.appUrlOpen({ url: `app.podavo.voyage://signin?error=google&c=${new URL(a.opened[0]).searchParams.get("app")}` });
+  a.on.appUrlOpen({ url: `pl.podavo.voyage://signin?error=google&c=${new URL(a.opened[0]).searchParams.get("app")}` });
   await assert.rejects(refused, /Logowanie przez Google nie powiodło się/);
   const closed = a.ON.googleSignIn("https://voyage.example/api/auth/google");
   await settle();
@@ -174,7 +174,7 @@ test("app: a refusal at Google and a closed browser give a readable message", as
 
 test("app: closed by Android while the browser was open, it signs in from the link that starts it again", async () => {
   const stored = { "onward.google": JSON.stringify({ verifier: VERIFIER, challenge: CHALLENGE }) };
-  const a = app({ stored, page: "/index.html", launchUrl: `app.podavo.voyage://signin?code=abc&c=${CHALLENGE}` });
+  const a = app({ stored, page: "/index.html", launchUrl: `pl.podavo.voyage://signin?code=abc&c=${CHALLENGE}` });
   await settle();
   assert.equal(a.saved.token, "tok");
   assert.deepEqual(a.went, ["/index.html"], "home, not the welcome page");
@@ -189,5 +189,5 @@ test("app: dark status bar icons on the light sign-in page, white ones under the
   assert.deepEqual(login.bars, ["LIGHT", "#F4F7FB", "NavigationBar LIGHT"]);
   assert.deepEqual(home.bars, ["DARK", "#173B70", "NavigationBar DEFAULT"]);
   const manifest = read("android", "app", "src", "main", "AndroidManifest.xml");
-  assert.match(manifest, /BROWSABLE" \/>\s*<data android:scheme="app\.podavo\.voyage" android:host="signin" \/>/);
+  assert.match(manifest, /BROWSABLE" \/>\s*<data android:scheme="pl\.podavo\.voyage" android:host="signin" \/>/);
 });

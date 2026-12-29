@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "742628418026",
+    "project_id": "podavogroup",
+    "storage_bucket": "podavogroup.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:742628418026:android:59b355537c17bfd6635293",
+        "android_client_info": {
+          "package_name": "pl.podavo.voyage"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAroCUBlcMjLDbWnb7B4dyi-SXF6NUZ7GE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

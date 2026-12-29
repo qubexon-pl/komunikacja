@@ -2,26 +2,33 @@
 
 // Web Push: notifications on the phone or computer even when Podavo is closed. They work in the installed app
 // (Android and desktop browsers, and iPhone/iPad from iOS 16.4 once Podavo is added to the home screen). This is
-// the same mechanism as in Tidy: VAPID keys on the server and the browser's own push service, so it needs no
-// Firebase project.
+// the same mechanism as in Tidy: VAPID keys on the server and the browser's own push service.
+// The Android app (APK) has no Web Push in its web view, so it gets the same messages through Firebase (src/fcm.js).
 //
 // What is sent:
-// - right away: a price alert reached its price (next to the email);
+// - right away: a price alert reached its price (next to the email), somebody shared a trip with the user, or
+//   answered the user's invitation (src/trip-invites.js);
 // - once a day at 8:00 Polish time: a booked trip that leaves tomorrow, and the return trip tomorrow.
 //
 // Settings (environment variables). Generate the pair once with `npm run push:keys`:
-//   PODAVO_VAPID_PUBLIC_KEY, PODAVO_VAPID_PRIVATE_KEY   empty = push is off (everything else keeps working)
+//   PODAVO_VAPID_PUBLIC_KEY, PODAVO_VAPID_PRIVATE_KEY   empty = Web Push is off (everything else keeps working)
 //   PODAVO_VAPID_SUBJECT                                contact for push services, e.g. mailto:kontakt@podavo.pl
-// Needs dbo.PushSubscription (database/schema.sql).
+//   PODAVO_FCM_SERVICE_ACCOUNT                          push to the Android app (src/fcm.js), empty = off
+// Needs dbo.PushSubscription (database/schema.sql). A phone with the Android app is a row there too: its endpoint is
+// "fcm:<Firebase token>", with no encryption keys.
 //
-// Payloads hold only what the user's own trip or alert already shows them (route and date); they are encrypted for
-// the device by the browser's keys and never include other participants' names or addresses.
+// Payloads hold only what the user's own trip or alert already shows them (route and date), and for a shared trip the
+// display name of the person who shared it or answered; never an address or a location. Web Push messages are encrypted
+// for the device by the browser's keys; messages to the Android app are readable by Google, which delivers them.
 
 const { createHash } = require("node:crypto");
 const sql = require("mssql");
+const { createFcm } = require("./fcm");
 
 const ZONE = "Europe/Warsaw";
 const MAX_DEVICES = 10;
+const FCM = "fcm:";
+const FCM_TOKEN = /^[A-Za-z0-9_:.-]{20,900}$/;
 
 class PushInputError extends Error {
   constructor(message) {
@@ -155,10 +162,13 @@ function warsaw(t = Date.now()) {
 }
 const addDays = (day, n) => new Date(Date.parse(`${day}T12:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
 
-function createPush({ db, webpush = null, env = process.env, now = () => Date.now(), hour = Number(env.PODAVO_PUSH_HOUR) || 8 } = {}) {
+function createPush({ db, webpush = null, fcm = null, env = process.env, now = () => Date.now(), hour = Number(env.PODAVO_PUSH_HOUR) || 8 } = {}) {
   const publicKey = () => String(env.PODAVO_VAPID_PUBLIC_KEY || "").trim();
   const privateKey = () => String(env.PODAVO_VAPID_PRIVATE_KEY || "").trim();
-  const enabled = () => !!db && !!publicKey() && !!privateKey();
+  const phones = fcm || createFcm({ env });
+  const webEnabled = () => !!db && !!publicKey() && !!privateKey();
+  const appEnabled = () => !!db && phones.ready();
+  const enabled = () => webEnabled() || appEnabled();
   let lib = webpush;
   let configured = false;
   function client() {
@@ -172,8 +182,16 @@ function createPush({ db, webpush = null, env = process.env, now = () => Date.no
     return lib;
   }
 
+  const OFF = "Powiadomienia push nie są jeszcze włączone na serwerze.";
+  // A browser sends its subscription, the Android app { token }.
   async function subscribe(userId, body) {
-    if (!enabled()) throw new PushInputError("Powiadomienia push nie są jeszcze włączone na serwerze.");
+    if (body?.token !== undefined) {
+      if (!appEnabled()) throw new PushInputError(OFF);
+      if (typeof body.token !== "string" || !FCM_TOKEN.test(body.token)) throw new PushInputError("Niepoprawna subskrypcja powiadomień.");
+      await db.save(userId, { endpoint: FCM + body.token, p256dh: "", auth: "" });
+      return;
+    }
+    if (!webEnabled()) throw new PushInputError(OFF);
     const endpoint = String(body?.endpoint || "");
     const p256dh = String(body?.keys?.p256dh || "");
     const auth = String(body?.keys?.auth || "");
@@ -182,10 +200,17 @@ function createPush({ db, webpush = null, env = process.env, now = () => Date.no
     await db.save(userId, { endpoint, p256dh, auth });
   }
 
-  async function unsubscribe(userId, endpoint) {
+  async function unsubscribe(userId, body) {
+    const endpoint = body?.token ? FCM + String(body.token) : String(body?.endpoint || "");
     if (!enabled() || !endpoint) return;
-    await db.remove(userId, String(endpoint));
+    await db.remove(userId, endpoint);
   }
+
+  // One message to one device; throws when the push service refuses it.
+  const deliver = (s, message, urgent) => (s.endpoint.startsWith(FCM)
+    ? phones.send(s.endpoint.slice(FCM.length), message, { urgent })
+    : client().sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, JSON.stringify(message),
+      { TTL: 24 * 3600, urgency: urgent ? "high" : "normal", timeout: 10000 }));
 
   // Sends to every device of each user. Never throws (logs instead); returns counts.
   async function send(userIds, msg, urgent = true) {
@@ -193,20 +218,20 @@ function createPush({ db, webpush = null, env = process.env, now = () => Date.no
     const users = [...new Set(userIds.filter(Boolean))];
     if (!report.available || !users.length) return report;
     try {
-      const subs = await db.devices(users);
+      // Devices of a kind that is switched off on this server are kept, but nothing is sent to them.
+      const subs = (await db.devices(users)).filter((s) => (s.endpoint.startsWith(FCM) ? appEnabled() : webEnabled()));
       report.devices = subs.length;
-      const payload = JSON.stringify({ title: short(msg.title, 80), body: short(msg.body, 180), url: msg.url || "/", tag: msg.tag || "" });
+      const message = { title: short(msg.title, 80), body: short(msg.body, 180), url: msg.url || "/", tag: msg.tag || "" };
       await Promise.all(subs.map(async (s) => {
-        const host = (() => { try { return new URL(s.endpoint).host; } catch { return "?"; } })();
+        const host = s.endpoint.startsWith(FCM) ? "fcm" : (() => { try { return new URL(s.endpoint).host; } catch { return "?"; } })();
         try {
-          await client().sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload,
-            { TTL: 24 * 3600, urgency: urgent ? "high" : "normal", timeout: 10000 });
+          await deliver(s, message, urgent);
           report.sent += 1;
         } catch (error) {
           const status = error.statusCode;
           const detail = String(error.body || error.message || "").slice(0, 300);
           report.errors.push(`${host}: ${status ?? ""} ${detail}`.trim());
-          if (deadSubscription(status, detail)) {
+          if (host === "fcm" ? error.gone : deadSubscription(status, detail)) {
             report.removed += 1;
             await db.drop(s.hash).catch(() => {});
           } else console.warn(`push failed (${host}):`, status ?? "", detail);
@@ -271,7 +296,7 @@ function createPush({ db, webpush = null, env = process.env, now = () => Date.no
     setInterval(tick, 15 * 60000).unref?.();
   }
 
-  return { enabled, publicKey: () => (enabled() ? publicKey() : null), subscribe, unsubscribe, send, test, priceAlert, sendDailyReminders, start };
+  return { enabled, appEnabled, publicKey: () => (webEnabled() ? publicKey() : null), subscribe, unsubscribe, send, test, priceAlert, sendDailyReminders, start };
 }
 
 module.exports = { createPush, createPushDatabase, tripReminders, tripDays, PushInputError };

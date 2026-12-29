@@ -140,7 +140,7 @@ test("the Android app is offered at /download/voyage.apk once the deploy has put
   t.after(() => { if (before === undefined) delete process.env.ANDROID_STORE_URL; else process.env.ANDROID_STORE_URL = before; });
   process.env.ANDROID_STORE_URL = "https://evil.example/app";
   assert.equal((await (await fetch(`${baseUrl}/api/android-app`)).json()).store, null);
-  process.env.ANDROID_STORE_URL = "https://play.google.com/store/apps/details?id=app.podavo.voyage";
+  process.env.ANDROID_STORE_URL = "https://play.google.com/store/apps/details?id=pl.podavo.voyage";
   assert.equal((await (await fetch(`${baseUrl}/api/android-app`)).json()).store, process.env.ANDROID_STORE_URL);
 });
 

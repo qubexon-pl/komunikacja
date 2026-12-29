@@ -27,5 +27,5 @@ test("About, install and My photos texts", () => {
   const t = translator();
   assert.equal(t("Moje zdjęcia"), "My photos");
   assert.equal(t("Zainstaluj z przeglądarki"), "Install from the browser");
-  assert.equal(t("bez powiadomień push na razie"), "no push notifications yet");
+  assert.equal(t("z powiadomieniami push"), "with push notifications");
 });
