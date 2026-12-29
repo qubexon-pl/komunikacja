@@ -46,10 +46,10 @@ function memoryRepo(users = [ANIA, OLA]) {
     },
   };
 }
-function setup({ emailEnabled = true, sendEmail, repo = memoryRepo(), trips = [TRIP] } = {}) {
+function setup({ emailEnabled = true, sendEmail, sendPush, repo = memoryRepo(), trips = [TRIP] } = {}) {
   const sent = [];
   const service = createTripInvites({ repo, getFavorites: async (id) => (id === ANIA.id ? trips : []), emailEnabled: () => emailEnabled,
-    sendEmail: sendEmail || (async (m) => { sent.push(m); }), log: { error() {} } });
+    sendEmail: sendEmail || (async (m) => { sent.push(m); }), sendPush, log: { error() {} } });
   return { service, repo, sent, trips };
 }
 const BASE = "https://voyage.example";
@@ -176,4 +176,49 @@ test("the app never keeps an invitation page offline, and sign-in opens the invi
   const read = (f) => fs.readFileSync(path.resolve(__dirname, "..", f), "utf8");
   assert.match(read("assets/app.sw.js"), /startsWith\('\/invite\/'\)\)\) return;/);
   assert.match(read("src/accounts.js"), /if \(onSignIn\) await onSignIn\(user\);/);
+});
+
+test("pushes: a shared trip to the person, an answer to the organiser, also when the link or the sign-in answers", async () => {
+  const pushes = [];
+  const { service } = setup({ emailEnabled: false, sendPush: async (ids, m) => { pushes.push([ids[0], m.title, m.body, m.url]); } });
+  const member = { id: OLA.id, email: OLA.email, status: "pending" };
+  assert.equal(await service.notifyShared(ANIA, "trip0001", member, "pl", BASE), false); // no e-mail on this server
+  await service.notifyShared(ANIA, "trip0001", member, "pl", BASE); // shared again within the hour
+  await service.notifyShared(ANIA, "trip0001", { ...member, id: NEW.id, status: "accepted" }, "pl", BASE);
+  await service.notifyAnswer(OLA, ANIA.id, "trip0001", false);
+  await service.notifyAnswer(OLA, ANIA.id, "removed", true);
+  const about = "Weekend <b>, 05.03.2027 – 08.03.2027";
+  assert.deepEqual(pushes, [
+    [OLA.id, "Ania Nowak udostępnia Ci podróż", `${about}. Zobacz zaproszenie.`, "/my-trips?invites=1"],
+    [ANIA.id, "Ola Zielińska odrzuca zaproszenie", about, "/trip?id=trip0001"],
+  ]);
+  pushes.length = 0;
+  await service.create(ANIA, { tid: "trip0001", email: NEW.email }, BASE);
+  assert.equal(await service.claimForUser(NEW), 1);
+  const link = (await service.create(ANIA, { tid: "trip0001", email: "inny@example.com" }, BASE)).invite.token;
+  await service.accept(link, OLA);
+  await service.accept(link, OLA);
+  await new Promise(setImmediate);
+  assert.deepEqual(pushes.map((p) => p.slice(0, 2)), [[ANIA.id, "Nowy przyjmuje zaproszenie"], [ANIA.id, "Ola Zielińska przyjmuje zaproszenie"]]);
+  const down = setup({ sendPush: async () => { throw new Error("down"); } });
+  assert.equal(await down.service.notifyShared(ANIA, "trip0001", member, "pl", BASE), true); // the e-mail still goes out
+  await down.service.notifyAnswer(OLA, ANIA.id, "trip0001", true);
+});
+
+test("over HTTP: an accepted or declined invitation reaches the organiser, a refused request does not", async (t) => {
+  const answers = [];
+  const tripInvites = { notifyAnswer: async (...a) => { answers.push([a[0].id, ...a.slice(1)]); } };
+  let status = 200;
+  const server = createServer({ database: {}, auth: { resolveSession: async () => OLA }, tripInvites,
+    fetchSource: async (url, init) => Response.json({ status: JSON.parse(init.body).accept ? "accepted" : "declined" }, { status }) });
+  server.listen(0, "127.0.0.1");
+  await new Promise((r) => server.once("listening", r));
+  t.after(() => server.close());
+  const answer = (accept) => fetch(`http://127.0.0.1:${server.address().port}/api/trips/${ANIA.id}/trip0001/respond`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ accept }) });
+  await (await answer(true)).json();
+  await (await answer(false)).json();
+  status = 404;
+  await (await answer(true)).json();
+  await new Promise((r) => setTimeout(r, 20));
+  assert.deepEqual(answers, [[OLA.id, ANIA.id, "trip0001", true], [OLA.id, ANIA.id, "trip0001", false]]);
 });

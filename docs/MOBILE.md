@@ -73,6 +73,8 @@ Android back button (closes a dialog or menu, then goes back, then exits), statu
 | `ADMIN_EMAILS` | FastAPI, Node | |
 | `PHOTO_STORAGE=adls`, `ADLS_ACCOUNT_URL`, `ADLS_FILE_SYSTEM` | Node (`src/photos.js`, the deployed photo API), FastAPI | e.g. `https://<account>.dfs.core.windows.net`, `trip-photos`; without them photos go to `.cache/photos` (development only) |
 | `NATIVE_ORIGINS` | FastAPI | default `capacitor://localhost,https://localhost,http://localhost` |
+| `PODAVO_VAPID_PUBLIC_KEY`, `PODAVO_VAPID_PRIVATE_KEY`, `PODAVO_VAPID_SUBJECT` | Node | push in browsers (`npm run push:keys`) |
+| `PODAVO_FCM_SERVICE_ACCOUNT` | Node | push to the Android app, see *Push in the Android app* |
 | `ONWARD_API_BASE`, `GOOGLE_IOS_CLIENT_ID` | app build | public values written into the app by `npm run web:build` |
 | `ONWARD_API_BASE` | GitHub repository variable | used by the CI APK build (without `ONWARD_API_BASE` CI asks Azure for the app's address) (Settings → Secrets and variables → Actions → Variables) |
 
@@ -94,8 +96,10 @@ Android back button (closes a dialog or menu, then goes back, then exits), statu
    - *iOS*: bundle id `app.podavo.voyage`; put its id in `GOOGLE_IOS_CLIENT_ID` and its reversed form
      (`com.googleusercontent.apps.<id>`) in `ios/App/App/Info.plist` instead of `REPLACE_WITH_IOS_CLIENT_ID`.
    - Add the iOS client id to `GOOGLE_NATIVE_CLIENT_IDS` on the server.
-4. **App id** – `app.podavo.voyage` is in `capacitor.config.json`, `android/app/build.gradle` and the Xcode project;
-   change it everywhere before the first store upload if you want a different one.
+4. **App id** – Android: `pl.podavo.voyage`, like the other Podavo apps (`android/app/build.gradle`,
+   `capacitor.config.json`, the sign-in link in `AndroidManifest.xml`, `src/server.js` and `assets/app.native.js`, the Play
+   upload in the build workflow, and Firebase). Up to December 2026 it was `app.podavo.voyage`, which is still the name of
+   the Java package. iOS: the Xcode project still has `app.podavo.voyage`. Neither can change after the first store upload.
 
 ## Running
 
@@ -164,8 +168,23 @@ uninstalling the old app first. `versionCode` is the CI run number.
 
 The app opens `<APP_BASE_URL>/api/auth/google?app=<challenge>` in the phone's browser, so neither a Google client id nor
 the APK's signing key matters. After Google, the server shows a short page that opens the app with a code
-(`app.podavo.voyage://signin?code=…`). `POST /api/auth/google/app` trades it, together with the secret behind the
+(`pl.podavo.voyage://signin?code=…`). `POST /api/auth/google/app` trades it, together with the secret behind the
 challenge, for a session. The code is stored hashed in `mdm.OAuthState`, works once and expires after 5 minutes.
+
+## Push in the Android app
+
+The web view of the app has no Web Push, so the APK uses Firebase Cloud Messaging: `@capacitor/push-notifications` in the
+app (`assets/app.push.js`), `src/fcm.js` on the server. The messages are the same as in the browser (`src/push.js`).
+
+- **App**: `android/app/google-services.json`, project `podavogroup`, with only the `pl.podavo.voyage` entry. These are
+  public values, readable in every APK. Without the file, or with another app id in it, the build still works and the app
+  says that push is not available (`push` in `assets/app.config.js`).
+- **Server**: `PODAVO_FCM_SERVICE_ACCOUNT` in Azure, a secret. To make it: Google Cloud, project `podavogroup` → *IAM &
+  Admin → Service accounts* → create `voyage-push` with only the role **Firebase Cloud Messaging API Admin** → *Keys → Add
+  key → JSON*. Paste the whole content of the file as the value, then delete the file. Without it the card is hidden in the app.
+- A phone is a row in `dbo.PushSubscription` with the endpoint `fcm:<token>`; no new table. Firebase makes the token only
+  after the person turns notifications on, and it is deleted when they turn them off or sign out.
+- iOS has no push yet: it needs an Apple push key and the *Push Notifications* capability.
 
 ## Location with the app closed (Android)
 
@@ -195,7 +214,7 @@ CI builds a signed bundle (`.aab`) next to the APK whenever the signing secrets 
    variables: `PLAY_TRACK` (`internal`, `alpha`, `beta`, `production`) and `PLAY_RELEASE_STATUS` (`completed` once the
    app has passed its first review).
 6. After the app is live, set the Azure app setting `ANDROID_STORE_URL` to
-   `https://play.google.com/store/apps/details?id=app.podavo.voyage`: the install button on Android then opens Google Play
+   `https://play.google.com/store/apps/details?id=pl.podavo.voyage`: the install button on Android then opens Google Play
    instead of the APK. People with the sideloaded APK uninstall it once (Play signs the app with its own key).
 
 ## Still to do

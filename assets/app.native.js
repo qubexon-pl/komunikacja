@@ -71,9 +71,9 @@
   ON.whenSignedIn = (fn) => tokenReady.then(() => { if(token) fn(); });
   /* ---------- Google sign-in ----------
      Android: in the phone's browser. The app makes a secret, opens the server's Google sign-in with the secret's
-     SHA-256, and the browser comes back with app.podavo.voyage://signin?code=…, which works only with that secret.
+     SHA-256, and the browser comes back with pl.podavo.voyage://signin?code=…, which works only with that secret.
      It needs no Google client id in the app and no registered signing key. iOS: Google's own window (SocialLogin). */
-  const G_PENDING = 'onward.google', G_LINK = /^app\.podavo\.voyage:\/\/signin\?/;
+  const G_PENDING = 'onward.google', G_LINK = /^pl\.podavo\.voyage:\/\/signin\?/;
   const G_FAILED = 'Logowanie przez Google nie powiodło się. Spróbuj ponownie albo zaloguj się kodem z e-maila.';
   const b64url = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   let googleWait = null; // the sign-in page waiting for the browser: { ok, fail }

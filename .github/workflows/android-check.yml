@@ -1,0 +1,43 @@
+# Pull requests that change the Android app: does it still build? Nothing is published; the APK people install is built
+# after the merge (build-after-merge.yml).
+name: Android check
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "android/**"
+      - "capacitor.config.json"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/android-check.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build a debug APK
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - run: npm ci
+      - run: npm run web:build && npx cap sync android
+        env:
+          ONWARD_API_BASE: https://voyage.podavo.pl
+      - run: chmod +x gradlew && ./gradlew assembleDebug --no-daemon
+        working-directory: android
+      - name: App id, services and permissions of the built APK
+        run: |
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$tools/aapt2" dump badging android/app/build/outputs/apk/debug/app-debug.apk | grep -E "^package|uses-permission"
+          "$tools/aapt2" dump xmltree --file AndroidManifest.xml android/app/build/outputs/apk/debug/app-debug.apk | grep -E "TripTrackerService|MessagingService|firebase_messaging|default_notification"

@@ -559,10 +559,11 @@ function fuelPrices(env = process.env) {
 }
 
 // Price alerts of the signed-in user: list, add, change, remove.
-// Web Push (src/push.js): the browser asks for the public key, then registers or removes this device.
+// Push (src/push.js): the browser asks for the public key, the Android app whether the server can reach it (app), then
+// the device is registered or removed.
 async function servePush(req, res, push, action) {
   if (action === "key" && req.method === "GET") {
-    json(res, 200, { publicKey: push ? push.publicKey() : null });
+    json(res, 200, { publicKey: push ? push.publicKey() : null, app: !!push?.appEnabled() });
     return;
   }
   if (req.method !== "POST" || !["subscribe", "unsubscribe", "test"].includes(action)) {
@@ -579,7 +580,7 @@ async function servePush(req, res, push, action) {
   const body = await readJson(req);
   try {
     if (action === "subscribe") await push.subscribe(req.user.id, body);
-    if (action === "unsubscribe") await push.unsubscribe(req.user.id, body?.endpoint);
+    if (action === "unsubscribe") await push.unsubscribe(req.user.id, body);
     json(res, 200, action === "test" ? await push.test(req.user.id) : { ok: true });
   } catch (error) {
     if (error.status && error.status < 500) json(res, error.status, { error: error.message });
@@ -1089,7 +1090,7 @@ async function googleLogin(req, res, auth, url) {
 const APP_CHALLENGE = /^[A-Za-z0-9_-]{43}$/;
 const APP_STATE = "app:";
 function returnToApp(req, res, challenge, values) {
-  const link = `intent://signin?${new URLSearchParams({ ...values, c: challenge })}#Intent;scheme=app.podavo.voyage;package=app.podavo.voyage;end`;
+  const link = `intent://signin?${new URLSearchParams({ ...values, c: challenge })}#Intent;scheme=pl.podavo.voyage;package=pl.podavo.voyage;end`;
   const english = /^\s*en\b/i.test(String(req.headers["accept-language"] || ""));
   const [lang, title, text, button] = english
     ? ["en", "Back to the app", "If the app does not open by itself, tap the button.", "Open podavo.voyage"]
@@ -1721,13 +1722,20 @@ async function forwardToApi(req, res, url, fetchSource = fetch, maxBody = 64 * 1
   return { status: answer.status, sent: body, answer: bytes };
 }
 
-/** After FastAPI added a registered person to a trip: e-mail them (src/trip-invites.js). The share was already answered. */
-async function emailSharedTrip(req, tid, forwarded, auth, tripInvites) {
+/** After FastAPI added a registered person to a trip: tell them (e-mail and push, src/trip-invites.js). The share was already answered. */
+async function tellSharedTrip(req, tid, forwarded, auth, tripInvites) {
   const { member } = JSON.parse(forwarded.answer.toString("utf8"));
   const user = await auth.resolveSession(readCookie(req, SESSION_COOKIE));
   const sent = JSON.parse(forwarded.sent.toString("utf8"));
   if (sent.quiet === true) return; // only the location choice of a waiting invitation was changed
   if (user) await tripInvites.notifyShared(user, tid, member, sent.lang, publicBaseUrl(req));
+}
+
+/** After FastAPI saved a person's answer to an invitation: a push to the organiser. */
+async function tellAnswer(req, ownerId, tid, forwarded, auth, tripInvites) {
+  const { status } = JSON.parse(forwarded.answer.toString("utf8"));
+  const user = await auth.resolveSession(readCookie(req, SESSION_COOKIE));
+  if (user) await tripInvites.notifyAnswer(user, ownerId, tid, status === "accepted");
 }
 
 /** After FastAPI accepted something about a person's location: keep or delete its history (src/trip-trail.js).
@@ -1908,7 +1916,10 @@ function createServer({ database, auth, fetchSource = fetch, geocode = createGeo
       if (segments[0] === "api" && segments[1] === "trips") {
         const forwarded = await forwardToApi(req, res, url, fetchSource);
         if (forwarded?.status === 201 && req.method === "POST" && segments.length === 4 && segments[3] === "members" && tripInvites) {
-          emailSharedTrip(req, segments[2], forwarded, auth, tripInvites).catch((error) => console.error("Shared trip e-mail:", error.message));
+          tellSharedTrip(req, segments[2], forwarded, auth, tripInvites).catch((error) => console.error("Shared trip notice:", error.message));
+        }
+        if (forwarded?.status === 200 && req.method === "POST" && segments.length === 5 && segments[4] === "respond" && tripInvites) {
+          tellAnswer(req, segments[2], segments[3], forwarded, auth, tripInvites).catch((error) => console.error("Trip answer notice:", error.message));
         }
         if (forwarded?.status === 200 && tripTrail) followLocation(req, segments, forwarded, auth, tripTrail).catch((error) => console.error("Trip location history:", error.message));
         return;
@@ -2690,7 +2701,8 @@ async function main() {
   aiAgents.start();
   const infra = createInfra();
   const auth = createAuthService(pool, { admitNewUser: (email) => plans.assertRoomForNewUser(email), onSignIn: (user) => tripInvites.claimForUser(user) });
-  const tripInvites = createTripInvites({ repo: createInviteRepo(pool), getFavorites: (userId) => auth.getFavorites(userId), sendEmail: (message) => auth.sendNotice(message), emailEnabled: () => isEmailConfigured() });
+  const tripInvites = createTripInvites({ repo: createInviteRepo(pool), getFavorites: (userId) => auth.getFavorites(userId), sendEmail: (message) => auth.sendNotice(message), emailEnabled: () => isEmailConfigured(),
+    sendPush: (userIds, message) => push.send(userIds, message) });
   const tripTrail = createTripTrail({ repo: createTrailRepo(pool) });
   tripTrail.start();
   const timetables = createTimetableStore();

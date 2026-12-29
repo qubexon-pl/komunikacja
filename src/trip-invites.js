@@ -237,12 +237,14 @@ main{width:100%;max-width:440px;padding:28px 24px;background:#fff;border:1px sol
 /* ---------- what the server calls ---------- */
 /**
  * repo: createInviteRepo(pool); getFavorites(userId): a person's saved trips; sendEmail({to, subject, text, html});
- * emailEnabled(): whether the server can send e-mail (otherwise the organiser sends the link themselves).
+ * emailEnabled(): whether the server can send e-mail (otherwise the organiser sends the link themselves);
+ * sendPush(userIds, message): a notification on the devices that allowed it (src/push.js), in Polish like every push.
  */
-function createTripInvites({ repo, getFavorites, sendEmail = null, emailEnabled = () => false, now = Date.now, log = console }) {
+function createTripInvites({ repo, getFavorites, sendEmail = null, emailEnabled = () => false, sendPush = null, now = Date.now, log = console }) {
   const searches = rateLimit(120, 60 * 1000, now);
   const invitations = rateLimit(20, 60 * 60 * 1000, now);
   const sharedOnce = rateLimit(1, EMAIL_AGAIN_MS, now);
+  const pushedOnce = rateLimit(1, EMAIL_AGAIN_MS, now);
 
   async function tripOf(ownerId, tid) {
     if (typeof tid !== "string" || !tid || tid.length > 24) return null;
@@ -295,17 +297,41 @@ function createTripInvites({ repo, getFavorites, sendEmail = null, emailEnabled 
     });
   }
 
-  /** A registered person was added to a trip (FastAPI's answer: member). They get an e-mail while the invitation waits
-   *  for their answer. Never fails: the share itself is already saved. Returns whether an e-mail went out. */
+  /** A registered person was added to a trip (FastAPI's answer: member). They get an e-mail and a push while the
+   *  invitation waits for their answer, each at most once an hour. Never fails: the share itself is already saved.
+   *  Returns whether an e-mail went out. */
   async function notifyShared(user, tid, member, lang, baseUrl) {
     try {
-      const email = cleanEmail(member?.email);
-      if (member?.status !== "pending" || !email || email.endsWith(NO_EMAIL_DOMAIN) || !sendEmail || !emailEnabled()) return false;
-      const trip = await tripOf(user.id, tid);
-      if (!trip || !sharedOnce(`${user.id}|${tid}|${email}`)) return false;
-      await sendEmail({ to: email, ...sharedEmail({ inviter: oneLine(user.displayName, 60) || "Podavo", trip: describeTrip(trip), link: `${baseUrl}/invites`, lang: lang === "en" ? "en" : "pl", baseUrl }) });
+      const trip = member?.status === "pending" ? await tripOf(user.id, tid) : null;
+      if (!trip) return false;
+      const inviter = oneLine(user.displayName, 60) || "Podavo", about = describeTrip(trip);
+      if (sendPush && member.id && pushedOnce(`${user.id}|${tid}|${member.id}`)) {
+        sendPush([member.id], { title: `${inviter} udostępnia Ci podróż`, body: `${[about.name, about.dates].filter(Boolean).join(", ")}. Zobacz zaproszenie.`, url: "/my-trips?invites=1", tag: `share:${tid}` })
+          .catch((error) => log.error("Shared trip push failed:", error.message));
+      }
+      const email = cleanEmail(member.email);
+      if (!email || email.endsWith(NO_EMAIL_DOMAIN) || !sendEmail || !emailEnabled() || !sharedOnce(`${user.id}|${tid}|${email}`)) return false;
+      await sendEmail({ to: email, ...sharedEmail({ inviter, trip: about, link: `${baseUrl}/invites`, lang: lang === "en" ? "en" : "pl", baseUrl }) });
       return true;
     } catch (error) { log.error("Shared trip e-mail failed:", error.message); return false; }
+  }
+
+  /** `user` accepted or declined the organiser's invitation: a push to the organiser. Never fails. */
+  async function notifyAnswer(user, ownerId, tid, accepted) {
+    if (!sendPush) return;
+    try {
+      const trip = await tripOf(ownerId, tid);
+      if (!trip) return;
+      const { name, dates } = describeTrip(trip);
+      await sendPush([ownerId], { title: `${oneLine(user.displayName, 50) || "Zaproszona osoba"} ${accepted ? "przyjmuje" : "odrzuca"} zaproszenie`, body: [name, dates].filter(Boolean).join(", "),
+        url: `/trip?id=${encodeURIComponent(tid)}`, tag: `answer:${tid}:${user.id}` });
+    } catch (error) { log.error("Trip answer push failed:", error.message); }
+  }
+  /** Uses an invitation link for `user` and tells the organiser, without waiting for the push. */
+  async function claim(token, user) {
+    if (!(await repo.claim(token, user.id))) return false;
+    if (sendPush) repo.byToken(token).then((i) => i && notifyAnswer(user, i.ownerId, i.tid, true)).catch((error) => log.error("Trip answer push failed:", error.message));
+    return true;
   }
 
   async function list(user, tid, baseUrl) {
@@ -327,7 +353,7 @@ function createTripInvites({ repo, getFavorites, sendEmail = null, emailEnabled 
     let claimed = 0;
     try {
       const email = cleanEmail(user?.email);
-      if (email) for (const token of await repo.tokensFor(email)) if (await repo.claim(token, user.id)) claimed += 1;
+      if (email) for (const token of await repo.tokensFor(email)) if (await claim(token, user)) claimed += 1;
     } catch (error) { if (!missingTable(error)) log.error("Trip invitations at sign-in:", error.message); }
     return claimed;
   }
@@ -344,11 +370,11 @@ function createTripInvites({ repo, getFavorites, sendEmail = null, emailEnabled 
   }
   async function accept(token, user) {
     const seen = await view(token, user);
-    if (seen.state === "open") return (await repo.claim(token, user.id)) ? { state: "member", tid: seen.tid } : { state: "gone" };
+    if (seen.state === "open") return (await claim(token, user)) ? { state: "member", tid: seen.tid } : { state: "gone" };
     return seen;
   }
 
-  return { people, create, notifyShared, list, cancel, setLocation, claimForUser, view, accept };
+  return { people, create, notifyShared, notifyAnswer, list, cancel, setLocation, claimForUser, view, accept };
 }
 
 module.exports = { InviteError, createInviteRepo, createTripInvites, inviteEmail, invitePage, maskEmail, sharedEmail };

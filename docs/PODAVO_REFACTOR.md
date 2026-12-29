@@ -308,14 +308,15 @@ plan marks such stops in amber with a short note "(według OSM)". Service worker
 
 ## 9c: push notifications (Web Push, as in Tidy)
 
-- The same mechanism as Tidy: VAPID keys on the server and the browser's own push service. No Firebase project is needed.
+- The same mechanism as Tidy: VAPID keys on the server and the browser's own push service. The Android app gets the same messages through Firebase (docs/MOBILE.md).
 - **Server (`src/push.js`).**
   - Routes: `GET /api/push/key`, `POST /api/push/subscribe`, `/unsubscribe` and `/test`. All need a signed-in user, and the writes are same-origin only.
   - Subscriptions live in `dbo.PushSubscription`: at most 10 per user, deleted with the account. Dead subscriptions (404/410 or a key mismatch) are removed when a send fails.
 - **What is sent.**
   - A price alert that reaches its price, sent next to the email. Either one counts as the user being told.
   - At 8:00 Polish time, once a day (claimed in `dbo.AppSetting` across restarts): a booked trip leaving tomorrow, or coming back tomorrow.
-  - Payloads hold only the user's own route, dates and limit. There are no other participants' names and no addresses.
+  - Somebody shares a trip with the user (at most once an hour per trip), or answers the user's invitation.
+  - Payloads hold the user's own route, dates and limit, and for shared trips the other person's display name. No addresses.
 - **Client.**
   - `assets/app.push.js` (`window.PVPUSH`) backs a "Powiadomienia na tym urządzeniu" card at the top of the Komunikaty panel: turn on, send a test, turn off.
   - Signing out removes this device's subscription. Signing in refreshes it.
@@ -328,7 +329,7 @@ plan marks such stops in amber with a short note "(według OSM)". Service worker
 - **Where it works.**
   - The installed web app on Android and desktop.
   - iPhone and iPad from iOS 16.4, once Podavo is added to the Home Screen.
-  - Not in the Capacitor store app: its web view has no Web Push, so the card explains how to install the web app instead. Native push in the store app would need FCM/APNs (`@capacitor/push-notifications`) and is left for later.
+  - The Android app (APK), through Firebase. Not in the iOS app yet: the card explains how to add the web app instead.
 
 ## 10a: trip plans offline
 
@@ -413,8 +414,8 @@ plan marks such stops in amber with a short note "(według OSM)". Service worker
   mark so the traveller is told again. Setting an alert for a flight that already has one opens that alert instead of
   making a copy.
 - **Install from the browser on Android.** "Pobierz aplikację" on Android now opens a window with the browser install
-  first (Chrome's install prompt, or the steps from the ⋮ menu when Chrome does not offer it), because only that version
-  has Web Push; the APK stays below, marked as without push for now.
+  first (Chrome's install prompt, or the steps from the ⋮ menu when Chrome does not offer it), because it needs no file
+  and updates itself; the APK stays below.
 
 ## 10c: performance pass
 

@@ -1276,12 +1276,12 @@ function pushBoxHtml(){
   const st=PUSHUI.state;
   if(!window.PVPUSH || document.body.classList.contains('guest') || !st || st==='off-server') return '';
   const notes={
-    native:L2('W tej wersji aplikacji ze sklepu powiadomienia push jeszcze nie działają. Otwórz podavo.voyage w Chrome i zainstaluj Podavo z menu przeglądarki („Zainstaluj aplikację”), aby je dostawać.','Push notifications do not work in this store version of the app yet. Open podavo.voyage in Chrome and install Podavo from the browser menu (“Install app”) to get them.'),
+    native:ONW.platform==='ios'?L2('W aplikacji na iPhone powiadomienia push jeszcze nie działają. Otwórz podavo.voyage w Safari i dodaj je do ekranu początkowego (Udostępnij → „Do ekranu początk.”), aby je dostawać.','Push notifications do not work in the iPhone app yet. Open podavo.voyage in Safari and add it to the Home Screen (Share → “Add to Home Screen”) to get them.'):L2('W tej wersji aplikacji ze sklepu powiadomienia push jeszcze nie działają. Otwórz podavo.voyage w Chrome i zainstaluj Podavo z menu przeglądarki („Zainstaluj aplikację”), aby je dostawać.','Push notifications do not work in this store version of the app yet. Open podavo.voyage in Chrome and install Podavo from the browser menu (“Install app”) to get them.'),
     'ios-install':L2('Na iPhonie i iPadzie dodaj Podavo do ekranu początkowego (Udostępnij → „Do ekranu początk.”), otwórz je stamtąd i włącz tu powiadomienia.','On iPhone and iPad, add Podavo to the Home Screen (Share → “Add to Home Screen”), open it from there and turn notifications on here.'),
     unsupported:L2('Ta przeglądarka nie obsługuje powiadomień push.','This browser does not support push notifications.'),
-    blocked:L2('Powiadomienia są zablokowane w ustawieniach przeglądarki dla tej strony. Zezwól na nie, a potem włącz je tutaj.','Notifications are blocked for this site in the browser settings. Allow them, then turn them on here.'),
+    blocked:ONW.native?L2('Powiadomienia są zablokowane w telefonie. Wejdź w Ustawienia → Aplikacje → podavo.voyage → Powiadomienia, zezwól na nie, a potem włącz je tutaj.','Notifications are blocked on this phone. Go to Settings → Apps → podavo.voyage → Notifications, allow them, then turn them on here.'):L2('Powiadomienia są zablokowane w ustawieniach przeglądarki dla tej strony. Zezwól na nie, a potem włącz je tutaj.','Notifications are blocked for this site in the browser settings. Allow them, then turn them on here.'),
   };
-  const head=`<div class="push-head"><i class="fa-solid fa-mobile-screen" aria-hidden="true"></i><div><b>${L2('Powiadomienia na tym urządzeniu','Notifications on this device')}</b><small>${L2('Dzień przed wyjazdem i powrotem oraz gdy alert cenowy osiągnie Twoją cenę.','The day before you leave and return, and when a price alert reaches your price.')}</small></div>${st==='on'?`<span class="push-on">${L2('Włączone','On')}</span>`:''}</div>`;
+  const head=`<div class="push-head"><i class="fa-solid fa-mobile-screen" aria-hidden="true"></i><div><b>${L2('Powiadomienia na tym urządzeniu','Notifications on this device')}</b><small>${L2('Dzień przed wyjazdem i powrotem, gdy alert cenowy osiągnie Twoją cenę oraz gdy ktoś udostępni Ci podróż lub odpowie na zaproszenie.','The day before you leave and return, when a price alert reaches your price, and when someone shares a trip with you or answers your invitation.')}</small></div>${st==='on'?`<span class="push-on">${L2('Włączone','On')}</span>`:''}</div>`;
   const dis=PUSHUI.busy?' disabled':'';
   const acts=st==='on'?`<div class="push-acts"><button type="button" class="btn-ghost" data-push-test${dis}><i class="fa-solid fa-paper-plane" aria-hidden="true"></i> ${L2('Wyślij testowe','Send a test')}</button><button type="button" class="btn-ghost" data-push-off${dis}>${L2('Wyłącz','Turn off')}</button></div>`
     :st==='off'?`<div class="push-acts"><button type="button" class="btn-grad" data-push-on${dis}><i class="fa-solid fa-bell" aria-hidden="true"></i> ${L2('Włącz powiadomienia','Turn on notifications')}</button></div>`
@@ -13617,7 +13617,7 @@ weatherBoot();
     if(store){ location.href=store; return; }
     if(apk){
       const note=document.getElementById('androidPwaNote'); if(note) note.hidden=!standalone();
-      // Wersja z przeglądarki ma powiadomienia push, których plik APK jeszcze nie ma - dlatego jest na górze okna.
+      // Wersja z przeglądarki nie wymaga pobierania pliku i sama się aktualizuje - dlatego jest na górze okna.
       const done=standalone(); document.getElementById('installPwaBtn').hidden=done; document.getElementById('installPwaDone').hidden=!done; document.getElementById('installPwaSteps').hidden=true;
       bootstrap.Modal.getOrCreateInstance(document.getElementById('androidModal')).show(); return;
     }

@@ -1,5 +1,5 @@
 {
-  "appId": "app.podavo.voyage",
+  "appId": "pl.podavo.voyage",
   "appName": "podavo.voyage",
   "webDir": "www",
   "server": {
@@ -28,6 +28,9 @@
     "Keyboard": {
       "resize": "body",
       "resizeOnFullScreen": true
+    },
+    "PushNotifications": {
+      "presentationOptions": ["banner", "list", "sound"]
     },
     "SocialLogin": {
       "providers": {

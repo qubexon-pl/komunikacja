@@ -6,10 +6,11 @@ def keystoreFile = rootProject.file("keystore.properties")
 if (keystoreFile.exists()) keystoreFile.withInputStream { keystoreProps.load(it) }
 
 android {
+    // The Java package keeps the first name of the app; nobody outside this folder sees it.
     namespace = "app.podavo.voyage"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId "app.podavo.voyage"
+        applicationId "pl.podavo.voyage"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         // CI passes the run number, so each new APK installs over the previous one.
