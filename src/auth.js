@@ -4,7 +4,7 @@ const crypto = require("node:crypto");
 const { promisify } = require("node:util");
 const sql = require("mssql");
 const { createSharedCalendar, voyageEvents } = require("./shared-calendar");
-const { infobipSettings, isInfobipConfigured, sendInfobipEmail } = require("./infobip");
+const { infobipSettings, isInfobipConfigured, namedSender, sendInfobipEmail } = require("./infobip");
 const { AuthError, SESSION_TTL_SECONDS, createAccounts, mdmConfig } = require("./accounts");
 
 const scrypt = promisify(crypto.scrypt);
@@ -95,7 +95,7 @@ async function sendSmtpEmail(env, { to, subject, text, html }) {
     greetingTimeout: 10000,
     socketTimeout: 20000,
   });
-  await transport.sendMail({ from: env.SMTP_FROM.trim(), to, subject, text, ...(html ? { html } : {}) });
+  await transport.sendMail({ from: namedSender(env.SMTP_FROM.trim()), to, subject, text, ...(html ? { html } : {}) });
 }
 
 // Sign-in is the Podavo family's shared account (src/accounts.js, database podavo-mdm). This service adds what is
@@ -113,7 +113,7 @@ function createAuthService(pool, {
     if (!isEmailConfigured(emailConfig)) throw new AuthError("Usługa e-mail nie jest skonfigurowana.", 503);
     const sendgrid = require("@sendgrid/mail");
     sendgrid.setApiKey(emailConfig.SENDGRID_API_KEY.trim());
-    const [response] = await sendgrid.send({ to, from: emailConfig.SENDGRID_FROM_EMAIL.trim(), subject, text, ...(html ? { html } : {}) });
+    const [response] = await sendgrid.send({ to, from: namedSender(emailConfig.SENDGRID_FROM_EMAIL.trim()), subject, text, ...(html ? { html } : {}) });
     if (!response || !Number.isInteger(response.statusCode) || response.statusCode < 200 || response.statusCode >= 300) {
       throw new Error(`SendGrid returned status ${response?.statusCode ?? "unknown"}.`);
     }

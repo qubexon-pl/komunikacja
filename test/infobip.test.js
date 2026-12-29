@@ -6,7 +6,7 @@ const http = require("node:http");
 const test = require("node:test");
 const { emailStatus, isEmailConfigured, createAuthService } = require("../src/auth");
 const { codeEmail } = require("../src/accounts");
-const { sendInfobipEmail } = require("../src/infobip");
+const { namedSender, sendInfobipEmail } = require("../src/infobip");
 const { brandedEmail } = require("../src/email-template");
 const { createServer } = require("../src/server");
 const { createTripInvites } = require("../src/trip-invites");
@@ -24,11 +24,17 @@ test("Infobip gets the message in its v4 format; the log hides the address", asy
   await sendInfobipEmail(ENV, MESSAGE, { fetchSource, log: { log: (line) => lines.push(line) } });
   assert.equal(calls[0].url, "https://x.api.infobip.com/email/4/messages");
   assert.equal(calls[0].options.headers.Authorization, "App test-key");
-  assert.deepEqual(JSON.parse(calls[0].options.body), { messages: [{ destinations: [{ to: [{ destination: "ola@example.com" }] }], sender: "noreply@podavo.pl", content: { subject: "Temat", text: "Tekst", html: "<p>Tekst</p>" } }] });
+  assert.deepEqual(JSON.parse(calls[0].options.body), { messages: [{ destinations: [{ to: [{ destination: "ola@example.com" }] }], sender: "Podavo <noreply@podavo.pl>", content: { subject: "Temat", text: "Tekst", html: "<p>Tekst</p>" } }] });
   assert.match(lines[0], /o\*\*\*@example\.com/);
   assert.doesNotMatch(lines[0], /ola@/);
   await sendInfobipEmail({ ...ENV, INFOBIP_EMAIL_API_KEY: "mail-key" }, MESSAGE, { fetchSource, log: { log() {} } });
   assert.equal(calls[1].options.headers.Authorization, "App mail-key");
+});
+
+test("the sender is shown as Podavo, unless the setting has its own name", () => {
+  assert.equal(namedSender("noreply@podavo.pl"), "Podavo <noreply@podavo.pl>");
+  assert.equal(namedSender("Biuro <biuro@podavo.pl>"), "Biuro <biuro@podavo.pl>");
+  assert.equal(namedSender(""), "");
 });
 
 test("a refusal is an error, also when Infobip answers 200", async () => {
