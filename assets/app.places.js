@@ -212,7 +212,7 @@
     // Plan dni (okno na cały ekran) zaczyna się od razu od wyboru dnia.
     if(!one) return '';
     // Miejsca: tylko miejsca - co zebrano i lista do usuwania. Dni układa się w zakładce „Dni”.
-    return `<div class="ps-prog ps-one"><span class="ps-progtx">${esc(t('Zbierz tu miejsca, które chcesz zobaczyć. Na dni rozłożysz je w zakładce Dni.','Collect the places you want to see here. Spread them over days in the Days tab.'))}</span>${saved?`<button type="button" class="ps-chosen" data-xp-chosen aria-haspopup="dialog" title="${esc(t('Pokaż wybrane miejsca i usuń niepotrzebne','Show chosen places and remove the ones you don’t need'))}"><i class="fa-solid fa-bookmark" aria-hidden="true"></i> ${esc(t(`${placesWord(saved,t)} wybrano`,`${placesWord(saved,t)} chosen`))}</button>`:''}</div>`;
+    return `<div class="ps-prog ps-one"><span class="ps-progtx">${esc(t('Zbierz tu miejsca, które chcesz zobaczyć. Na dni rozłożysz je w części Planuj dni.','Collect the places you want to see here. Spread them over days in Plan the days.'))}</span>${saved?`<button type="button" class="ps-chosen" data-xp-chosen aria-haspopup="dialog" title="${esc(t('Pokaż wybrane miejsca i usuń niepotrzebne','Show chosen places and remove the ones you don’t need'))}"><i class="fa-solid fa-bookmark" aria-hidden="true"></i> ${esc(t(`${placesWord(saved,t)} wybrano`,`${placesWord(saved,t)} chosen`))}</button>`:''}</div>`;
   }
   /* Podsumowanie dnia (DailySummary) + jedna główna akcja + pasek ikon (ContextualActionToolbar).
      Nazwa dnia (albo „Dzień N”), godziny i liczba miejsc; trzy liczby z planu: zwiedzanie, w drodze, czas wolny (klik →

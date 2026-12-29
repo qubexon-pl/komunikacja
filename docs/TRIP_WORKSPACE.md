@@ -71,17 +71,25 @@ without a plan), check-out, flight or ride back, home. Each item opens the exist
 phone). Missing parts say "Wymaga uzupełnienia"; leaving home is "Szacunek"; flights are "Według rozkładu".
 A sightseeing day opens the Zwiedzanie tab on that day.
 
-## Plan: Miejsca and Dni
+## Plan: one page, four numbered sections
 
-- **Miejsca** (first, default) is only about places: the list to choose from, *Zbierz wszystkie* (collects every place shown,
+`PVW.planSectionsHtml` draws the sections with the same headings as Przegląd. A section with nothing in it is left out and
+the numbers stay in order (a shared or finished trip has no *Planuj dni*).
+
+1. **Miejsca**: how many places are collected; opens collecting places (`#places`), with *Wróć do planu* back to the page.
+2. **Planuj dni**: planned days and places without a day; opens the day planner.
+3. **Zwiedzanie**: *Zacznij eksplorację*, the view of the days and the day cards. Below 1024 px the map button is in its heading.
+4. **Inne**: Transport i okolica, Informacje o miejscu and, when the map is not beside the page, Mapa podróży.
+
+- **Collecting places** is only about places: the list to choose from, *Zbierz wszystkie* (collects every place shown,
   with undo), own places and the chosen list. It has no way into day planning.
-- **Dni** is only about days. *Planuj dni* opens a full-screen window (`TRIPV.sheet='dayplan'`, `TRIPV.dayMode='plan'`,
+- **Planning days**: *Planuj dni* opens a full-screen window (`TRIPV.sheet='dayplan'`, `TRIPV.dayMode='plan'`,
   `PVP.dayPickHtml`) on the first day without places; *+ Dodaj miejsce* opens it on that day. It only adds places: tap to add,
   × to take off, move from another day. Every day looks the same there and it never shows sightseeing mode.
   *Rozpocznij / Kontynuuj zwiedzanie* is on every day with places and opens the full day plan (`dayMode='run'`). A tapped place opens only that place (`xpPlaceOn`, `twPlaceSheet`).
 - **Day cards**: amber bar with the day number, date, number of places and hours. The way there and the visit are separate
   rows (`PVP.dayRows`), each with its own "11:00 – 12:30", from the same timeline as the full day plan (`xpDayEntries`).
-- **Views in Dni**: *Wszystko*, *Transport* (flights, transfers and saved city rides) and *Zwiedzanie* (places of each day
+- **Views of the days**: *Wszystko*, *Transport* (flights, transfers and saved city rides) and *Miejsca* (places of each day
   grouped by activity, `PVP.byActivity`; the number is the place's order in the day).
 - Escape and Back close the innermost window first (`xpCloseInner`). Transport opened from the planner returns to it.
 
@@ -218,14 +226,14 @@ their markup and styles. Styles are at the end of `assets/app.ref.css`.
 
 - **Header:** no picture. Back, the name on one line and ⋮; below, short dates, nights, people, countdown and weather.
   The full name is at the top of the ⋮ menu.
-- **Sticky area (up to 150 px):** four equal tabs, and in Plan a second row with Miejsca | Dni and the map button. When the
+- **Sticky area (up to 150 px):** four equal tabs, and while collecting places a second row with *Wróć do planu* and the map button. When the
   tabs reach the top, a navy bar with the name and dates appears above them. The app bar scrolls away with the page (only
   a navy strip stays behind the status bar), so the tabs never slide over it.
 - **Memories** are a window opened from ⋮, also during and after the trip, because a fifth tab does not fit at 360 px. On a computer
   they are a window before the trip and a tab from the departure day.
 - **Tab in the address, on every screen size:** `#plan`, `#places`, `#budget`, `#documents`, `#memories`; no hash is Przegląd.
   Back returns to the previous tab.
-- **Days fold.** Open by default: today during the trip, otherwise the first two. The choice is kept per trip on the device
+- **Days fold.** Open by default: today during the trip, otherwise the first. The choice is kept per trip on the device
   (`podavo.trip.days`).
 - **No "Zmień…" buttons in rows.** Tapping the row opens the same window; "Zmień lot" is in the flight window.
 - **"Rozpocznij zwiedzanie"** as the main action in Przegląd shows only on today's day, during the trip, after arrival (`PVW.canStartDay`).
