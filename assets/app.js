@@ -1607,6 +1607,7 @@ function showCity(name, auto){
     else if(tx && S.agency==='pks') goPage('ztm', sub);
     else setSubpage(sub);
   } else renderTransitTabs(TRANSIT.includes(S.agency)?(S.sub==='ulubione'?FAVF.kind:S.agency):'ztm');
+  followCityWeather();
   const what=local?L2('autobusy miejskie, podmiejskie i pociągi','city buses, suburban buses and trains'):tx?L2(`${txModes(tx)}${tx.live?' na żywo':''} i pociągi`,`${txModes(tx)}${tx.live?' live':''} and trains`):L2('pociągi','trains');
   toast(auto?L2(`Najbliższe miasto: ${name} - ${what}. Zmienisz je przyciskiem „Miasto”.`,`Nearest city: ${name} - ${what}. Change it with the “City” button.`):`${name}: ${what}.`);
 }
@@ -1676,6 +1677,7 @@ function syncNav(){
   if(trip && trip.status!=='booked') all.classList.add('active');
   document.querySelectorAll('[data-proxy]').forEach(b=>b.classList.toggle('active', !!document.getElementById(b.dataset.proxy)?.classList.contains('active')));
   document.querySelectorAll('[data-transit]').forEach(b=>b.classList.toggle('active', TRANSIT.includes(current)));
+  followCityWeather();
 }
 function transitHead(agency, sub, city, tx){
   if(agency==='kolej') return sub==='rozklad'?[`Rozkład pociągów: ${city}`,'Odjazdy i przyjazdy na stacjach w mieście.']
@@ -13425,6 +13427,7 @@ async function weatherSpot(ask){
 }
 async function weatherTick(ask){
   if(CFG.weather===false) return;
+  loadCityWeather(true);
   const spot=await weatherSpot(ask);
   WX.spot=spot; WX.noLoc=!spot;
   autoCity(spot);
@@ -13446,7 +13449,39 @@ async function weatherTick(ask){
   renderAlertsBtn();
   renderWeather();
 }
+/* W Komunikacji pogoda dotyczy miasta wybranego przyciskiem „Miasto”, na pozostałych stronach miejsca, gdzie jestem.
+   Pogoda miasta ma własną pamięć (WXC), więc powrót na inną stronę od razu pokazuje znów moją okolicę. */
+const WXC=new Map(), WXC_KEEP=20*60*1000;
+var wxReady; // var: strona ustawia się pierwszy raz (syncNav), zanim ta część pliku się wykona
+const weatherCity=()=>{ const tabs=document.getElementById('transitTabs'); return tabs && !tabs.hidden ? TCITY.name : null; };
+async function cityPoint(name){
+  const c=name===RZ_CITY.name?RZ_CITY:TXC.byName.get(name); if(c) return c.centre;
+  // Miasto tylko z pociągami: położenie jego stacji głównej.
+  if(!RAIL_NAMES.size) await (railStationsLoading||=loadRailStations());
+  const st=cityStations(name).find(x=>RAIL_BY_NAME.has(x.name));
+  return st?RAIL_BY_NAME.get(st.name):null;
+}
+async function loadCityWeather(force){
+  const name=weatherCity(); if(!name) return;
+  const had=WXC.get(name);
+  if(had && (had.busy || (!force && had.data && Date.now()-had.at<WXC_KEEP))) return;
+  const w={data:had?.data||null, at:had?.at||0, busy:true, err:null}; WXC.set(name,w);
+  try{
+    const pt=await cityPoint(name); if(!pt) throw new Error('brak położenia miasta');
+    const buf=await fetchTimeout('/api/weather/now?'+new URLSearchParams({lat:pt[0].toFixed(2), lon:pt[1].toFixed(2)}), 15000);
+    const d=JSON.parse(new TextDecoder().decode(buf)); if(!d?.current) throw new Error(d?.error||'błąd');
+    w.data=d; w.at=Date.now();
+  }catch(e){ w.err='Brak danych pogodowych'; if(Date.now()-w.at>60*60*1000) w.data=null; console.warn('Pogoda miasta', name, e); }
+  w.busy=false;
+  if(weatherCity()===name) renderWeather();
+}
+function followCityWeather(){
+  if(!wxReady || CFG.weather===false) return;
+  const name=weatherCity(); if(name===WX.city) return;
+  WX.city=name; loadCityWeather(); renderWeather();
+}
 function weatherTitle(){
+  const city=weatherCity(); if(city) return esc(L2('Pogoda: ','Weather: ')+city);
   if(!WX.local) return esc('Pogoda w Rzeszowie')+(WX.hereFailed?` <small class="wx-why">· ${esc(L2('Twoja okolica chwilowo niedostępna','your area is unavailable right now'))}</small>`:'');
   const place=WX.data?.place;
   return place ? esc(L2('Pogoda: ','Weather: ')+place) : esc(L2('Pogoda w Twojej okolicy','Weather near you'));
@@ -13494,17 +13529,18 @@ function renderWeather(){
   el.classList.remove('d-none');
   const btn = navigator.geolocation ? `<button type="button" class="wx-here" id="wxHere"><i class="fa-solid fa-location-crosshairs" aria-hidden="true"></i> ${esc(L2('Pokaż dla mojej lokalizacji','Show for my location'))}</button>` : '';
   const why = weatherWhy();
-  const here = WX.spot?.picked ? btn
+  const city = weatherCity(), cw = city?WXC.get(city):null, err = city?cw?.err:WX.err;
+  const here = city ? '' : WX.spot?.picked ? btn
     : WX.noLoc ? `${why?wxAlertHtml():''}${btn}<form class="wx-pick" id="wxPick"><input type="text" name="q" enterkeyhint="search" autocomplete="off" aria-label="${esc(L2('Miejscowość','Town'))}" placeholder="${esc(L2('np. Tyczyn','e.g. Tyczyn'))}"><button type="submit">${esc(L2('Pokaż','Show'))}</button></form><small class="wx-pick-msg" id="wxPickMsg"></small>`
     : '';
-  const d=WX.data; if(!d||!d.current){ el.innerHTML=`<div class="cd-label">${WX.spot===undefined?esc(L2('Pogoda','Weather')):weatherTitle()}</div><div class="wx-err">${WX.err?esc(WX.err):'wczytywanie…'}</div>${here}`; if(WX.whyOpen) setWxAlert(true); return; }
+  const d=city?cw?.data:WX.data; if(!d||!d.current){ el.innerHTML=`<div class="cd-label">${!city&&WX.spot===undefined?esc(L2('Pogoda','Weather')):weatherTitle()}</div><div class="wx-err">${err?esc(err):'wczytywanie…'}</div>${here}`; if(WX.whyOpen) setWxAlert(true); return; }
   const c=d.current; const [desc,ico]=wmo(c.weather_code);
   const h=d.hourly||{}; const hrs=(h.time||[]).map((t,i)=>({t, temp:h.temperature_2m[i], pp:h.precipitation_probability?h.precipitation_probability[i]:null, pr:h.precipitation?h.precipitation[i]:0, code:h.weather_code?h.weather_code[i]:null})).slice(1,5);
   const codes=[c.weather_code, ...hrs.map(x=>x.code)];
   const hard = codes.some(k=>[45,48,56,57,66,67,71,73,75,77,85,86,95,96,99,65,82].includes(k)) || c.temperature_2m<=0 && c.precipitation>0;
   const wet = c.precipitation>0.3 || hrs.some(x=>(x.pp||0)>=60);
   const tip = hard ? 'Trudne warunki na drogach - licz się z większymi opóźnieniami.' : wet ? 'Spodziewany deszcz - możliwe niewielkie opóźnienia.' : 'Warunki sprzyjające punktualności.';
-  el.innerHTML=`<div class="cd-label">${WX.local?'<i class="fa-solid fa-location-dot" aria-hidden="true"></i> ':''}${weatherTitle()}</div>
+  el.innerHTML=`<div class="cd-label">${city||WX.local?'<i class="fa-solid fa-location-dot" aria-hidden="true"></i> ':''}${weatherTitle()}</div>
     <div class="wx-now"><span class="wx-ico"><img src="${weatherIcon(c.weather_code)}" alt="" aria-hidden="true" width="40" height="40"></span><span class="wx-temp">${Math.round(c.temperature_2m)}°</span>
       <span class="wx-desc">${esc(desc)}<small>odczuwalna ${Math.round(c.apparent_temperature)}° · wiatr ${Math.round(c.wind_speed_10m)} km/h${c.precipitation?` · opad ${c.precipitation} mm`:''}</small></span></div>
     <div class="wx-hours">${hrs.map(x=>`<span><small>${esc(String(x.t).slice(11,16))}</small>${wmo(x.code)[1]} ${Math.round(x.temp)}°${x.pp!=null?`<small>${x.pp}%</small>`:''}</span>`).join('')}</div>
@@ -13570,7 +13606,7 @@ document.getElementById('wx')?.addEventListener('submit', e=>{ if(e.target.id!==
   };
   mq.addEventListener?.('change', place); place(); sync();
 })();
-function weatherBoot(){ clearInterval(WX.timer); renderWeather(); if(CFG.weather===false) return; weatherTick(); WX.timer=setInterval(()=>{ if(!document.hidden) weatherTick(); }, 45*60*1000); }
+function weatherBoot(){ clearInterval(WX.timer); wxReady=true; WX.city=weatherCity(); renderWeather(); if(CFG.weather===false) return; weatherTick(); WX.timer=setInterval(()=>{ if(!document.hidden) weatherTick(); }, 45*60*1000); }
 
 /* ============================================================
    Pętla odświeżania i start
