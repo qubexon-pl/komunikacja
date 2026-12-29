@@ -6595,6 +6595,29 @@ async function mtMenu(f, act){
     const ok=await askConfirm(L2('Usunąć tę podróż?','Delete this trip?'), {detail:f.title||`${f.from} → ${f.to}`, ok:L2('Usuń podróż','Delete trip'), danger:true}); if(!ok) return;
     FAV.items=FAV.items.filter(x=>x!==f); saveFavorites().catch(()=>{}); renderFavorites(); syncStars(); renderMyTrips(); }
 }
+// The ⋮ menu of a trip card: under its button, or above it when there is no room, always between the top bar and
+// the bottom navigation. It follows the button while the page scrolls and closes once the button is out of sight.
+function closeTripMenu(){
+  const menu=document.querySelector('#myTripsPage .mt-menu'), btn=menu?.parentElement.querySelector('.mt-dots');
+  MTV.menu=''; menu?.remove(); btn?.setAttribute('aria-expanded','false');
+  return btn;
+}
+function placeTripMenu(){
+  const menu=document.querySelector('#myTripsPage .mt-menu'), btn=menu?.parentElement.querySelector('.mt-dots'); if(!btn) return;
+  if(menu.showPopover && !menu.matches(':popover-open')) menu.showPopover();
+  const r=btn.getBoundingClientRect(), vw=document.documentElement.clientWidth, vh=window.innerHeight, edge=8, gap=2;
+  if(!r.width) return; // the page is hidden
+  const bar=document.querySelector('body > .topbar')?.getBoundingClientRect(), nav=document.querySelector('.bottom-nav')?.getBoundingClientRect();
+  const min=(bar?.height && bar.top<=0 ? Math.max(0, bar.bottom) : 0)+edge, max=(nav?.height && nav.top>vh/2 ? Math.min(vh, nav.top) : vh)-edge;
+  if(r.bottom<min || r.top>max){ closeTripMenu(); return; }
+  menu.style.maxHeight=Math.max(0, max-min)+'px';
+  const h=menu.offsetHeight, w=menu.offsetWidth, below=r.bottom+gap, above=r.top-gap-h;
+  const top=below+h<=max ? below : above>=min ? above : Math.max(min, max-h);
+  menu.style.top=Math.round(top)+'px'; menu.style.left=Math.round(Math.max(edge, Math.min(r.right-w, vw-w-edge)))+'px';
+}
+addEventListener('scroll', e=>{ if(MTV.menu && !e.target.closest?.('.mt-menu')) placeTripMenu(); }, {passive:true, capture:true});
+addEventListener('resize', ()=>{ if(MTV.menu) placeTripMenu(); });
+document.addEventListener('click', e=>{ if(MTV.menu && !e.composedPath().some(x=>x.id==='myTripsPage')) closeTripMenu(); });
 document.getElementById('myTripsPage')?.addEventListener('click', e=>{
   const g=s=>e.target.closest(s), find=k=>mtTrips().find(f=>favKey(f)===k);
   let b;
@@ -6608,15 +6631,16 @@ document.getElementById('myTripsPage')?.addEventListener('click', e=>{
     page?.querySelector(`[data-mt-view="${MTV.view}"]`)?.focus({preventScroll:true});
     if(page) setTimeout(()=>{ page.style.minHeight=''; }, 1500);
     return; }
-  if((b=g('[data-mt-menu]'))){ e.stopPropagation(); MTV.menu=MTV.menu===b.dataset.mtMenu?'':b.dataset.mtMenu; renderMyTrips(); setTimeout(()=>document.querySelector('.mt-menu [role=menuitem]')?.focus(),20); return; }
+  if((b=g('[data-mt-menu]'))){ e.stopPropagation(); MTV.menu=MTV.menu===b.dataset.mtMenu?'':b.dataset.mtMenu; renderMyTrips(); setTimeout(()=>document.querySelector('#myTripsPage .mt-menu [role=menuitem]')?.focus({preventScroll:true}),20); return; }
   if((b=g('[data-mt-menu-act]'))){ const f=find(b.dataset.mtKey); if(f) mtMenu(f, b.dataset.mtMenuAct); return; }
-  if(MTV.menu && !g('.mt-menu')){ MTV.menu=''; renderMyTrips(); return; }
+  if(g('.mt-menu')) return; // the menu's own edge is not the card
+  if(MTV.menu){ closeTripMenu(); return; }
   if((b=g('[data-mt-explore]'))){ const f=find(b.dataset.mtExplore); if(f) mtOpen(f, 'mine'); return; }
   if((b=g('[data-mt-act]'))){ const card=b.closest('[data-mt-open]'), f=find(b.dataset.mtKey||card?.dataset.mtOpen); if(f) mtOpen(f, b.dataset.mtAct); return; }
   if((b=g('[data-mt-open]'))){ if(g('a, button, summary, input, select')) return; const f=find(b.dataset.mtOpen); if(f) mtOpen(f); }
 });
 document.getElementById('myTripsPage')?.addEventListener('keydown', e=>{
-  if(e.key==='Escape' && MTV.menu){ MTV.menu=''; renderMyTrips(); return; }
+  if(e.key==='Escape' && MTV.menu){ closeTripMenu()?.focus({preventScroll:true}); return; }
   if((e.key==='Enter'||e.key===' ') && e.target.matches?.('[data-mt-open]')){ e.preventDefault(); const f=mtTrips().find(x=>favKey(x)===e.target.dataset.mtOpen); if(f) mtOpen(f); }
 });
 document.getElementById('myTripsPage')?.addEventListener('toggle', e=>{ if(e.target.matches?.('[data-mt-archive]')) MTV.archiveOpen=e.target.open; if(e.target.matches?.('[data-mt-done]')) MTV.doneOpen=e.target.open; }, true);
@@ -6663,6 +6687,7 @@ function renderMyTripsList(){
   page.innerHTML=PVD.PAINT_FILTER+tabs+sec('soon', L2('W ciągu 30 dni','Within 30 days'), G.soon)+sec('later', L2('Pozostałe','Other trips'), G.later)
     +(!G.active.length&&!G.upcoming.length?`<div class="empty-note">${L2('Nie masz nadchodzących podróży.','You have no upcoming trips.')}</div>`:'')
     +fold('mtDone', L2('Zakończone','Completed'), G.completed, MTV.doneOpen, 'data-mt-done')+fold('mtArchive', L2('Archiwum','Archive'), G.archived, MTV.archiveOpen, 'data-mt-archive');
+  if(MTV.menu) placeTripMenu();
   if(wantArchive||location.hash==='#archive') (document.getElementById('mtDone')||document.getElementById('mtArchive'))?.scrollIntoView({block:'start'});
 }
 /* ---------- Kalendarz podróży (assets/app.calendar.js): podróże, plany z ulubionych i zablokowane dni ----------
