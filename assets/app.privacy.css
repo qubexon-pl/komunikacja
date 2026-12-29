@@ -22,7 +22,9 @@ html[lang="en"] .pp-pl, html:not([lang="en"]) .pp-en{display:none}
 .pp thead th{border-top:0; background:#EEF3FA; font-size:13px}
 .pp-choice{margin:20px 0 0; padding:16px 18px; border:1px solid #CFDCEC; border-radius:14px; background:#fff}
 .pp-choice h2{margin:0 0 4px; font-size:17px}
+.pp-choice + .pp-choice{margin-top:12px}
 .pp-choice__btns{display:flex; flex-wrap:wrap; gap:10px}
+.pp-choice__btns button[hidden]{display:none}
 .pp-choice__btns button{flex:1 1 140px; max-width:240px; min-height:46px; border:2px solid #173B70; border-radius:10px; background:#fff; color:#173B70; font:700 15px/1.2 inherit; font-family:inherit; cursor:pointer}
 .pp-choice__btns button[aria-pressed="true"]{background:#173B70; color:#fff}
 .pp-back{margin-top:36px !important; font-weight:700}

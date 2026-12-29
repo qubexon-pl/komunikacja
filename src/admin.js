@@ -9,7 +9,7 @@ const SETTINGS_MAX_CHARS = 4000; // dbo.AppSetting.setting_value
 const SETTINGS_CACHE_MS = 60 * 1000;
 const TILES = new Set(["podavo", "esri", "osm", "hot", "sat", "carto", "google"]);
 const URL_LISTS = ["rtUrls", "staticUrls", "pksRtUrls", "pksStaticUrls"];
-const SWITCHES = ["demo", "traffic", "pks", "trains", "weather"];
+const SWITCHES = ["demo", "traffic", "pks", "trains", "weather", "partner"];
 // Desktop sign-out after this many minutes without activity; 0 turns it off.
 const IDLE_DEFAULT_MINUTES = 60;
 const IDLE_MAX_MINUTES = 24 * 60;

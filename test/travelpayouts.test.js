@@ -6,6 +6,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
 const { createServer } = require("../src/server");
+const { sanitizeSettings } = require("../src/admin");
 const { DRIVE_CODE, driveEnabled, withDrive } = require("../src/travelpayouts");
 
 const SRC = "https://emrldtp.com/NjI3MzY0.js?t=627364";
@@ -17,8 +18,8 @@ function setEnv(t, values) {
     t.after(() => { if (before === undefined) delete process.env[key]; else process.env[key] = before; });
   }
 }
-async function start(t) {
-  const server = createServer({ database: {}, auth: { resolveSession: async () => null } });
+async function start(t, options = {}) {
+  const server = createServer({ ...options, database: {}, auth: { resolveSession: async () => null } });
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
   t.after(() => server.close());
@@ -67,6 +68,26 @@ test("signed-in people get pages without Drive, also from the gzip cache and by 
   }
   process.env.TRAVELPAYOUTS_DRIVE = "all";
   assert.match(await (await fetch(`${base}/plan`, { headers: { cookie } })).text(), /emrldtp/);
+});
+
+test("the administrator's switch turns Drive off and on; an unreadable setting leaves it out", async (t) => {
+  setEnv(t, { APP_BASE_URL: "https://voyage.podavo.pl", PODAVO_GROUP_URL: undefined, TRAVELPAYOUTS_DRIVE: undefined });
+  let get = async () => ({ settings: {} });
+  const base = await start(t, { sharedSettings: { get: () => get() } });
+  const has = async (page) => /emrldtp/.test(await (await fetch(base + page)).text());
+  assert.deepEqual([await has("/plan"), await has("/")], [true, true], "on by default");
+  get = async () => ({ settings: { partner: false } });
+  assert.deepEqual([await has("/plan"), await has("/welcome"), await has("/")], [false, false, false]);
+  get = async () => ({ settings: { partner: true } });
+  assert.equal(await has("/plan"), true);
+  get = async () => { throw new Error("database is down"); };
+  assert.equal(await has("/plan"), false);
+  get = () => new Promise(() => {});
+  const from = Date.now();
+  assert.equal(await has("/plan"), false);
+  assert.ok(Date.now() - from < 3000, "the page does not wait for the database");
+  assert.deepEqual(sanitizeSettings({ partner: false }), { partner: false });
+  assert.throws(() => sanitizeSettings({ partner: "off" }), /tak albo nie/);
 });
 
 test("local pages and the files the Android and iOS apps ship have no Drive code", async (t) => {

@@ -857,6 +857,8 @@ function ensureGoogle(key){
   return gmPromise;
 }
 let gmFailed=false;
+// Mapa Google wczytuje się dopiero po zgodzie (app.consent.js); do tego czasu zostaje darmowy podkład.
+const mapsAllowed=()=>!!window.PVCONSENT?.has('maps');
 function googleFailed(msg){
   gmFailed=true;
   try{ if(PK.map && PK.base){ for(const l of PK.base) PK.map.removeLayer(l); PK.base=[]; PK.baseKey='failed'; const prov=TILE_PROVIDERS.esri; prov.light.forEach(d=>{ const layer=new SmartTiles(d.url,{maxZoom:19,maxNativeZoom:d.maxNative,attribution:prov.attr}); layer.addTo(PK.map); PK.base.push(layer); }); } }catch(e){}
@@ -868,9 +870,10 @@ function showTileNote(t){ const n=document.getElementById('tileNote'); n.textCon
 function setTiles(){
   const my=++tilesToken;
   for(const t of tileLayers) map.removeLayer(t); tileLayers=[];
-  document.getElementById('trafficLegend').classList.toggle('d-none', !(CFG.tiles==='google' && CFG.gkey && CFG.traffic));
+  document.getElementById('trafficLegend').classList.toggle('d-none', !(CFG.tiles==='google' && CFG.gkey && CFG.traffic && mapsAllowed()));
   if(CFG.tiles==='google'){
     if(!CFG.gkey){ showTileNote('Google Maps z natężeniem ruchu wymaga klucza API, który administrator wpisuje w panelu administratora.'); CFG.tiles='esri'; setTiles(); CFG.tiles='google'; return; }
+    if(!mapsAllowed()){ CFG.tiles='esri'; setTiles(); CFG.tiles='google'; return; }
     document.getElementById('map').classList.remove('dim-tiles');
     ensureGoogle(CFG.gkey).then(()=>{
       if(my!==tilesToken) return;
@@ -11271,19 +11274,25 @@ function gmEmbedDir(from, to, mode, via=[]){
 }
 function gmFrame(src, title, fallback){
   if(!CFG.gkey) return `<div class="gm-nokey" role="note"><i class="fa-brands fa-google" aria-hidden="true"></i><p>${esc(L2('Mapa Google w aplikacji potrzebuje klucza Google Maps (z włączonym „Maps Embed API”). Administrator wpisuje go w panelu administratora.','The Google map inside the app needs a Google Maps key (with the “Maps Embed API” enabled). An administrator adds it in the admin panel.'))}</p>${fallback?`<a class="btn-ghost" href="${esc(fallback)}" target="_blank" rel="noopener"><i class="fa-solid fa-diamond-turn-right" aria-hidden="true"></i> ${esc(L2('Otwórz w Google Maps','Open in Google Maps'))}</a>`:''}</div>`;
-  return `<iframe class="gm-frame" title="${esc(title)}" src="${esc(src)}" loading="lazy" allowfullscreen referrerpolicy="no-referrer-when-downgrade"></iframe>`;
+  // Google wymaga zgody na cookies i informacji, że to jego mapa, z linkami do jego warunków (EEA Terms 3.2.2 i 4.1).
+  if(!mapsAllowed()) return `<div class="gm-nokey gm-ask"><i class="fa-brands fa-google" aria-hidden="true"></i><p>${esc(L2('Mapę dostarcza Google. Po jej włączeniu Google zobaczy Twój adres IP i punkty tej trasy oraz może zapisać cookies. Wybór zapamiętamy, zmienisz go w „Prywatność i cookies”.','This map comes from Google. Once it is on, Google sees your IP address and the points of this route, and may save cookies. We remember your choice; change it under “Privacy and cookies”.'))}</p><button type="button" class="btn-grad" data-consent-kind="maps" data-consent-set="yes">${esc(L2('Zgadzam się, pokaż mapę Google','Agree and show the Google map'))}</button><small><a href="https://maps.google.com/help/terms_maps/" target="_blank" rel="noopener">${esc(L2('Warunki Map Google','Google Maps terms'))}</a> · <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">${esc(L2('Prywatność Google','Google privacy policy'))}</a></small></div>`;
+  return `<iframe class="gm-frame" title="${esc(title)}" src="${esc(src)}" loading="lazy" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
 }
 // Trasa po ziemi w podróży dla mapy Google: z lotniska przylotu do hotelu (albo centrum) komunikacją albo autem;
 // podróż bez samolotu - z domu do celu autem.
 function tripGroundRoute(T){
   const pt=x=>x?.lat!=null?{lat:+x.lat, lon:+x.lon}:null, h=hotelPoint(T), to=h||pt(T.centre)||pt(T.dest);
   if(T.airport||T.out?.toPoint){ const a=T.out?.toPoint?{lat:T.out.toPoint[0]??T.out.toPoint.lat, lon:T.out.toPoint[1]??T.out.toPoint.lon}:pt(T.airport); const car=/car|taxi|rent/i.test(String(T.xfer?.kind||T.xfer?.mode||'')); return a&&to?{from:a, to, mode:car?'driving':'transit'}:null; }
-  const home=pt(T.home); return home&&to?{from:home, to, mode:'driving'}:null;
+  const home=pt(T.home); return home&&to?{from:home, to, mode:'driving', home:true}:null;
 }
+// Zgoda na mapę Google: otwarta mapa podróży i podkłady przełączają się od razu.
+window.addEventListener('pv-maps-consent', ()=>{ if(CFG.tiles==='google') setTiles(); if(document.querySelector('.gm-ask')) renderTripPage(); });
+// Google nie dostaje danych osobowych: adres domowy idzie do osadzonej mapy z dokładnością do ok. 1 km.
+const gmRough=p=>({lat:Math.round(p.lat*100)/100, lon:Math.round(p.lon*100)/100});
 function tripGoogleHtml(T){
   const r=T&&tripGroundRoute(T); if(!r) return `<div class="empty-note">${esc(L2('Brak trasy po ziemi do pokazania.','No ground route to show.'))}</div>`;
   const open='https://www.google.com/maps/dir/?'+new URLSearchParams({api:'1', origin:gmLL(r.from), destination:gmLL(r.to), travelmode:r.mode}).toString();
-  return `<div class="gm-wrap">${gmFrame(gmEmbedDir(r.from, r.to, r.mode), L2('Trasa z lotniska w Google Maps','Route from the airport in Google Maps'), open)}</div><a class="btn-ghost gm-open" href="${esc(open)}" target="_blank" rel="noopener"><i class="fa-solid fa-diamond-turn-right" aria-hidden="true"></i> ${esc(L2('Prowadź w aplikacji Google Maps','Navigate in the Google Maps app'))}</a>`;
+  return `<div class="gm-wrap">${gmFrame(gmEmbedDir(r.home?gmRough(r.from):r.from, r.to, r.mode), L2('Trasa z lotniska w Google Maps','Route from the airport in Google Maps'), open)}</div><a class="btn-ghost gm-open" href="${esc(open)}" target="_blank" rel="noopener"><i class="fa-solid fa-diamond-turn-right" aria-hidden="true"></i> ${esc(L2('Prowadź w aplikacji Google Maps','Navigate in the Google Maps app'))}</a>`;
 }
 function mountTripMap(f, T){
   const slot=document.querySelector('#tripPage .tp-map-slot'); if(!slot) return;
@@ -12727,7 +12736,7 @@ function openPicker(mode){
 document.querySelectorAll('.pl-map').forEach(b=>b.addEventListener('click', ()=>openPicker(b.dataset.pick)));
 /* Ten sam podkład co na głównej mapie - także Google Maps (z natężeniem ruchu), jeśli jest wybrany */
 PK.base=[]; PK.baseKey=null;
-function pickBaseKey(){ return [CFG.tiles, CFG.tiles==='google'?CFG.gkey:'', CFG.traffic, isDark()].join('|'); }
+function pickBaseKey(){ return [CFG.tiles, CFG.tiles==='google'?CFG.gkey:'', CFG.tiles==='google'&&mapsAllowed(), CFG.traffic, isDark()].join('|'); }
 function pickBaseLayer(m, B=PK){
   const key=pickBaseKey(); if(B.baseKey===key && B.base.length) return;
   B.baseKey=key; for(const l of B.base) m.removeLayer(l); B.base=[];
@@ -12738,7 +12747,7 @@ function pickBaseLayer(m, B=PK){
     PODAVO_MAP.podavoLayer().then(l=>{ if(!here()) return; l.addTo(m); B.base.push(l); }).catch(()=>{ if(here()) addProvider('esri'); });
     return;
   }
-  if(CFG.tiles==='google' && CFG.gkey && !gmFailed){
+  if(CFG.tiles==='google' && CFG.gkey && !gmFailed && mapsAllowed()){
     ensureGoogle(CFG.gkey).then(()=>{
       if(B.baseKey!==key) return;
       const g=L.gridLayer.googleMutant({type:'roadmap', maxZoom:20, styles: isDark()?GM_DARK:[{featureType:'poi',stylers:[{visibility:'off'}]}]});

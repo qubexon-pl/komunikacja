@@ -50,13 +50,13 @@ The planner's last step, before saving, has a Nocleg section for the destination
 
 ## Affiliate links (Travelpayouts Drive)
 
-The server adds the Travelpayouts Drive code (`src/travelpayouts.js`, project 627364) to the app pages and `/welcome` on the public site, for visitors who are not signed in. Signed-in people get pages without it, because with offers on, Drive sends the HTML of the pages it sees to Travelpayouts, and theirs shows trips and bookings; `TRAVELPAYOUTS_DRIVE=all` adds it for them too. It is left out of `/login`, `/sso`, `/admin`, local development and the Android/iOS apps. Drive's features (link switching, offers, previews) are set in the Travelpayouts account. `TRAVELPAYOUTS_DRIVE=off` in the app settings removes the code. Signed-out visitors to `/` are redirected to `podavo.pl`, so use `https://voyage.podavo.pl/plan` when Travelpayouts has to find the code.
+The server adds the Travelpayouts Drive code (`src/travelpayouts.js`, project 627364) to the app pages and `/welcome` on the public site, for visitors who are not signed in. Signed-in people get pages without it, because with offers on, Drive sends the HTML of the pages it sees to Travelpayouts, and theirs shows trips and bookings; `TRAVELPAYOUTS_DRIVE=all` adds it for them too. It is left out of `/login`, `/sso`, `/admin`, local development and the Android/iOS apps. Drive's features (link switching, offers, previews) are set in the Travelpayouts account. An administrator turns it on and off in `/admin` → Ustawienia → Linki partnerskie (shared setting `partner`); `TRAVELPAYOUTS_DRIVE=off` in the app settings removes the code whatever the switch says. Signed-out visitors to `/` are redirected to `podavo.pl`, so use `https://voyage.podavo.pl/plan` when Travelpayouts has to find the code.
 
 The code waits as `text/plain` until the visitor agrees in the partner links question (`assets/app.consent.js`); a refusal is remembered for 6 months.
 
 ## Privacy and cookies
 
-`/privacy` (`privacy.html`, `/privacy.html` in the apps) lists the data, recipients, retention and cookies in Polish and English, and changes the partner links consent. Update both languages when the app starts storing or sending something new. Use `https://voyage.podavo.pl/privacy` as the privacy policy URL in Google Play and App Store Connect. Deleting an account also deletes the person's photo files.
+`/privacy` (`privacy.html`, `/privacy.html` in the apps) lists the data, recipients, retention and cookies in Polish and English, and changes the consents for partner links and for Google Maps. Google Maps (the embedded route map and the Google base map) loads only after the person agrees, as [Google's EEA terms](https://cloud.google.com/terms/maps-platform/eea) 3.2.2 and 4.1 ask. The fonts are served from `assets/fonts`, not from Google. Update both languages when the app starts storing or sending something new. Use `https://voyage.podavo.pl/privacy` as the privacy policy URL in Google Play and App Store Connect. Deleting an account also deletes the person's photo files.
 
 ## Welcome page and app tour
 

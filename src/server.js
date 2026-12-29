@@ -76,7 +76,7 @@ const { brandedEmail } = require("./email-template");
 const { createInviteRepo, createTripInvites, invitePage } = require("./trip-invites");
 const { createTrailRepo, createTripTrail } = require("./trip-trail");
 const { AuthError, SESSION_TTL_SECONDS, createAuthService, emailStatus, isEmailConfigured, safeReturnTo } = require("./auth");
-const { withDrive } = require("./travelpayouts");
+const { driveEnabled, withDrive } = require("./travelpayouts");
 
 const ROOT = path.resolve(__dirname, "..");
 const MIME_TYPES = new Map([
@@ -88,6 +88,7 @@ const MIME_TYPES = new Map([
   [".jpg", "image/jpeg"],
   [".png", "image/png"],
   [".webp", "image/webp"],
+  [".woff2", "font/woff2"],
   [".ico", "image/x-icon"],
   [".webmanifest", "application/manifest+json"],
   [".apk", "application/vnd.android.package-archive"],
@@ -937,7 +938,7 @@ function versionedPage(filePath, root, addCode = (html) => html) {
   return { body, hash: crypto.createHash("sha1").update(body).digest("base64url").slice(0, 20) };
 }
 
-function serveStatic(res, pathname, root, search = "") {
+function serveStatic(res, pathname, root, search = "", partnerLinks = true) {
   if (Object.hasOwn(OLD_PAGES, pathname)) {
     res.writeHead(301, { Location: OLD_PAGES[pathname] + (search || "") });
     res.end();
@@ -951,6 +952,8 @@ function serveStatic(res, pathname, root, search = "") {
   const isAppPage = APP_PAGES.has(pathname);
   const isLoginAsset = pathname === "/assets/login.css" || pathname === "/assets/login.js" || pathname === "/assets/i18n.js";
   const isLogo = /^\/assets\/logo(-\d+)?\.png$/.test(pathname); // the app logo, in the sizes it is used
+  // The app's fonts (assets/app.fonts.css); the version is in each name, so a file never changes under its address.
+  const isFont = /^\/assets\/fonts\/[a-z0-9-]+\.woff2$/.test(pathname);
   // ON/WARD brand pack: logos, icons, banners, illustrations, tokens and PWA icons (not its guide or manifest notes)
   const isBrand = /^\/assets\/onward\/(logos|icons|banners|page-banners|decorations|illustrations|weather|map|png|css)\/[a-z0-9-]+\.(svg|png|webp|css)$/.test(pathname)
     || /^\/assets\/onward\/i18n\/(pl-PL|en-GB)\.json$/.test(pathname)
@@ -964,7 +967,7 @@ function serveStatic(res, pathname, root, search = "") {
     json(res, 404, { error: "Not found." });
     return;
   }
-  if (pathname.startsWith("/assets/") && !isLoginAsset && !isLogo && !isBrand && !pathname.startsWith("/assets/app.")) {
+  if (pathname.startsWith("/assets/") && !isLoginAsset && !isLogo && !isBrand && !isFont && !pathname.startsWith("/assets/app.")) {
     json(res, 404, { error: "Not found." });
     return;
   }
@@ -990,11 +993,11 @@ function serveStatic(res, pathname, root, search = "") {
     // Neither do the pages of someone signed in (src/travelpayouts.js), so those two kinds of page depend on the cookie.
     const drivePage = isAppPage || isWelcomePage;
     const signedIn = drivePage && Boolean(res.req && readCookie(res.req, SESSION_COOKIE));
-    const page = ext === ".html" ? versionedPage(filePath, root, drivePage ? (html) => withDrive(html, signedIn) : undefined) : null;
+    const page = ext === ".html" ? versionedPage(filePath, root, drivePage ? (html) => (partnerLinks ? withDrive(html, signedIn) : html) : undefined) : null;
     // The browser keeps the file and only asks whether it changed (304), so reloads are quick but edits show at once.
     const etag = page ? `W/"${page.hash}"` : `W/"${fileVersion(stats)}"`;
     // A versioned script or style (?v= equal to the file's current version) never changes under that address.
-    const versioned = pathname.startsWith("/assets/") && new URLSearchParams(search).get("v") === fileVersion(stats);
+    const versioned = isFont || pathname.startsWith("/assets/") && new URLSearchParams(search).get("v") === fileVersion(stats);
     const base = {
       "Content-Type": MIME_TYPES.get(ext) || "application/octet-stream",
       "X-Content-Type-Options": "nosniff",
@@ -1373,6 +1376,18 @@ function isAppAdmin(user) {
 
 // Settings an administrator set for everyone. Anyone may read them (the app needs them before sign-in); only an
 // administrator changes them, and the change reaches every user the next time the app asks (within a minute).
+// The Travelpayouts switch in /admin → Ustawienia ("partner", on unless an administrator turned it off). When the
+// setting cannot be read soon, the page goes out without the code: it must neither wait nor ignore a switch set to off.
+async function partnerLinksOn(sharedSettings) {
+  if (!driveEnabled()) return false;
+  if (!sharedSettings) return true;
+  let timer;
+  const late = new Promise((resolve) => { timer = setTimeout(resolve, 1000, null); });
+  const shared = await Promise.race([sharedSettings.get().catch(() => null), late]);
+  clearTimeout(timer);
+  return Boolean(shared) && shared.settings.partner !== false;
+}
+
 async function serveSharedSettings(req, res, sharedSettings) {
   if (req.method === "GET") {
     const shared = sharedSettings ? await sharedSettings.get() : { settings: {}, updatedAt: null, updatedBy: null };
@@ -2636,7 +2651,7 @@ function createServer({ database, auth, fetchSource = fetch, geocode = createGeo
         }
         // A server package without welcome.html (it was once left out of the deploy zip) shows the app, not a 404.
         const hasWelcome = !user && fs.existsSync(path.join(root, "welcome.html"));
-        serveStatic(res, hasWelcome ? "/welcome" : "/", root, url.search);
+        serveStatic(res, hasWelcome ? "/welcome" : "/", root, url.search, await partnerLinksOn(sharedSettings));
         return;
       }
       // The admin page: sign in first, and only administrators get it (everyone else goes back to the app).
@@ -2684,7 +2699,8 @@ function createServer({ database, auth, fetchSource = fetch, geocode = createGeo
         serveStatic(res, url.pathname, root, url.search);
         return;
       }
-      serveStatic(res, url.pathname, root, url.search);
+      const drivePage = APP_PAGES.has(url.pathname) || url.pathname === "/welcome";
+      serveStatic(res, url.pathname, root, url.search, drivePage && await partnerLinksOn(sharedSettings));
     } catch (error) {
       if (res.headersSent) {
         res.destroy(error);

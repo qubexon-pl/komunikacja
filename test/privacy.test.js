@@ -36,7 +36,7 @@ test("both languages name the controller, the cookies the server sets, the recip
   const html = read("privacy.html");
   const parts = { pl: html.split('<article class="pp-pl"')[1].split("</article>")[0], en: html.split('<article class="pp-en"')[1].split("</article>")[0] };
   for (const [lang, text] of Object.entries(parts)) {
-    for (const word of ["JIT Jakub Miasik", "8133307581", "kontakt@podavo.pl", "rzbus_session", "rzbus_oauth_state", "podavo.consent", "Travelpayouts", "Microsoft Azure", "PayU", "Google", "uodo.gov.pl"])
+    for (const word of ["JIT Jakub Miasik", "8133307581", "administrator@podavo.pl", "35-312 Rzeszów", "https://maps.google.com/help/terms_maps/", "https://policies.google.com/privacy", "rzbus_session", "rzbus_oauth_state", "podavo.consent", "Travelpayouts", "Microsoft Azure", "PayU", "Google", "uodo.gov.pl"])
       assert.ok(text.includes(word), `${lang}: ${word}`);
   }
   const rows = (s) => (s.match(/<tr>/g) || []).length, items = (s) => (s.match(/<li>/g) || []).length, heads = (s) => (s.match(/<h2/g) || []).length;
@@ -45,7 +45,7 @@ test("both languages name the controller, the cookies the server sets, the recip
 
 function consentPage({ stored = null, native = false } = {}) {
   const store = new Map(stored ? [["podavo.consent", JSON.stringify(stored)]] : []);
-  const ran = [], body = [], state = { reloads: 0 };
+  const ran = [], body = [], state = { reloads: 0, events: [] };
   let click;
   const code = { textContent: DRIVE_CODE };
   const ctx = {
@@ -63,10 +63,11 @@ function consentPage({ stored = null, native = false } = {}) {
       addEventListener: (type, f) => { click = f; },
     },
   };
-  ctx.window = { ONWARD: { native } };
+  ctx.Event = class { constructor(type) { this.type = type; } };
+  ctx.window = { ONWARD: { native }, dispatchEvent: (e) => state.events.push(e.type) };
   vm.runInNewContext(read("assets/app.consent.js"), ctx);
-  const press = (answer) => click({ target: { closest: () => ({ dataset: { consentSet: answer } }) } });
-  return { ran, body, state, press, saved: () => JSON.parse(store.get("podavo.consent") || "null") };
+  const press = (answer, kind = "partner") => click({ target: { closest: () => ({ dataset: { consentKind: kind, consentSet: answer } }) } });
+  return { ran, body, state, press, has: ctx.window.PVCONSENT.has, saved: () => JSON.parse(store.get("podavo.consent") || "null") };
 }
 
 test("Drive's code cannot run by itself and runs only after the visitor agrees", () => {
@@ -77,22 +78,54 @@ test("Drive's code cannot run by itself and runs only after the visitor agrees",
   p.press("yes");
   assert.equal(p.ran.length, 1);
   assert.equal(p.body.length, 0);
-  assert.equal(p.saved().partner, true);
+  assert.equal(p.saved().yes, true);
   p.press("no");
-  assert.equal(p.saved().partner, false);
+  assert.equal(p.saved().yes, false);
   assert.equal(p.state.reloads, 1, "withdrawn: the page opens again without it");
 });
 
 test("a refusal is remembered for 6 months, an agreement starts Drive without asking, the apps never ask", () => {
   const now = Date.now(), day = 86400000;
-  const no = consentPage({ stored: { v: 1, partner: false, at: now - 100 * day } });
+  const no = consentPage({ stored: { v: 1, yes: false, at: now - 100 * day } });
   assert.deepEqual([no.body.length, no.ran.length], [0, 0]);
-  const yes = consentPage({ stored: { v: 1, partner: true, at: now - 100 * day } });
+  const yes = consentPage({ stored: { v: 1, yes: true, at: now - 100 * day } });
   assert.deepEqual([yes.body.length, yes.ran.length], [0, 1]);
-  const old = consentPage({ stored: { v: 1, partner: true, at: now - 200 * day } });
+  const old = consentPage({ stored: { v: 1, yes: true, at: now - 200 * day } });
   assert.deepEqual([old.body.length, old.ran.length], [1, 0]);
   const app = consentPage({ native: true });
   assert.deepEqual([app.body.length, app.ran.length], [0, 0]);
+});
+
+test("Google Maps has its own consent: it does not start Drive, and Drive's does not allow the map", () => {
+  const p = consentPage();
+  assert.equal(p.has("maps"), false);
+  p.press("yes");
+  assert.equal(p.has("maps"), false);
+  const q = consentPage();
+  q.press("yes", "maps");
+  assert.deepEqual([q.has("maps"), q.has("partner"), q.ran.length, q.body.length], [true, false, 0, 1]);
+  assert.deepEqual(q.state.events, ["pv-maps-consent"]);
+  q.press("no", "maps");
+  assert.deepEqual([q.has("maps"), q.state.reloads], [false, 1]);
+  const app = read("assets/app.js"), index = read("index.html");
+  assert.ok(index.indexOf("app.consent.js") < index.indexOf('"/assets/app.js"'), "app.js asks for the consent when it starts");
+  assert.match(app, /function gmFrame[\s\S]*?if\(!mapsAllowed\(\)\) return[\s\S]*?<iframe class="gm-frame"/);
+  assert.equal((app.match(/ensureGoogle\(CFG\.gkey\)/g) || []).length, 2, "both Google base maps are behind mapsAllowed()");
+});
+
+test("fonts come from Voyage itself, with their licences, and no page asks Google for them", async (t) => {
+  for (const file of ["index.html", "login.html", "welcome.html", "admin.html", "privacy.html", "assets/app.sw.js"]) assert.doesNotMatch(read(file), /fonts\.(googleapis|gstatic)/, file);
+  const base = await start(t);
+  const files = [...read("assets/app.fonts.css").matchAll(/url\((\/assets\/fonts\/[^)]+)\)/g)].map((m) => m[1]);
+  assert.equal(files.length, 14);
+  for (const file of files) {
+    const res = await fetch(base + file);
+    assert.equal(res.status, 200, file);
+    assert.equal(res.headers.get("content-type"), "font/woff2");
+    assert.match(res.headers.get("cache-control"), /immutable/);
+    assert.equal(Buffer.from(await res.arrayBuffer()).subarray(0, 4).toString(), "wOF2");
+  }
+  for (const name of ["archivo", "inter", "plus-jakarta-sans"]) assert.match(read(`assets/fonts/OFL-${name}.txt`), /SIL OPEN FONT LICENSE/i);
 });
 
 test("deleting an account deletes its photo files, but only once the code was right", async (t) => {
