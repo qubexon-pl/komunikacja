@@ -31,7 +31,7 @@ test("Drive is on for the public site only and can be switched off", () => {
   assert.equal(driveEnabled({ APP_BASE_URL: "http://localhost:3000" }), false);
   assert.equal(driveEnabled({}), false);
   assert.equal(driveEnabled({ APP_BASE_URL: "https://voyage.podavo.pl", TRAVELPAYOUTS_DRIVE: "off" }), false);
-  assert.equal(withDrive("<head><script></script></head>", {}), "<head><script></script></head>");
+  assert.equal(withDrive("<head><script></script></head>", false, {}), "<head><script></script></head>");
 });
 
 test("the app pages carry the Drive code once, first in <head>; sign-in pages never do", async (t) => {
@@ -50,6 +50,23 @@ test("the app pages carry the Drive code once, first in <head>; sign-in pages ne
     assert.equal(res.status, 200);
     assert.doesNotMatch(await res.text(), /emrldtp/, page);
   }
+});
+
+test("signed-in people get pages without Drive, also from the gzip cache and by ETag, unless it is set to all", async (t) => {
+  setEnv(t, { APP_BASE_URL: "https://voyage.podavo.pl", TRAVELPAYOUTS_DRIVE: undefined });
+  const base = await start(t);
+  const cookie = "rzbus_session=test-session";
+  for (let i = 0; i < 2; i++) {
+    const guest = await fetch(`${base}/plan`), own = await fetch(`${base}/plan`, { headers: { cookie } });
+    assert.match(own.headers.get("vary"), /Cookie/);
+    assert.notEqual(guest.headers.get("etag"), own.headers.get("etag"));
+    assert.match(await guest.text(), /emrldtp/);
+    assert.doesNotMatch(await own.text(), /emrldtp/);
+    const stale = await fetch(`${base}/plan`, { headers: { cookie, "if-none-match": guest.headers.get("etag") } });
+    assert.equal(stale.status, 200, "a page kept from before signing in is not reused");
+  }
+  process.env.TRAVELPAYOUTS_DRIVE = "all";
+  assert.match(await (await fetch(`${base}/plan`, { headers: { cookie } })).text(), /emrldtp/);
 });
 
 test("local pages and the files the Android and iOS apps ship have no Drive code", async (t) => {

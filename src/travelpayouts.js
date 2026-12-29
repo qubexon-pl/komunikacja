@@ -16,15 +16,22 @@ const DRIVE_CODE = `<script nowprocket data-noptimize="1" data-cfasync="false" d
   })();
 </script>`;
 
-/** On the public site only (an https address or production), and never with TRAVELPAYOUTS_DRIVE=off. */
-function driveEnabled(env = process.env) {
-  if (/^(off|0|false|no)$/i.test(String(env.TRAVELPAYOUTS_DRIVE || "").trim())) return false;
+/**
+ * On the public site only (an https address or production), and never with TRAVELPAYOUTS_DRIVE=off.
+ * Signed-in people get pages without it: with its offers feature on, Drive sends the HTML of every page it sees,
+ * also after moving inside the app, to Travelpayouts, and theirs shows trips, bookings and names.
+ * TRAVELPAYOUTS_DRIVE=all adds it for them too.
+ */
+function driveEnabled(env = process.env, signedIn = false) {
+  const mode = String(env.TRAVELPAYOUTS_DRIVE || "").trim().toLowerCase();
+  if (/^(off|0|false|no)$/.test(mode)) return false;
+  if (signedIn && mode !== "all") return false;
   return env.NODE_ENV === "production" || String(env.APP_BASE_URL || "").startsWith("https://");
 }
 
 /** The page with the Drive code as the first script in <head>, after the charset, viewport and title. */
-function withDrive(html, env = process.env) {
-  if (!driveEnabled(env)) return html;
+function withDrive(html, signedIn = false, env = process.env) {
+  if (!driveEnabled(env, signedIn)) return html;
   return html.replace(/<script\b|<\/head>/i, (tag) => `${DRIVE_CODE}\n${tag}`);
 }
 

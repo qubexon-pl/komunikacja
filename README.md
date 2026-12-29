@@ -50,7 +50,7 @@ The planner's last step, before saving, has a Nocleg section for the destination
 
 ## Affiliate links (Travelpayouts Drive)
 
-The server adds the Travelpayouts Drive code (`src/travelpayouts.js`, project 627364) to the app pages and `/welcome` on the public site. It is left out of `/login`, `/sso`, `/admin`, local development and the Android/iOS apps. Drive's features (link switching, offers, previews) are set in the Travelpayouts account. `TRAVELPAYOUTS_DRIVE=off` in the app settings removes the code. Signed-out visitors to `/` are redirected to `podavo.pl`, so use `https://voyage.podavo.pl/plan` when Travelpayouts has to find the code.
+The server adds the Travelpayouts Drive code (`src/travelpayouts.js`, project 627364) to the app pages and `/welcome` on the public site, for visitors who are not signed in. Signed-in people get pages without it, because with offers on, Drive sends the HTML of the pages it sees to Travelpayouts, and theirs shows trips and bookings; `TRAVELPAYOUTS_DRIVE=all` adds it for them too. It is left out of `/login`, `/sso`, `/admin`, local development and the Android/iOS apps. Drive's features (link switching, offers, previews) are set in the Travelpayouts account. `TRAVELPAYOUTS_DRIVE=off` in the app settings removes the code. Signed-out visitors to `/` are redirected to `podavo.pl`, so use `https://voyage.podavo.pl/plan` when Travelpayouts has to find the code.
 
 ## Welcome page and app tour
 
