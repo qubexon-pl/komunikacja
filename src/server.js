@@ -84,6 +84,7 @@ const MIME_TYPES = new Map([
   [".js", "text/javascript; charset=utf-8"],
   [".json", "application/json; charset=utf-8"],
   [".svg", "image/svg+xml"],
+  [".jpg", "image/jpeg"],
   [".png", "image/png"],
   [".webp", "image/webp"],
   [".ico", "image/x-icon"],
@@ -950,6 +951,7 @@ function serveStatic(res, pathname, root, search = "") {
   // ON/WARD brand pack: logos, icons, banners, illustrations, tokens and PWA icons (not its guide or manifest notes)
   const isBrand = /^\/assets\/onward\/(logos|icons|banners|page-banners|decorations|illustrations|weather|map|png|css)\/[a-z0-9-]+\.(svg|png|webp|css)$/.test(pathname)
     || /^\/assets\/onward\/i18n\/(pl-PL|en-GB)\.json$/.test(pathname)
+    || pathname === "/assets/email/header.jpg" // the picture in the e-mails (src/email-template.js)
     || pathname === "/assets/hero.svg" || pathname === "/assets/manifest.webmanifest";
   // The service worker must live at the site root to cover every page.
   const isServiceWorker = pathname === "/sw.js";
