@@ -546,6 +546,12 @@ function createSnapshots(pool) {
       const result = await pool.request().input("key", sql.NVarChar(64), key).query("SELECT body FROM dbo.DataSnapshot WHERE snapshot_key = @key;");
       return result.recordset[0]?.body || null;
     },
+    // The body together with its own etag, so a copy replaced between two queries can never be mislabelled.
+    async load(key) {
+      const result = await pool.request().input("key", sql.NVarChar(64), key)
+        .query("SELECT etag, content_type AS type, fetched_at AS fetchedAt, body FROM dbo.DataSnapshot WHERE snapshot_key = @key;");
+      return result.recordset[0] || null;
+    },
     async save(key, { body, type, etag }) {
       await pool.request()
         .input("key", sql.NVarChar(64), key)

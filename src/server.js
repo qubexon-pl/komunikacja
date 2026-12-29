@@ -68,7 +68,7 @@ const { normalizeBlocks } = require("./calendar");
 const { LIVE_SOURCES, createLiveCollector } = require("./live-data");
 const { createPerfTest, readPerfOptions, PROFILES: PERF_PROFILES, MAX_USERS: PERF_MAX_USERS, MAX_SECONDS: PERF_MAX_SECONDS, PERF_HEADER } = require("./perf-test");
 const { OPERATIONS_KEY, createPlkCollector, scheduleKey } = require("./plk");
-const { ageOf } = require("./snapshots");
+const { ageOf, createSnapshotCache } = require("./snapshots");
 const { createScheduleStore } = require("./schedule");
 const { createTimetableStore } = require("./timetable");
 const { createAdminUsers, createSharedSettings } = require("./admin");
@@ -1315,21 +1315,26 @@ async function handleAuth(req, res, url, auth) {
 }
 
 // Every visitor request ends here: it reads the database and never reaches an outside service.
-async function serveSnapshot(req, res, snapshots, key, maxAgeMs = Infinity) {
-  const info = key ? await snapshots?.info(key) : null;
+async function serveSnapshot(req, res, prepared, key, maxAgeMs = Infinity) {
+  const info = key ? await prepared?.info(key) : null;
+  const unavailable = () => json(res, 503, { error: "Dane są chwilowo niedostępne." });
   if (!info || ageOf(info, Date.now()) > maxAgeMs) {
-    json(res, 503, { error: "Dane są chwilowo niedostępne." });
+    unavailable();
     return;
   }
-  const headers = { ETag: info.etag, "Cache-Control": "no-cache", "X-Fetched-At": new Date(info.fetchedAt).toISOString(), "X-Content-Type-Options": "nosniff" };
+  const headersOf = (x) => ({ ETag: x.etag, "Cache-Control": "no-cache", "X-Fetched-At": new Date(x.fetchedAt).toISOString(), "X-Content-Type-Options": "nosniff" });
   if (req.headers["if-none-match"] === info.etag) {
-    res.writeHead(304, headers);
+    res.writeHead(304, headersOf(info));
     res.end();
     return;
   }
-  const body = await snapshots.read(key);
-  res.writeHead(200, { ...headers, "Content-Type": info.type, "Content-Encoding": "gzip", "Content-Length": body.length });
-  res.end(body);
+  const snapshot = await prepared.read(key, info);
+  if (!snapshot) {
+    unavailable();
+    return;
+  }
+  res.writeHead(200, { ...headersOf(snapshot), "Content-Type": snapshot.type, "Content-Encoding": "gzip", "Content-Length": snapshot.body.length });
+  res.end(snapshot.body);
 }
 
 async function serveTimetable(req, res, agency, timetables) {
@@ -1864,6 +1869,7 @@ function createServer({ database, auth, fetchSource = fetch, geocode = createGeo
   // Database first: geocoding, driving routes, paths, walking times, weather, hotel and PKS prices are read from the
   // stored answers and only asked from the outside service when nothing fresh is stored.
   const keep = createStoredAnswers(snapshots);
+  const prepared = snapshots && createSnapshotCache(snapshots);
   const DAY_MS = 86400000;
   const reverseGeocode = typeof geocode?.reverse === "function" ? geocode.reverse : null;
   geocode = keep.wrap("geo", 30 * DAY_MS, geocode, (q, o) => [String(q || "").trim().toLowerCase(), !!o?.world], (v) => !!v?.places?.length);
@@ -1988,7 +1994,7 @@ function createServer({ database, auth, fetchSource = fetch, geocode = createGeo
           return;
         }
         if (publicRoute === "schedule") {
-          await serveSnapshot(req, res, snapshots, `schedule:${segments[2]}`);
+          await serveSnapshot(req, res, prepared, `schedule:${segments[2]}`);
           return;
         }
         if (publicRoute === "timetable") {
@@ -1996,11 +2002,11 @@ function createServer({ database, auth, fetchSource = fetch, geocode = createGeo
           return;
         }
         if (publicRoute === "live") {
-          await serveSnapshot(req, res, snapshots, `live:${segments[2]}`, LIVE_SOURCES[segments[2]].maxAgeMs);
+          await serveSnapshot(req, res, prepared, `live:${segments[2]}`, LIVE_SOURCES[segments[2]].maxAgeMs);
           return;
         }
         if (publicRoute === "plk") {
-          await serveSnapshot(req, res, snapshots, segments[2] === "operations" ? OPERATIONS_KEY : scheduleKey(url.searchParams.get("date")));
+          await serveSnapshot(req, res, prepared, segments[2] === "operations" ? OPERATIONS_KEY : scheduleKey(url.searchParams.get("date")));
           return;
         }
         if (publicRoute === "flights" && segments[2] === "status") {

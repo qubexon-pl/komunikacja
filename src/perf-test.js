@@ -14,6 +14,8 @@
  * - "public": this app's public address (APP_BASE_URL, also Azure's front end and TLS).
  * Requests carry a per-run secret header, so the per-IP limits do not cut the test short and it is not counted as visits.
  */
+const http = require("node:http");
+const https = require("node:https");
 const { monitorEventLoopDelay, performance } = require("node:perf_hooks");
 const { randomBytes } = require("node:crypto");
 
@@ -94,9 +96,26 @@ class PerfInputError extends Error {
 }
 
 /**
+ * One GET that reads the whole answer but leaves it compressed. fetch() would unpack it, and the timetable is over 80 MB
+ * unpacked: work a visitor's phone does, not the server, yet here it would take the tested server's own CPU and memory.
+ */
+function getCompressed(url, { headers, signal, agents }) {
+  const secure = url.protocol === "https:";
+  return new Promise((resolve, reject) => {
+    const fail = (error) => reject(signal.aborted ? signal.reason : error);
+    const req = (secure ? https : http).get(url, { headers: { "accept-encoding": "gzip", ...headers }, signal, agent: secure ? agents.https : agents.http }, (res) => {
+      res.on("error", fail);
+      res.on("end", () => resolve(res.statusCode));
+      res.resume();
+    });
+    req.on("error", fail);
+  });
+}
+
+/**
  * One performance tester per server. `readSetting` / `saveSetting` keep the short history (dbo.AppSetting).
  */
-function createPerfTest({ readSetting = null, saveSetting = null, fetchImpl = fetch } = {}) {
+function createPerfTest({ readSetting = null, saveSetting = null } = {}) {
   let current = null;
 
   const isPerfRequest = (header) => !!current && current.result.status === "running" && header === current.secret;
@@ -145,6 +164,7 @@ function createPerfTest({ readSetting = null, saveSetting = null, fetchImpl = fe
     let active = 0;
     let stopped = false;
     const controller = new AbortController();
+    const agents = { http: new http.Agent({ keepAlive: true }), https: new https.Agent({ keepAlive: true }) };
     const t0 = performance.now();
     const end = t0 + opts.seconds * 1000;
     const loop = monitorEventLoopDelay({ resolution: 20 });
@@ -229,9 +249,8 @@ function createPerfTest({ readSetting = null, saveSetting = null, fetchImpl = fe
           const e = pick();
           const begin = performance.now();
           try {
-            const res = await fetchImpl(new URL(e.path, base), { headers: headers(e), signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]), redirect: "manual" });
-            await res.arrayBuffer();
-            record(e, performance.now() - begin, String(res.status), res.status < 400);
+            const code = await getCompressed(new URL(e.path, base), { headers: headers(e), signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]), agents });
+            record(e, performance.now() - begin, String(code), code < 400);
           } catch (err) {
             if (stopped) break;
             record(e, performance.now() - begin, err?.name === "TimeoutError" ? "timeout" : "error", false);
@@ -261,6 +280,8 @@ function createPerfTest({ readSetting = null, saveSetting = null, fetchImpl = fe
       })
       .finally(async () => {
         clearInterval(tick);
+        agents.http.destroy();
+        agents.https.destroy();
         if (bucket.requests) {
           const sorted = [...bucket.times].sort((a, b) => a - b);
           result.timeline.push({ t: Math.round((performance.now() - t0) / 1000), requests: bucket.requests, errors: bucket.errors, p95: Math.round(pct(sorted, 95)), users: 0 });
