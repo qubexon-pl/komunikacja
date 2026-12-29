@@ -10,42 +10,83 @@
   const guest=()=>document.body.classList.contains('guest');
   const go=(view, sub)=>{ if(typeof goPage==='function') goPage(view, sub||''); };
 
+  const signedIn=()=>!guest();
+
+  /* The person's own nearest trip with a plan, or null: the trip steps show it instead of an invented example.
+     Finished, archived and shared trips have no "Planuj dni", so they are left out. */
+  function ownTrip(){
+    if(guest() || typeof FAV==='undefined' || typeof mtVM!=='function') return null;
+    const list=[];
+    for(const f of FAV.items){
+      if(f.type!=='trip' || f.status!=='booked' || f.archived || f.shared || !f.trip) continue;
+      try{ const v=mtVM(f); if(v.day && !tripLocked(f, v.life?.state) && (v.back||v.day)>=ymdOf(0)) list.push([v.day,f]); }catch(e){ /* an old trip without details */ }
+    }
+    return list.sort((a,b)=>a[0].localeCompare(b[0]))[0]?.[1]||null;
+  }
+  const trip=tab=>{
+    if(!state.trip) return;
+    openTrip(state.trip);
+    document.querySelector(`#tripPage [data-dash-tab="${tab}"]`)?.click();
+  };
+  const withTrip=()=>!!state.trip;
+
   /* Each step: title, text; optional: open (page to show first), target (CSS selectors, the first visible one wins),
-     phone (added on phones), guest / user (text that depends on being signed in), optional (skip when nothing to light). */
+     when (false leaves the step out), optional (skip when nothing to light), and phone / guest / user: {title, text} used
+     instead on phones or depending on being signed in. Every text is one whole sentence set from i18n.js. */
   const STEPS=[
     { title:'Witaj w podavo.voyage!',
-      text:'Tu zaplanujesz podróż autobusem, pociągiem, samolotem albo samochodem, sprawdzisz kierunki lotów i komunikację miejską na żywo. Pokażemy Ci w minutę, gdzie co jest.' },
+      text:'Tu zaplanujesz podróż od wyjścia z domu po zwiedzanie na miejscu, sprawdzisz kierunki lotów i komunikację miejską na żywo. Pokażemy Ci w minutę, gdzie co jest.' },
     { title:'Dokąd jedziesz?', open:()=>go('podroz',''),
       target:'#planForm',
       text:'Zacznij tutaj: wpisz, skąd i dokąd jedziesz, i wybierz datę. Porównamy autobusy, pociągi, loty i samochód w jednym planie.' },
     { title:'Rodzaj podróży', open:()=>go('podroz',''),
       target:'.trip-tabs',
       text:'W jedną stronę, w obie strony albo „Wiele miejsc”: zaplanujesz kilka etapów, np. Rzeszów → Gdańsk → Wrocław.' },
-    { title:'Czym jedziesz', open:()=>go('podroz',''),
-      target:'#plModes',
-      text:'Odznacz środki transportu, których nie chcesz. Przy lotach ustawisz też preferowane lotnisko i promień, w jakim go szukać.' },
+    { title:'Opcje wyszukiwania', open:()=>go('podroz',''),
+      target:'.trip-options',
+      text:'Odznacz środki transportu, których nie chcesz, i podaj liczbę osób. Przy lotach ustawisz też lotnisko i promień, w jakim go szukać.' },
+    { title:'Zapytaj Pod.AI', open:()=>go('podroz',''), when:()=>signedIn() && typeof AIP!=='undefined' && !!AIP.pageAsk,
+      target:'#pageAsk .pa-fab',
+      text:'Nie wiesz, dokąd albo czym jechać? Zapytaj własnymi słowami. Ten przycisk jest też w Kierunkach, Podróżach i Komunikacji.' },
     { title:'Sprawdź kierunki', open:()=>go('podroz','kierunki'),
-      target:'#explore .explore-map-wrap, .view-tab[data-view="kierunki"], .bottom-nav [data-sub="kierunki"]',
-      text:'Mapa lotów tanich linii z lotnisk w okolicy. Kliknij kierunek, żeby zobaczyć ceny i dni lotów, albo lotnisko, żeby je dodać lub usunąć.' },
-    { title:'Komunikacja miejska', open:()=>go('podroz',''),
-      target:'.view-tab[data-view="transit"], .bottom-nav [data-transit]',
-      text:'Autobusy miejskie i podmiejskie na żywo, rozkłady jazdy i pociągi. Spóźnione pojazdy zaznaczamy na mapie.' },
-    { title:'Pogoda', target:'#wx', optional:true,
-      text:'Aktualna pogoda i prognoza na najbliższe godziny.' },
-    { title:'Moje podróże',
-      target:'#myTripsLink, .bottom-nav [data-proxy="myTripsLink"]',
-      text:'Zaplanowane podróże w jednym miejscu, z planem krok po kroku i pogodą na miejscu.' },
-    { title:'Ulubione',
-      target:'#favLink, .bottom-nav [data-proxy="favLink"]',
-      text:'Zapisane trasy, przystanki, stacje i podróże. Gwiazdka przy wyniku dodaje go tutaj.' },
-    { title:'Komunikaty', target:'#alertsBtn',
-      text:'Utrudnienia w komunikacji, stan danych na żywo i Twoje alerty cenowe lotów.' },
-    { title:'Konto', target:'#userMenu',
-      guest:'Zaloguj się, żeby zapisywać podróże i ulubione na wszystkich urządzeniach. Jedno konto Podavo działa we wszystkich aplikacjach Podavo.',
-      user:'Motyw, hasło, wylogowanie i usuwanie konta. Tu też pobierzesz aplikację i ponownie otworzysz ten przewodnik.' },
-    { title:'Gotowe!', target:'[data-tour="help"], #userMenu',
+      target:'#explore .disc-modes, .bottom-nav [data-sub="kierunki"], .view-tab[data-view="kierunki"]',
+      text:'Dokąd polecisz tanimi liniami z lotnisk w okolicy. „Lista z cenami” pokazuje loty w wybranym terminie, a „Mapa” wszystkie kierunki.' },
+    { title:'Komunikacja miejska', open:()=>go('ztm',''),
+      target:'#transitTabs, .bottom-nav [data-transit]',
+      text:'Wybierz miasto, a potem połączenie, rozkład jazdy albo linię. Przejazd po mieście zaplanujesz niżej, w „Zaplanuj przejazd”.' },
+    { title:'Pogoda', open:()=>go('ztm',''), target:'#wxChip, #wx', optional:true,
+      text:'Aktualna pogoda i prognoza. W Komunikacji dotyczy miasta, które wybierzesz.' },
+    { title:'Moje podróże', open:()=>go('podroz','moje'),
+      target:'.bottom-nav [data-proxy="myTripsLink"], #myTripsLink',
+      text:'Tu są zapisane podróże. Każda ma własną stronę z planem, budżetem i dokumentami.' },
+    { title:'Plan podróży', when:()=>!withTrip(), open:()=>go('podroz','moje'),
+      target:'.bottom-nav [data-proxy="myTripsLink"], #myTripsLink',
+      text:'Gdy zapiszesz podróż, otwórz w niej „Plan”: zbierz miejsca, rozłóż je na dni (sam albo z Pod.AI), a na miejscu rozpocznij zwiedzanie.' },
+    { title:'Strona podróży', when:withTrip, open:()=>trip('overview'),
+      target:'#tripPage .tw-tabs',
+      text:'Zakładki podróży: Przegląd (dojazd, nocleg i powrót), Plan, Budżet oraz Dokumenty i pakowanie.' },
+    { title:'Plan: Miejsca', when:withTrip, open:()=>trip('plan'),
+      target:'#tripPage .tw-psec.is-places',
+      text:'Najpierw zbierz miejsca, które chcesz zobaczyć: atrakcje w okolicy albo własne. W środku jest też mapa samych wybranych miejsc.' },
+    { title:'Plan: Planuj dni', when:withTrip, open:()=>trip('plan'),
+      target:'#tripPage .tw-psec.is-days, #tripPage .tw-psec.is-places',
+      text:'Każdy dzień układasz w trzech krokach: ustawienia dnia, wybór miejsc (sam albo z Pod.AI) i plan dnia z godzinami.' },
+    { title:'Plan: Zwiedzanie', when:withTrip, open:()=>trip('plan'),
+      target:'#tripPage .tw-psec.is-see .tw-ess-h',
+      text:'Gotowy plan dzień po dniu. Na miejscu rozpoczniesz tu zwiedzanie. Pod spodem, w części „Inne”, są loty, dojazdy i transport.' },
+    { title:'Ulubione', open:()=>go('podroz',''),
+      target:'.bottom-nav [data-proxy="favLink"], #favLink',
+      text:'Zapisane trasy, przystanki, stacje i podróże oraz alerty cenowe lotów. Gwiazdka przy wyniku dodaje go tutaj.',
+      phone:{ title:'Alerty i ulubione', text:'W „Alertach” są alerty cenowe lotów oraz wszystko, co zapiszesz gwiazdką: trasy, przystanki, stacje i podróże.' } },
+    { title:'Komunikaty', open:()=>go('podroz',''), target:'#alertsBtn',
+      text:'Utrudnienia w komunikacji i stan danych na żywo.',
+      user:{ text:'Utrudnienia w komunikacji, stan danych na żywo i zaproszenia do podróży. Tu też włączysz powiadomienia na tym urządzeniu.' } },
+    { title:'Konto', open:()=>go('podroz',''), target:'#userMenu',
+      guest:{ text:'Zaloguj się, żeby zapisywać podróże i ulubione na wszystkich urządzeniach. Jedno konto Podavo działa we wszystkich aplikacjach Podavo.' },
+      text:'Motyw, hasło, wylogowanie i usuwanie konta, a także „Prywatność i cookies”, gdzie zmienisz swoje zgody.' },
+    { title:'Gotowe!', open:()=>go('podroz',''), target:'[data-tour="help"], #userMenu',
       text:'Przewodnik zawsze otworzysz ponownie przyciskiem ze znakiem zapytania albo z menu Konto. Szerokiej drogi!',
-      phone:'Na telefonie znajdziesz go w menu Konto.' },
+      phone:{ text:'Przewodnik zawsze otworzysz ponownie z menu Konto. Szerokiej drogi!' } },
   ];
 
   /* ---------- remembered per device ---------- */
@@ -92,7 +133,7 @@
       dots:$('.tour__dots'), back:$('[data-tour-back]'), next:$('[data-tour-next]'), close:$('.tour__close') };
   }
 
-  const state={ i:0, steps:[], el:null, box:null, timers:[], opener:null };
+  const state={ i:0, steps:[], trip:'', el:null, box:null, timers:[], opener:null };
   function clearTimers(){ state.timers.forEach(t=>{ clearInterval(t); clearTimeout(t); cancelAnimationFrame(t); }); state.timers=[]; }
 
   function place(){
@@ -117,17 +158,23 @@
     if(box) Object.assign(ui.spot.style, { top:box.top+'px', left:box.left+'px', width:box.width+'px', height:box.height+'px' });
     place();
   }
-  const follow=()=>{ if(ui) light(); };
+  // A page that finishes loading may replace or hide the lit element: look for it again.
+  const follow=()=>{
+    if(!ui) return;
+    if(state.el && !(document.contains(state.el) && visible(state.el))) state.el=findTarget(state.steps[state.i].target);
+    light();
+  };
 
   function show(i){
     clearTimers();
     state.i=i;
     const step=state.steps[i], n=state.steps.length, last=i===n-1;
-    if(step.open) step.open();
+    // A page that fails to open must not stop the tour: the card still explains the step.
+    try{ step.open?.(); }catch(e){ console.warn('tour', e); }
+    const say={...step, ...(guest()?step.guest:step.user), ...(phone()?step.phone:null)};
     ui.count.textContent=`Krok ${i+1} z ${n}`;
-    ui.h.textContent=step.title;
-    const text=(guest()?step.guest:step.user)||step.text;
-    ui.t.textContent=text+(step.phone && phone() && !document.querySelector('[data-tour="help"]')?.offsetParent ? ' '+step.phone : '');
+    ui.h.textContent=say.title;
+    ui.t.textContent=say.text;
     ui.dots.innerHTML=state.steps.map((s,k)=>`<span class="${k===i?'is-on':k<i?'is-past':''}"></span>`).join('');
     ui.back.textContent=i>0?'← Wstecz':'Pomiń';
     ui.next.textContent=last?'Zakończ':i===0?'Zaczynamy →':'Dalej →';
@@ -146,7 +193,7 @@
     };
     seek();
     const settle=setInterval(follow, 120);
-    state.timers.push(settle, setTimeout(()=>clearInterval(settle), 1500));
+    state.timers.push(settle, setTimeout(()=>clearInterval(settle), 4000));
   }
 
   function keys(e){
@@ -168,8 +215,9 @@
     hideSuggestion();
     markSeen('done');
     if(ui) return;
-    // Optional steps (install, weather) only when there is something to show on this device.
-    state.steps=STEPS.filter(s=>!s.optional || findTarget(s.target));
+    // Trip steps when there is a trip to show, Pod.AI when it is on, the weather when it is on the page.
+    const own=ownTrip(); state.trip=own?tidOf(own):'';
+    state.steps=STEPS.filter(s=>(!s.when || s.when()) && (!s.optional || findTarget(s.target)));
     state.opener=document.activeElement;
     document.querySelectorAll('.modal.show').forEach(m=>window.bootstrap?.Modal.getInstance(m)?.hide());
     ui=build();
