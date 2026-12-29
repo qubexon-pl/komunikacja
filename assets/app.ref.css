@@ -522,7 +522,7 @@ button.tw-dayhead{cursor:pointer}
 .tw-step.tw-way{flex-wrap:nowrap; gap:12px; min-height:34px; padding:4px 12px; color:var(--rf-muted); font-size:.88rem}
 .tw-way-ic{flex:none; width:34px; display:grid; place-items:center; color:var(--rf-blue)}
 .tw-way-tx b{margin-right:4px; font-weight:700; font-variant-numeric:tabular-nums; white-space:nowrap} .tw-way-tx small{display:block; font-size:.82rem}
-.tw-step.tw-visit{flex-wrap:nowrap; gap:0; border-radius:12px; background:var(--rf-soft)}
+.tw-step.tw-visit{flex-wrap:nowrap; gap:0} .tw .tw-visit+.tw-visit{border-top:1px solid var(--rf-line)}
 .tw-step.tw-visit .tw-step-row{grid-template-columns:34px minmax(0,1fr); gap:12px; align-items:start; padding:8px 12px}
 .tw-n{display:grid; place-items:center; width:34px; height:34px; border-radius:50%; background:var(--rf-blue); color:#fff; font-weight:800} .tw-visit.done .tw-n{background:var(--rf-ok-ink); color:var(--rf-ok-bg)}
 .tw-range{color:var(--tw-hours,var(--rf-blue)); font-size:1.02rem; font-weight:800; font-variant-numeric:tabular-nums}
