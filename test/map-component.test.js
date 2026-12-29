@@ -94,4 +94,7 @@ test("a place to visit has Podavo's gold pin with its kind inside; a visited one
   assert.match(PVMap.placeIcon("church").html, /pv-place-drop[\s\S]*fa-church/);
   assert.match(PVMap.placeIcon("location-dot").html, /fa-star/, "no pin inside a pin");
   assert.match(PVMap.placeIcon("church", { done: true }).html, /fa-check/);
+  const hotel = PVMap.placeIcon("bed", { hotel: true });
+  assert.match(hotel.className, /^pv-place hotel$/, "the hotel is a pin of its own, not a visited place");
+  assert.match(hotel.html, /fa-bed/);
 });
