@@ -13480,6 +13480,19 @@ async function cityPoint(name){
   const st=cityStations(name).find(x=>RAIL_BY_NAME.has(x.name));
   return st?RAIL_BY_NAME.get(st.name):null;
 }
+// Najpierw nasz serwer; gdy nie odpowie w 4 s albo zgłosi błąd, przeglądarka pyta Open-Meteo sama (to samo źródło,
+// te same pola). Wysyłamy tylko środek wybranego miasta, nigdy położenia użytkownika.
+async function fetchCityWeather(pt){
+  const lat=pt[0].toFixed(2), lon=pt[1].toFixed(2);
+  const read=buf=>{ const d=JSON.parse(new TextDecoder().decode(buf)); if(!d?.current) throw new Error(d?.error||'błąd'); return d; };
+  let hurry; const wait=new Promise(r=>{ hurry=r; setTimeout(r,4000); });
+  const own=fetchTimeout('/api/weather/now?'+new URLSearchParams({lat, lon}), 15000).then(read);
+  let got=false; own.then(()=>{ got=true; hurry(); }, ()=>hurry());
+  const direct=wait.then(()=>got?own:fetchTimeout('https://api.open-meteo.com/v1/forecast?'+new URLSearchParams({latitude:lat, longitude:lon,
+    current:'temperature_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m,is_day',
+    hourly:'temperature_2m,precipitation_probability,precipitation,weather_code', forecast_hours:'8', timezone:'auto'}), 12000).then(read));
+  return Promise.any([own, direct]);
+}
 async function loadCityWeather(force){
   const name=weatherCity(); if(!name) return;
   const had=WXC.get(name);
@@ -13487,11 +13500,11 @@ async function loadCityWeather(force){
   const w={data:had?.data||null, at:had?.at||0, busy:true, err:null}; WXC.set(name,w);
   try{
     const pt=await cityPoint(name); if(!pt) throw new Error('brak położenia miasta');
-    const buf=await fetchTimeout('/api/weather/now?'+new URLSearchParams({lat:pt[0].toFixed(2), lon:pt[1].toFixed(2)}), 15000);
-    const d=JSON.parse(new TextDecoder().decode(buf)); if(!d?.current) throw new Error(d?.error||'błąd');
-    w.data=d; w.at=Date.now();
+    w.data=await fetchCityWeather(pt); w.at=Date.now();
   }catch(e){ w.err='Brak danych pogodowych'; if(Date.now()-w.at>60*60*1000) w.data=null; console.warn('Pogoda miasta', name, e); }
   w.busy=false;
+  // Nieudane pobranie ponawiamy po minucie, dopóki to miasto jest na ekranie; nie dopiero przy odświeżeniu co 45 minut.
+  if(w.err){ clearTimeout(WX.cityRetry); WX.cityRetry=setTimeout(()=>{ if(!document.hidden && weatherCity()===name) loadCityWeather(true); }, 60*1000); WX.cityRetry?.unref?.(); }
   if(weatherCity()===name) renderWeather();
 }
 function followCityWeather(){

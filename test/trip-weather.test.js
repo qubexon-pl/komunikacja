@@ -123,3 +123,34 @@ test("the Nominatim request says who is asking", async () => {
   await createTripWeather({ fetchSource }).current({ lat: 50.04, lon: 22.0 });
   assert.match(agent, /github\.com/);
 });
+
+const meteoOnly = (reply) => async (u, o) => (String(u).includes("nominatim") ? new Response(JSON.stringify({ address: { city: "Kraków" } })) : reply(o));
+const fine = (t) => new Response(JSON.stringify({ current: { temperature_2m: t, weather_code: 3 } }));
+const hang = (o) => new Promise((_, reject) => { o.signal.addEventListener("abort", () => reject(new Error("aborted"))); });
+
+test("a request that hangs is sent again, the first answer wins and the hanging one is stopped", async () => {
+  let calls = 0, stopped = 0;
+  const weather = createTripWeather({ hedgeMs: 10, totalMs: 500, fetchSource: meteoOnly((o) => { calls++; o.signal.addEventListener("abort", () => stopped++); return calls === 1 ? hang(o) : fine(7); }) });
+  assert.equal((await weather.current({ lat: 50.06, lon: 19.94 })).current.temperature_2m, 7);
+  assert.equal(calls, 2);
+  assert.equal(stopped, 2);
+});
+
+test("a broken connection is tried three times at most, a refusal only once", async () => {
+  let calls = 0;
+  await assert.rejects(createTripWeather({ fetchSource: meteoOnly(async () => { calls++; throw new Error("reset"); }) }).current({ lat: 50.06, lon: 19.94 }), /reset/);
+  assert.equal(calls, 3);
+  calls = 0;
+  await assert.rejects(createTripWeather({ fetchSource: meteoOnly(async () => { calls++; return new Response("", { status: 429 }); }) }).current({ lat: 50.06, lon: 19.94 }), /429/);
+  assert.equal(calls, 1);
+});
+
+test("when Open-Meteo is silent the last weather is shown for up to two hours", async () => {
+  let clock = 0, down = false;
+  const weather = createTripWeather({ now: () => clock, hedgeMs: 5, totalMs: 30, fetchSource: meteoOnly((o) => (down ? hang(o) : fine(4))) });
+  await weather.current({ lat: 50.06, lon: 19.94 });
+  down = true; clock = 60 * 60 * 1000;
+  assert.equal((await weather.current({ lat: 50.06, lon: 19.94 })).current.temperature_2m, 4);
+  clock = 3 * 60 * 60 * 1000;
+  await assert.rejects(weather.current({ lat: 50.06, lon: 19.94 }), /na czas/);
+});
