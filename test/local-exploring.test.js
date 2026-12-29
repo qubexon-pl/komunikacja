@@ -129,7 +129,7 @@ test("screens: three tabs, compact place cards with details, day head with setti
   assert.match(head, /data-xp-apply/);
   assert.match(head, /Nieprzypisane miejsca \(1\)/);
   const settings = PVP.settingsHtml(PVP.settingsFor(plan, D1), { t, hotel: "Hotel Mlini" });
-  for (const n of ["start", "end", "budget", "startFrom", "mode", "pace", "returnHome", "meal"]) assert.match(settings, new RegExp(`name="${n}"`));
+  for (const n of ["start", "end", "budget", "startFrom", "mode", "pace", "endAt", "meal"]) assert.match(settings, new RegExp(`name="${n}"`));
   assert.match(settings, /Hotel: Hotel Mlini/);
 });
 

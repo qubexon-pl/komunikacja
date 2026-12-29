@@ -173,7 +173,7 @@ test("the day can start at the hotel (address set right there), the centre or an
   const o = PVX.originOf([{ id: "a", name: "X", lat: 42.641, lon: 18.11 }], 0, { ...CTX, first });
   assert.equal(o.label, "Pile");
   const src = read("assets/app.js");
-  assert.match(src, /async function xpDayStart\(f, kind, form\)/);
+  assert.match(src, /async function xpDayStart\(f, kind, form, which='start'\)/);
   assert.match(src, /xa-map-full/);
 });
 

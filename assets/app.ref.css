@@ -551,6 +551,10 @@ button.tw-dayhead{cursor:pointer}
 .dp-h .dp-sum{flex:none; font-size:.86rem}
 .dp-s3.is-empty .dp-no{background:var(--line)} .dp-s3.is-empty .dp-h h4{color:var(--ink-soft)} .dp-s3 .dp-none{margin:0}
 .dp-set{display:flex; align-items:center; gap:12px; width:100%; min-height:60px; padding:8px 14px; border:1px solid var(--line); border-radius:14px; background:var(--bg-alt); color:var(--ink); text-align:left; cursor:pointer}
+.dp-ends{display:grid; gap:8px; margin-top:8px} .dp-end .jr-ctx small{font-size:.84rem; color:var(--ink-soft)} .dp-end .jr-ctx b{overflow-wrap:anywhere}
+.dp-pin{flex:none; display:grid; place-items:center; width:34px; height:34px; border-radius:50%; border:2px solid var(--gold,#f3b94d); background:var(--bg-alt); color:var(--ink)}
+.dp-pt{display:flex; align-items:center; gap:10px; min-height:48px; padding:2px 11px} .dp-pt .jr-ctx{flex:1; min-width:0} .dp-pt .jr-ctx small{font-size:.84rem; font-variant-numeric:tabular-nums}
+.dp-endopts{display:grid; margin:10px 0 0} .dp-endopts .xa-fromopt{min-height:56px; color:var(--ink); text-align:left} .dp-endopts .xa-fromopt:focus-visible{outline:3px solid var(--gold,#f3b94d); outline-offset:2px} .dp-endform{margin-top:4px}
 .dp-set .jr-ctx{flex:1} .dp-chg{flex:none; font-weight:700; color:var(--tw-hours,var(--btn,#1f6bc4))}
 .dp-ai{display:flex; align-items:center; gap:12px; width:100%; min-height:80px; padding:10px 16px 10px 10px; border:2px solid var(--gold,#f3b94d); border-radius:18px; background:linear-gradient(120deg,#173a70,#2468b8); color:#fff; text-align:left; cursor:pointer}
 .dp-ai img{flex:none; width:60px; height:60px} .dp-ai-tx{flex:1; min-width:0; display:grid; gap:2px} .dp-ai b{font-size:1.1rem; font-weight:800} .dp-ai small{font-size:.86rem; line-height:1.35; color:#e3ecf8} .dp-ai>i{color:var(--gold,#f3b94d); font-size:1.1rem}
@@ -571,7 +575,7 @@ button.tw-dayhead{cursor:pointer}
 .dp-tool{display:inline-flex; align-items:center; gap:8px; min-height:44px; padding:0 14px; border:1px solid var(--line); border-radius:12px; background:var(--bg-alt); color:var(--ink); font-size:.9rem; font-weight:700; cursor:pointer} .dp-tool i{color:var(--btn,#2878D0)}
 :is(.dp-row,.dp-x,.dp-i,.dp-tool,.dp-set,.dp-ai,.dp-more,.dp-next):focus-visible{outline:3px solid var(--gold,#f3b94d); outline-offset:2px}
 @media (hover:hover){ .dp-in:hover,.dp-x:hover,.dp-tool:not(.on):hover,.dp-set:hover{background:var(--soft,#EEF3F9)} .dp-ai:hover{filter:brightness(1.08)} }
-@media (min-width:900px){ .dp{grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:20px; align-items:start} .dp-s1{grid-column:1/-1} }
+@media (min-width:900px){ .dp{grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:20px; align-items:start} .dp-s1{grid-column:1/-1} .dp-ends{grid-template-columns:1fr 1fr} }
 
 /* Plan: jedna strona z częściami 1-4; nagłówki i wiersze jak w Przeglądzie (.tw-ess), dni wypełniają część „Zwiedzanie” */
 .tw-plansecs{min-width:0}

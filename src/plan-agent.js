@@ -99,7 +99,12 @@ function cleanInput(body = {}) {
       ...(p.visited === true ? { visited: true } : {}), note: text(p.note, 200),
     };
   }).filter(Boolean);
-  return { city, centre, home, homeLabel: text(body.homeLabel, 120), lang: body.lang === "en" ? "en" : "pl", days, form, attractions, keep };
+  // Where each day starts and where the traveller goes after sightseeing (the stay unless they chose another place; an
+  // end of null means the day ends at its last stop). Days without an entry start at the stay, as before.
+  const spot = (p) => { const at = point(p); return at ? { ...at, name: text(p.name, 120) } : null; };
+  const ends = {};
+  for (const e of Array.isArray(body.ends) ? body.ends : []) if (days.includes(e?.day)) ends[e.day] = { start: spot(e.start), end: spot(e.end) };
+  return { city, centre, home, ends, homeLabel: text(body.homeLabel, 120), lang: body.lang === "en" ? "en" : "pl", days, form, attractions, keep };
 }
 
 // ---------- what the model answers ----------
@@ -145,7 +150,7 @@ The user message is JSON from the app: the city, the days, where they sleep, the
 
 How to work:
 1. Call list_attractions to see the city's known sights. Call search_places for what the form asks for that the list lacks: places to eat (every day when meals are on), cafés, parks, views, family places, nightlife. Search around the stay, or around a district you plan for a day. Call get_weather once.
-2. Draft the days in visiting order: places close to each other on the same day; must-see wishes first; indoor places on rainy days; the day starting near the stay; the meal around 12:30-14:00; places when they are open.
+2. Draft the days in visiting order: places close to each other on the same day; must-see wishes first; indoor places on rainy days; each day starting near its start point and finishing on the way to its end point (dayEnds: start and end of each day, usually the stay; end null = the day ends at the last stop); the meal around 12:30-14:00; places when they are open.
 3. Call check_day for every day you draft. Fix a day that does not fit its hours, walks more than the form allows, or puts a place where it is closed, and check it again.
 4. Answer with the final JSON.
 
@@ -214,7 +219,7 @@ function tools(input, registry, { nearby, forecast }) {
     },
     {
       name: "check_day",
-      description: "Checks a drafted day the way the app will show it: keeps your order, starts at the stay at the form's start time, adds walking time before each stop (straight line ×1.3 at 4.5 km/h, an estimate) and each visit's minutes, and reports start times, total walking km, the km of the shortest possible order (reorder when yours walks much more), whether the day ends before the end time, and places that are closed or outside their opening hours at that time (when OSM has the hours).",
+      description: "Checks a drafted day the way the app will show it: keeps your order, starts at the day's start point (the stay unless the traveller chose another) at the form's start time, ends at the day's end point, adds walking time before each stop (straight line ×1.3 at 4.5 km/h, an estimate) and each visit's minutes, and reports start times, total walking km, the km of the shortest possible order (reorder when yours walks much more), whether the day ends before the end time, and places that are closed or outside their opening hours at that time (when OSM has the hours).",
       schema: {
         type: "object", additionalProperties: false, required: ["day", "stops"],
         properties: {
@@ -232,7 +237,7 @@ function tools(input, registry, { nearby, forecast }) {
         }
         const fixed = planDay(list, day, input);
         return {
-          order: fixed.stops.map((s) => `${s.time} ${s.name} (${s.minutes} min${s.walkMin ? `, ${s.walkMin} min walk before` : ""})`),
+          order: fixed.stops.map((s) => `${s.time} ${s.name} (${s.minutes} min${s.walkMin ? `, ${s.walkMin} min walk before` : s.rideMin ? `, ${s.rideMin} min ride before` : ""})`),
           walkKm: fixed.walkKm, shortestOrderKm: fixed.shortestKm, ends: fixed.ends, endLimit: input.form.end, fits: fixed.fits,
           problems: fixed.conflicts.map((c) => `${fixed.stops[c.index]?.name}: ${c.kind === "closed" ? "closed that day" : c.kind === "outside" ? `outside opening hours (${c.hours})` : `overlaps the next stop by ${c.minutes} min`}`),
           ...(unknown.length ? { unknownRefs: unknown, hint: "Use refs exactly as the tools gave them." } : {}),
@@ -242,22 +247,31 @@ function tools(input, registry, { nearby, forecast }) {
   ]);
 }
 
-// One day in the agent's order (it puts lunch at noon and museums when they are open), from the stay: start times,
+// The way from a start point or to an end point: on foot when it is near, otherwise a ride (an airport is not a walk).
+const RIDE_KM = 6;
+const rideMinutes = (a, b) => Math.round(15 + (km(a, b) * 1.3 * 60) / 35);
+// One day in the agent's order (it puts lunch at noon and museums when they are open), from its start point: start times,
 // the walk before each stop (straight line ×1.3 at 4.5 km/h, an estimate), the end and the opening-hours checks.
 // The walking km of the shortest order is reported too, so the agent can see when its order walks much more.
 function planDay(list, day, input) {
-  const start = input.home || input.centre;
+  const own = input.ends?.[day], start = own?.start || input.home || input.centre, end = own?.end || null;
   let clock = toMin(input.form.start), prev = start, walk = 0;
   const stops = list.map((s) => {
-    const has = s.lat != null && s.lon != null, w = has && prev ? walkMinutes(prev, s) : 0;
-    if (has && prev) walk += walkKm(prev, s);
+    const has = s.lat != null && s.lon != null, ride = has && prev === own?.start && km(prev, s) > RIDE_KM;
+    const w = has && prev ? (ride ? rideMinutes(prev, s) : walkMinutes(prev, s)) : 0;
+    if (has && prev && !ride) walk += walkKm(prev, s);
     clock += w;
-    const stop = { ...s, time: `${String(Math.floor(clock / 60) % 24).padStart(2, "0")}:${String(clock % 60).padStart(2, "0")}`, ...(w ? { walkMin: w } : {}) };
+    const stop = { ...s, time: `${String(Math.floor(clock / 60) % 24).padStart(2, "0")}:${String(clock % 60).padStart(2, "0")}`, ...(w ? (ride ? { rideMin: w } : { walkMin: w }) : {}) };
     clock += s.minutes || 60;
     if (has) prev = s;
     return stop;
   });
-  const shortest = fitDay(list.map((s, i) => ({ ...s, ...(i === 0 ? { time: input.form.start } : {}) })), { start }).walkKm;
+  // The way to the end point (usually back to the stay) is part of the day.
+  if (end && prev && list.length) {
+    if (km(prev, end) > RIDE_KM) clock += rideMinutes(prev, end);
+    else { clock += walkMinutes(prev, end); walk += walkKm(prev, end); }
+  }
+  const shortest = fitDay(list.map((s, i) => ({ ...s, ...(i === 0 ? { time: input.form.start } : {}) })), { start: own?.start && list.some((s) => s.lat != null) && km(own.start, list.find((s) => s.lat != null)) > RIDE_KM ? null : start }).walkKm;
   const conflicts = checkDay({ day, stops }).filter((c) => c.kind !== "overlap");
   const ends = `${String(Math.floor(clock / 60) % 24).padStart(2, "0")}:${String(clock % 60).padStart(2, "0")}`;
   return { stops, walkKm: Math.round(walk * 10) / 10, shortestKm: shortest, ends, endMin: clock, fits: clock <= toMin(input.form.end), conflicts };
@@ -306,7 +320,7 @@ function sanitize(raw, input, registry) {
     return {
       day: d.day, title: d.title, why: d.why, walkKm: fixed.walkKm, ends: fixed.ends, fits: fixed.fits,
       spare: Math.max(0, toMin(input.form.end) - fixed.endMin), dropped: dropped.map((x) => ({ name: x.name, planId: registry.get(x.ref)?.source === "plan" ? registry.get(x.ref).id : undefined })),
-      stops: fixed.stops.map((s, i) => ({ ...placeOut(s.ref, registry.get(s.ref)), time: s.time || "", walkMin: s.walkMin || 0, minutes: s.minutes, priority: s.priority, note: s.note, ...(fixed.conflicts.some((c) => c.index === i) ? { warn: fixed.conflicts.find((c) => c.index === i).kind } : {}) })),
+      stops: fixed.stops.map((s, i) => ({ ...placeOut(s.ref, registry.get(s.ref)), time: s.time || "", walkMin: s.walkMin || 0, ...(s.rideMin ? { rideMin: s.rideMin } : {}), minutes: s.minutes, priority: s.priority, note: s.note, ...(fixed.conflicts.some((c) => c.index === i) ? { warn: fixed.conflicts.find((c) => c.index === i).kind } : {}) })),
     };
   });
   const ideas = [];
@@ -385,6 +399,7 @@ function createPlanAgent({ llm, nearby = null, forecast = null, now = Date.now }
       city: input.city, lang: input.lang, days: input.days,
       stay: input.home ? { ...input.home, name: input.homeLabel || null } : null,
       cityCentre: input.centre,
+      ...(Object.keys(input.ends).length ? { dayEnds: input.ends } : {}),
       form: input.form,
       inPlan: input.keep.filter((p) => !p.visited || p.day).map((p) => ({ ref: `k:${p.id}`, name: p.name, kind: p.kind || undefined, priority: p.priority, minutes: p.min, ...(p.fixed ? { fixed: p.fixed } : {}), ...(p.visited ? { visited: true } : {}), ...(p.note ? { note: p.note } : {}) })),
     };
