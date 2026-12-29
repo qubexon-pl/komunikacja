@@ -62,6 +62,7 @@ test("card, row and menu: whole card opens the dashboard, controls are separate,
   const menu = PVT.cardHtml(vmx, { menu: true, t });
   for (const a of ["edit", "share", "duplicate", "archive", "delete"]) assert.match(menu, new RegExp(`data-mt-menu-act="${a}"`));
   assert.match(menu, /class="danger" data-mt-menu-act="delete"/);
+  assert.match(menu, /class="mt-menu mt-float" role="menu" popover="manual"/, "the menu opens in the top layer, so the card cannot cut it off");
   const sharedMenu = PVT.cardHtml({ ...vmx, shared: "Ola", tid: "" }, { menu: true, t });
   assert.doesNotMatch(sharedMenu, /data-mt-menu-act="(edit|delete|archive)"/, "shared trips keep the owner's rules");
   assert.match(PVT.rowHtml(vmx, { t }), /4\/5/);

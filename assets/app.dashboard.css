@@ -215,8 +215,12 @@ body.pv-trip-dash > .hero{display:none}
 .mt-menuwrap{position:relative; flex:0 0 auto}
 .mt-dots{width:36px; height:36px; border:0; border-radius:50%; background:transparent; color:var(--ink-soft); cursor:pointer} .mt-dots:hover{background:#eef2f7}
 .mt-menu{position:absolute; right:0; top:38px; z-index:20; display:grid; min-width:210px; padding:6px; border-radius:14px; background:var(--bg, #fff); border:1px solid var(--card-border, #dbe3ee); box-shadow:0 10px 30px rgba(15,30,60,.2)}
-.mt-menu button{display:flex; align-items:center; gap:10px; min-height:40px; padding:6px 10px; border:0; border-radius:10px; background:none; color:var(--ink); font-size:.86rem; text-align:left; cursor:pointer} .mt-menu button:hover,.mt-menu button:focus{background:#eef2f7}
+/* Trip menu: in the top layer, placed by placeTripMenu(), because the card clips whatever sticks out of it. */
+.mt-menu.mt-float{position:fixed; inset:auto; margin:0; overflow:auto; overscroll-behavior:contain; color:var(--ink)}
+.mt-menu button{display:flex; align-items:center; gap:10px; min-height:40px; padding:6px 10px; border:0; border-radius:10px; background:none; color:var(--ink); font-size:.86rem; text-align:left; cursor:pointer} .mt-menu button:hover,.mt-menu button:focus{background:color-mix(in srgb,var(--ink) 8%,transparent)}
 .mt-menu button i{width:18px; color:var(--pv-navy)} .mt-menu .danger,.mt-menu .danger i{color:#b42318}
+:root[data-theme="dark"] :is(.mt-menu .danger,.mt-menu .danger i){color:var(--pv-alert-ink)}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) :is(.mt-menu .danger,.mt-menu .danger i){color:var(--pv-alert-ink)} }
 .mt-list{list-style:none; margin:0; padding:0; display:grid; gap:10px}
 .mt-row{display:grid; grid-template-columns:52px 1fr auto auto auto; align-items:center; gap:10px; padding:8px 10px; border-radius:14px; background:var(--bg-alt, #fff); border:1px solid var(--mt-edge); box-shadow:0 2px 10px rgba(23,59,101,.08); cursor:pointer}
 .mt-row img{width:52px; height:52px; border-radius:10px; object-fit:cover} .mt-row img.painted{filter:url(#pvPaint)}
