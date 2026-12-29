@@ -21,6 +21,10 @@ const PASSWORD_MIN = 8;
 // target app that lives two minutes. It is told apart from a normal 30-day session by its short lifetime.
 const HANDOFF_SECONDS = 120;
 const HANDOFF_APPS = new Set(["clean"]); // the apps this one can hand a signed-in user over to (mdm.App codes)
+// A code for the Android app in mdm.OAuthState: ReturnTo holds this prefix and the account (never a path, so it cannot
+// be mistaken for a normal state, whose ReturnTo starts with "/" or "app:").
+const APP_CODE = "account:";
+const APP_CODE_MINUTES = 5;
 const SCRYPT = { N: 16384, r: 8, p: 1, maxmem: 64 * 1024 * 1024 }; // the same in every Podavo app
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const GOOGLE_KEYS = "https://www.googleapis.com/oauth2/v3/certs";
@@ -287,9 +291,9 @@ function createAccounts({ mdm, local, deliver, codePepper = process.env.AUTH_COD
   }
 
   // ---- Google ----
-  async function saveOAuthState(state, codeVerifier, returnTo) {
+  async function saveOAuthState(state, codeVerifier, returnTo, minutes = STATE_MINUTES) {
     await (await m()).request().input("h", sql.Binary(32), sha256(state)).input("app", sql.VarChar(16), APP).input("v", sql.VarChar(128), codeVerifier)
-      .input("r", sql.NVarChar(500), String(returnTo || "/").slice(0, 500)).input("min", sql.Int, STATE_MINUTES)
+      .input("r", sql.NVarChar(500), String(returnTo || "/").slice(0, 500)).input("min", sql.Int, minutes)
       .query(`DELETE FROM mdm.OAuthState WHERE ExpiresAt < SYSUTCDATETIME();
               INSERT INTO mdm.OAuthState (StateHash, AppCode, ProviderCode, CodeVerifier, ReturnTo, ExpiresAt) VALUES (@h, @app, 'google', @v, @r, DATEADD(minute, @min, SYSUTCDATETIME()));`);
   }
@@ -301,9 +305,9 @@ function createAccounts({ mdm, local, deliver, codePepper = process.env.AUTH_COD
     return row && new Date(row.ExpiresAt) > new Date() ? { codeVerifier: row.CodeVerifier, returnTo: row.ReturnTo } : null;
   }
   // Linked before, or matched by the verified e-mail (then linked), or a new account - as in Podavo.
-  async function signInWithGoogle({ subject, email: input, displayName }) {
+  async function googleAccount({ subject, email: input, displayName }) {
     const email = normalizeEmail(input);
-    const account = await inTransaction(async (tx) => {
+    return inTransaction(async (tx) => {
       const linked = await new sql.Request(tx).input("sub", sql.VarChar(255), String(subject))
         .query(`SELECT ${ACCOUNT_COLUMNS} FROM mdm.ExternalLogin x JOIN mdm.Account a ON a.AccountId = x.AccountId WHERE x.ProviderCode = 'google' AND x.ProviderUserId = @sub`);
       if (linked.recordset[0]) return linked.recordset[0];
@@ -313,7 +317,25 @@ function createAccounts({ mdm, local, deliver, codePepper = process.env.AUTH_COD
                   INSERT INTO mdm.ExternalLogin (ProviderCode, ProviderUserId, AccountId) VALUES ('google', @sub, @id);`);
       return found;
     });
-    return createSession(account);
+  }
+  const signInWithGoogle = async (profile) => createSession(await googleAccount(profile));
+  // The Android app signs in through the phone's browser (server.js, googleLogin). The browser hands the app a
+  // single-use code instead of a session; it works only with the secret the app made before it opened the browser
+  // (challenge = its SHA-256), so a code that another app catches is useless. Kept hashed, next to the OAuth states.
+  async function createAppCode(profile, challenge) {
+    const account = await googleAccount(profile);
+    const code = newToken();
+    await saveOAuthState(code, challenge, `${APP_CODE}${account.AccountId}`, APP_CODE_MINUTES);
+    return code;
+  }
+  async function signInWithAppCode({ code, verifier } = {}) {
+    const gone = new AuthError("Logowanie przez Google wygasło. Spróbuj ponownie.", 400);
+    if (typeof code !== "string" || typeof verifier !== "string" || !code || verifier.length < 40 || verifier.length > 128) throw gone;
+    const row = await consumeOAuthState(code);
+    if (!row || !row.returnTo.startsWith(APP_CODE) || sha256(verifier).toString("base64url") !== row.codeVerifier) throw gone;
+    const r = await (await m()).request().input("id", sql.VarChar(40), row.returnTo.slice(APP_CODE.length)).query(`SELECT ${ACCOUNT_COLUMNS} FROM mdm.Account a WHERE a.AccountId = @id`);
+    if (!r.recordset[0]) throw gone;
+    return createSession(r.recordset[0]);
   }
   async function signInWithGoogleToken(idToken) {
     if (!googleAudiences.length) throw new AuthError("Logowanie przez Google nie jest skonfigurowane.", 503);
@@ -338,7 +360,7 @@ function createAccounts({ mdm, local, deliver, codePepper = process.env.AUTH_COD
   }
 
   return { createSession, resolveSession, revokeSession, acceptHandoff, createHandoff, startEmailLogin, verifyEmailLogin, loginWithPassword, passwordStatus, setPassword, removePassword,
-    saveOAuthState, consumeOAuthState, signInWithGoogle, signInWithGoogleToken, startAccountDeletion, confirmAccountDeletion };
+    saveOAuthState, consumeOAuthState, signInWithGoogle, createAppCode, signInWithAppCode, signInWithGoogleToken, startAccountDeletion, confirmAccountDeletion };
 }
 
 module.exports = { APP, AuthError, HANDOFF_SECONDS, PASSWORD_MIN, SESSION_TTL_SECONDS, createAccounts, mdmConfig, normalizeEmail, verifyGoogleIdToken };

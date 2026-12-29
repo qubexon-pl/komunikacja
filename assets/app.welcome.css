@@ -112,3 +112,5 @@ img{max-width:100%}
   .start__notice{line-height:1.5}
 }
 @media (prefers-reduced-motion:reduce){ .start-role{transition:none} }
+/* the app: a plain strip behind the phone's navigation buttons, so scrolled text does not mix with them */
+body::after{content:""; position:fixed; z-index:20; left:0; right:0; bottom:0; height:env(safe-area-inset-bottom,0px); background:var(--bg); pointer-events:none}

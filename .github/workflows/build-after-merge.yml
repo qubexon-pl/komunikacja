@@ -113,12 +113,11 @@ jobs:
           echo "App API: $base"
           echo "ONWARD_API_BASE=$base" >> "$GITHUB_ENV"
 
-      # Public values only: the server address and the Google web client id for native sign-in.
+      # Public values only: the server address (Google sign-in on Android goes through the server, so it needs no client id).
       # ONWARD_ENV=production stops the build if the address is missing, instead of shipping an app that reaches nothing.
       - name: Build web bundle and sync into Android project
         env:
           ONWARD_ENV: production
-          GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
         run: npm run web:build && npx cap sync android
 
       # Release signing key from repository secrets (see docs/android-install.md). Without it CI falls back to a debug
@@ -158,7 +157,7 @@ jobs:
             cp app/build/outputs/apk/debug/app-debug.apk ../voyage.apk
           fi
           rm -f keystore.properties
-          # The SHA-1 to register on the Android OAuth client in Google Cloud (native Google sign-in checks it).
+          # The signing key of this build, for reference (Google sign-in does not depend on it).
           "$ANDROID_HOME"/build-tools/*/apksigner verify --print-certs ../voyage.apk 2>/dev/null | grep -i "SHA-1" | head -1 || true
 
       # Hand-over to the deploy job only: the APK is served from Azure (/download/voyage.apk), not kept on GitHub.
