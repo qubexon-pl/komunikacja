@@ -5,6 +5,7 @@ const assert = require("node:assert/strict");
 const http = require("node:http");
 const test = require("node:test");
 const { emailStatus, isEmailConfigured, createAuthService } = require("../src/auth");
+const { codeEmail } = require("../src/accounts");
 const { sendInfobipEmail } = require("../src/infobip");
 const { brandedEmail } = require("../src/email-template");
 const { createServer } = require("../src/server");
@@ -65,6 +66,25 @@ test("the e-mail escapes every value and has the same content as text", () => {
   assert.match(html, /A &#38; B/);
   assert.match(text, /A & B\n"dates"/);
   assert.match(text, /https:\/\/v\.example\/invites/);
+});
+
+test("a code e-mail shows the code on its own line, in colour, and copies as one number", () => {
+  for (const purpose of ["login", "delete"]) {
+    const { subject, html, text } = codeEmail("012345", purpose, "https://v.example");
+    assert.match(html.replace(/<[^>]+>/g, ""), /\n012345\n/); // no space or cell between the two coloured halves
+    assert.match(html, /<span style="color:#1F63B3">012<\/span><span style="color:#C8492B[^"]*">345<\/span>/);
+    assert.match(html, /src="https:\/\/v\.example\/assets\/email\/header\.jpg"/);
+    assert.match(text, /^Twój kod .*: 012345$/m);
+    assert.match(subject, purpose === "delete" ? /usunięcia konta/ : /logowania/);
+  }
+});
+
+test("the picture in the e-mails is served without signing in", async () => {
+  await withServer({}, async (base) => {
+    const picture = await request(`${base}/assets/email/header.jpg`, { guest: true });
+    assert.equal(picture.status, 200);
+    assert.equal(picture.headers["content-type"], "image/jpeg");
+  });
 });
 
 /* ---------- sharing with a registered person ---------- */
