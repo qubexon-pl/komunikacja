@@ -61,7 +61,7 @@ The code waits as `text/plain` until the visitor agrees in the partner links que
 
 ## Welcome page and app tour
 
-Visitors who are not signed in land on a welcome page (`welcome.html`, served at `/` for them and always at `/welcome`); signed-in users get the app at `/` as before, and `/plan` always opens the app. The guided tour (`assets/app.tour.js`, same walk-through as in Podavo Clean) is offered once per device on the first visit, and can be reopened from the `?` button in the top bar, from the Konto menu, or with `/plan?tour=1`.
+Visitors who are not signed in land on a welcome page (`welcome.html`, served at `/` for them and always at `/welcome`); signed-in users get the app at `/` as before, and `/plan` always opens the app. The guided tour (`assets/app.tour.js`, same walk-through as in Podavo Clean) is offered once per device on the first visit, and can be reopened from the `?` button in the top bar, from the Konto menu, or with `/plan?tour=1`. It opens the pages it talks about, and shows the plan on the person's own nearest trip when there is one. Change its steps and their English texts (`assets/i18n.js`) when a page it points at changes.
 
 ## Podavo group page and single sign-on
 
