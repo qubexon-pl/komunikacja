@@ -45,7 +45,18 @@
   }
   window.PVEMBED={embedded:framed, post:post, setParent:setParent, ready:markReady, get isReady(){ return ready; }};
   if(!framed) return;
-  document.documentElement.classList.add('pv-embedded', 'pv-booting');
+  // Podavo's loader covers only the first page in the frame. A page opened from another Voyage page (back from the admin
+  // panel), reached with the phone's Back button or reloaded in place (the language switch) has nothing over it, so it is drawn at once, not left empty.
+  function fromVoyage(){
+    try{
+      var nav=performance.getEntriesByType('navigation')[0];
+      if(nav && (nav.type==='reload' || nav.type==='back_forward')) return true;
+      var from=new URL(document.referrer);
+      return from.origin===location.origin && from.pathname!=='/sso' && from.pathname!=='/login';
+    }catch(e){ return false; }
+  }
+  document.documentElement.classList.add('pv-embedded');
+  if(location.pathname==='/sso' || !fromVoyage()) document.documentElement.classList.add('pv-booting');
 
   post({type:'podavo:hello'});
   if(location.pathname==='/login') post({type:'podavo:signin-needed'});

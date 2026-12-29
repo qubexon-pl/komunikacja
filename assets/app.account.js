@@ -140,7 +140,11 @@
   }
   window.PVACCOUNT={open,close};
   const REOPEN='podavo.account.reopen';
-  try{ if(sessionStorage.getItem(REOPEN)){ sessionStorage.removeItem(REOPEN); window.addEventListener('load',()=>setTimeout(open,300)); } }catch(err){}
+  // Konto opens by itself after the language switch and after the back arrow of the admin panel (/plan?account=1, read in app.js).
+  let reopen=false; try{ reopen=askAccount; }catch(err){}
+  try{ if(sessionStorage.getItem(REOPEN)){ sessionStorage.removeItem(REOPEN); reopen=true; } }catch(err){}
+  // As soon as the session is known (guest or signed in, administrator), without waiting for every picture and map script.
+  if(reopen) Promise.resolve(typeof sessionUser!=='undefined'?sessionUser:null).catch(()=>{}).then(open);
 
   // Capture phase: the account button opens the page, never the old dropdown.
   btn.addEventListener('click',e=>{ e.preventDefault(); e.stopPropagation(); panel.hidden?open():close(); },true);
