@@ -76,6 +76,7 @@ const { brandedEmail } = require("./email-template");
 const { createInviteRepo, createTripInvites, invitePage } = require("./trip-invites");
 const { createTrailRepo, createTripTrail } = require("./trip-trail");
 const { AuthError, SESSION_TTL_SECONDS, createAuthService, emailStatus, isEmailConfigured, safeReturnTo } = require("./auth");
+const { driveEnabled, withDrive } = require("./travelpayouts");
 
 const ROOT = path.resolve(__dirname, "..");
 const MIME_TYPES = new Map([
@@ -87,6 +88,7 @@ const MIME_TYPES = new Map([
   [".jpg", "image/jpeg"],
   [".png", "image/png"],
   [".webp", "image/webp"],
+  [".woff2", "font/woff2"],
   [".ico", "image/x-icon"],
   [".webmanifest", "application/manifest+json"],
   [".apk", "application/vnd.android.package-archive"],
@@ -102,7 +104,7 @@ const SESSION_COOKIE = "rzbus_session";
 const OAUTH_COOKIE = "rzbus_oauth_state";
 const APP_PAGES = new Set(["/", "/buses", "/suburban", "/trains", "/plan", "/destinations", "/favourites", "/my-trips", "/trip"]);
 // Polish addresses used before the pages got English names: saved links and bookmarks still work.
-const OLD_PAGES = { "/podroz": "/plan", "/autobusy": "/buses", "/pks": "/suburban", "/pociagi": "/trains", "/kierunki": "/destinations", "/ulubione": "/favourites", "/moje-podroze": "/my-trips", "/podroz-szczegoly": "/trip", "/koncowe": "/plan" };
+const OLD_PAGES = { "/podroz": "/plan", "/autobusy": "/buses", "/pks": "/suburban", "/pociagi": "/trains", "/kierunki": "/destinations", "/ulubione": "/favourites", "/moje-podroze": "/my-trips", "/podroz-szczegoly": "/trip", "/koncowe": "/plan", "/prywatnosc": "/privacy" };
 const ADMIN_USER_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_FAVORITES_BYTES = 512 * 1024; // saved trips carry what they looked like (up to 12 kB each)
 const ANDROID_APK_PATH = "/download/voyage.apk";
@@ -928,15 +930,15 @@ const fileVersion = (stats) => `${stats.size.toString(36)}-${Math.round(stats.mt
 const ASSET_REF = /\b(src|href)="(\/assets\/[^"?#]+\.(?:js|css))"/g;
 /** The page with ?v=<version> on each of its own scripts and styles. A few dozen stat calls per page load, so an edited
  *  file gets a new address at once (also under `npm run dev`). */
-function versionedPage(filePath, root) {
-  const raw = fs.readFileSync(filePath, "utf8");
+function versionedPage(filePath, root, addCode = (html) => html) {
+  const raw = addCode(fs.readFileSync(filePath, "utf8"));
   const body = Buffer.from(raw.replace(ASSET_REF, (all, attr, ref) => {
     try { return `${attr}="${ref}?v=${fileVersion(fs.statSync(path.resolve(root, `.${ref}`)))}"`; } catch { return all; }
   }));
   return { body, hash: crypto.createHash("sha1").update(body).digest("base64url").slice(0, 20) };
 }
 
-function serveStatic(res, pathname, root, search = "") {
+function serveStatic(res, pathname, root, search = "", partnerLinks = true) {
   if (Object.hasOwn(OLD_PAGES, pathname)) {
     res.writeHead(301, { Location: OLD_PAGES[pathname] + (search || "") });
     res.end();
@@ -945,10 +947,13 @@ function serveStatic(res, pathname, root, search = "") {
   const isLoginPage = pathname === "/login" || pathname === "/sso"; // /sso: a sign-in ticket from the Podavo group page
   // Welcome page for visitors who are not signed in (also at "/" for them, see the request handler).
   const isWelcomePage = pathname === "/welcome";
+  const isPrivacyPage = pathname === "/privacy"; // privacy and cookies, open to everyone
   const isAdminPage = pathname === "/admin"; // only reached through the admin check in the request handler
   const isAppPage = APP_PAGES.has(pathname);
   const isLoginAsset = pathname === "/assets/login.css" || pathname === "/assets/login.js" || pathname === "/assets/i18n.js";
   const isLogo = /^\/assets\/logo(-\d+)?\.png$/.test(pathname); // the app logo, in the sizes it is used
+  // The app's fonts (assets/app.fonts.css); the version is in each name, so a file never changes under its address.
+  const isFont = /^\/assets\/fonts\/[a-z0-9-]+\.woff2$/.test(pathname);
   // ON/WARD brand pack: logos, icons, banners, illustrations, tokens and PWA icons (not its guide or manifest notes)
   const isBrand = /^\/assets\/onward\/(logos|icons|banners|page-banners|decorations|illustrations|weather|map|png|css)\/[a-z0-9-]+\.(svg|png|webp|css)$/.test(pathname)
     || /^\/assets\/onward\/i18n\/(pl-PL|en-GB)\.json$/.test(pathname)
@@ -958,21 +963,21 @@ function serveStatic(res, pathname, root, search = "") {
   const isServiceWorker = pathname === "/sw.js";
   // The Android app (built and signed by CI, copied into download/ at deploy time) for the "Install app" button.
   const isAndroidApp = pathname === ANDROID_APK_PATH;
-  if (!isAppPage && !isLoginPage && !isWelcomePage && !isAdminPage && !isServiceWorker && !isAndroidApp && !pathname.startsWith("/assets/")) {
+  if (!isAppPage && !isLoginPage && !isWelcomePage && !isPrivacyPage && !isAdminPage && !isServiceWorker && !isAndroidApp && !pathname.startsWith("/assets/")) {
     json(res, 404, { error: "Not found." });
     return;
   }
-  if (pathname.startsWith("/assets/") && !isLoginAsset && !isLogo && !isBrand && !pathname.startsWith("/assets/app.")) {
+  if (pathname.startsWith("/assets/") && !isLoginAsset && !isLogo && !isBrand && !isFont && !pathname.startsWith("/assets/app.")) {
     json(res, 404, { error: "Not found." });
     return;
   }
-  const requestedPath = isAppPage ? "/index.html" : isLoginPage ? "/login.html" : isWelcomePage ? "/welcome.html" : isAdminPage ? "/admin.html" : isServiceWorker ? "/assets/app.sw.js" : pathname;
+  const requestedPath = isAppPage ? "/index.html" : isLoginPage ? "/login.html" : isWelcomePage ? "/welcome.html" : isPrivacyPage ? "/privacy.html" : isAdminPage ? "/admin.html" : isServiceWorker ? "/assets/app.sw.js" : pathname;
   const filePath = path.resolve(root, `.${requestedPath}`);
   if (!filePath.startsWith(`${root}${path.sep}`)) {
     json(res, 403, { error: "Forbidden." });
     return;
   }
-  if (!isLoginPage && !isAppPage && !isWelcomePage && !isAdminPage && !isAndroidApp && !filePath.startsWith(`${path.resolve(root, "assets")}${path.sep}`)) {
+  if (!isLoginPage && !isAppPage && !isWelcomePage && !isPrivacyPage && !isAdminPage && !isAndroidApp && !filePath.startsWith(`${path.resolve(root, "assets")}${path.sep}`)) {
     json(res, 404, { error: "Not found." });
     return;
   }
@@ -984,11 +989,15 @@ function serveStatic(res, pathname, root, search = "") {
     const ext = path.extname(filePath);
     // Pages name each script and style with its version (?v=…), so the browser keeps those files for good and opens
     // the app without asking the server about each of them first (≈50 requests on every start before).
-    const page = ext === ".html" ? versionedPage(filePath, root) : null;
+    // Travelpayouts Drive runs other people's code, so sign-in (/login, /sso with its ticket) and /admin stay without it.
+    // Neither do the pages of someone signed in (src/travelpayouts.js), so those two kinds of page depend on the cookie.
+    const drivePage = isAppPage || isWelcomePage;
+    const signedIn = drivePage && Boolean(res.req && readCookie(res.req, SESSION_COOKIE));
+    const page = ext === ".html" ? versionedPage(filePath, root, drivePage ? (html) => (partnerLinks ? withDrive(html, signedIn) : html) : undefined) : null;
     // The browser keeps the file and only asks whether it changed (304), so reloads are quick but edits show at once.
     const etag = page ? `W/"${page.hash}"` : `W/"${fileVersion(stats)}"`;
     // A versioned script or style (?v= equal to the file's current version) never changes under that address.
-    const versioned = pathname.startsWith("/assets/") && new URLSearchParams(search).get("v") === fileVersion(stats);
+    const versioned = isFont || pathname.startsWith("/assets/") && new URLSearchParams(search).get("v") === fileVersion(stats);
     const base = {
       "Content-Type": MIME_TYPES.get(ext) || "application/octet-stream",
       "X-Content-Type-Options": "nosniff",
@@ -998,8 +1007,8 @@ function serveStatic(res, pathname, root, search = "") {
       "Referrer-Policy": "strict-origin-when-cross-origin",
       "Cache-Control": versioned ? "public, max-age=31536000, immutable" : "no-cache",
       ETag: etag,
-      // "/" is the welcome page or the app depending on the sign-in cookie.
-      Vary: pathname === "/" || isWelcomePage ? "Accept-Encoding, Cookie" : "Accept-Encoding",
+      // "/" is the welcome page or the app depending on the sign-in cookie, and so is the Travelpayouts code in the pages.
+      Vary: drivePage ? "Accept-Encoding, Cookie" : "Accept-Encoding",
       ...(isAndroidApp ? { "Content-Disposition": 'attachment; filename="podavo-voyage.apk"', "Content-Length": stats.size } : {}),
     };
     if (res.req?.headers?.["if-none-match"] === etag) {
@@ -1010,11 +1019,12 @@ function serveStatic(res, pathname, root, search = "") {
     if (page) {
       const send = (body, encoded) => { res.writeHead(200, { ...base, ...(encoded ? { "Content-Encoding": "gzip" } : {}), "Content-Length": body.length }); res.end(body); };
       if (!acceptsGzip(res.req)) { send(page.body, false); return; }
-      const cached = gzipCache.get(filePath);
+      const cacheKey = signedIn ? `${filePath}#signed-in` : filePath;
+      const cached = gzipCache.get(cacheKey);
       if (cached && cached.etag === etag) { send(cached.body, true); return; }
       zlib.gzip(page.body, { level: 9 }, (zipError, body) => {
         if (zipError) { json(res, 500, { error: "Unable to serve the requested file." }); return; }
-        gzipCache.set(filePath, { etag, body });
+        gzipCache.set(cacheKey, { etag, body });
         send(body, true);
       });
       return;
@@ -1163,7 +1173,7 @@ async function googleProfile(state, code) {
 
 // Sign-in, the Podavo family way (accounts in podavo-mdm): an e-mail code first, an optional password, Google.
 // The Android / iOS app gets the session as a token in the body (X-Auth-Mode: token) and sends it back as a bearer token.
-async function handleAuth(req, res, url, auth) {
+async function handleAuth(req, res, url, auth, photos = null) {
   const route = url.pathname;
   const attempt = () => {
     if (takeAuthAttempt(req)) return true;
@@ -1248,7 +1258,10 @@ async function handleAuth(req, res, url, auth) {
     const user = await me();
     if (!user) { json(res, 401, { error: "Zaloguj się, aby kontynuować." }); return true; }
     const { code } = await readJson(req, MAX_AUTH_BODY_BYTES);
+    // The rows go with the account, so the photo files are listed first and deleted once the code was right.
+    const files = photos ? await photos.filesOf(user.id) : [];
     await auth.confirmAccountDeletion(user, code);
+    if (files.length) await photos.deleteFiles(files);
     clearSessionCookie(res);
     json(res, 200, { deleted: true });
     return true;
@@ -1363,6 +1376,18 @@ function isAppAdmin(user) {
 
 // Settings an administrator set for everyone. Anyone may read them (the app needs them before sign-in); only an
 // administrator changes them, and the change reaches every user the next time the app asks (within a minute).
+// The Travelpayouts switch in /admin → Ustawienia ("partner", on unless an administrator turned it off). When the
+// setting cannot be read soon, the page goes out without the code: it must neither wait nor ignore a switch set to off.
+async function partnerLinksOn(sharedSettings) {
+  if (!driveEnabled()) return false;
+  if (!sharedSettings) return true;
+  let timer;
+  const late = new Promise((resolve) => { timer = setTimeout(resolve, 1000, null); });
+  const shared = await Promise.race([sharedSettings.get().catch(() => null), late]);
+  clearTimeout(timer);
+  return Boolean(shared) && shared.settings.partner !== false;
+}
+
 async function serveSharedSettings(req, res, sharedSettings) {
   if (req.method === "GET") {
     const shared = sharedSettings ? await sharedSettings.get() : { settings: {}, updatedAt: null, updatedBy: null };
@@ -1878,7 +1903,7 @@ function createServer({ database, auth, fetchSource = fetch, geocode = createGeo
   tour = keep.wrap("tour3", 30 * DAY_MS, tour, (m, pts) => [m, pts], (v) => Array.isArray(v?.points) && v.points.length > 1);
   walkDistances = keep.wrap("walk", 30 * DAY_MS, walkDistances, (a, t) => [a, t], (v) => Array.isArray(v) && v.length > 0);
   if (tripWeather?.forecast) tripWeather = { ...tripWeather, forecast: keep.wrap("wx", 3 * 3600000, tripWeather.forecast.bind(tripWeather), (q) => [Number(q?.lat).toFixed(2), Number(q?.lon).toFixed(2), q?.from, q?.to], (v) => !!v?.days?.length) };
-  if (hotels?.search) hotels = { ...hotels, search: keep.wrap("hotel", 6 * 3600000, hotels.search.bind(hotels), (q) => [q], (v) => v?.configured !== false && Array.isArray(v?.hotels) && v.hotels.length > 0) };
+  if (hotels?.search) hotels = { ...hotels, search: keep.wrap("hotel", 6 * 3600000, hotels.search.bind(hotels), (q) => [q], (v) => v?.configured !== false && !v?.sandbox && Array.isArray(v?.hotels) && v.hotels.length > 0) };
   if (pksFares?.price) pksFares = { ...pksFares, price: keep.wrap("pksp", 30 * DAY_MS, pksFares.price.bind(pksFares), (q) => [q], (v) => v?.price != null) };
   const eurRate = keep.wrap("fx", 12 * 3600000, async (code) => { const v = await fareRates(10000, code); return v ? v / 10000 : null; }, (code) => [code]);
   const transitClient = createTransitous({ fetchSource });
@@ -1913,7 +1938,7 @@ function createServer({ database, auth, fetchSource = fetch, geocode = createGeo
       if (nativeApiAccess(req, res, url.pathname)) return;
 
       if (url.pathname.startsWith("/api/auth/")) {
-        if (await handleAuth(req, res, url, auth)) return;
+        if (await handleAuth(req, res, url, auth, photos)) return;
         json(res, 404, { error: "Authentication endpoint not found." });
         return;
       }
@@ -2076,7 +2101,7 @@ function createServer({ database, auth, fetchSource = fetch, geocode = createGeo
             if (q("link") === "1" && hotels.link) { json(res, 200, hotels.link({ lat: Number(q("lat")), lon: Number(q("lon")), checkin: q("checkin"), checkout: q("checkout"), adults: Number(q("adults")) || 1, city: q("city").slice(0, 80) })); return; }
             json(res, 200, await hotels.search({ lat: Number(q("lat")), lon: Number(q("lon")), checkin: q("checkin"), checkout: q("checkout"), adults: Number(q("adults")) || 1, city: q("city").slice(0, 80) }));
           } catch (error) {
-            if (error.detail) console.warn("Booking.com:", error.message, error.detail);
+            if (error.detail) console.warn("Hotels:", error.message, error.detail);
             json(res, [400, 429].includes(error.status) ? error.status : 502, { error: error.message, hotels: [] });
           }
           return;
@@ -2626,7 +2651,7 @@ function createServer({ database, auth, fetchSource = fetch, geocode = createGeo
         }
         // A server package without welcome.html (it was once left out of the deploy zip) shows the app, not a 404.
         const hasWelcome = !user && fs.existsSync(path.join(root, "welcome.html"));
-        serveStatic(res, hasWelcome ? "/welcome" : "/", root, url.search);
+        serveStatic(res, hasWelcome ? "/welcome" : "/", root, url.search, await partnerLinksOn(sharedSettings));
         return;
       }
       // The admin page: sign in first, and only administrators get it (everyone else goes back to the app).
@@ -2674,7 +2699,8 @@ function createServer({ database, auth, fetchSource = fetch, geocode = createGeo
         serveStatic(res, url.pathname, root, url.search);
         return;
       }
-      serveStatic(res, url.pathname, root, url.search);
+      const drivePage = APP_PAGES.has(url.pathname) || url.pathname === "/welcome";
+      serveStatic(res, url.pathname, root, url.search, drivePage && await partnerLinksOn(sharedSettings));
     } catch (error) {
       if (res.headersSent) {
         res.destroy(error);

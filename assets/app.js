@@ -857,6 +857,8 @@ function ensureGoogle(key){
   return gmPromise;
 }
 let gmFailed=false;
+// Mapa Google wczytuje się dopiero po zgodzie (app.consent.js); do tego czasu zostaje darmowy podkład.
+const mapsAllowed=()=>!!window.PVCONSENT?.has('maps');
 function googleFailed(msg){
   gmFailed=true;
   try{ if(PK.map && PK.base){ for(const l of PK.base) PK.map.removeLayer(l); PK.base=[]; PK.baseKey='failed'; const prov=TILE_PROVIDERS.esri; prov.light.forEach(d=>{ const layer=new SmartTiles(d.url,{maxZoom:19,maxNativeZoom:d.maxNative,attribution:prov.attr}); layer.addTo(PK.map); PK.base.push(layer); }); } }catch(e){}
@@ -868,9 +870,10 @@ function showTileNote(t){ const n=document.getElementById('tileNote'); n.textCon
 function setTiles(){
   const my=++tilesToken;
   for(const t of tileLayers) map.removeLayer(t); tileLayers=[];
-  document.getElementById('trafficLegend').classList.toggle('d-none', !(CFG.tiles==='google' && CFG.gkey && CFG.traffic));
+  document.getElementById('trafficLegend').classList.toggle('d-none', !(CFG.tiles==='google' && CFG.gkey && CFG.traffic && mapsAllowed()));
   if(CFG.tiles==='google'){
     if(!CFG.gkey){ showTileNote('Google Maps z natężeniem ruchu wymaga klucza API, który administrator wpisuje w panelu administratora.'); CFG.tiles='esri'; setTiles(); CFG.tiles='google'; return; }
+    if(!mapsAllowed()){ CFG.tiles='esri'; setTiles(); CFG.tiles='google'; return; }
     document.getElementById('map').classList.remove('dim-tiles');
     ensureGoogle(CFG.gkey).then(()=>{
       if(my!==tilesToken) return;
@@ -10779,11 +10782,13 @@ function hotelQuery(T){
   const checkin=(T.out?.arrDay)||T.out?.day||reached, back=T.ret?.day||T.ground?.back?.day||'', checkout=back||(checkin?addDays(checkin,1):'');
   return c?.lat!=null&&checkin?{lat:c.lat, lon:c.lon, checkin, checkout:checkout>checkin?checkout:addDays(checkin,1), adults:T.people||1, city:T.airport?.city||T.centre?.label||T.dest?.label||''}:null;
 }
+// Dokąd prowadzi link hotelu: Booking.com albo strona rezerwacji wyszukiwarki (LITEAPI_SITE).
+function hotelSite(h){ try{ return /(^|\.)booking\.com$/.test(new URL(h.url).hostname)?'Booking.com':L2('Rezerwacja','Booking'); }catch(e){ return L2('Rezerwacja','Booking'); } }
 function hotelCard(h, actions){
   return `<div class="hotel-card">${h.photo?`<img src="${esc(h.photo)}" alt="" loading="lazy">`:'<span class="hotel-noimg"><i class="fa-solid fa-hotel" aria-hidden="true"></i></span>'}<div class="hotel-body">
     <b>${esc(h.name)}</b>${h.stars?`<span class="hotel-stars">${'★'.repeat(Math.round(h.stars))}</span>`:''}
     <small>${[h.address, h.km!=null?`${h.km} km od centrum`:''].filter(Boolean).map(esc).join(' · ')}</small>
-    <div class="hotel-meta">${h.score?`<span class="hotel-score">${h.score.toFixed?h.score.toFixed(1):h.score}</span>${h.reviews?` <small>${h.reviews} opinii</small>`:''}`:''}${h.price!=null?`<b class="hotel-price">${Math.round(h.price)} ${esc(h.currency||'zł')}</b><small>za cały pobyt</small>`:''}</div>
+    <div class="hotel-meta">${h.score?`<span class="hotel-score">${h.score.toFixed?h.score.toFixed(1):h.score}</span>${h.reviews?` <small>${h.reviews} opinii</small>`:''}`:''}${h.price!=null?`<b class="hotel-price">${Math.round(h.price)} ${esc(h.currency||'zł')}</b><small>za cały pobyt</small>${h.fees?` <small>${esc(L2(`+ ${Math.round(h.fees.amount)} ${h.fees.currency} na miejscu`,`+ ${Math.round(h.fees.amount)} ${h.fees.currency} at the property`))}</small>`:''}`:''}</div>
     <div class="acc-links">${actions}</div></div></div>`;
 }
 /* ---------- „Dodaj hotel ręcznie”: formularz przeżywa odświeżenia strony (pogoda, ceny, link do Booking.com przychodzą
@@ -11016,7 +11021,7 @@ function hotelSection(f, T){
   const from=T.out?.toPoint, more=stayAddDays(T).length>0;
   const card=(x,i)=>{ const h=x.h, p=h.lat!=null?[h.lat,h.lon]:null;
     return `<section class="hs-stay"><div class="hs-stay-h"><b>${esc(list.length>1?L2(`Nocleg ${i+1} z ${list.length}`,`Stay ${i+1} of ${list.length}`):L2('Twój nocleg','Your stay'))}</b><small>${esc(stayDates(x))}</small></div>
-      ${hotelCard(h, `<button type="button" class="btn-grad" data-tp-hotel-change="${esc(x.key)}"><i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i> ${esc(L2('Zmień nocleg','Change the stay'))}</button>${h.manual?`<button type="button" class="btn-ghost" data-tp-stay-edit="${esc(x.key)}"><i class="fa-solid fa-pen" aria-hidden="true"></i> ${esc(L2('Popraw dane','Edit details'))}</button>`:''}${h.url?linkBtn(h.url,'arrow-up-right-from-square',h.manual?L2('Rezerwacja','Booking'):'Booking.com'):''}${p&&x.key==='dest'?mapBtn('hotel'):''}${linkBtn(gPlace(p, `${h.name}, ${h.address||T.airport?.city||''}`),'location-dot','Google Maps')}${i===0?linkBtn(gDir(from,p,'transit'),'diamond-turn-right',L2('Z lotniska do hotelu','From the airport')):''}<button type="button" class="btn-ghost" data-tp-hotel-remove="${esc(x.key)}"><i class="fa-regular fa-trash-can" aria-hidden="true"></i> ${esc(L2('Usuń z podróży','Remove'))}</button>`)}</section>`; };
+      ${hotelCard(h, `<button type="button" class="btn-grad" data-tp-hotel-change="${esc(x.key)}"><i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i> ${esc(L2('Zmień nocleg','Change the stay'))}</button>${h.manual?`<button type="button" class="btn-ghost" data-tp-stay-edit="${esc(x.key)}"><i class="fa-solid fa-pen" aria-hidden="true"></i> ${esc(L2('Popraw dane','Edit details'))}</button>`:''}${h.url?linkBtn(h.url,'arrow-up-right-from-square',h.manual?L2('Rezerwacja','Booking'):hotelSite(h)):''}${p&&x.key==='dest'?mapBtn('hotel'):''}${linkBtn(gPlace(p, `${h.name}, ${h.address||T.airport?.city||''}`),'location-dot','Google Maps')}${i===0?linkBtn(gDir(from,p,'transit'),'diamond-turn-right',L2('Z lotniska do hotelu','From the airport')):''}<button type="button" class="btn-ghost" data-tp-hotel-remove="${esc(x.key)}"><i class="fa-regular fa-trash-can" aria-hidden="true"></i> ${esc(L2('Usuń z podróży','Remove'))}</button>`)}</section>`; };
   return `<div class="hs">${list.map(card).join('')}${S2?.mode==='first'?hotelSearchHtml(f, T, q, st, S2):''}
     ${more?`<button type="button" class="btn-ghost hs-more" data-tp-stay-new><i class="fa-solid fa-plus" aria-hidden="true"></i> ${esc(L2('Dodaj kolejny nocleg','Add another stay'))}</button>`:''}</div>`;
 }
@@ -11028,11 +11033,11 @@ function hotelSearchHtml(f, T, q, st, S2){
   if(h) return `<section class="hs-box">${form}</section>`;
   let body='', search='';
   if(!st) search=`<button type="button" class="btn-grad" data-tp-hotel-search><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i> ${esc(L2(`Szukaj hotelu: ${q.city||'cel podróży'}`,`Search hotels: ${q.city||'destination'}`))}</button>`;
-  else if(st.loading) body=searching('Szukam hoteli na Booking.com…');
+  else if(st.loading) body=searching('Szukam hoteli…');
   else if(st.error) body=`<div class="empty-note">${esc(st.error)}</div>`;
   else if(st.configured===false) body=''; // bez klucza Booking.com zostaje wyszukiwanie na ich stronie (przycisk niżej)
-  else if(!st.hotels?.length) body='<div class="empty-note">Booking.com nie znalazł wolnych pokoi w okolicy w tych dniach.</div>';
-  else body=`${st.sandbox?'<small class="text-soft">Dane z piaskownicy Booking.com (sandbox) - testowe.</small>':''}<div class="hotel-list">${st.hotels.map(x=>hotelCard(x, `<button type="button" class="btn-grad" data-tp-hotel-add="${esc(x.id)}"><i class="fa-solid fa-plus" aria-hidden="true"></i> ${esc(L2('Wybierz','Choose'))}</button>${x.url?linkBtn(x.url,'arrow-up-right-from-square','Booking.com'):''}`)).join('')}</div>`;
+  else if(!st.hotels?.length) body='<div class="empty-note">Brak wolnych pokoi w okolicy w tych dniach.</div>';
+  else body=`${st.sandbox?'<small class="text-soft">Dane testowe - tych cen nie da się zarezerwować.</small>':''}<div class="hotel-list">${st.hotels.map(x=>hotelCard(x, `<button type="button" class="btn-grad" data-tp-hotel-add="${esc(x.id)}"><i class="fa-solid fa-plus" aria-hidden="true"></i> ${esc(L2('Wybierz','Choose'))}</button>${x.url?linkBtn(x.url,'arrow-up-right-from-square',hotelSite(x)):''}`)).join('')}</div>`;
   const link=st?.bookingUrl||`https://www.booking.com/searchresults.html?${new URLSearchParams({ss:q.city, checkin:q.checkin, checkout:q.checkout, group_adults:String(Math.min(8,Math.max(1,q.adults||1))), no_rooms:'1', group_children:'0'})}`;
   return `<section class="hs-box"><h6>${esc(L2('Znajdź hotel','Find a hotel'))}</h6>${body}${search}${bookingSearchLink(link)}</section>
     <section class="hs-box"><h6>${esc(L2('Mam już hotel','I already have a hotel'))}</h6>${form}</section>`;
@@ -11141,13 +11146,13 @@ function staySlotHtml(H, s, people, many){
   const part=s.parts>1?`${L2(`Nocleg ${s.part} z ${s.parts}`,`Stay ${s.part} of ${s.parts}`)}${s.city?` · ${s.city}`:''}`:(s.city||'Na miejscu');
   const unsplit=s.part>1?`<button type="button" class="btn-ghost stay-unsplit" data-stay-unsplit="${esc(s.checkin)}" aria-label="${esc(L2(`Usuń nocleg od ${fmtDay(s.checkin)}`,`Remove the stay from ${fmtDay(s.checkin)}`))}"><i class="fa-solid fa-xmark" aria-hidden="true"></i> ${esc(L2('Usuń ten nocleg','Remove this stay'))}</button>`:'';
   const head=`<div class="stay-head"><b><i class="fa-solid fa-location-dot" aria-hidden="true"></i> ${esc(part)}</b><small>${fmtDay(s.checkin)} – ${fmtDay(stayCheckout(s))}</small>${h||s.parts>1?'':nights}${unsplit}</div>`;
-  if(h) return `<div class="stay-slot" data-stay-slot="${esc(s.key)}">${head}<div class="hotel-chosen">${hotelCard(h, `${h.url?linkBtn(h.url,'arrow-up-right-from-square',h.manual?'Rezerwacja':'Zarezerwuj na Booking.com'):''}<button type="button" class="btn-ghost" data-stay-remove="${esc(s.key)}"><i class="fa-regular fa-trash-can" aria-hidden="true"></i> Zmień nocleg</button>`)}</div></div>`;
+  if(h) return `<div class="stay-slot" data-stay-slot="${esc(s.key)}">${head}<div class="hotel-chosen">${hotelCard(h, `${h.url?linkBtn(h.url,'arrow-up-right-from-square',h.manual||hotelSite(h)!=='Booking.com'?'Rezerwacja':'Zarezerwuj na Booking.com'):''}<button type="button" class="btn-ghost" data-stay-remove="${esc(s.key)}"><i class="fa-regular fa-trash-can" aria-hidden="true"></i> Zmień nocleg</button>`)}</div></div>`;
   let body='', search=`<button type="button" class="btn-ghost stay-search" data-stay-search="${esc(s.key)}"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i> Szukaj noclegu</button>`;
-  if(live?.loading){ body=searching('Szukam noclegów na Booking.com…'); search=''; }
+  if(live?.loading){ body=searching('Szukam noclegów…'); search=''; }
   else if(live?.error) body=`<div class="empty-note">${esc(live.error)}</div>`;
-  else if(live?.configured===false){ body='<div class="empty-note">Wyszukiwarka noclegów w aplikacji czeka na klucz Booking.com. Szukaj na Booking.com przyciskiem obok i dodaj wybrany hotel ręcznie.</div>'; search=''; }
-  else if(live && !live.hotels?.length){ body='<div class="empty-note">Booking.com nie znalazł wolnych pokoi w okolicy w tych dniach.</div>'; search=''; }
-  else if(live){ search=''; body=`${live.sandbox?'<small class="text-soft">Dane z piaskownicy Booking.com (sandbox) - testowe.</small>':''}<div class="hotel-list">${live.hotels.slice(0,many?4:6).map(x=>hotelCard(x, `<button type="button" class="btn-grad" data-stay-add="${esc(s.key)}" data-stay-id="${esc(x.id)}"><i class="fa-solid fa-plus" aria-hidden="true"></i> Wybierz</button>${x.url?linkBtn(x.url,'arrow-up-right-from-square','Booking.com'):''}`)).join('')}</div>`; }
+  else if(live?.configured===false){ body='<div class="empty-note">Wyszukiwarka noclegów w aplikacji nie jest jeszcze włączona. Szukaj na Booking.com przyciskiem obok i dodaj wybrany hotel ręcznie.</div>'; search=''; }
+  else if(live && !live.hotels?.length){ body='<div class="empty-note">Brak wolnych pokoi w okolicy w tych dniach.</div>'; search=''; }
+  else if(live){ search=''; body=`${live.sandbox?'<small class="text-soft">Dane testowe - tych cen nie da się zarezerwować.</small>':''}<div class="hotel-list">${live.hotels.slice(0,many?4:6).map(x=>hotelCard(x, `<button type="button" class="btn-grad" data-stay-add="${esc(s.key)}" data-stay-id="${esc(x.id)}"><i class="fa-solid fa-plus" aria-hidden="true"></i> Wybierz</button>${x.url?linkBtn(x.url,'arrow-up-right-from-square',hotelSite(x)):''}`)).join('')}</div>`; }
   return `<div class="stay-slot" data-stay-slot="${esc(s.key)}">${head}${body}<div class="hotel-bar">${search}${search&&link?'<span class="stay-or">albo szukaj na Booking.com</span>':''}${bookingSearchLink(link)}
     ${hotelManualHtml('stay:'+s.key, 'Mam już nocleg - dodaj ręcznie', 'Dodaj nocleg', `data-stay-form="${esc(s.key)}"`)}</div></div>`;
 }
@@ -11158,7 +11163,7 @@ function planStayBox(kind, H, ctx={}){
   const people=stayPeople(kind, H), chosen=slots.map(s=>stayHotel(H, s.key)).filter(Boolean);
   const cost=chosen.filter(h=>h.price!=null && (!h.currency||h.currency==='PLN')).reduce((a,h)=>a+h.price,0);
   return `<section class="plan-stay" data-stay-box><div class="stay-title"><h4 class="trip-title"><i class="fa-solid fa-bed" aria-hidden="true"></i> Nocleg <small>(opcjonalnie)</small></h4>${cost?`<small><span>Noclegi razem</span>: <b>${zl(cost)}</b></small>`:''}</div>
-    <p class="text-soft stay-intro">Dodaj nocleg do planu - zapisze się razem z podróżą. Rezerwację potwierdzasz na Booking.com.</p>
+    <p class="text-soft stay-intro">Dodaj nocleg do planu - zapisze się razem z podróżą. Rezerwację potwierdzasz na stronie rezerwacji.</p>
     ${slots.map(s=>staySlotHtml(H, s, people, slots.length>1)).join('')}${kind==='flight'?staySplitHtml(H, ctx):''}</section>`;
 }
 // „Dodaj kolejny nocleg”: od którego dnia drugi (trzeci…) hotel. Dni do wyboru: noce pobytu bez pierwszej i bez dnia powrotu.
@@ -11273,19 +11278,25 @@ function gmEmbedDir(from, to, mode, via=[]){
 }
 function gmFrame(src, title, fallback){
   if(!CFG.gkey) return `<div class="gm-nokey" role="note"><i class="fa-brands fa-google" aria-hidden="true"></i><p>${esc(L2('Mapa Google w aplikacji potrzebuje klucza Google Maps (z włączonym „Maps Embed API”). Administrator wpisuje go w panelu administratora.','The Google map inside the app needs a Google Maps key (with the “Maps Embed API” enabled). An administrator adds it in the admin panel.'))}</p>${fallback?`<a class="btn-ghost" href="${esc(fallback)}" target="_blank" rel="noopener"><i class="fa-solid fa-diamond-turn-right" aria-hidden="true"></i> ${esc(L2('Otwórz w Google Maps','Open in Google Maps'))}</a>`:''}</div>`;
-  return `<iframe class="gm-frame" title="${esc(title)}" src="${esc(src)}" loading="lazy" allowfullscreen referrerpolicy="no-referrer-when-downgrade"></iframe>`;
+  // Google wymaga zgody na cookies i informacji, że to jego mapa, z linkami do jego warunków (EEA Terms 3.2.2 i 4.1).
+  if(!mapsAllowed()) return `<div class="gm-nokey gm-ask"><i class="fa-brands fa-google" aria-hidden="true"></i><p>${esc(L2('Mapę dostarcza Google. Po jej włączeniu Google zobaczy Twój adres IP i punkty tej trasy oraz może zapisać cookies. Wybór zapamiętamy, zmienisz go w „Prywatność i cookies”.','This map comes from Google. Once it is on, Google sees your IP address and the points of this route, and may save cookies. We remember your choice; change it under “Privacy and cookies”.'))}</p><button type="button" class="btn-grad" data-consent-kind="maps" data-consent-set="yes">${esc(L2('Zgadzam się, pokaż mapę Google','Agree and show the Google map'))}</button><small><a href="https://maps.google.com/help/terms_maps/" target="_blank" rel="noopener">${esc(L2('Warunki Map Google','Google Maps terms'))}</a> · <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">${esc(L2('Prywatność Google','Google privacy policy'))}</a></small></div>`;
+  return `<iframe class="gm-frame" title="${esc(title)}" src="${esc(src)}" loading="lazy" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
 }
 // Trasa po ziemi w podróży dla mapy Google: z lotniska przylotu do hotelu (albo centrum) komunikacją albo autem;
 // podróż bez samolotu - z domu do celu autem.
 function tripGroundRoute(T){
   const pt=x=>x?.lat!=null?{lat:+x.lat, lon:+x.lon}:null, h=hotelPoint(T), to=h||pt(T.centre)||pt(T.dest);
   if(T.airport||T.out?.toPoint){ const a=T.out?.toPoint?{lat:T.out.toPoint[0]??T.out.toPoint.lat, lon:T.out.toPoint[1]??T.out.toPoint.lon}:pt(T.airport); const car=/car|taxi|rent/i.test(String(T.xfer?.kind||T.xfer?.mode||'')); return a&&to?{from:a, to, mode:car?'driving':'transit'}:null; }
-  const home=pt(T.home); return home&&to?{from:home, to, mode:'driving'}:null;
+  const home=pt(T.home); return home&&to?{from:home, to, mode:'driving', home:true}:null;
 }
+// Zgoda na mapę Google: otwarta mapa podróży i podkłady przełączają się od razu.
+window.addEventListener('pv-maps-consent', ()=>{ if(CFG.tiles==='google') setTiles(); if(document.querySelector('.gm-ask')) renderTripPage(); });
+// Google nie dostaje danych osobowych: adres domowy idzie do osadzonej mapy z dokładnością do ok. 1 km.
+const gmRough=p=>({lat:Math.round(p.lat*100)/100, lon:Math.round(p.lon*100)/100});
 function tripGoogleHtml(T){
   const r=T&&tripGroundRoute(T); if(!r) return `<div class="empty-note">${esc(L2('Brak trasy po ziemi do pokazania.','No ground route to show.'))}</div>`;
   const open='https://www.google.com/maps/dir/?'+new URLSearchParams({api:'1', origin:gmLL(r.from), destination:gmLL(r.to), travelmode:r.mode}).toString();
-  return `<div class="gm-wrap">${gmFrame(gmEmbedDir(r.from, r.to, r.mode), L2('Trasa z lotniska w Google Maps','Route from the airport in Google Maps'), open)}</div><a class="btn-ghost gm-open" href="${esc(open)}" target="_blank" rel="noopener"><i class="fa-solid fa-diamond-turn-right" aria-hidden="true"></i> ${esc(L2('Prowadź w aplikacji Google Maps','Navigate in the Google Maps app'))}</a>`;
+  return `<div class="gm-wrap">${gmFrame(gmEmbedDir(r.home?gmRough(r.from):r.from, r.to, r.mode), L2('Trasa z lotniska w Google Maps','Route from the airport in Google Maps'), open)}</div><a class="btn-ghost gm-open" href="${esc(open)}" target="_blank" rel="noopener"><i class="fa-solid fa-diamond-turn-right" aria-hidden="true"></i> ${esc(L2('Prowadź w aplikacji Google Maps','Navigate in the Google Maps app'))}</a>`;
 }
 function mountTripMap(f, T){
   const slot=document.querySelector('#tripPage .tp-map-slot'); if(!slot) return;
@@ -12729,7 +12740,7 @@ function openPicker(mode){
 document.querySelectorAll('.pl-map').forEach(b=>b.addEventListener('click', ()=>openPicker(b.dataset.pick)));
 /* Ten sam podkład co na głównej mapie - także Google Maps (z natężeniem ruchu), jeśli jest wybrany */
 PK.base=[]; PK.baseKey=null;
-function pickBaseKey(){ return [CFG.tiles, CFG.tiles==='google'?CFG.gkey:'', CFG.traffic, isDark()].join('|'); }
+function pickBaseKey(){ return [CFG.tiles, CFG.tiles==='google'?CFG.gkey:'', CFG.tiles==='google'&&mapsAllowed(), CFG.traffic, isDark()].join('|'); }
 function pickBaseLayer(m, B=PK){
   const key=pickBaseKey(); if(B.baseKey===key && B.base.length) return;
   B.baseKey=key; for(const l of B.base) m.removeLayer(l); B.base=[];
@@ -12740,7 +12751,7 @@ function pickBaseLayer(m, B=PK){
     PODAVO_MAP.podavoLayer().then(l=>{ if(!here()) return; l.addTo(m); B.base.push(l); }).catch(()=>{ if(here()) addProvider('esri'); });
     return;
   }
-  if(CFG.tiles==='google' && CFG.gkey && !gmFailed){
+  if(CFG.tiles==='google' && CFG.gkey && !gmFailed && mapsAllowed()){
     ensureGoogle(CFG.gkey).then(()=>{
       if(B.baseKey!==key) return;
       const g=L.gridLayer.googleMutant({type:'roadmap', maxZoom:20, styles: isDark()?GM_DARK:[{featureType:'poi',stylers:[{visibility:'off'}]}]});

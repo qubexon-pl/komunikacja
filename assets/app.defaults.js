@@ -31,6 +31,8 @@ window.VOYAGE_DEFAULTS = Object.freeze({
   trains: true,
   // Pogoda - Open-Meteo (bez klucza)
   weather: true,
+  // Linki partnerskie Travelpayouts na stronie (src/travelpayouts.js); wyłączone = kod nie trafia do stron
+  partner: true,
   // Wylogowanie na komputerze po tylu minutach bez aktywności (0 = nigdy)
   idleLogoutMinutes: 60
 });

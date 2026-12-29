@@ -44,9 +44,20 @@ Airports come from the built-in list in `src/airports.js`, which covers the capi
 
 The planner's last step, before saving, has a Nocleg section for the destination; a trip in stages gets one for each city where the traveller spends a night. It offers three ways to add a stay, and the chosen one is saved with the trip and shown on the trip page, map and costs:
 
-- **Search in the app** through the Booking.com Demand API (`src/hotels.js`, `/api/hotels`). It needs `BOOKING_API_KEY` and `BOOKING_AFFILIATE_ID` from the Booking.com Affiliate Partner Centre, which Booking.com grants only to approved Managed Affiliate Partners. It uses the sandbox until `BOOKING_API_BASE` points to production.
+- **Search in the app** through LiteAPI (`src/liteapi.js`, `/api/hotels`) when `LITEAPI_KEY` is set: the 100 hotels nearest to the place are asked for prices and the 20 cheapest are listed. A sandbox key gives test data, marked as such in the app. With `LITEAPI_SITE` (the account's white-label booking site) hotel links open there with the dates filled in; without it they open a Booking.com search for the hotel.
+- **Search in the app** without that key, through the Booking.com Demand API (`src/hotels.js`, `/api/hotels`). It needs `BOOKING_API_KEY` and `BOOKING_AFFILIATE_ID` from the Booking.com Affiliate Partner Centre, which Booking.com grants only to approved Managed Affiliate Partners. It uses the sandbox until `BOOKING_API_BASE` points to production.
 - **Search on Booking.com** with the place, dates and number of people filled in. With `BOOKING_AFFILIATE_ID` set (even without an API key) these are affiliate deep links (`aid`, plus `label`, default `voyage-planner`), so bookings made from them are credited to the partner.
 - **Add by hand**: name, address (placed on the map), price and booking link.
+
+## Affiliate links (Travelpayouts Drive)
+
+The server adds the Travelpayouts Drive code (`src/travelpayouts.js`, project 627364) to the app pages and `/welcome` on the public site, for visitors who are not signed in. Signed-in people get pages without it, because with offers on, Drive sends the HTML of the pages it sees to Travelpayouts, and theirs shows trips and bookings; `TRAVELPAYOUTS_DRIVE=all` adds it for them too. It is left out of `/login`, `/sso`, `/admin`, local development and the Android/iOS apps. Drive's features (link switching, offers, previews) are set in the Travelpayouts account. An administrator turns it on and off in `/admin` → Ustawienia → Linki partnerskie (shared setting `partner`); `TRAVELPAYOUTS_DRIVE=off` in the app settings removes the code whatever the switch says. Signed-out visitors to `/` are redirected to `podavo.pl`, so use `https://voyage.podavo.pl/plan` when Travelpayouts has to find the code.
+
+The code waits as `text/plain` until the visitor agrees in the partner links question (`assets/app.consent.js`); a refusal is remembered for 6 months.
+
+## Privacy and cookies
+
+`/privacy` (`privacy.html`, `/privacy.html` in the apps) lists the data, recipients, retention and cookies in Polish and English, and changes the consents for partner links and for Google Maps. Google Maps (the embedded route map and the Google base map) loads only after the person agrees, as [Google's EEA terms](https://cloud.google.com/terms/maps-platform/eea) 3.2.2 and 4.1 ask. The fonts are served from `assets/fonts`, not from Google. Update both languages when the app starts storing or sending something new. Use `https://voyage.podavo.pl/privacy` as the privacy policy URL in Google Play and App Store Connect. Deleting an account also deletes the person's photo files.
 
 ## Welcome page and app tour
 

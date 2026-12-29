@@ -516,7 +516,7 @@
   document.addEventListener('DOMContentLoaded', () => {
     // Android 15+ draws the app under both system bars: the icons must suit the page behind them. The sign-in and
     // welcome pages are always light (dark icons); the other pages start with the navy top bar (white icons).
-    const light = { '/login.html': '#F4F7FB', '/welcome.html': '#FFFFFF' }[location.pathname];
+    const light = { '/login.html': '#F4F7FB', '/welcome.html': '#FFFFFF', '/privacy.html': '#FFFFFF' }[location.pathname];
     const quiet = (p) => { p?.catch?.(() => {}); };
     try{
       quiet(P.StatusBar?.setStyle({ style: light ? 'LIGHT' : 'DARK' })); // LIGHT = dark icons for a light background

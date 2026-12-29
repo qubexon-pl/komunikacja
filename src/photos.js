@@ -246,6 +246,12 @@ function createPhotoRepo(pool) {
         .query(`SELECT ${await columns()} FROM dbo.TripPhoto WHERE user_id = @user AND status = 'ready' ORDER BY COALESCE(taken_at, created_at) DESC;`);
       return r.recordset.map(rowPhoto);
     },
+    // Every file of the person, unfinished uploads too: deleting the account removes them (src/server.js).
+    async paths(userId) {
+      const r = await (await req()).input("user", sql.UniqueIdentifier, userId)
+        .query("SELECT storage_path FROM dbo.TripPhoto WHERE user_id = @user;");
+      return r.recordset.map((row) => row.storage_path);
+    },
     async usage(userId) {
       const r = await (await req()).input("user", sql.UniqueIdentifier, userId)
         .query("SELECT COALESCE(SUM(size_bytes), 0) AS used, COUNT(*) AS n FROM dbo.TripPhoto WHERE user_id = @user;");
@@ -460,6 +466,19 @@ function createPhotoApi({ repo, storage, getFavorites, readBody, quota = QUOTA_B
 
   // Answers one /api/photos… request of a signed-in user. Returns false when the path is not a photo endpoint.
   handle.storage = storage ? storage.kind : "off";
+  handle.filesOf = async (userId) => {
+    try { return await repo.paths(userId); } catch (error) { if (missingTable(error)) return []; throw error; }
+  };
+  // The account is already gone when this runs, so a file that cannot be deleted is logged for removal by hand.
+  handle.deleteFiles = async (paths) => {
+    for (const p of paths) {
+      try {
+        if (!storage) throw new Error("storage is off");
+        await storage.delete(p);
+        await storage.delete(thumbPath(p)).catch(() => {});
+      } catch (error) { log.error(`Photos: file ${p} of a deleted account is left in storage: ${error.message}`); }
+    }
+  };
   return handle;
   async function handle(req, res, segments, url, user, send) {
     const [, , a, b] = segments; // api, photos, a, b

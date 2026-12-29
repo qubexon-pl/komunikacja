@@ -72,7 +72,7 @@
   }));
 
   /* ---------- wspólne ustawienia ---------- */
-  const f = Object.fromEntries(['sIdle', 'sThr', 'sThrLbl', 'sRefresh', 'sRefreshLbl', 'sTiles', 'gBox', 'sGkey', 'sTraffic', 'sRt', 'sStatic', 'sPks', 'sPksRt', 'sPksStatic', 'sProxy', 'sProxyCustom', 'sTrains', 'sWeather', 'sDemo'].map((id) => [id, $(id)]));
+  const f = Object.fromEntries(['sIdle', 'sThr', 'sThrLbl', 'sRefresh', 'sRefreshLbl', 'sTiles', 'gBox', 'sGkey', 'sTraffic', 'sRt', 'sStatic', 'sPks', 'sPksRt', 'sPksStatic', 'sProxy', 'sProxyCustom', 'sTrains', 'sWeather', 'sDemo', 'sPartner'].map((id) => [id, $(id)]));
   function fill(cfg) {
     const idle = String(cfg.idleLogoutMinutes ?? 60);
     if (![...f.sIdle.options].some((o) => o.value === idle)) f.sIdle.add(new Option(`${idle} minut`, idle));
@@ -82,7 +82,7 @@
     f.sRt.value = (cfg.rtUrls || []).join('\n'); f.sStatic.value = (cfg.staticUrls || []).join('\n');
     f.sPks.checked = cfg.pks !== false; f.sPksRt.value = (cfg.pksRtUrls || []).join('\n'); f.sPksStatic.value = (cfg.pksStaticUrls || []).join('\n');
     f.sProxy.value = cfg.proxy === 'custom' ? 'custom' : 'auto'; f.sProxyCustom.value = cfg.proxyCustom || '';
-    f.sTrains.checked = cfg.trains !== false; f.sWeather.checked = cfg.weather !== false; f.sDemo.checked = !!cfg.demo;
+    f.sTrains.checked = cfg.trains !== false; f.sWeather.checked = cfg.weather !== false; f.sDemo.checked = !!cfg.demo; f.sPartner.checked = cfg.partner !== false;
     syncVisibility();
   }
   function read() {
@@ -92,7 +92,7 @@
       rtUrls: lines(f.sRt.value), staticUrls: lines(f.sStatic.value),
       pks: f.sPks.checked, pksRtUrls: lines(f.sPksRt.value), pksStaticUrls: lines(f.sPksStatic.value),
       proxy: f.sProxy.value, proxyCustom: f.sProxy.value === 'custom' ? f.sProxyCustom.value.trim() : '',
-      trains: f.sTrains.checked, weather: f.sWeather.checked, demo: f.sDemo.checked,
+      trains: f.sTrains.checked, weather: f.sWeather.checked, demo: f.sDemo.checked, partner: f.sPartner.checked,
     };
   }
   // Serwer trzyma tylko to, co różni się od domyślnych: gdy domyślne się zmienią, wszyscy dostaną nowe.

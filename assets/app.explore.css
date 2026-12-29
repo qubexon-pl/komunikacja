@@ -193,7 +193,7 @@ a.xa-mapbtn{display:grid; place-items:center; text-decoration:none}
 .gm-frame{display:block; width:100%; height:min(62vh, 520px); border:0}
 .gm-open{display:inline-flex; align-items:center; gap:6px; margin-bottom:12px}
 .gm-nokey{display:grid; justify-items:center; gap:10px; padding:28px 18px; text-align:center; font-size:.86rem; color:var(--ink-soft)}
-.gm-nokey>i{font-size:1.8rem; color:#1a73e8} .gm-nokey p{margin:0; max-width:420px}
+.gm-nokey>i{font-size:1.8rem; color:#1a73e8} .gm-nokey p{margin:0; max-width:420px} .gm-ask small a{color:inherit}
 @media (max-width:767px){ .gm-frame{height:56vh} }
 
 /* ===== Lokalne zwiedzanie v2: Odkrywaj · Moje miejsca · Plan dni (app.places.js) - zwięźle, mobile-first ===== */
