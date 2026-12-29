@@ -131,7 +131,7 @@ html.pg-viewing{overflow:hidden}
 html.pg-open{overflow:hidden}
 .pg-layer{position:fixed; inset:0; z-index:1500; display:flex; flex-direction:column; background:var(--bg,#F4F7FB); color:var(--ink)}
 .pg-layer > .pg{display:flex; flex-direction:column; height:100%; padding:0}
-.pg-head{flex:none; display:flex; align-items:center; gap:10px; padding:calc(8px + env(safe-area-inset-top,0px)) 12px 8px; background:var(--bg-alt,#fff); border-bottom:1px solid var(--line)}
+.pg-head{flex:none; display:flex; align-items:center; gap:10px; padding:8px 12px; background:var(--bg-alt,#fff); border-bottom:1px solid var(--line)}
 .pg-back{flex:none; width:44px; height:44px; border:0; border-radius:50%; background:var(--soft,#EEF2F7); color:var(--ink); font-size:1.05rem}
 .pg-back:focus-visible{outline:3px solid var(--focus,#2563eb); outline-offset:2px}
 .pg-title{flex:1 1 auto; min-width:0; margin:0; font-size:1.15rem; font-weight:800; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}

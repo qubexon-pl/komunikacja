@@ -133,7 +133,7 @@ test("add-place sheet: chosen places only (Planuj is the round button), places w
   assert.match(PVP.addPlaceSheetHtml(p, D1, { t }), /data-ap-step1/, "nothing left: go back to step 1");
   const app = read("assets/app.js");
   assert.match(app, /g\('\[data-ap-addsel\]'\)[\s\S]{0,600}PVP\.assignMany/);
-  assert.match(read("assets/app.tripdash.css"), /\.mp-sheet\.mp-full,\.ag-modal\{padding:0 !important/, "add-places and AI guide sheets are full screen on phones");
+  assert.match(read("assets/app.ref.css"), /:is\(\.ag-modal,\.mp-sheet\.mp-full\) \.xp-modal-box\{height:100dvh\}/, "add-places and AI guide sheets stay tall on phones");
   assert.doesNotMatch(PVP.addPlaceSheetHtml(p, D1, { t, tab: "ai" }), /data-ap-tab|data-agent-day/, "without AI: only the chosen places");
 });
 

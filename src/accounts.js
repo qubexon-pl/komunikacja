@@ -7,6 +7,7 @@
 const crypto = require("node:crypto");
 const { promisify } = require("node:util");
 const sql = require("mssql");
+const { appBaseUrl, brandedEmail } = require("./email-template");
 
 const scrypt = promisify(crypto.scrypt);
 const APP = "voyage";
@@ -87,8 +88,22 @@ function mdmConfig(env = process.env) {
   };
 }
 
+/** The e-mail with a code: to sign in, or (purpose "delete") to confirm deleting the Voyage account. */
+function codeEmail(code, purpose = "login", baseUrl = appBaseUrl()) {
+  const valid = `Kod jest ważny ${CODE_MINUTES} minut. Nie podawaj go nikomu.`;
+  return purpose === "delete"
+    ? { subject: "Kod do usunięcia konta - podavo.voyage",
+      ...brandedEmail({ baseUrl, title: "Potwierdź usunięcie konta", preheader: `Twój kod: ${code}`, highlight: { label: "Twój kod do usunięcia konta", value: code },
+        paragraphs: ["Wpisz ten kod w podavo.voyage, aby usunąć konto i zapisane w nim podróże. Tej operacji nie można cofnąć."],
+        note: [valid, "Jeśli to nie Ty, zignoruj tę wiadomość. Konto zostanie bez zmian."] }) }
+    : { subject: "Kod logowania - podavo.voyage",
+      ...brandedEmail({ baseUrl, title: "Zaloguj się do podavo.voyage", preheader: `Twój kod: ${code}`, highlight: { label: "Twój kod logowania", value: code },
+        paragraphs: ["Wpisz ten kod na stronie logowania. To samo konto działa we wszystkich aplikacjach Podavo."],
+        note: [valid, "Jeśli to nie Ty, zignoruj tę wiadomość."] }) };
+}
+
 /**
- * mdm: pool for podavo-mdm; local: this app's pool (dbo.AppUser); deliver({to, subject, text}) sends e-mail;
+ * mdm: pool for podavo-mdm; local: this app's pool (dbo.AppUser); deliver({to, subject, text, html}) sends e-mail;
  * codePepper: secret for sign-in code hashes; adminEmails: e-mails that are always Voyage admins.
  */
 function createAccounts({ mdm, local, deliver, codePepper = process.env.AUTH_CODE_PEPPER || "", adminEmails = process.env.ADMIN_EMAILS || "",
@@ -200,7 +215,7 @@ function createAccounts({ mdm, local, deliver, codePepper = process.env.AUTH_COD
   }
 
   // ---- e-mail code (the main way in) ----
-  async function startEmailLogin(input) {
+  async function sendCode(input, purpose) {
     const email = normalizeEmail(input?.email ?? input);
     const code = String(crypto.randomInt(0, 1000000)).padStart(6, "0");
     const r = await (await m()).request().input("e", sql.NVarChar(254), email).input("app", sql.VarChar(16), APP).input("h", sql.Binary(32), codeHash(email, code))
@@ -214,10 +229,10 @@ function createAccounts({ mdm, local, deliver, codePepper = process.env.AUTH_COD
         SELECT 0 AS wait;`);
     const wait = r.recordset[0]?.wait || 0;
     if (wait > 0) return { email, resendIn: wait };
-    await deliver({ to: email, subject: "Kod logowania - podavo.voyage",
-      text: `Twój kod logowania do podavo.voyage: ${code}\n\nKod jest ważny ${CODE_MINUTES} minut. To samo konto działa we wszystkich aplikacjach Podavo.\nJeśli to nie Ty, zignoruj tę wiadomość.` });
+    await deliver({ to: email, ...codeEmail(code, purpose) });
     return { email, resendIn: RESEND_SECONDS, ...(devCodes ? { devCode: code } : {}) };
   }
+  const startEmailLogin = (input) => sendCode(input, "login");
   // Checks and uses up a code; false when wrong (the attempt is counted) or expired.
   async function useCode(tx, email, code) {
     if (!/^\d{6}$/.test(String(code || "").trim())) return false;
@@ -346,7 +361,7 @@ function createAccounts({ mdm, local, deliver, codePepper = process.env.AUTH_COD
   // Deleting the Voyage account removes this app's data and its sessions; the Podavo account itself stays for the
   // other apps, unless Voyage was the only app it used.
   async function startAccountDeletion(user) {
-    return startEmailLogin(user.email);
+    return sendCode(user.email, "delete");
   }
   async function confirmAccountDeletion(user, code, deleteLocal) {
     const ok = await inTransaction((tx) => useCode(tx, String(user.email).toLowerCase(), code));
@@ -363,4 +378,4 @@ function createAccounts({ mdm, local, deliver, codePepper = process.env.AUTH_COD
     saveOAuthState, consumeOAuthState, signInWithGoogle, createAppCode, signInWithAppCode, signInWithGoogleToken, startAccountDeletion, confirmAccountDeletion };
 }
 
-module.exports = { APP, AuthError, HANDOFF_SECONDS, PASSWORD_MIN, SESSION_TTL_SECONDS, createAccounts, mdmConfig, normalizeEmail, verifyGoogleIdToken };
+module.exports = { APP, AuthError, HANDOFF_SECONDS, PASSWORD_MIN, SESSION_TTL_SECONDS, codeEmail, createAccounts, mdmConfig, normalizeEmail, verifyGoogleIdToken };

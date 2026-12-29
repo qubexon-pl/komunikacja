@@ -15,7 +15,7 @@ html.acct-open, html.acct-open body{overflow:hidden}
 .acct.is-in .acct-sheet{transform:none; opacity:1}
 @media (prefers-reduced-motion: reduce){ .acct-sheet,.acct-scrim{transition:none} }
 
-.acct-head{display:flex; align-items:center; gap:12px; padding:calc(10px + env(safe-area-inset-top,0px)) 12px 10px 20px; background:var(--bg-alt,#fff); border-bottom:1px solid var(--line,#E2E9F2)}
+.acct-head{display:flex; align-items:center; gap:12px; padding:10px 12px 10px 20px; background:var(--bg-alt,#fff); border-bottom:1px solid var(--line,#E2E9F2)}
 .acct-head h1{flex:1; margin:0; font-size:1.25rem; font-weight:800; letter-spacing:-.01em; color:inherit}
 .acct-close{display:grid; place-items:center; width:44px; height:44px; border:1px solid var(--line,#E2E9F2); border-radius:14px; background:var(--bg-alt,#fff); color:inherit; font-size:1.05rem}
 .acct-close:hover{background:var(--soft,#EEF3F9)}

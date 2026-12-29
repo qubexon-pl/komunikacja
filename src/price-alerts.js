@@ -5,6 +5,8 @@
 // of exactly those flights with the limit after every check and tells the user when it is reached. Alerts without
 // departure times (set before times were kept) follow the day's cheapest ticket.
 
+const { appBaseUrl, brandedEmail } = require("./email-template");
+
 const ALERT_EVERY_HOURS = [3, 6, 12, 24, 72, 168];
 const MAX_ALERTS_PER_USER = 20;
 const MAX_DAYS_AHEAD = 366;
@@ -250,23 +252,25 @@ function withPrice(alert, found, flights) {
 // A user hears about a price once; a later, lower price is worth another message.
 const shouldNotify = (alert, price) => price != null && price <= alert.maxPrice && (alert.notifiedPrice == null || price < alert.notifiedPrice);
 
-function noticeText(alert, found, appUrl) {
+function noticeEmail(alert, found, appUrl) {
   const fmt = (day) => day.split("-").reverse().join(".");
-  const lines = [
-    `Cena na celu: ${alert.from} → ${alert.to} za ${found.price} zł (Twój limit: ${alert.maxPrice} zł).`,
-    "",
-    `Wylot: ${fmt(alert.day)}${found.out.departure ? " o " + found.out.departure.slice(11) : ""} · ${found.out.pricePln} zł`,
-  ];
-  if (found.back) lines.push(`Powrót: ${fmt(alert.back)}${found.back.departure ? " o " + found.back.departure.slice(11) : ""} · ${found.back.pricePln} zł`);
-  if (found.out.priceType === "list" || found.back?.priceType === "list") lines.push("", "Wizz Air podaje najtańszy lot dnia; cenę konkretnego lotu potwierdź u przewoźnika.");
-  lines.push("", "Cena może się zmienić w każdej chwili. Sprawdź ją u przewoźnika przed zakupem.");
-  if (appUrl) lines.push("", `Ulubione i alerty: ${appUrl.replace(/\/$/, "")}/ulubione`);
-  return lines.join("\n");
+  const leg = (label, day, price) => `${label}: ${fmt(day)}${price.departure ? " o " + price.departure.slice(11) : ""} · ${price.pricePln} zł`;
+  const listPrice = found.out.priceType === "list" || found.back?.priceType === "list";
+  return {
+    subject: `Cena na celu: ${alert.from} → ${alert.to} ${found.price} zł - podavo.voyage`,
+    ...brandedEmail({
+      baseUrl: appUrl, title: "Cena lotu mieści się w Twoim limicie", preheader: `${alert.from} → ${alert.to} za ${found.price} zł`,
+      highlight: { label: "Cena teraz", value: `${found.price} zł` },
+      card: { title: `${alert.from} → ${alert.to}`, lines: [leg("Wylot", alert.day, found.out), found.back && leg("Powrót", alert.back, found.back), `Twój limit: ${alert.maxPrice} zł`] },
+      button: { label: "Zobacz alerty", url: `${appUrl}/favourites` },
+      note: [listPrice && "Wizz Air podaje najtańszy lot dnia; cenę konkretnego lotu potwierdź u przewoźnika.", "Cena może się zmienić w każdej chwili. Sprawdź ją u przewoźnika przed zakupem."].filter(Boolean),
+    }),
+  };
 }
 
 // sources: the airlines' own price lookups ({ RYANAIR, WIZZ } with fillRange, the ones trip searches use). Due alerts
 // ask them for their exact days; the browser tracker (collector) is only a fallback, it runs only where it is installed.
-function createPriceAlerts({ db, flights, collector = null, sources = {}, sendEmail = null, sendPush = null, now = () => new Date(), tickMs = TICK_MS, appUrl = process.env.APP_URL || "" }) {
+function createPriceAlerts({ db, flights, collector = null, sources = {}, sendEmail = null, sendPush = null, now = () => new Date(), tickMs = TICK_MS, appUrl = appBaseUrl() }) {
   let timer = null;
   let ticking = false;
 
@@ -316,7 +320,7 @@ function createPriceAlerts({ db, flights, collector = null, sources = {}, sendEm
           let told = false;
           if (sendEmail && alert.email) {
             try {
-              await sendEmail({ to: alert.email, subject: `Cena na celu: ${alert.from} → ${alert.to} ${price} zł - podavo.voyage`, text: noticeText(alert, found, appUrl) });
+              await sendEmail({ to: alert.email, ...noticeEmail(alert, found, appUrl) });
               told = true;
             } catch (error) {
               console.error("Price alert email failed:", error.message);
@@ -449,4 +453,4 @@ function createPriceAlerts({ db, flights, collector = null, sources = {}, sendEm
   return { create, list, remove, start, stop, tick, update };
 }
 
-module.exports = { ALERT_EVERY_HOURS, AlertError, MAX_ALERTS_PER_USER, alertPrice, createAlertDatabase, createPriceAlerts, noticeText, shouldNotify, validateAlert };
+module.exports = { ALERT_EVERY_HOURS, AlertError, MAX_ALERTS_PER_USER, alertPrice, createAlertDatabase, createPriceAlerts, noticeEmail, shouldNotify, validateAlert };

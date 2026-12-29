@@ -378,9 +378,7 @@ button.ds-m{cursor:pointer}
 .ap-foot .btn-ghost{min-height:48px; padding:0 16px}
 .ap-foot .ds-primary:disabled{opacity:.5; cursor:not-allowed}
 @media (max-width:767px){
-  .mp-sheet.mp-full,.ag-modal{padding:0 !important; place-items:stretch}
-  .mp-sheet.mp-full .xp-modal-box,.ag-modal .xp-modal-box{width:100%; height:100dvh; max-height:none; border-radius:0; padding-top:calc(12px + env(safe-area-inset-top,0px))}
-  .mp-sheet.mp-full .mp-shead,.ag-modal .ag-head{position:sticky; top:calc(-12px - env(safe-area-inset-top,0px)); z-index:2; margin:-12px -16px 8px; padding:calc(12px + env(safe-area-inset-top,0px)) 16px 10px; background:var(--bg); border-bottom:1px solid var(--line)}
+  .mp-sheet.mp-full .mp-shead,.ag-modal .ag-head{position:sticky; top:-12px; z-index:2; margin:-12px -16px 8px; padding:12px 16px 10px; background:var(--bg); border-bottom:1px solid var(--line)}
 }
 
 /* Start dnia: jedna linijka zamiast formularza nad planem; wybór i adres w oknie (pełny ekran na telefonie) */
@@ -507,16 +505,9 @@ button.ds-m{cursor:pointer}
 .sp-ai .sp-aibtn{display:flex; align-items:center; font-size:.92rem; justify-content:center; gap:8px; min-height:48px; width:100%; font-weight:700}
 .sp-ai small{color:var(--muted,#5b6b80); font-size:.8rem}
 
-/* Telefon, strona podróży: każde okno (Koszt, Mapa podróży, Zdjęcia, Przygotowanie, O miejscu, Uczestnicy, alert cenowy)
-   zaczyna się tuż pod paskiem podróży (tytuł + zakładki) i kończy nad dolnym menu, bez zaokrągleń. Wcześniej pasek
-   zasłaniał górę okna razem z „Zamknij” i z mapy nie dało się wrócić. Przed otwarciem twPin() przykleja pasek u góry. */
+/* Telefon, strona podróży: położenie i wysokość okien - patrz app.ref.css („okno wysuwa się z dołu”) */
 @media (max-width:767px){
-  body.pv-trip-dash :is(.tp-sheet-layer,.pv-sheet-layer),body.pv-trip-dash .modal.show:not(.ask-layer){top:calc(var(--tw-top,0px) + var(--tw-bar,48px)) !important; bottom:calc(var(--app-bottom,62px) + var(--kb-overlap,0px)) !important; padding:0 !important; align-items:stretch}
-  body.pv-trip-dash :is(.tp-sheet,.pv-sheet,.pv-sheet-lg,.pv-sheet-wide){width:100%; height:100%; max-height:100%; border-radius:0 !important; transform:none; box-shadow:none}
-  body.pv-trip-dash .tp-sheet::before,body.pv-trip-dash .pv-sheet-grip{display:none !important}
-  body.pv-trip-dash .modal.show .modal-dialog{margin:0; max-width:none; height:100%}
-  body.pv-trip-dash .modal.show .modal-content{height:100%; border:0; border-radius:0}
-  body.pv-trip-dash .tp-sheet-map .tp-map{height:calc(100dvh - var(--tw-top,0px) - var(--tw-bar,48px) - var(--app-bottom,62px) - 130px)}
+  body.pv-trip-dash .tp-sheet-map .tp-map{height:calc(100dvh - var(--sheet-gap) - env(safe-area-inset-bottom,0px) - 130px)}
   .tp-sheet-bar{padding-bottom:8px; border-bottom:1px solid var(--line)}
 }
 
