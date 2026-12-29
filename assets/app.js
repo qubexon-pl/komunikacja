@@ -8077,19 +8077,20 @@ function twWorkspace(v){
           ...(places.length&&canAdd&&day!==xd?.day?{run:`data-tw-run="${esc(day)}"`, runLabel:going?L2('Kontynuuj zwiedzanie','Continue sightseeing'):r?.done?L2('Zwiedzanie jeszcze raz','Sightseeing again'):L2('Rozpocznij zwiedzanie','Start sightseeing')}:{})}; });
       const list=splan&&days.length?`<div class="tw-daycol">${PVW.dayPlanHtml(days, L2, {phone})}</div>`
         :`<p class="tw-muted">${f.shared?L2('Plan zwiedzania widzi tylko właściciel podróży.','Only the owner of the trip sees the sightseeing plan.'):L2('Ta podróż nie ma jeszcze planu zwiedzania.','This trip has no sightseeing plan yet.')}</p>`;
-      // Mapa: od 1024 px obok i przyklejona, węziej z przycisku w nagłówku części „Zwiedzanie” i z wiersza w „Inne”.
+      // Mapa miejsc: od 1024 px obok i przyklejona, węziej z przycisku w nagłówku części „Zwiedzanie”. Cała podróż: wiersz w „Inne”.
+      // Udostępniona podróż nie ma planu zwiedzania, więc zostaje przy mapie podróży.
       const wide=twWide(), link=(attrs, icon, label, sub)=>PVW.planRow({icon, label, sub, attrs:`${attrs} aria-haspopup="dialog"`});
       const links=[items.length?link('data-tp-sheet="moves"','route',L2('Loty i dojazdy','Flights and rides'),L2('Razem z noclegiem, dzień po dniu','With the stay, day by day')):'',
         cityBox&&!locked?link('data-tp-sheet="transit"','bus',L2('Transport i okolica','Transport and nearby'),L2('Dojazdy w mieście','Getting around the city')):'',
         c2?.centre?link('data-tp-about','circle-info',L2('Informacje o miejscu','About the place'),[tripDestName(c2.label), about?.country].filter(Boolean).join(', ')):'',
-        wide?'':link('data-tp-sheet="map"','map',L2('Mapa podróży','Trip map'),L2('Trasa, nocleg i miejsca','Route, stay and places'))].filter(Boolean);
-      const aside=wide?`<aside class="tw-card tw-planaside" aria-label="${esc(L2('Mapa podróży','Trip map'))}"><section class="tp-map-box tw-planmap"><div class="tp-map-slot"></div></section></aside>`:'';
+        wide&&f.shared?'':link('data-tp-sheet="map"','map',L2('Mapa podróży','Trip map'),L2('Trasa, nocleg i miejsca','Route, stay and places'))].filter(Boolean);
+      const aside=wide?`<aside class="tw-card tw-planaside" aria-label="${esc(f.shared?L2('Mapa podróży','Trip map'):L2('Mapa wybranych miejsc','Map of selected places'))}">${f.shared?'<section class="tp-map-box tw-planmap"><div class="tp-map-slot"></div></section>':placesMapHtml(f, 'tw-planmap')}</aside>`:'';
       const bar=canAdd&&splan&&total?PVW.seeBarHtml({planned:xdays.filter(d=>d.count).length, explore}, L2):'';
       // Strona planu: cztery części po kolei. Udostępniona i zakończona podróż nie ma „Planuj dni”, a numery idą dalej.
       body=`<div class="tw-plansplit"><div class="tw-plansecs">${PVW.planSectionsHtml([
         {id:'places', title:L2('Miejsca','Places'), rows:cityBox||locked?[PVW.planPlacesRow(splan?splan.places:[], {locked, shared:!!f.shared}, L2)]:[]},
         {id:'days', title:L2('Planuj dni','Plan the days'), rows:canAdd&&splan&&total?[PVW.planDaysRow({loose:PVP.unassigned(splan).filter(p=>!p.skipped).length, planned:xdays.filter(d=>d.count).length, total}, L2)]:[]},
-        {id:'see', title:L2('Zwiedzanie','Sightseeing'), side:wide?'':PVW.mapBtnHtml(L2), body:bar+list},
+        {id:'see', title:L2('Zwiedzanie','Sightseeing'), side:wide?'':PVW.mapBtnHtml(L2, {places:!f.shared}), body:bar+list},
         {id:'other', title:L2('Inne','Other'), rows:links}])}</div>${aside}</div>`;
     }
   } else if(tab==='budget'){
@@ -8453,7 +8454,7 @@ function paintTripPage(page, f, T, head, flow, stepPanel, costs, cityBox, day, b
   if(window.PVUI){ const open=TRIPV.sheet||xpPlaceOn(); if(open && !TRIPV.closing) PVUI.layer.enter('trip', closeTripSheet); else if(!open) PVUI.layer.leave('trip');
     if(askOpen()) PVUI.layer.enter('ask', askBack); else PVUI.layer.leave('ask'); }
   if(TRIPV.map || page.querySelector('.dash-flow-map, .tw-planmap')){ mountTripMap(f,T); setTimeout(()=>TRIPMAP.map?.invalidateSize(), 220); }
-  if(TRIPV.sheet==='places') mountPlacesMap(f);
+  mountPlacesMap(f);
   if(f.tid && FAV.user && SHARED.ok){ if(PEOPLE.key!==`${tripOwner(f)}|${f.tid}`) PEOPLE.data=null; watchPeople(f,T); } else clearInterval(PEOPLE.timer);
   if(f.tid && window.TripPhotos){
     const box=document.getElementById('tripPhotos'); if(box) window.TripPhotos.mount(box, f.tid, {title:tripName(f)});
@@ -8497,7 +8498,7 @@ function closeTripSheet(why=''){
   const layer=document.querySelector('#tripPage [data-tp-sheet-layer]');
   // TRIPV.closing: a render during the fade (live locations, photos) must not open a new history entry for the sheet
   // Transport otwarty z planu dnia: zamknięcie wraca do planu dnia.
-  const done=()=>{ const to=TRIPV.sheet==='transit'&&TRIPV.back==='dayplan'?'dayplan':''; if(TRIPV.sheet==='transit') TRIPV.city=false; TRIPV.sheet=to; TRIPV.back=''; TRIPV.map=false; TRIPV.closing=false; TRIPMAP.el?.remove(); renderTripPage(); };
+  const done=()=>{ const to=TRIPV.sheet==='transit'&&TRIPV.back==='dayplan'?'dayplan':''; if(TRIPV.sheet==='transit') TRIPV.city=false; TRIPV.sheet=to; TRIPV.back=''; TRIPV.map=false; TRIPV.closing=false; TRIPMAP.el?.remove(); PLMAP.sig=''; renderTripPage(); };
   TRIPV.closing=true;
   if(layer){ layer.classList.remove('show'); setTimeout(done, 150); } else done();
 }
@@ -11363,29 +11364,40 @@ function mountTripMap(f, T){
   }
   // Zapisane miejsca zwiedzania (zakładka Plan): małe znaczniki, bez wpływu na kadr trasy.
   const pc=dashCity(f,T), pplan=pc&&window.PVP&&!f.shared?expPlan(f, localKey(pc)):null;
-  for(const [k,p] of (pplan?.places||[]).entries()) if(p.lat!=null&&p.lon!=null) L.marker([p.lat,p.lon],{icon:L.divIcon({className:'tp-pin tp-pin-place', html:`<span style="background:#B45309"><i class="fa-solid fa-location-dot" aria-hidden="true"></i></span>`, iconSize:[22,22], iconAnchor:[11,11]})}).bindPopup(`<b>${esc(p.name)}</b>`).addTo(TRIPMAP.layer);
+  for(const [k,p] of (pplan?.places||[]).entries()) if(p.lat!=null&&p.lon!=null) L.marker([p.lat,p.lon],{icon:placePin(p, true)}).bindPopup(`<b>${esc(p.name)}</b>`).addTo(TRIPMAP.layer);
   TRIPMAP.pts=pts;
   if(pts.length) TRIPMAP.map.fitBounds(L.latLngBounds(pts),{padding:[30,30], maxZoom:13}); else TRIPMAP.map.setView([50,15],4);
   setTimeout(()=>{ if(TRIPMAP.el?.isConnected && pts.length){ TRIPMAP.map.invalidateSize(); TRIPMAP.map.fitBounds(L.latLngBounds(pts),{padding:[30,30], maxZoom:13}); } }, 260);
 }
-/* Mapa z „Miejsca do zobaczenia”: tylko wybrane miejsca oglądanego miasta, bez trasy podróży, lotnisk i domu. */
+/* Mapa w „Miejsca do zobaczenia” i „Zwiedzanie”: tylko wybrane miejsca, bez trasy podróży, lotnisk i domu.
+   Zbieranie miejsc pokazuje oglądane miasto, strona planu - miasto, którego dni są na liście. */
+const PLMAP={el:null, map:null, layer:null, sig:'', base:[], baseKey:null};
 function placesOnMap(f){
-  const c=aiCity(f), all=c&&window.PVP&&!f.shared?expPlan(f, localKey(c)).places:[];
+  const c=twSubOf(f)==='places'?aiCity(f):dashCity(f, f.trip), all=c&&window.PVP&&!f.shared?expPlan(f, localKey(c)).places:[];
   return {all, at:all.filter(p=>p.lat!=null&&p.lon!=null)};
 }
-function placesMapHtml(f){
+function placesMapHtml(f, cls='tp-map-sheet'){
   const {all, at}=placesOnMap(f), off=all.length-at.length;
-  if(!at.length) return `<div class="empty-note">${esc(all.length?L2('Wybrane miejsca nie mają jeszcze położenia na mapie.','The selected places have no location on the map yet.'):L2('Nie masz jeszcze wybranych miejsc. Dodaj je przyciskiem + na liście.','No places selected yet. Add them with + in the list.'))}</div>`;
-  return `<section class="tp-map-box tp-map-sheet"><div class="tp-map" id="placesMap" data-ids="${esc(at.map(p=>p.id).join(' '))}"></div><small class="text-soft">${esc(L2(`Na mapie: ${mpN(at.length)}.`,`On the map: ${mpN(at.length)}.`)+(off?' '+L2(`Bez położenia: ${off}.`,`Without a location: ${off}.`):''))}</small></section>`;
+  if(!at.length) return `<div class="empty-note">${esc(all.length?L2('Wybrane miejsca nie mają jeszcze położenia na mapie.','The selected places have no location on the map yet.'):L2('Nie masz jeszcze wybranych miejsc. Dodaj je w „Miejsca do zobaczenia”.','No places selected yet. Add them in “Places to see”.'))}</div>`;
+  return `<section class="tp-map-box ${cls}"><div class="places-slot"></div><small class="text-soft places-note">${esc(L2(`Na mapie: ${mpN(at.length)}.`,`On the map: ${mpN(at.length)}.`)+(off?' '+L2(`Bez położenia: ${off}.`,`Without a location: ${off}.`):''))}</small></section>`;
 }
+// Znacznik miejsca w stylu Podavo (złota pinezka z logo, w środku rodzaj miejsca).
+const placePin=(p, small=false)=>PVMap.placeIcon(window.PVP?PVP.catInfo(PVP.catOf(p), L2).icon:'location-dot', {done:!!p.visited, small});
 function mountPlacesMap(f){
-  const el=document.getElementById('placesMap'); if(!el || !window.L) return;
-  const {at}=placesOnMap(f), pts=at.map(p=>[+p.lat,+p.lon]), m=PVMap.create(el, {name:'places', wheel:true, maxZoom:18});
+  const slot=document.querySelector('#tripPage .tp-sheet .places-slot')||document.querySelector('#tripPage .places-slot'); if(!slot || !window.L) return;
+  // Jedna mapa przenoszona między odświeżeniami strony: nie miga i zostaje tam, gdzie ją przesunięto.
+  if(!PLMAP.el){ PLMAP.el=document.createElement('div'); PLMAP.el.className='tp-map'; PLMAP.el.id='placesMap'; }
+  const {at}=placesOnMap(f), pts=at.map(p=>[+p.lat,+p.lon]), inSheet=!!slot.closest('.tp-sheet');
+  slot.appendChild(PLMAP.el);
+  if(!PLMAP.map){ PLMAP.map=PVMap.create(PLMAP.el, {name:'places', maxZoom:18, persist:true}); PLMAP.layer=L.layerGroup().addTo(PLMAP.map); }
+  const m=PLMAP.map, sig=JSON.stringify([tidOf(f), inSheet, isEn(), at.map(p=>[p.id,p.name,p.lat,p.lon,p.day,!!p.visited])]);
+  m.scrollWheelZoom[inSheet?'enable':'disable']();
   // Widok od razu (Leaflet go wymaga przed znacznikami), a po wysunięciu okna jeszcze raz - mapa ma wtedy swój rozmiar.
-  const fit=()=>{ if(!el.isConnected || m._pvGone) return; m.invalidateSize(); PVMap.fitSmart(m, pts, {maxZoom:16}); };
-  fit(); pickBaseLayer(m, {base:[], baseKey:null});
-  for(const p of at) L.marker([+p.lat,+p.lon],{title:p.name, icon:L.divIcon({className:'tp-pin tp-pin-place', html:'<span style="background:#B45309"><i class="fa-solid fa-location-dot" aria-hidden="true"></i></span>', iconSize:[28,28], iconAnchor:[14,14]})})
-    .bindPopup(`<b>${esc(p.name)}</b><br><small>${esc(p.day?xpDayLabel(p.day):L2('Bez dnia','No day yet'))}</small>`, {maxWidth:220}).addTo(m);
+  const fit=()=>{ if(!PLMAP.el.isConnected || PLMAP.sig!==sig) return; m.invalidateSize(); PVMap.fitSmart(m, pts, {maxZoom:16}); };
+  if(PLMAP.sig===sig){ pickBaseLayer(m, PLMAP); setTimeout(()=>m.invalidateSize(), 0); return; }
+  PLMAP.sig=sig; PLMAP.layer.clearLayers(); fit(); pickBaseLayer(m, PLMAP);
+  for(const p of at) L.marker([+p.lat,+p.lon],{title:p.name, icon:placePin(p)})
+    .bindPopup(`<b>${esc(p.name)}</b><br><small>${esc(p.day?xpDayLabel(p.day):L2('Bez dnia','No day yet'))}</small>`, {maxWidth:220}).addTo(PLMAP.layer);
   setTimeout(fit, 240);
 }
 // Mapa podróży wczytuje kafelki dopiero, gdy ktoś o nią poprosi (przycisk, „na mapie” przy kroku albo osoba).

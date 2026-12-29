@@ -88,3 +88,10 @@ test("the plan, mini, trip and discovery maps use the component; pages sweep old
   assert.match(app, /line\(dep,arr,\{pts:exploreArc\(dep,arr,1\), mode:'flight'\}\)/);
   assert.match(read("index.html"), /app\.map\.js/);
 });
+
+test("a place to visit has Podavo's gold pin with its kind inside; a visited one a check", () => {
+  const { L } = fakeL(), PVMap = load(L);
+  assert.match(PVMap.placeIcon("church").html, /pv-place-drop[\s\S]*fa-church/);
+  assert.match(PVMap.placeIcon("location-dot").html, /fa-star/, "no pin inside a pin");
+  assert.match(PVMap.placeIcon("church", { done: true }).html, /fa-check/);
+});

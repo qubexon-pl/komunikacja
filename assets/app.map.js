@@ -49,6 +49,8 @@
 
   // ---------- znaczniki ----------
   function numberIcon(n, {sel=false, done=false, tone=''}={}){ return L().divIcon({className:`xa-pin pv-num${sel?' sel':''}${done?' done':''}${tone?` t-${tone}`:''}`, html:`<span>${done?'✓':n}</span>`, iconSize:sel?[36,36]:[28,28], iconAnchor:sel?[18,18]:[14,14]}); }
+  // Miejsce do zobaczenia: złota pinezka z logo Podavo z granatowym środkiem i ikoną rodzaju miejsca; odwiedzone - turkusowy środek z ptaszkiem.
+  function placeIcon(icon='location-dot', {done=false, small=false}={}){ return L().divIcon({className:`pv-place${done?' done':''}${small?' sm':''}`, html:`<span class="pv-place-drop"></span><span class="pv-place-core"><i class="fa-solid fa-${done?'check':icon==='location-dot'?'star':icon}" aria-hidden="true"></i></span>`, iconSize:small?[24,29]:[34,41], iconAnchor:small?[12,29]:[17,41], popupAnchor:small?[0,-26]:[0,-37]}); }
   function startIcon(kind='centre'){ return L().divIcon({className:'xa-pin xa-pin-start', html:`<i class="fa-solid fa-${kind==='home'?'bed':kind==='centre'?'city':kind==='me'?'location-crosshairs':'location-dot'}"></i>`, iconSize:[30,30], iconAnchor:[15,15]}); }
   function select(marks, key, n){ for(const [k,m] of marks||[]){ const i=m.options?._pvN; if(i==null) continue; m.setIcon(numberIcon(i, {sel:k===key, done:m.options._pvDone})); m.setZIndexOffset(k===key?1000:0); } }
 
@@ -98,5 +100,5 @@
     return new C().addTo(map);
   }
 
-  root.PVMap={create, track, sweep, count, MODE, routeStyle, drawRoute, numberIcon, startIcon, select, fitSmart, cluster, locate, locateControl};
+  root.PVMap={placeIcon, create, track, sweep, count, MODE, routeStyle, drawRoute, numberIcon, startIcon, select, fitSmart, cluster, locate, locateControl};
 })(typeof window!=='undefined'?window:globalThis);
