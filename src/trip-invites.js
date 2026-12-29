@@ -114,6 +114,11 @@ function createInviteRepo(pool) {
       await pool.request().input("o", id, ownerId).input("token", sql.VarChar(43), token)
         .query("DELETE FROM dbo.TripInvite WHERE owner_user_id = @o AND token = @token AND claimed_by IS NULL;");
     },
+    async setLocation(ownerId, token, offersLocation) {
+      const r = await pool.request().input("o", id, ownerId).input("token", sql.VarChar(43), token).input("loc", sql.Bit, offersLocation ? 1 : 0)
+        .query("UPDATE dbo.TripInvite SET owner_location = @loc WHERE owner_user_id = @o AND token = @token AND claimed_by IS NULL;");
+      return r.rowsAffected[0] > 0;
+    },
     async byToken(token) {
       const r = await pool.request().input("token", sql.VarChar(43), token)
         .query(`SELECT ${COLUMNS}, u.display_name FROM dbo.TripInvite i INNER JOIN dbo.AppUser u ON u.user_id = i.owner_user_id WHERE i.token = @token;`);
@@ -311,6 +316,11 @@ function createTripInvites({ repo, getFavorites, sendEmail = null, emailEnabled 
     if (TOKEN.test(token || "")) await ready(() => repo.remove(user.id, token));
     return { removed: true };
   }
+  /** The organiser changes whether the invited person will see their location. No e-mail goes out. */
+  async function setLocation(user, token, offersLocation) {
+    if (!TOKEN.test(token || "") || !(await ready(() => repo.setLocation(user.id, token, offersLocation)))) throw new InviteError("Tego zaproszenia już nie ma.", 404, "gone");
+    return { offersLocation };
+  }
 
   /** At sign-in: trips this e-mail address was invited to become the person's trips. Never stops the sign-in. */
   async function claimForUser(user) {
@@ -338,7 +348,7 @@ function createTripInvites({ repo, getFavorites, sendEmail = null, emailEnabled 
     return seen;
   }
 
-  return { people, create, notifyShared, list, cancel, claimForUser, view, accept };
+  return { people, create, notifyShared, list, cancel, setLocation, claimForUser, view, accept };
 }
 
 module.exports = { InviteError, createInviteRepo, createTripInvites, inviteEmail, invitePage, maskEmail, sharedEmail };

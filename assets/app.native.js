@@ -21,10 +21,22 @@
   const tokenReady = !native ? Promise.resolve(null) : (secure ? secure.get({ key: TOKEN_KEY }).then(r => (token = r.value || null)).catch(() => null) : Promise.resolve(null));
   ON.setToken = async (value) => {
     token = value || null;
+    if(!token) ON.track?.stop(); // signed out: nothing is sent in the background any more
     if(!secure) return;
     try{ if(token) await secure.set({ key: TOKEN_KEY, value: token }); else await secure.remove({ key: TOKEN_KEY }); }catch(e){ /* nothing stored yet */ }
   };
   ON.hasSession = () => !!token;
+
+  /* ---------- Android: location sent while the app is closed (TripTrackerPlugin.java, TripTrackerService.java) ---------- */
+  if(ON.platform === 'android' && P.TripTracker && API){
+    const T = P.TripTracker, safe = (p, other) => p.catch(e => { console.warn('TripTracker', e && e.message); return other; });
+    ON.track = {
+      allow: () => safe(T.allow().then(r => r.location === true), false),
+      status: () => safe(T.status(), {}),
+      start: async (o) => { await tokenReady; return token ? safe(T.start({ ...o, base: API, token }).then(r => r.running === true), false) : false; },
+      stop: () => safe(T.stop(), null),
+    };
+  }
 
   /* ---------- API calls: same endpoints for web and apps ---------- */
   const origFetch = window.fetch.bind(window);

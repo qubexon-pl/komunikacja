@@ -161,6 +161,16 @@ key. Without these secrets CI builds a debug APK: it installs, but each build ha
 uninstalling the old app first. The *Assemble APK* step prints the key's SHA-1: add it to the Android OAuth client in
 Google Cloud so Google sign-in works in the app. `versionCode` is the CI run number.
 
+## Location with the app closed (Android)
+
+`TripTrackerService` is a foreground service of type `location` that keeps sending the position of a shared trip after the
+app is swiped away. It starts only from the open app, after the traveller agrees, and shows a permanent notification with
+"Zatrzymaj". It does not use `ACCESS_BACKGROUND_LOCATION`. After a phone restart, or when the system stops it, sending
+resumes when the app is opened. Battery savers of some phone makers may stop it. The iOS app has no equivalent yet.
+
+Google Play asks for a *Foreground service* declaration (type: location, with a short video of the feature), and the Data
+safety form must say that location is collected in the background, stored and shown to people the user picks.
+
 ## Google Play
 
 CI builds a signed bundle (`.aab`) next to the APK whenever the signing secrets above are set. To publish:
