@@ -2,7 +2,7 @@
 /* Most ON/WARD code is the same on the web, Android and iOS. This file holds the differences.
    On the web it only adds small helpers (share, photo picking) with browser fallbacks; inside the Capacitor apps it:
    - sends /api/… calls to the API server with the session as a bearer token (kept in the Keychain / Android Keystore),
-   - signs in with Google natively and turns the Google ID token into an app session,
+   - signs in with Google (Android: in the phone's browser; iOS: natively) and keeps the app session,
    - opens Google Maps links in the Maps app, handles the Android back button, GPS permission, status bar and splash. */
 (function(){
   const cap = window.Capacitor;
@@ -69,28 +69,82 @@
   ON.loginUrl = (returnTo) => native ? '/login.html' : '/login' + (returnTo ? '?returnTo=' + encodeURIComponent(returnTo) : '');
   ON.homeUrl = () => native ? '/index.html' : '/plan';
   ON.whenSignedIn = (fn) => tokenReady.then(() => { if(token) fn(); });
-  // The app opens on the welcome page (welcome.html) until the person signs in, once per launch, like / on the website.
-  if(native && /^\/(index\.html)?$/.test(location.pathname)){
-    let welcomed = false;
-    try{ welcomed = sessionStorage.getItem('onward.welcomed') === '1'; }catch(e){}
-    if(!welcomed) tokenReady.then(() => { if(!token) location.replace('/welcome.html'); });
+  /* ---------- Google sign-in ----------
+     Android: in the phone's browser. The app makes a secret, opens the server's Google sign-in with the secret's
+     SHA-256, and the browser comes back with app.podavo.voyage://signin?code=…, which works only with that secret.
+     It needs no Google client id in the app and no registered signing key. iOS: Google's own window (SocialLogin). */
+  const G_PENDING = 'onward.google', G_LINK = /^app\.podavo\.voyage:\/\/signin\?/;
+  const G_FAILED = 'Logowanie przez Google nie powiodło się. Spróbuj ponownie albo zaloguj się kodem z e-maila.';
+  const b64url = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  let googleWait = null; // the sign-in page waiting for the browser: { ok, fail }
+  // The link that brings the person back. Resolves to true when it was ours; then this page is being left.
+  async function googleReturn(link){
+    if(!G_LINK.test(String(link || ''))) return false;
+    const q = new URLSearchParams(String(link).split('?')[1]);
+    let pending = null;
+    try{ pending = JSON.parse(localStorage.getItem(G_PENDING)); }catch(e){}
+    if(!pending || pending.challenge !== q.get('c')) return false; // an old link, or one this app did not ask for
+    localStorage.removeItem(G_PENDING);
+    const wait = googleWait; googleWait = null;
+    try{
+      if(!q.get('code')) throw new Error(G_FAILED);
+      const r = await window.fetch('/api/auth/google/app', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: q.get('code'), verifier: pending.verifier }) })
+        .catch(() => { throw new Error('Wystąpił błąd połączenia. Spróbuj ponownie.'); });
+      const body = await r.json().catch(() => ({}));
+      if(!r.ok || !body.token) throw new Error(body.error || G_FAILED);
+      await ON.setToken(body.token);
+      try{ localStorage.removeItem('podavo-voyage-last-activity'); }catch(e){}
+      if(wait) wait.ok(body.user); else location.replace(ON.homeUrl());
+    }catch(e){
+      if(wait) wait.fail(e); else location.replace('/login.html?error=google_signin_failed');
+    }
+    return true;
   }
-
-  /* ---------- Google sign-in ---------- */
-  ON.googleSignIn = async function(){
-    const social = P.SocialLogin;
-    if(!social) throw new Error('Google sign-in is not available in this build.');
+  // Android may have closed the app while the browser was open: then the link is what starts it again.
+  const googleLaunch = ON.platform === 'android' && P.App && P.App.getLaunchUrl
+    ? tokenReady.then(() => P.App.getLaunchUrl()).then(r => googleReturn(r && r.url)).catch(() => false) : Promise.resolve(false);
+  if(ON.platform === 'android'){
+    P.App?.addListener('appUrlOpen', (e) => { googleReturn(e && e.url); });
+    // The browser was closed without signing in. On success this can come just before the link, so wait a moment.
+    P.Browser?.addListener('browserFinished', () => {
+      const wait = googleWait;
+      setTimeout(() => { if(wait && googleWait === wait){ googleWait = null; wait.fail(new Error('Logowanie przez Google zostało przerwane. Spróbuj ponownie.')); } }, 1500);
+    });
+  }
+  // Can this build sign in with Google? (config: /api/auth/config)
+  ON.googleReady = (config_) => ON.platform === 'android' ? !!(config_.googleAppUrl && P.Browser && P.App)
+    : !!(config_.googleNativeEnabled && P.SocialLogin && config.google && config.google.webClientId);
+  ON.googleSignIn = async function(startUrl){
+    if(ON.platform === 'android'){
+      const verifier = b64url(crypto.getRandomValues(new Uint8Array(32)));
+      const challenge = b64url(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))));
+      localStorage.setItem(G_PENDING, JSON.stringify({ verifier, challenge }));
+      const back = new Promise((ok, fail) => { googleWait = { ok, fail }; });
+      try{ await P.Browser.open({ url: startUrl + '?app=' + challenge }); }
+      catch(e){ googleWait = null; console.warn('Google sign-in', e && e.message); throw new Error('Nie udało się otworzyć przeglądarki. Zaloguj się kodem z e-maila.'); }
+      return back;
+    }
     const google = config.google || {};
-    await social.initialize({ google: { webClientId: google.webClientId, iOSClientId: google.iosClientId, iOSServerClientId: google.webClientId, mode: 'online' } });
-    const res = await social.login({ provider: 'google', options: { scopes: ['email', 'profile'] } });
-    const idToken = res && res.result && res.result.idToken;
-    if(!idToken) throw new Error('Google nie zwróciło tokenu logowania.');
+    let idToken;
+    try{
+      await P.SocialLogin.initialize({ google: { webClientId: google.webClientId, iOSClientId: google.iosClientId, iOSServerClientId: google.webClientId, mode: 'online' } });
+      const res = await P.SocialLogin.login({ provider: 'google', options: { scopes: ['email', 'profile'] } });
+      idToken = res && res.result && res.result.idToken;
+    }catch(e){ console.warn('Google sign-in', e && e.message); } // the plugin's own text is technical and in English
+    if(!idToken) throw new Error(G_FAILED);
     const r = await window.fetch('/api/auth/google/native', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ idToken }) });
     const body = await r.json().catch(() => ({}));
     if(!r.ok) throw new Error(body.error || 'Nie udało się zalogować przez Google.');
     await ON.setToken(body.token);
     return body.user;
   };
+
+  // The app opens on the welcome page (welcome.html) until the person signs in, once per launch, like / on the website.
+  if(native && /^\/(index\.html)?$/.test(location.pathname)){
+    let welcomed = false;
+    try{ welcomed = sessionStorage.getItem('onward.welcomed') === '1'; }catch(e){}
+    if(!welcomed) Promise.all([tokenReady, googleLaunch]).then(([, leaving]) => { if(!token && !leaving) location.replace('/welcome.html'); });
+  }
 
   /* ---------- external links: Google Maps navigation and other sites ---------- */
   const MAPS = /^https:\/\/(www\.)?google\.[a-z.]+\/maps|^https:\/\/maps\.(google|app\.goo)\.|^https:\/\/goo\.gl\/maps/;
@@ -456,7 +510,17 @@
 
   /* ---------- status bar and splash (the keyboard is handled above) ---------- */
   document.addEventListener('DOMContentLoaded', () => {
-    try{ P.StatusBar?.setStyle({ style: 'DARK' }); if(ON.platform === 'android') P.StatusBar?.setBackgroundColor({ color: '#173B70' }); }catch(e){}
+    // Android 15+ draws the app under both system bars: the icons must suit the page behind them. The sign-in and
+    // welcome pages are always light (dark icons); the other pages start with the navy top bar (white icons).
+    const light = { '/login.html': '#F4F7FB', '/welcome.html': '#FFFFFF' }[location.pathname];
+    const quiet = (p) => { p?.catch?.(() => {}); };
+    try{
+      quiet(P.StatusBar?.setStyle({ style: light ? 'LIGHT' : 'DARK' })); // LIGHT = dark icons for a light background
+      if(ON.platform === 'android'){
+        quiet(P.StatusBar?.setBackgroundColor({ color: light || '#173B70' }));
+        quiet(P.SystemBars?.setStyle({ bar: 'NavigationBar', style: light ? 'LIGHT' : 'DEFAULT' }));
+      }
+    }catch(e){}
     setTimeout(() => P.SplashScreen?.hide(), 150);
   });
 })();

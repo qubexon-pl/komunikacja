@@ -1055,7 +1055,12 @@ async function googleLogin(req, res, auth, url) {
   const state = crypto.randomBytes(32).toString("base64url");
   const verifier = crypto.randomBytes(32).toString("base64url");
   const challenge = crypto.createHash("sha256").update(verifier).digest("base64url");
-  const returnTo = safeReturnTo(url.searchParams.get("returnTo"));
+  const app = url.searchParams.get("app");
+  if (app !== null && !APP_CHALLENGE.test(app)) {
+    json(res, 400, { error: "Nieprawidłowe żądanie logowania." });
+    return;
+  }
+  const returnTo = app ? `${APP_STATE}${app}` : safeReturnTo(url.searchParams.get("returnTo"));
   await auth.saveOAuthState(state, verifier, returnTo);
   setOAuthCookie(res, state);
 
@@ -1069,30 +1074,58 @@ async function googleLogin(req, res, auth, url) {
     state,
     code_challenge: challenge,
     code_challenge_method: "S256",
+    // In the app the person always picks the account, so nothing signs in without a tap.
+    ...(app ? { prompt: "select_account" } : {}),
   }).toString();
   authRedirect(res, authorization.toString());
 }
 
-async function googleCallback(req, res, auth, url) {
-  if (url.searchParams.has("error")) {
-    clearOAuthCookie(res);
-    authRedirect(res, "/login", "?error=google_signin_failed");
-    return;
-  }
-  const returnedState = url.searchParams.get("state");
-  if (!constantTimeEqual(readCookie(req, OAUTH_COOKIE), returnedState)) {
-    clearOAuthCookie(res);
-    authRedirect(res, "/login", "?error=google_signin_failed");
-    return;
-  }
-  const state = await auth.consumeOAuthState(returnedState);
-  const code = url.searchParams.get("code");
-  if (!state || !code) {
-    clearOAuthCookie(res);
-    authRedirect(res, "/login", "?error=google_signin_failed");
-    return;
-  }
+// The Android app signs in with Google in the phone's browser (Google refuses its sign-in page inside an app), so the
+// APK needs no Google client id and no registered signing key. /api/auth/google?app=<challenge> starts it; at the end
+// this page opens the app with a single-use code (accounts.js, createAppCode). The link names the app's package, so
+// Android gives it to no other app. The button is for browsers that open an app only after a tap.
+const APP_CHALLENGE = /^[A-Za-z0-9_-]{43}$/;
+const APP_STATE = "app:";
+function returnToApp(req, res, challenge, values) {
+  const link = `intent://signin?${new URLSearchParams({ ...values, c: challenge })}#Intent;scheme=app.podavo.voyage;package=app.podavo.voyage;end`;
+  const english = /^\s*en\b/i.test(String(req.headers["accept-language"] || ""));
+  const [lang, title, text, button] = english
+    ? ["en", "Back to the app", "If the app does not open by itself, tap the button.", "Open podavo.voyage"]
+    : ["pl", "Wracamy do aplikacji", "Jeśli aplikacja nie otworzy się sama, naciśnij przycisk.", "Otwórz podavo.voyage"];
+  const nonce = crypto.randomBytes(16).toString("base64");
+  const href = link.replace(/&/g, "&amp;");
+  res.writeHead(200, {
+    "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff",
+    "Content-Security-Policy": `default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}'; base-uri 'none'; frame-ancestors 'none'`,
+  });
+  res.end(`<!DOCTYPE html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${title} · podavo.voyage</title>
+<style>body{margin:0;min-height:100vh;display:grid;place-content:center;justify-items:center;gap:12px;padding:24px;box-sizing:border-box;background:#F4F7FB;color:#14233D;font-family:system-ui,sans-serif;text-align:center}h1{margin:0;font-size:1.5rem}p{margin:0;color:#5A6B82}a{margin-top:8px;padding:14px 22px;border-radius:10px;background:#173B70;color:#fff;font-weight:700;text-decoration:none}</style></head>
+<body><h1>${title}</h1><p>${text}</p><a id="open" href="${href}">${button}</a><script nonce="${nonce}">location.href = document.getElementById("open").href;</script></body></html>`);
+}
 
+async function googleCallback(req, res, auth, url) {
+  const returnedState = url.searchParams.get("state");
+  const known = constantTimeEqual(readCookie(req, OAUTH_COOKIE), returnedState);
+  clearOAuthCookie(res);
+  const state = known ? await auth.consumeOAuthState(returnedState) : null;
+  const app = state?.returnTo?.startsWith(APP_STATE) ? state.returnTo.slice(APP_STATE.length) : null;
+  const failed = () => (app ? returnToApp(req, res, app, { error: "google" }) : authRedirect(res, "/login", "?error=google_signin_failed"));
+  const code = url.searchParams.get("code");
+  if (!state || !code || url.searchParams.has("error")) return failed();
+  try {
+    const profile = await googleProfile(state, code);
+    if (app) return returnToApp(req, res, app, { code: await auth.createAppCode(profile, app) });
+    const result = await auth.signInWithGoogle(profile);
+    setSessionCookie(res, result.session.token);
+    authRedirect(res, safeReturnTo(state.returnTo));
+  } catch (error) {
+    if (!(error.statusCode < 500)) console.error("Google sign-in failed:", error.message);
+    failed();
+  }
+}
+
+/** Trades Google's code for the signed-in person: { subject, email, displayName }. */
+async function googleProfile(state, code) {
   const baseUrl = process.env.APP_BASE_URL.replace(/\/+$/, "");
   const redirectUri = `${baseUrl}/api/auth/google/callback`;
   const tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
@@ -1122,14 +1155,7 @@ async function googleCallback(req, res, auth, url) {
     throw new AuthError("Użyj konta Google ze zweryfikowanym adresem e-mail.", 401);
   }
 
-  const result = await auth.signInWithGoogle({
-    subject: profile.sub,
-    email: profile.email,
-    displayName: profile.name,
-  });
-  setSessionCookie(res, result.session.token);
-  clearOAuthCookie(res);
-  authRedirect(res, safeReturnTo(state.returnTo));
+  return { subject: profile.sub, email: profile.email, displayName: profile.name };
 }
 
 // Sign-in, the Podavo family way (accounts in podavo-mdm): an e-mail code first, an optional password, Google.
@@ -1151,7 +1177,11 @@ async function handleAuth(req, res, url, auth) {
   if (route === "/api/auth/config" && req.method === "GET") {
     json(res, 200, {
       googleEnabled: Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET && process.env.APP_BASE_URL),
-      // The Android/iOS app signs in natively and only needs ID tokens issued for a client id the server accepts.
+      // Android app: where its Google sign-in starts, in the phone's browser. On APP_BASE_URL, because Google comes back
+      // there and the state cookie must be on the same address (the app itself may use the azurewebsites.net one).
+      googleAppUrl: process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET && process.env.APP_BASE_URL
+        ? `${process.env.APP_BASE_URL.replace(/\/+$/, "")}/api/auth/google` : null,
+      // The iOS app signs in natively and only needs ID tokens issued for a client id the server accepts.
       googleNativeEnabled: Boolean(process.env.GOOGLE_CLIENT_ID || process.env.GOOGLE_NATIVE_CLIENT_IDS?.trim()),
       emailEnabled: isEmailConfigured(),
       codeLogin: true,
@@ -1253,7 +1283,14 @@ async function handleAuth(req, res, url, auth) {
     await googleLogin(req, res, auth, url);
     return true;
   }
-  // Android / iOS: the phone's Google sign-in hands over an ID token, checked against Google's keys.
+  // Android: the code the browser handed to the app after Google (returnToApp), with the app's own secret.
+  if (route === "/api/auth/google/app" && req.method === "POST") {
+    requireSameOrigin(req);
+    if (!attempt()) return true;
+    signedIn(await auth.signInWithAppCode(await readJson(req, MAX_AUTH_BODY_BYTES)));
+    return true;
+  }
+  // iOS: the phone's Google sign-in hands over an ID token, checked against Google's keys.
   if (route === "/api/auth/google/native" && req.method === "POST") {
     requireSameOrigin(req);
     if (!attempt()) return true;
@@ -1265,7 +1302,7 @@ async function handleAuth(req, res, url, auth) {
     try {
       await googleCallback(req, res, auth, url);
     } catch (error) {
-      if (error.statusCode >= 500) console.error("Google sign-in failed:", error.message);
+      console.error("Google sign-in failed:", error.message);
       clearOAuthCookie(res);
       authRedirect(res, "/login", "?error=google_signin_failed");
     }

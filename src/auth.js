@@ -252,6 +252,8 @@ function createAuthService(pool, {
     consumeOAuthState: accounts.consumeOAuthState,
     signInWithGoogle: accounts.signInWithGoogle,
     signInWithGoogleToken: accounts.signInWithGoogleToken,
+    createAppCode: accounts.createAppCode,
+    signInWithAppCode: accounts.signInWithAppCode,
     startAccountDeletion: (user) => accounts.startAccountDeletion(user),
     confirmAccountDeletion: (user, code) => accounts.confirmAccountDeletion(user, code, deleteLocal),
   };

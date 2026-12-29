@@ -16,7 +16,7 @@ and inside native Android/iOS apps built with Capacitor. All three call the same
 
 | Area | Endpoints |
 |---|---|
-| Sign-in | `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me`, `GET /api/auth/config`, `GET /api/auth/google` + `/callback` (web), `POST /api/auth/google/native` (apps) |
+| Sign-in | `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me`, `GET /api/auth/config`, `GET /api/auth/google` + `/callback` (web), `POST /api/auth/google/app` (Android, Node only), `POST /api/auth/google/native` (iOS) |
 | User data | `GET/PUT /api/favorites` (incl. saved trips and itineraries), `GET/PUT /api/preferences` |
 | Photos | `POST /api/photos`, `GET /api/photos?tripId=`, `GET /api/photos/{id}`, `PUT /api/photos/{id}/content`, `GET /api/photos/{id}/file`, `DELETE /api/photos/{id}`; sharing: `GET /api/photos/shared`, `GET /api/photos/people?trips=`, `POST /api/photos/share`, `DELETE /api/photos/{id}/shares/{me\|userId}` |
 | Health | `GET /api/health` |
@@ -51,8 +51,8 @@ someone else. Only people with an account can receive photos. Metadata is in `db
 - Both: saved trips are kept in local storage; changes made offline are marked pending and sent when the connection
   returns. Photos wait in IndexedDB and upload when online.
 
-**Device features** (in `assets/app.native.js`, inactive on the web): native Google sign-in
-(`@capgo/capacitor-social-login`), camera and gallery (`@capacitor/camera`), GPS with the native permission prompt
+**Device features** (in `assets/app.native.js`, inactive on the web): Google sign-in (Android: in the
+phone's browser, see below; iOS: `@capgo/capacitor-social-login`), camera and gallery (`@capacitor/camera`), GPS with the native permission prompt
 (`@capacitor/geolocation`), native share sheet (`@capacitor/share`), Google Maps links opened in the Maps app
 (`@capacitor/app-launcher`; every itinerary "Google Maps / directions" link carries the destination and travel mode),
 Android back button (closes a dialog or menu, then goes back, then exits), status bar, splash screen and keyboard.
@@ -69,12 +69,12 @@ Android back button (closes a dialog or menu, then goes back, then exits), statu
 | `NODE_UPSTREAM` | FastAPI | default `http://127.0.0.1:3000` |
 | `HOST=127.0.0.1`, `TRUST_PROXY=true` | Node | Node reachable only through FastAPI; per-user rate limits use `X-Forwarded-For` |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | FastAPI (web sign-in) | Web client from Google Cloud |
-| `GOOGLE_NATIVE_CLIENT_IDS` | FastAPI | comma-separated Android and iOS client ids (accepted ID-token audiences) |
+| `GOOGLE_NATIVE_CLIENT_IDS` | FastAPI | comma-separated iOS client ids (accepted ID-token audiences) |
 | `ADMIN_EMAILS` | FastAPI, Node | |
 | `PHOTO_STORAGE=adls`, `ADLS_ACCOUNT_URL`, `ADLS_FILE_SYSTEM` | Node (`src/photos.js`, the deployed photo API), FastAPI | e.g. `https://<account>.dfs.core.windows.net`, `trip-photos`; without them photos go to `.cache/photos` (development only) |
 | `NATIVE_ORIGINS` | FastAPI | default `capacitor://localhost,https://localhost,http://localhost` |
 | `ONWARD_API_BASE`, `GOOGLE_IOS_CLIENT_ID` | app build | public values written into the app by `npm run web:build` |
-| `ONWARD_API_BASE`, `GOOGLE_CLIENT_ID` | GitHub repository variables | used by the CI APK build (without `ONWARD_API_BASE` CI asks Azure for the app's address) (Settings → Secrets and variables → Actions → Variables) |
+| `ONWARD_API_BASE` | GitHub repository variable | used by the CI APK build (without `ONWARD_API_BASE` CI asks Azure for the app's address) (Settings → Secrets and variables → Actions → Variables) |
 
 ## One-time setup
 
@@ -88,12 +88,12 @@ Android back button (closes a dialog or menu, then goes back, then exits), statu
    **storage account** for FastAPI's Managed Identity, so the API can create one container (`u-<user guid>`) per user.
    With the role only on `trip-photos` uploads still work, but photos go to `trip-photos/users/u-<user guid>/…` and the
    API logs a warning. Locally your own Azure sign-in needs the same role.
-3. **Google Cloud** (OAuth consent screen + three OAuth clients in the same project):
+3. **Google Cloud** (OAuth consent screen + OAuth clients in the same project):
    - *Web*: authorized redirect URI `https://<APP_BASE_URL>/api/auth/google/callback` → `GOOGLE_CLIENT_ID`/`SECRET`.
-   - *Android*: package `app.podavo.voyage` and the SHA-1 of your upload key **and** of the Play App Signing key.
+   - *Android*: nothing. The app signs in through the *Web* client in the phone's browser.
    - *iOS*: bundle id `app.podavo.voyage`; put its id in `GOOGLE_IOS_CLIENT_ID` and its reversed form
      (`com.googleusercontent.apps.<id>`) in `ios/App/App/Info.plist` instead of `REPLACE_WITH_IOS_CLIENT_ID`.
-   - Add the Android and iOS client ids to `GOOGLE_NATIVE_CLIENT_IDS` on the server.
+   - Add the iOS client id to `GOOGLE_NATIVE_CLIENT_IDS` on the server.
 4. **App id** – `app.podavo.voyage` is in `capacitor.config.json`, `android/app/build.gradle` and the Xcode project;
    change it everywhere before the first store upload if you want a different one.
 
@@ -127,8 +127,8 @@ npm run ios:open          # Xcode on a Mac
 - **Android / Google Play**: create an upload key (`keytool -genkeypair -v -keystore onward-upload.jks -keyalg RSA
   -keysize 2048 -validity 10000 -alias onward`), write `android/keystore.properties` (`storeFile`, `storePassword`,
   `keyAlias`, `keyPassword`; not in git), set `VERSION_CODE`/`VERSION_NAME` (higher than the last upload), then
-  `npm run android:release` → `android/app/build/outputs/bundle/release/app-release.aab`. Enrol in Play App Signing
-  and add its SHA-1 to the Android OAuth client. Store listing needs a privacy policy URL and the Data safety form
+  `npm run android:release` → `android/app/build/outputs/bundle/release/app-release.aab`. Enrol in Play App Signing.
+  Store listing needs a privacy policy URL and the Data safety form
   (location, photos, e-mail address, account id).
 - **iOS / App Store**: on a Mac with Xcode, open `ios/App/App.xcodeproj`, set the Team and bundle id under *Signing &
   Capabilities*, replace the Google URL scheme in `Info.plist`, raise the version, *Product → Archive*, upload with
@@ -158,8 +158,14 @@ To sign it with a fixed key (so new versions install over the old one), add four
 
 Create the keystore once with the `keytool` command below and keep it safe; the same key can later be the Play upload
 key. Without these secrets CI builds a debug APK: it installs, but each build has a different key, so updating means
-uninstalling the old app first. The *Assemble APK* step prints the key's SHA-1: add it to the Android OAuth client in
-Google Cloud so Google sign-in works in the app. `versionCode` is the CI run number.
+uninstalling the old app first. `versionCode` is the CI run number.
+
+## Google sign-in on Android
+
+The app opens `<APP_BASE_URL>/api/auth/google?app=<challenge>` in the phone's browser, so neither a Google client id nor
+the APK's signing key matters. After Google, the server shows a short page that opens the app with a code
+(`app.podavo.voyage://signin?code=…`). `POST /api/auth/google/app` trades it, together with the secret behind the
+challenge, for a session. The code is stored hashed in `mdm.OAuthState`, works once and expires after 5 minutes.
 
 ## Location with the app closed (Android)
 
@@ -180,7 +186,7 @@ CI builds a signed bundle (`.aab`) next to the APK whenever the signing secrets 
    photos, e-mail address, account id), content rating, target audience, ads (none), and the store listing
    (icon 512×512, feature graphic 1024×500, at least 2 phone screenshots, short and full description).
 3. *Test and release → Setup → App signing*: keep Google-managed signing; the key in `ANDROID_KEYSTORE_BASE64` is the
-   **upload key**. Add the *App signing key* SHA-1 shown there to the Android OAuth client in Google Cloud too.
+   **upload key**.
 4. First upload by hand (Play requires it): run *Build and deploy* on `main`, download the `play-bundle` artifact
    (kept 1 day), and upload `voyage.aab` to *Internal testing*. Add yourself as a tester.
 5. Automatic uploads: in Google Cloud create a service account with a JSON key, invite its e-mail in Play Console

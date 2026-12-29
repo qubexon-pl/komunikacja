@@ -107,7 +107,7 @@ button, input { font: inherit; }
   .mobile-brand { display: block; margin-bottom: 54px; }
   .login-side footer { right: 24px; bottom: 18px; left: 24px; text-align: center; }
   /* phones: the page grows with the form, the footer sits under it instead of on top of it */
-  .login-layout { padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+  .login-layout { padding: calc(16px + env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left)); }
   .login-side { flex-direction: column; justify-content: flex-start; min-height: 0; padding: 8px 0 0; }
   .login-card { width: 100%; }
   .mobile-brand { margin-bottom: 32px; }
@@ -150,3 +150,9 @@ body { background: #F4F7FB; }
 .group-link { display: inline-block; margin-bottom: 12px; color: var(--onward-blue, #2878D0); font-size: 0.9rem; font-weight: 600; text-decoration: none; }
 .group-link:hover, .group-link:focus-visible { text-decoration: underline; }
 .group-link[hidden] { display: none; }
+
+/* In the app the page also lies under the phone's status bar and navigation buttons: a plain strip behind each of them,
+   so text that scrolls there does not mix with the icons. No height in a browser. */
+body::before, body::after { position: fixed; z-index: 20; right: 0; left: 0; background: #F4F7FB; content: ""; pointer-events: none; }
+body::before { top: 0; height: env(safe-area-inset-top, 0px); }
+body::after { bottom: 0; height: env(safe-area-inset-bottom, 0px); }
