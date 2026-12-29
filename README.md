@@ -48,6 +48,10 @@ The planner's last step, before saving, has a Nocleg section for the destination
 - **Search on Booking.com** with the place, dates and number of people filled in. With `BOOKING_AFFILIATE_ID` set (even without an API key) these are affiliate deep links (`aid`, plus `label`, default `voyage-planner`), so bookings made from them are credited to the partner.
 - **Add by hand**: name, address (placed on the map), price and booking link.
 
+## Affiliate links (Travelpayouts Drive)
+
+The server adds the Travelpayouts Drive code (`src/travelpayouts.js`, project 627364) to the app pages and `/welcome` on the public site. It is left out of `/login`, `/sso`, `/admin`, local development and the Android/iOS apps. Drive's features (link switching, offers, previews) are set in the Travelpayouts account. `TRAVELPAYOUTS_DRIVE=off` in the app settings removes the code. Signed-out visitors to `/` are redirected to `podavo.pl`, so use `https://voyage.podavo.pl/plan` when Travelpayouts has to find the code.
+
 ## Welcome page and app tour
 
 Visitors who are not signed in land on a welcome page (`welcome.html`, served at `/` for them and always at `/welcome`); signed-in users get the app at `/` as before, and `/plan` always opens the app. The guided tour (`assets/app.tour.js`, same walk-through as in Podavo Clean) is offered once per device on the first visit, and can be reopened from the `?` button in the top bar, from the Konto menu, or with `/plan?tour=1`.

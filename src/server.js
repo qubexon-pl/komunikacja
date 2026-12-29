@@ -76,6 +76,7 @@ const { brandedEmail } = require("./email-template");
 const { createInviteRepo, createTripInvites, invitePage } = require("./trip-invites");
 const { createTrailRepo, createTripTrail } = require("./trip-trail");
 const { AuthError, SESSION_TTL_SECONDS, createAuthService, emailStatus, isEmailConfigured, safeReturnTo } = require("./auth");
+const { withDrive } = require("./travelpayouts");
 
 const ROOT = path.resolve(__dirname, "..");
 const MIME_TYPES = new Map([
@@ -928,8 +929,9 @@ const fileVersion = (stats) => `${stats.size.toString(36)}-${Math.round(stats.mt
 const ASSET_REF = /\b(src|href)="(\/assets\/[^"?#]+\.(?:js|css))"/g;
 /** The page with ?v=<version> on each of its own scripts and styles. A few dozen stat calls per page load, so an edited
  *  file gets a new address at once (also under `npm run dev`). */
-function versionedPage(filePath, root) {
-  const raw = fs.readFileSync(filePath, "utf8");
+function versionedPage(filePath, root, drive = false) {
+  const file = fs.readFileSync(filePath, "utf8");
+  const raw = drive ? withDrive(file) : file;
   const body = Buffer.from(raw.replace(ASSET_REF, (all, attr, ref) => {
     try { return `${attr}="${ref}?v=${fileVersion(fs.statSync(path.resolve(root, `.${ref}`)))}"`; } catch { return all; }
   }));
@@ -984,7 +986,8 @@ function serveStatic(res, pathname, root, search = "") {
     const ext = path.extname(filePath);
     // Pages name each script and style with its version (?v=…), so the browser keeps those files for good and opens
     // the app without asking the server about each of them first (≈50 requests on every start before).
-    const page = ext === ".html" ? versionedPage(filePath, root) : null;
+    // Travelpayouts Drive runs other people's code, so sign-in (/login, /sso with its ticket) and /admin stay without it.
+    const page = ext === ".html" ? versionedPage(filePath, root, isAppPage || isWelcomePage) : null;
     // The browser keeps the file and only asks whether it changed (304), so reloads are quick but edits show at once.
     const etag = page ? `W/"${page.hash}"` : `W/"${fileVersion(stats)}"`;
     // A versioned script or style (?v= equal to the file's current version) never changes under that address.

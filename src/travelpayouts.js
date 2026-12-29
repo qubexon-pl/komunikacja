@@ -1,0 +1,31 @@
+"use strict";
+
+// Travelpayouts Drive: confirms to Travelpayouts that the site is ours and turns links to its partner brands into
+// affiliate links. The project number is public (it is in the page). The code goes into the page on the server, not in
+// index.html, so the Android/iOS apps, which ship that file, stay without it: Drive is for websites only.
+const PROJECT_ID = "627364";
+
+// The code from the Travelpayouts account (Drive > Manual installation), unchanged.
+const DRIVE_CODE = `<script nowprocket data-noptimize="1" data-cfasync="false" data-wpfc-render="false" seraph-accel-crit="1" data-no-defer="1" data-cmp-ab="2">
+  (function () {
+      var script = document.createElement("script");
+      script.async = 1;
+      script.setAttribute("data-cmp-ab","2");
+      script.src = 'https://emrldtp.com/${Buffer.from(PROJECT_ID).toString("base64").replace(/=+$/, "")}.js?t=${PROJECT_ID}';
+      document.head.appendChild(script);
+  })();
+</script>`;
+
+/** On the public site only (an https address or production), and never with TRAVELPAYOUTS_DRIVE=off. */
+function driveEnabled(env = process.env) {
+  if (/^(off|0|false|no)$/i.test(String(env.TRAVELPAYOUTS_DRIVE || "").trim())) return false;
+  return env.NODE_ENV === "production" || String(env.APP_BASE_URL || "").startsWith("https://");
+}
+
+/** The page with the Drive code as the first script in <head>, after the charset, viewport and title. */
+function withDrive(html, env = process.env) {
+  if (!driveEnabled(env)) return html;
+  return html.replace(/<script\b|<\/head>/i, (tag) => `${DRIVE_CODE}\n${tag}`);
+}
+
+module.exports = { DRIVE_CODE, driveEnabled, withDrive };
