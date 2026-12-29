@@ -108,17 +108,13 @@
   .rng-grid{grid-template-columns:repeat(7,minmax(0,1fr)) !important}
 
   /* transport, people and airport options */
-  .trip-options{gap:10px !important}
-  .trip-options > *{min-width:0; max-width:100%}
   .trip-options .btn-ghost{font-size:.85rem; min-height:44px}
-  .trip-modes{display:flex; flex-wrap:wrap; gap:6px !important; width:100%}
   .mode-check{min-height:40px !important; padding:6px 12px; font-size:.86rem}
-  .pl-people{min-height:44px}
-  .pl-people select,.pref-airport select{min-height:36px}
-  .pref-airport{display:flex !important; flex-wrap:wrap; align-items:center; gap:6px 8px; width:100%; padding:10px 12px !important; border-radius:16px !important}
-  .pref-airport[hidden]{display:none !important}
-  .pref-airport select{flex:1 1 120px; max-width:none; min-width:0}
-  .pref-airport .pref-sep{flex-basis:100%; height:0; margin:0; border:0}
+  /* equal rectangles, two in a row like the date and the time above; the airport's long name gets the whole row,
+     and so does the number of people when the plane (and its airport fields) is off */
+  .trip-options,.trip-options > .trip-modes{grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px}
+  .pl-people:has(+ .pref-airport[hidden]){grid-column:1 / -1}
+  .trip-modes > .mode-check{min-height:52px !important; padding:8px 14px}
 
   /* ---- several places: each stop is a card ---- */
   .mf-start{max-width:none}
@@ -279,7 +275,9 @@
 }
 
 /* small phones (≤ 400 px, e.g. 360 px Android): tighter top bar and header */
+@media (max-width:340px){ .trip-modes > .mode-check{gap:4px !important; padding:8px !important} }
 @media (max-width:400px){
+  .trip-modes > .mode-check{gap:6px; padding:8px 10px}
   .brand-wordmark{width:124px !important}
   .lang-switch button{min-width:30px; padding:0 4px}
   .nav-link-btn,#userMenu{min-width:36px; padding:0 4px !important}

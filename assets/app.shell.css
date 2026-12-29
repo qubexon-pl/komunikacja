@@ -227,6 +227,8 @@
 .pl-hm select{ flex:1 1 0; min-width:0; min-height:44px; padding:4px 6px; border:1px solid var(--line); border-radius:10px; background:var(--bg); color:var(--ink); font:inherit; font-weight:700; }
 .pl-hm select:disabled{ opacity:.5; }
 .pl-hm > span{ font-weight:700; color:var(--ink-soft); }
+/* "Teraz" has no minutes to choose: the list takes the whole field, so the word is not cut off */
+.pl-hm:has(#plMin:disabled) > :not(#plHour){ display:none; }
 
 /* Phase 3c: one primary action per step; saving is not booking; external purchase links say so */
 .fl-pricebox .ps-more{ width:100%; margin-top:8px; }

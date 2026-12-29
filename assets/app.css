@@ -666,9 +666,7 @@ option.off{color:var(--grey)}
 .pl-stop{display:grid; grid-template-columns:1fr 130px auto; border:1px solid var(--line); background:var(--bg-alt)}
 .pl-stop-remove{padding:0 14px; border:0; background:none; color:var(--ink-soft)}
 .pl-stop-remove:hover{color:var(--red)}
-.trip-options{display:flex; flex-wrap:wrap; align-items:center; gap:12px 20px; margin-top:12px}
 .trip-options .btn-ghost{padding:8px 12px; font-size:.62rem}
-.trip-modes{display:flex; flex-wrap:wrap; gap:6px 16px}
 .mode-check{display:inline-flex; align-items:center; gap:6px; font-weight:600; font-size:.9rem; cursor:pointer}
 .mode-check i{color:var(--red)}
 .plan-card:not(.open) .pc-detail{display:none}
@@ -1248,10 +1246,6 @@ body.fav-mode .hero h1{font-size:clamp(1.7rem,3.2vw,2.6rem) !important}
 .jl-leg small{padding-top:0}
 @media(max-width:900px){ .journey-top{grid-template-columns:minmax(0,1fr)} }
 /* ---- preferowane lotnisko ---- */
-.pref-airport{display:inline-flex; align-items:center; gap:8px; padding:4px 6px 4px 12px; border:1px solid var(--line); border-radius:999px; background:var(--bg-alt); font-size:.86rem; font-weight:600}
-.pref-airport[hidden]{display:none}
-.pref-airport i{color:#0284C7}
-.pref-airport select{border:0; background:transparent; color:var(--ink); font-weight:700; outline:none; max-width:200px}
 
 .journey-top .acc-compare th,.journey-top .acc-compare td{white-space:normal; padding:8px 8px}
 .journey-top .acc-compare{overflow-x:visible}
@@ -1293,7 +1287,6 @@ body.fav-mode .hero h1{font-size:clamp(1.7rem,3.2vw,2.6rem) !important}
   .fl-row.fl-long .fl-price .fl-refresh{margin-top:0}
 }
 .mode-chip{min-width:30px !important}
-.pref-sep{width:1px; height:20px; background:var(--line); margin:0 4px}
 /* ---- przebieg podróży: punkty rozwijane osobno ---- */
 .jl-head{display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap}
 .journey-line{padding-left:0}
@@ -1805,8 +1798,6 @@ body.explore-mode #exploreMap{height:clamp(420px,calc(100vh - 340px),760px)}
 .hotel-form input{padding:7px 10px; border:1px solid var(--line); border-radius:8px; background:var(--bg); color:var(--ink)}
 
 /* Liczba osób w planerze */
-.pl-people{display:inline-flex; align-items:center; gap:6px; padding:6px 12px; border:1px solid var(--line); border-radius:999px; background:var(--bg-alt); font-size:.86rem; font-weight:600}
-.pl-people i{color:var(--gold)} .pl-people select{border:0; background:transparent; color:var(--ink); font-weight:700}
 .cost-per{display:flex; justify-content:space-between; margin-top:2px; font-size:.88rem; color:var(--ink-soft)}
 /* Strona podróży w zwartej formie */
 .tp{gap:12px}
@@ -1963,7 +1954,6 @@ body[data-view="podroz"]:not(.tt-mode) .hero{padding:48px 24px 140px}
 .mode-check i{color:var(--m) !important}
 .mode-check input{accent-color:var(--m)}
 .mode-check:has(input:checked){border-color:color-mix(in srgb,var(--m) 40%,var(--line)); background:color-mix(in srgb,var(--m) 9%,var(--bg-alt))}
-.pl-people,.pref-airport{border-radius:999px}
 
 /* sekcje i drobne elementy */
 .sec-num{color:#C98A12}
@@ -1989,7 +1979,7 @@ body[data-view="podroz"]:not(.tt-mode) .hero{padding:48px 24px 140px}
 .oi-star{--oi:url(/assets/onward/icons/star.svg)} .oi-suitcase{--oi:url(/assets/onward/icons/suitcase.svg)} .oi-sun{--oi:url(/assets/onward/icons/sun.svg)}
 .oi-ticket{--oi:url(/assets/onward/icons/ticket.svg)} .oi-train{--oi:url(/assets/onward/icons/train.svg)} .oi-users{--oi:url(/assets/onward/icons/users.svg)}
 .pl-field label .oi{width:18px; height:18px; margin-right:4px; color:var(--red)}
-.mode-check .oi,.pl-people .oi,.pref-airport .oi{width:19px; height:19px; color:var(--m,var(--red))}
+.mode-check .oi,.opt-tile .oi{width:19px; height:19px; color:var(--m,var(--red))}
 .mode-check{min-height:44px}
 .search-box .pl-go .oi{width:20px; height:20px; color:#fff}
 .view-tab .oi{width:18px; height:18px}
@@ -3380,3 +3370,17 @@ span.tp-person-open{cursor:default} span.tp-person-open:hover{background:none !i
   .stay-slot .book-opts .btn-ghost{grid-column:1 / -1; justify-content:center}
   .stay-slot .book-opt input{width:100%}
 }
+
+/* Planuj: the search options are equal rectangles on one grid, four in a row (two on phones, app.mobile.css) */
+.trip-options{display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; margin-top:12px}
+.trip-options > .trip-modes{grid-column:1 / -1; display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px}
+.trip-options > .pref-airport{display:contents}
+.trip-options > .pref-airport[hidden]{display:none}
+.opt-wide{grid-column:span 2}
+.trip-modes > .mode-check,.opt-tile{box-sizing:border-box; min-width:0; min-height:52px; padding:8px 14px; border:1.5px solid var(--line); border-radius:14px; background:var(--bg-alt); font-size:.9rem; font-weight:600}
+.trip-modes > .mode-check{gap:8px}
+.trip-modes > .mode-check:has(input:checked){border-color:color-mix(in srgb,var(--m) 40%,var(--line)); background:color-mix(in srgb,var(--m) 9%,var(--bg-alt))}
+.opt-tile{display:flex; flex-direction:column; align-items:stretch; justify-content:space-between; gap:2px; padding:10px 14px 6px}
+.opt-cap{display:flex; align-items:flex-start; gap:8px; min-width:0; font-size:.8rem; line-height:1.25; color:var(--ink-soft)}
+.opt-tile select{width:100%; padding-left:0; min-width:0; min-height:36px; border:0; background-color:transparent; color:var(--ink); font-weight:700; text-overflow:ellipsis; outline:none; cursor:pointer}
+.opt-tile:focus-within{border-color:var(--red)}
