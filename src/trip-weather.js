@@ -7,6 +7,14 @@
 const FORECAST_DAYS = 16;
 const KEEP_MS = 60 * 60 * 1000;
 const NOW_KEEP_MS = 20 * 60 * 1000;
+// Open-Meteo sometimes leaves a request hanging while the next one answers in under a second. So a request without an
+// answer after HEDGE_MS is sent again next to the first (three at most) and the first answer wins.
+const HEDGE_MS = 2500;
+const TRIES = 3;
+const TOTAL_MS = 10000;
+// When every try fails, the last answer for the place is shown while it is still useful.
+const NOW_STALE_MS = 2 * 60 * 60 * 1000;
+const DAILY_STALE_MS = 12 * 60 * 60 * 1000;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 const USER_AGENT = "komunikacja-rzeszow/1.0 (https://github.com/qubexon-pl/komunikacja)";
@@ -16,8 +24,41 @@ function clean(name) {
 }
 
 // reverseName(lat, lon) is an optional second source of the town name, used when Nominatim gives none here.
-function createTripWeather({ fetchSource = fetch, now = Date.now, reverseName = null } = {}) {
+function createTripWeather({ fetchSource = fetch, now = Date.now, reverseName = null, hedgeMs = HEDGE_MS, totalMs = TOTAL_MS } = {}) {
   const cache = new Map();
+
+  function askMeteo(url) {
+    return new Promise((resolve, reject) => {
+      const stop = new AbortController();
+      let started = 0, open = 0, hedge = null, done = false;
+      const finish = (settle, value) => {
+        if (done) return;
+        done = true;
+        clearTimeout(hedge);
+        clearTimeout(limit);
+        settle(value);
+        stop.abort(); // the slower requests are no longer needed
+      };
+      const limit = setTimeout(() => finish(reject, Object.assign(new Error("Open-Meteo nie odpowiedział na czas."), { status: 502 })), totalMs);
+      const start = () => {
+        clearTimeout(hedge);
+        started += 1;
+        open += 1;
+        if (started < TRIES) hedge = setTimeout(start, hedgeMs);
+        Promise.resolve().then(() => fetchSource(url, { headers: { "User-Agent": USER_AGENT }, signal: stop.signal })).then(async (response) => {
+          if (!response.ok) throw Object.assign(new Error(`Open-Meteo zwrócił HTTP ${response.status}.`), { status: 502, refused: response.status < 500 });
+          return response.json();
+        }).then((body) => finish(resolve, body), (error) => {
+          open -= 1;
+          if (done) return;
+          // A refusal (too many requests, bad request) is not asked again; a broken connection is, at once.
+          if (error.refused || (started >= TRIES && !open)) finish(reject, error);
+          else if (started < TRIES) start();
+        });
+      };
+      start();
+    });
+  }
 
   async function daily(lat, lon) {
     const key = `${lat.toFixed(1)},${lon.toFixed(1)}`;
@@ -32,9 +73,12 @@ function createTripWeather({ fetchSource = fetch, now = Date.now, reverseName = 
       forecast_days: String(FORECAST_DAYS),
       timezone: "auto",
     });
-    const response = await fetchSource(url, { headers: { "User-Agent": USER_AGENT }, signal: AbortSignal.timeout(10000) });
-    if (!response.ok) throw Object.assign(new Error(`Open-Meteo zwrócił HTTP ${response.status}.`), { status: 502 });
-    const body = await response.json();
+    let body;
+    try { body = await askMeteo(url); }
+    catch (error) {
+      if (hit && now() - hit.at < DAILY_STALE_MS) return hit.days;
+      throw error;
+    }
     const d = body.daily || {};
     const pick = (name, i) => (Array.isArray(d[name]) && Number.isFinite(d[name][i]) ? d[name][i] : null);
     // Local hours of each day as [hour, temperature, rain chance, weather code] (times are the place's own, timezone=auto).
@@ -135,16 +179,17 @@ function createTripWeather({ fetchSource = fetch, now = Date.now, reverseName = 
       forecast_hours: "8",
       timezone: "auto",
     });
-    const [response, place] = await Promise.all([
-      fetchSource(url, { headers: { "User-Agent": USER_AGENT }, signal: AbortSignal.timeout(10000) }),
-      placeName(lat, lon),
-    ]);
-    if (!response.ok) throw Object.assign(new Error(`Open-Meteo zwrócił HTTP ${response.status}.`), { status: 502 });
-    const body = await response.json();
-    if (!body?.current) throw Object.assign(new Error("Open-Meteo nie podał pogody."), { status: 502 });
+    let body, place;
+    try {
+      [body, place] = await Promise.all([askMeteo(url), placeName(lat, lon)]);
+      if (!body?.current) throw Object.assign(new Error("Open-Meteo nie podał pogody."), { status: 502 });
+    } catch (error) {
+      if (hit && now() - hit.got < NOW_STALE_MS) return hit.value;
+      throw error;
+    }
     const value = { current: body.current, hourly: body.hourly || {}, timezone: body.timezone || null, place };
     // Without a name (Nominatim busy) the answer is kept only briefly, so the name is asked again soon.
-    nowCache.set(key, { at: place ? now() : now() - NOW_KEEP_MS + 2 * 60 * 1000, value });
+    nowCache.set(key, { at: place ? now() : now() - NOW_KEEP_MS + 2 * 60 * 1000, got: now(), value });
     if (nowCache.size > 500) nowCache.clear();
     return value;
   }
