@@ -1,5 +1,8 @@
 "use strict";
 
+const { createLiteApi } = require("./liteapi");
+
+// With LITEAPI_KEY the search asks LiteAPI (src/liteapi.js); otherwise:
 // Hotels near the destination for the dates of a saved trip, from the Booking.com Demand API.
 // It runs against the sandbox by default (https://demandapi-sandbox.booking.com), which uses the normal affiliate
 // credentials from the Booking.com Partner Centre: BOOKING_API_KEY (Bearer token) and BOOKING_AFFILIATE_ID.
@@ -68,8 +71,9 @@ function bookingSearchUrl({ city = "", checkin, checkout, adults = 1, lat, lon, 
 }
 
 function createHotels({ apiKey = process.env.BOOKING_API_KEY || "", affiliateId = process.env.BOOKING_AFFILIATE_ID || "", label = process.env.BOOKING_LABEL || "voyage-planner", base = process.env.BOOKING_API_BASE || DEFAULT_BASE,
-  rpm = Number(process.env.BOOKING_RPM) || 30, fetchSource = fetch, now = Date.now } = {}) {
-  const configured = !!(apiKey && /^\d+$/.test(String(affiliateId)));
+  rpm = Number(process.env.BOOKING_RPM) || 30, liteKey = process.env.LITEAPI_KEY || "", liteSite = process.env.LITEAPI_SITE || "", fetchSource = fetch, now = Date.now } = {}) {
+  const configured = !!liteKey || !!(apiKey && /^\d+$/.test(String(affiliateId)));
+  const liteSearch = liteKey ? createLiteApi({ key: liteKey, site: liteSite, fetchSource, now, distanceKm }) : null;
   const cache = new Map();
   let queue = Promise.resolve();
   let last = 0;
@@ -116,6 +120,10 @@ function createHotels({ apiKey = process.env.BOOKING_API_KEY || "", affiliateId 
     const guests = checked({ lat, lon, checkin, checkout, adults });
     const link = bookingSearchUrl({ city, checkin, checkout, adults: guests, lat, lon, aid, label });
     if (!configured) return { configured: false, hotels: [], bookingUrl: link };
+    if (liteKey) {
+      const found = await liteSearch({ lat, lon, checkin, checkout, adults: guests, radius, city }, (name) => bookingSearchUrl({ city: name, checkin, checkout, adults: guests, aid, label }));
+      return { configured: true, ...found, bookingUrl: link };
+    }
     const key = `${lat.toFixed(3)},${lon.toFixed(3)}|${checkin}|${checkout}|${guests}|${radius}`;
     const hit = cache.get(key);
     if (hit && now() - hit.at < KEEP_MS) return hit.result;

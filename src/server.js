@@ -1903,7 +1903,7 @@ function createServer({ database, auth, fetchSource = fetch, geocode = createGeo
   tour = keep.wrap("tour3", 30 * DAY_MS, tour, (m, pts) => [m, pts], (v) => Array.isArray(v?.points) && v.points.length > 1);
   walkDistances = keep.wrap("walk", 30 * DAY_MS, walkDistances, (a, t) => [a, t], (v) => Array.isArray(v) && v.length > 0);
   if (tripWeather?.forecast) tripWeather = { ...tripWeather, forecast: keep.wrap("wx", 3 * 3600000, tripWeather.forecast.bind(tripWeather), (q) => [Number(q?.lat).toFixed(2), Number(q?.lon).toFixed(2), q?.from, q?.to], (v) => !!v?.days?.length) };
-  if (hotels?.search) hotels = { ...hotels, search: keep.wrap("hotel", 6 * 3600000, hotels.search.bind(hotels), (q) => [q], (v) => v?.configured !== false && Array.isArray(v?.hotels) && v.hotels.length > 0) };
+  if (hotels?.search) hotels = { ...hotels, search: keep.wrap("hotel", 6 * 3600000, hotels.search.bind(hotels), (q) => [q], (v) => v?.configured !== false && !v?.sandbox && Array.isArray(v?.hotels) && v.hotels.length > 0) };
   if (pksFares?.price) pksFares = { ...pksFares, price: keep.wrap("pksp", 30 * DAY_MS, pksFares.price.bind(pksFares), (q) => [q], (v) => v?.price != null) };
   const eurRate = keep.wrap("fx", 12 * 3600000, async (code) => { const v = await fareRates(10000, code); return v ? v / 10000 : null; }, (code) => [code]);
   const transitClient = createTransitous({ fetchSource });
@@ -2101,7 +2101,7 @@ function createServer({ database, auth, fetchSource = fetch, geocode = createGeo
             if (q("link") === "1" && hotels.link) { json(res, 200, hotels.link({ lat: Number(q("lat")), lon: Number(q("lon")), checkin: q("checkin"), checkout: q("checkout"), adults: Number(q("adults")) || 1, city: q("city").slice(0, 80) })); return; }
             json(res, 200, await hotels.search({ lat: Number(q("lat")), lon: Number(q("lon")), checkin: q("checkin"), checkout: q("checkout"), adults: Number(q("adults")) || 1, city: q("city").slice(0, 80) }));
           } catch (error) {
-            if (error.detail) console.warn("Booking.com:", error.message, error.detail);
+            if (error.detail) console.warn("Hotels:", error.message, error.detail);
             json(res, [400, 429].includes(error.status) ? error.status : 502, { error: error.message, hotels: [] });
           }
           return;

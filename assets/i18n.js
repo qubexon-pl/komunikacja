@@ -229,10 +229,10 @@
   });
   // Nocleg w planerze.
   Object.assign(EXACT,{
-    'Dodaj nocleg do planu - zapisze się razem z podróżą. Rezerwację potwierdzasz na Booking.com.':'Add a place to stay to the plan; it is saved with the trip. You confirm the booking on Booking.com.',
+    'Dodaj nocleg do planu - zapisze się razem z podróżą. Rezerwację potwierdzasz na stronie rezerwacji.':'Add a place to stay to the plan; it is saved with the trip. You confirm the booking on the booking page.',
     'Szukaj noclegu':'Find a place to stay','Noclegi razem':'Stays in total','Nocy':'Nights','Zarezerwuj na Booking.com':'Book on Booking.com','Rezerwacja':'Booking','Zmień nocleg':'Change the stay',
-    'Mam już nocleg - dodaj ręcznie':'I already have a place to stay: add it by hand','albo szukaj na Booking.com':'or search on Booking.com','Dodaj nocleg':'Add the stay','Szukam noclegów na Booking.com…':'Searching Booking.com for places to stay…',
-    'Wyszukiwarka noclegów w aplikacji czeka na klucz Booking.com. Szukaj na Booking.com przyciskiem obok i dodaj wybrany hotel ręcznie.':'In-app search for places to stay is waiting for a Booking.com key. Search on Booking.com with the button next to it and add the hotel you choose by hand.',
+    'Mam już nocleg - dodaj ręcznie':'I already have a place to stay: add it by hand','albo szukaj na Booking.com':'or search on Booking.com','Dodaj nocleg':'Add the stay','Szukam noclegów…':'Searching for places to stay…','Szukam hoteli…':'Searching for hotels…','Brak wolnych pokoi w okolicy w tych dniach.':'No rooms free nearby on these days.','Dane testowe - tych cen nie da się zarezerwować.':'Test data: these prices cannot be booked.',
+    'Wyszukiwarka noclegów w aplikacji nie jest jeszcze włączona. Szukaj na Booking.com przyciskiem obok i dodaj wybrany hotel ręcznie.':'In-app search for places to stay is not switched on yet. Search on Booking.com with the button next to it and add the hotel you choose by hand.',
     'Wyszukiwarka noclegów jest chwilowo niedostępna.':'Search for places to stay is unavailable right now.',
   });
   // Strona „O aplikacji”, instalacja aplikacji i „Moje zdjęcia” (dopisane przy przeglądzie wersji angielskiej).
