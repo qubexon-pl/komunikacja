@@ -232,15 +232,14 @@
   .modal-dialog-scrollable{height:100% !important; max-height:100%}
   .modal-content{width:100%}
   .modal-dialog-scrollable .modal-content{max-height:100% !important}
-  /* Dialogs fill the whole space between the top bar and the bottom menu with square corners, like a page: rounded
-     bottom corners above the menu let the dark backdrop show through in the corners. */
-  .modal-content{min-height:100%; border-radius:0 !important; box-shadow:none}
+  /* height and corners of the dialogs: app.ref.css (a sheet from the bottom, as tall as its content) */
+  .modal-content{box-shadow:none}
   /* With html{overflow-x:clip} the body's overflow:hidden from an open dialog (Bootstrap) or sheet (PVUI) does not reach
      the page, so the body itself became the scroll box and the sticky top bar scrolled away with the page behind a
      dialog opened lower down. The page is locked on <html> instead and the body stays as it is, so the bar stays put. */
   html:has(> body.modal-open),html:has(> body.pv-sheet-open){overflow:hidden}
   body.modal-open,body.pv-sheet-open{overflow:visible !important}
-  .modal.fade .modal-dialog{transform:translateY(-24px)}
+  .modal.fade .modal-dialog{transform:translateY(24px)}
   .modal.show .modal-dialog{transform:none}
   /* typing in a dialog: room under the last field so it can scroll up to the top of the dialog */
   .modal-body.kb-room{padding-bottom:calc(60vh + 16px) !important}
