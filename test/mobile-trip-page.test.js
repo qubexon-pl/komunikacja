@@ -109,6 +109,32 @@ test("top bar and bottom bar on phones; the wide layouts keep their labels", () 
   assert.match(phone, /@media \(max-width:599\.98px\)\{[\s\S]*\.topbar \.lang-switch\{display:none !important\}/);
   assert.match(account, /key:'quick'[\s\S]{0,300}act:'myphotos'[\s\S]{0,60}lang\]/);
   assert.match(account, /\.\.\.\(ph\?\[\]:\[lang\]\)/, "one language row");
-  assert.match(app, /IntersectionObserver\(\(\)=>\{ if\(S\.sub==='trip'\) twSticky\(\); \}/);
   assert.match(app, /if\(S\.sub==='trip' && !twPhone\(\)\) twSticky\(\)/);
+});
+
+test("phones: the compact title follows the trip header, also inside Podavo's frame", () => {
+  const src = app.slice(app.indexOf("function twHeadCheck(){"), app.indexOf("function twPhone(){ try"));
+  const run = (bottom, scrolled, offsetTop = 0) => {
+    let calls = 0;
+    const head = { getBoundingClientRect: () => ({ bottom }) };
+    const tw = { querySelector: () => head, classList: { contains: () => scrolled } };
+    vm.runInNewContext(`${src}; twHeadCheck();`, { S: { sub: "trip" }, document: { querySelector: () => tw }, window: { visualViewport: { offsetTop } }, Math, twSticky: () => { calls++; } });
+    return calls;
+  };
+  assert.equal(run(145, true), 1, "header back on the screen: the second title goes away");
+  assert.equal(run(25, true), 1);
+  assert.equal(run(0, false), 1, "header gone: the compact title comes");
+  assert.equal(run(145, false), 0, "nothing changed, nothing recalculated");
+  assert.equal(run(-60, true), 0);
+  assert.doesNotMatch(app, /new IntersectionObserver\(\(\)=>\{ if\(S\.sub==='trip'\)/, "its margin is measured from Podavo's window, not from the frame");
+});
+
+test("sharing from the trip list opens the form at once, without the trip page", () => {
+  const src = app.slice(app.indexOf("function shareTrip(id){"), app.indexOf("\n", app.indexOf("function shareTrip(id){")));
+  const log = [], ctx = { TRIPV: {}, findTrip: (id) => (id === "t1" ? { tid: "t1" } : null), openPeople: (f) => log.push(f.tid), goPage: () => log.push("page") };
+  vm.runInNewContext(`${src}; shareTrip("t1"); shareTrip("gone");`, ctx);
+  assert.deepEqual(log, ["t1"]);
+  assert.equal(ctx.TRIPV.id, "t1");
+  assert.match(app, /if\(act==='share'\)\{ renderMyTrips\(\); return shareTrip\(f\.tid\)/);
+  assert.match(app, /PVUI\?\.layer\.enter\('people'/, "Back closes the form");
 });

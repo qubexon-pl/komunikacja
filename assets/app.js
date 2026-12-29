@@ -6429,7 +6429,9 @@ function warmTripOffline(id){
   const cities=(T.airport||T.ground||T.multi)?baseCities(T,f):[];
   for(const c of cities.slice(0,6)) fetch('/api/ai/city-plan?'+new URLSearchParams({tid:f.tid, city:c.label})).catch(()=>{});
 }
-function openTrip(id, opts={}){ setTimeout(()=>(window.requestIdleCallback||setTimeout)(()=>warmTripOffline(id)),1500); TRIPV.id=id; TRIPV.city=false; TRIPV.cityAt=undefined; TRIPV.step='go'; TRIPV.map=false; TRIPV.sheet=''; TRIPV.back=''; TRIPV.hashNew=''; { const f=findTrip(id); TRIPV.hash=f&&window.PVW?PVW.tabHash(twTabOf(f), twSubOf(f)):''; } PEOPLE.invite=!!opts.invite; PEOPLE.open=!!opts.invite; PEOPLE.adding=!!opts.invite; goPage('podroz','trip'); }
+function openTrip(id){ setTimeout(()=>(window.requestIdleCallback||setTimeout)(()=>warmTripOffline(id)),1500); TRIPV.id=id; TRIPV.city=false; TRIPV.cityAt=undefined; TRIPV.step='go'; TRIPV.map=false; TRIPV.sheet=''; TRIPV.back=''; TRIPV.hashNew=''; { const f=findTrip(id); TRIPV.hash=f&&window.PVW?PVW.tabHash(twTabOf(f), twSubOf(f)):''; } PEOPLE.open=false; goPage('podroz','trip'); }
+// „Udostępnij” z listy podróży: okno otwiera się od razu nad listą, bez przechodzenia do planu podróży.
+function shareTrip(id){ const f=findTrip(id); if(!f) return; TRIPV.id=id; openPeople(f); }
 // Jak podróż wyglądała w chwili zapisu: loty, dojazd na lotnisko, wybrany dojazd do centrum, cel i lotnisko docelowe.
 function tripSnapshot(P, f, o, d){
   const X=xferTargetOf(P), dc=X.kind==='centre'?d:airportOptions(P,f,'centre');
@@ -6478,7 +6480,7 @@ function keepTripExtras(before){ const T=before?.trip; return T?Object.fromEntri
 // Moje podróże: oś czasu jak w ulubionych, bez cen do sprawdzania (bilety są już kupione).
 document.getElementById('myTripsPage')?.addEventListener('click', e=>{
   const tab=e.target.closest('[data-mytrips-tab]'); if(tab){ if(MYT.tab!==tab.dataset.mytripsTab){ MYT.tab=tab.dataset.mytripsTab; goPage('podroz','moje'); } return; }
-  const sh=e.target.closest('[data-trip-share]'); if(sh){ e.preventDefault(); e.stopPropagation(); openTrip(sh.dataset.tripShare, {invite:true}); return; }
+  const sh=e.target.closest('[data-trip-share]'); if(sh){ e.preventDefault(); e.stopPropagation(); shareTrip(sh.dataset.tripShare); return; }
   const to=e.target.closest('[data-trip-open]'); if(to){ e.preventDefault(); openTrip(to.dataset.tripOpen); }
 });
 /* ---------- 9a/9b: najbliższa podróż na górze „Moich podróży”, z działaniami zależnymi od etapu ----------
@@ -6581,7 +6583,7 @@ async function mtMenu(f, act){
   if(act==='open') return mtOpen(f);
   if(act==='photos') return mtOpen(f, 'data-tp-sheet="photos"');
   if(act==='edit') return openInPlanner(f);
-  if(act==='share') return openTrip(f.tid, {invite:true});
+  if(act==='share'){ renderMyTrips(); return shareTrip(f.tid); }
   if(act==='duplicate'){
     const tid=newTid(), copy=JSON.parse(JSON.stringify({...f, shared:undefined}));
     Object.assign(copy, {tid, id:tid, status:'booked', archived:undefined, title:`${f.title||`${f.from} → ${f.to}`} ${L2('(kopia)','(copy)')}`.slice(0,80)});
@@ -7085,7 +7087,8 @@ function sharingOffHtml(){
   return `<section class="tp-people" id="tripPeople"><h4><i class="fa-solid fa-user-group" aria-hidden="true"></i> ${L2('Uczestnicy podróży','Trip participants')}</h4><p class="tp-invite-msg err" role="status">${esc(why)}</p></section>`;
 }
 function peopleHtml(f, T){
-  const d=PEOPLE.data, owner=d?.role==='owner';
+  // Zanim lista osób się wczyta, właściciel widzi już pole „Dodaj osobę”.
+  const loading=!PEOPLE.data, d=PEOPLE.data||(f.shared?null:{role:'owner', members:[]}), owner=d?.role==='owner';
   const head=`<h4 class="visually-hidden">${L2('Uczestnicy podróży','Trip participants')}</h4>`;
   if(!d) return `<section class="tp-people" id="tripPeople">${head}<p class="text-soft"><span class="spin sm" aria-hidden="true"></span> ${L2('Wczytuję…','Loading…')}</p></section>`;
   const end=T?.ret?.day||T?.ground?.back?.day||T?.out?.day||T?.ground?.out?.day||T?.legs?.at(-1)?.arrDay||'', past=!!end && end<ymdOf(-1);
@@ -7098,7 +7101,8 @@ function peopleHtml(f, T){
       ${owner&&p.role==='member'?inviteStatusChip(p):''}
       ${p.me||p.status&&p.status!=='accepted'?'':`<label class="tp-loc-to ${past?'disabled':''}" title="${L2('Czy ta osoba widzi Twoją lokalizację','Whether this person sees your location')}"><input type="checkbox" role="switch" data-loc-viewer="${esc(p.id)}" ${p.seesMyLocation?'checked':''} ${past?'disabled':''}><span>${L2('Widzi moją lokalizację','Sees my location')}</span></label>`}
       ${owner&&p.role!=='owner'?`<button type="button" class="tp-person-x" data-person-remove="${esc(p.id)}" data-person-name="${esc(p.name||'')}" title="${L2('Usuń z podróży','Remove from the trip')}" aria-label="${L2('Usuń z podróży','Remove from the trip')}: ${esc(p.name)}">×</button>`:''}
-    </li>`).join('')+(owner?PEOPLE.invites.map(i=>inviteRowHtml(i)).join(''):'');
+    </li>`).join('')+(owner&&!loading?PEOPLE.invites.map(i=>inviteRowHtml(i)).join(''):'')
+    +(loading?`<li class="tp-people-wait text-soft">${PEOPLE.failed?L2('Nie udało się wczytać listy osób. Sprawdź połączenie.','Could not load the people. Check your connection.'):`<span class="spin sm" aria-hidden="true"></span> ${L2('Wczytuję osoby…','Loading people…')}`}</li>`:'');
   return `<section class="tp-people" id="tripPeople">${head}
     <ul class="tp-people-list">${rows}</ul>
     ${owner?`<form class="tp-invite" data-trip-invite><label class="tp-invite-label" for="tripInvite">${L2('Dodaj osobę','Add a person')}</label>
@@ -7211,7 +7215,7 @@ async function answerInvite(btn){
   }catch(e){ msg.textContent=L2('Brak połączenia.','No connection.'); msg.className='inbox-msg err'; btns.forEach(b=>b.disabled=false); }
 }
 function drawPeople(T){
-  const m=TRIPMAP.map; if(!m || !PEOPLE.data || !TRIPV.map) return;
+  const m=TRIPMAP.map; if(S.sub!=='trip' || !m || !PEOPLE.data || !TRIPV.map) return;
   if(!PEOPLE.layer) PEOPLE.layer=L.layerGroup().addTo(m); else { PEOPLE.layer.clearLayers(); if(!m.hasLayer(PEOPLE.layer)) PEOPLE.layer.addTo(m); }
   const route=tripRoute(T);
   if(route.length>1) L.polyline(route,{color:'#173B70', weight:6, opacity:.18, interactive:false}).addTo(PEOPLE.layer);
@@ -7232,7 +7236,6 @@ async function refreshPeople(f, T){
   const box=document.getElementById('tripPeople'), typing=document.getElementById('tripInvite')?.value.trim();
   if(box && PEOPLE.open && !typing) box.outerHTML=peopleHtml(f, T);
   drawPeople(T);
-  if(PEOPLE.invite){ PEOPLE.invite=false; openPeople(f); }
 }
 /* ---------- Okno „Uczestnicy podróży” na środku ekranu ---------- */
 const PEOPLE_EL=document.getElementById('peopleModal');
@@ -7240,16 +7243,26 @@ let peopleModal=null;
 async function openPeople(f){
   if(!f?.tid || !FAV.user) return;
   peopleModal=peopleModal||new bootstrap.Modal(PEOPLE_EL);
-  PEOPLE.open=true; twPin();
+  PEOPLE.open=true; PEOPLE.failed=false; if(PEOPLE.key!==`${tripOwner(f)}|${f.tid}`) PEOPLE.data=null;
+  if(S.sub==='trip') twPin();
   document.getElementById('peopleModalTrip').textContent=f.title||`${f.from} → ${f.to}`;
   const body=document.getElementById('peopleBody');
   body.innerHTML=SHARED.ok?peopleHtml(f, f.trip):sharingOffHtml();
+  window.PVUI?.layer.enter('people', ()=>peopleModal.hide()); // Wstecz zamyka okno, a nie stronę pod nim
   peopleModal.show();
   if(!SHARED.ok){ await loadShared(); body.innerHTML=SHARED.ok?peopleHtml(f, f.trip):sharingOffHtml(); }
-  if(SHARED.ok){ await loadPeople(f); if(PEOPLE.open) body.innerHTML=peopleHtml(f, f.trip); }
+  if(!SHARED.ok) return;
+  await loadPeople(f); if(!PEOPLE.open || findTrip(TRIPV.id)?.tid!==f.tid) return;
+  PEOPLE.failed=!PEOPLE.data;
+  // Ktoś mógł już zacząć wpisywać osobę: wtedy podmieniamy samą listę, a pole zostaje.
+  const input=document.getElementById('tripInvite'), list=body.querySelector('.tp-people-list');
+  if(input && list && (input.value || document.activeElement===input)){ const next=document.createElement('div'); next.innerHTML=peopleHtml(f, f.trip); list.replaceWith(next.querySelector('.tp-people-list')); }
+  else body.innerHTML=peopleHtml(f, f.trip);
 }
 PEOPLE_EL.addEventListener('shown.bs.modal', ()=>{ if(!matchMedia('(pointer:coarse)').matches) document.getElementById('tripInvite')?.focus(); });
-PEOPLE_EL.addEventListener('hidden.bs.modal', ()=>{ PEOPLE.open=false; closeInviteList(); const f=findTrip(TRIPV.id); if(f?.trip) drawPeople(f.trip); });
+PEOPLE_EL.addEventListener('hidden.bs.modal', ()=>{ PEOPLE.open=false; closeInviteList();
+  if(window.PVUI){ PVUI.layer.leave('people'); if(!PVUI.layer.isOpen()) document.body.style.overflow=''; } // po „Wstecz” Bootstrap przywraca blokadę przewijania
+  const f=findTrip(TRIPV.id); if(f?.trip) drawPeople(f.trip); });
 function watchPeople(f, T){
   clearInterval(PEOPLE.timer);
   PEOPLE.focus=''; refreshPeople(f, T);
@@ -7553,12 +7566,15 @@ function twSticky(){
   const bar=tw.querySelector('[data-tw-sticky]'); if(bar) document.documentElement.style.setProperty('--tw-bar', Math.round(bar.getBoundingClientRect().height)+'px');
 }
 window.addEventListener('scroll', ()=>{ if(S.sub==='trip' && !twPhone()) twSticky(); }, {passive:true});
-// Telefon (poniżej 600 px): bez liczenia przy każdej klatce przewijania - pasek zmienia się, gdy nagłówek podróży znika z ekranu.
-let twHeadObs=null;
-function twWatchHead(){
-  twHeadObs?.disconnect(); twHeadObs=null;
-  const head=twPhone()?document.querySelector('#tripPage .tw-head'):null; if(!head || !window.IntersectionObserver) return;
-  twHeadObs=new IntersectionObserver(()=>{ if(S.sub==='trip') twSticky(); }, {rootMargin:'-8px 0px 0px 0px'}); twHeadObs.observe(head);
+/* Telefon (poniżej 600 px): raz na klatkę sprawdzamy tylko, czy nagłówek podróży jest jeszcze na ekranie, a pasek
+   przeliczamy dopiero, gdy to się zmieni. Nie IntersectionObserver: w ramce Podavo jego margines liczy się od okna
+   Podavo, więc przy przewijaniu w górę zgłaszał się za wcześnie i nazwa podróży zostawała na ekranie dwa razy. */
+let twHeadRaf=0;
+window.addEventListener('scroll', ()=>{ if(S.sub!=='trip' || !twPhone() || twHeadRaf) return; twHeadRaf=requestAnimationFrame(()=>{ twHeadRaf=0; twHeadCheck(); }); }, {passive:true});
+function twHeadCheck(){
+  const tw=S.sub==='trip'&&document.querySelector('#tripPage [data-tw]'), head=tw&&tw.querySelector('.tw-head'); if(!head) return;
+  const top=window.visualViewport?Math.max(0, window.visualViewport.offsetTop):0;
+  if((head.getBoundingClientRect().bottom<top+8)!==tw.classList.contains('tw-scrolled')) twSticky();
 }
 function twPhone(){ try{ return matchMedia('(max-width:599.98px)').matches; }catch(e){ return false; } }
 try{ matchMedia('(max-width:599.98px)').addEventListener('change', ()=>{ navCounts(); if(S.sub==='trip') renderTripPage(); }); }catch(e){}
@@ -8203,7 +8219,7 @@ function paintTripPage(page, f, T, head, flow, stepPanel, costs, cityBox, day, b
     const cnt=page.querySelector('[data-tp-photo-count]');
     if(cnt && window.TripPhotos.count) window.TripPhotos.count(f.tid).then(n=>{ if(n && cnt.isConnected) cnt.textContent=`${n} ${n===1?'zdjęcie':n%10>=2&&n%10<=4&&(n%100<12||n%100>14)?'zdjęcia':'zdjęć'}`; }).catch(()=>{});
   }
-  twSticky(); twWatchHead();
+  twSticky();
   // Zakładki przewijane w poziomie (telefon): aktywna zawsze widoczna.
   const tabs=page.querySelector('.tw-tabs'), onTab=tabs?.querySelector('button.on');
   if(tabs && onTab && tabs.scrollWidth>tabs.clientWidth) tabs.scrollLeft=Math.max(0, onTab.offsetLeft-tabs.offsetLeft-(tabs.clientWidth-onTab.offsetWidth)/2);
@@ -11041,7 +11057,10 @@ PEOPLE_EL.addEventListener('change', e=>{
 });
 PEOPLE_EL.addEventListener('click', e=>{
   const f=findTrip(TRIPV.id); if(!f) return;
-  const person=e.target.closest('[data-person]'); if(person){ PEOPLE.focus=person.dataset.person; peopleModal?.hide(); showTripPageMap(); setTimeout(()=>drawPeople(f.trip), 250); return; }
+  const person=e.target.closest('[data-person]'); if(person){
+    const show=()=>{ PEOPLE.focus=person.dataset.person; showTripPageMap(); setTimeout(()=>drawPeople(f.trip), 250); };
+    peopleModal?.hide(); if(S.sub==='trip') show(); else { openTrip(f.tid); setTimeout(show, 80); } // z listy podróży: najpierw strona podróży z mapą
+    return; }
   const link=e.target.closest('[data-invite-copy],[data-invite-share]'); if(link){
     const i=PEOPLE.invites.find(x=>x.token===(link.dataset.inviteCopy||link.dataset.inviteShare)); if(!i) return;
     if(link.dataset.inviteShare){ ONW.share({...inviteText(), url:i.link}).then(r=>{ if(r==='copied') toast(L2('Skopiowano link.','Link copied.')); }); return; }
@@ -11222,7 +11241,7 @@ document.getElementById('tripPage').addEventListener('click', e=>{
   if(e.target.closest('[data-dash-rename]')){ DASH.renaming=true; TW.menu=false; renderTripPage(); if(e.target.closest('.tw-panel')) window.scrollTo({top:0, behavior:'smooth'}); setTimeout(()=>document.querySelector('[data-dash-rename-form] input')?.focus(),30); return; }
   if(e.target.closest('[data-dash-rename-cancel]')){ DASH.renaming=false; renderTripPage(); return; }
   const flowBox=e.target.closest('[data-dash-flow] > summary'); if(flowBox){ e.preventDefault(); if(f) DASH.flow.set(tidOf(f), !flowBox.parentElement.open); renderTripPage(); return; }
-  if(e.target.closest('[data-tp-share]')){ openPeople(f); return; }
+  if(e.target.closest('[data-tp-share]')){ if(TW.menu){ TW.menu=false; renderTripPage(); } openPeople(f); return; }
   if(e.target.closest('[data-tp-remove]')){ askConfirm(L2('Usunąć tę podróż?','Delete this trip?'), {detail:f.title||`${f.from} → ${f.to}`, ok:L2('Usuń podróż','Delete trip'), danger:true}).then(ok=>{ if(!ok) return; const booked=f.status==='booked'; FAV.items=FAV.items.filter(x=>x!==f); saveFavorites().catch(err=>console.warn('Nie zapisano', err)); renderFavorites(); syncStars(); goPage('podroz', booked?'moje':'ulubione', 'podroz'); }); return; }
   if(e.target.closest('[data-ai-go]')){ const c=aiCity(f); if(c) aiGenerate(f,c); return; }
   if(e.target.closest('[data-ai-style]')){ if(AIP.form) aiReadForm(document.querySelector('#tripPage .ai-box')); AIP.form=!AIP.form; if(AIP.form&&!AIP.style) aiLoadStyle(); else renderTripPage(); return; }
