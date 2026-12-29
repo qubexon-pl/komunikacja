@@ -82,15 +82,19 @@ test("menu ⋮: edit, rename, share, photos before the trip, delete last and red
   assert.match(app, /if\(e\.target\.closest\('\[data-tp-remove\]'\)\)\{ twCloseMenu\(\); askConfirm\(/);
 });
 
-test("Plan: Miejsca first, then Dni; each day a band with 'dzień N z M', + Dodaj miejsce on days on site, empty day one line; map card with links", () => {
+test("Plan: one page with four numbered sections; each day a band with 'dzień N z M', + Dodaj miejsce on days on site, empty day one line; the map beside it", () => {
   const { PVW } = load();
-  assert.match(PVW.planSwitchHtml("days", 3, t), /data-tw-sub="places">Miejsca · 3<\/button>.*data-tw-sub="days">Dni</s);
+  const row = PVW.planRow({ icon: "bus", label: "x", attrs: "" }), sec = (list) => [...PVW.planSectionsHtml(list).matchAll(/<h2[^>]*>([^<]*)</g)].map((m) => m[1]);
+  const all = [{ id: "places", title: "Miejsca", rows: [row] }, { id: "days", title: "Planuj dni", rows: [row] }, { id: "see", title: "Zwiedzanie", body: "<p>dni</p>" }, { id: "other", title: "Inne", rows: [row] }];
+  assert.deepEqual(sec(all), ["1. Miejsca", "2. Planuj dni", "3. Zwiedzanie", "4. Inne"]);
+  assert.deepEqual(sec(all.map((s) => (s.id === "days" ? { ...s, rows: [] } : s))), ["1. Miejsca", "2. Zwiedzanie", "3. Inne"], "an empty section is left out and the numbers stay in order");
+  assert.deepEqual([...ws.matchAll(/\{id:'(places|days|see|other)', title:/g)].map((m) => m[1]), ["places", "days", "see", "other"]);
   const html = PVW.dayPlanHtml([{ label: "Czwartek, 14 stycznia", right: "dzień 2 z 3", rows: [], add: 'data-tw-day="2027-01-14"' }], t);
   assert.match(html, /<span class="tw-band-r">dzień 2 z 3<\/span>[\s\S]*<p class="tw-free">Czas wolny - nic nie zaplanowano<\/p>[\s\S]*<button type="button" class="tw-addplace" data-tw-day="2027-01-14">/);
-  assert.match(ws, /twWide\(\)\?`<aside class="tw-card tw-planaside"[\s\S]*<div class="tp-map-slot"><\/div>/);
+  assert.match(ws, /wide\?`<aside class="tw-card tw-planaside"[\s\S]*<div class="tp-map-slot"><\/div>/);
   assert.match(ws, /link\('data-tp-sheet="transit"','bus',L2\('Transport i okolica','Transport and nearby'\),L2\('Dojazdy w mieście','Getting around the city'\)\)/);
-  assert.match(ws, /link\('data-tp-about','location-dot',L2\('Informacje o miejscu','About the place'\)/);
-  assert.match(ws, /data-tp-sheet="map" aria-haspopup="dialog"><i class="fa-solid fa-map" aria-hidden="true"><\/i> \$\{esc\(L2\('Mapa','Map'\)\)\}/);
+  assert.match(ws, /link\('data-tp-about','circle-info',L2\('Informacje o miejscu','About the place'\)/);
+  assert.match(ws, /side:wide\?'':PVW\.mapBtnHtml\(L2\)/, "without the map beside it, a map button in the header of Zwiedzanie");
   assert.doesNotMatch(ws, /journeyAsideHtml/, "no Statusy panel");
   assert.match(app, /page\.querySelector\('\.dash-flow-map, \.tw-planmap'\)/, "the inline map is mounted");
 });
@@ -124,4 +128,12 @@ test("Budżet: split by group from the saved costs; Dokumenty i pakowanie: two c
   assert.match(app, /<section class="tp-photos" id="tripPhotos" aria-live="polite"><\/section>/);
   assert.match(app, /data-tw-photobook>\$\{esc\(L2\('Wybierz zdjęcia','Choose photos'\)\)\}/);
   assert.match(ws, /const started=locked \|\| \['DEPARTURE_DAY','IN_PROGRESS','RETURN_DAY','COMPLETED'\]\.includes\(st\)/);
+});
+
+test("trip stylesheets: every rule is closed, no selector list is cut off", () => {
+  for (const file of ["assets/app.ref.css", "assets/app.tripdash.css"]) {
+    const css = read(file).replace(/\/\*[\s\S]*?\*\//g, "");
+    assert.equal(css.split("{").length, css.split("}").length, file);
+    assert.doesNotMatch(css, /,\s*\n\s*\n|,\s*[{}]/, file);
+  }
 });

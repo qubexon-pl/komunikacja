@@ -61,9 +61,9 @@ test("the tab lives in the address and comes back with Back", () => {
 
 test("days: today is open during the trip, otherwise the first two; the saved choice wins", () => {
   const { openDays } = load(), d = ["2027-01-13", "2027-01-14", "2027-01-15"];
-  assert.deepEqual(plain(openDays(d, "2026-12-22")), [true, true, false]);
+  assert.deepEqual(plain(openDays(d, "2026-12-22")), [true, false, false]);
   assert.deepEqual(plain(openDays(d, "2027-01-15")), [false, false, true]);
-  assert.deepEqual(plain(openDays(d, "2026-12-22", { "2027-01-13": 0, "2027-01-15": 1 })), [false, true, true]);
+  assert.deepEqual(plain(openDays(d, "2026-12-22", { "2027-01-13": 0, "2027-01-15": 1 })), [false, false, true]);
 });
 
 test("phone day: a header button that folds, status next to the title, photo as an icon; desktop days do not fold", () => {

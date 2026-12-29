@@ -24,16 +24,16 @@ test("a place in Dni opens its own window; the planner is a full-screen window; 
   assert.match(app, /closest\('\[data-tw-place\]'\);[^\n]*EXP\.mp\.sheet=\{kind:'tlplace', id:twp\.dataset\.twPlace\}/);
   assert.match(app, /closest\('\[data-tw-plandays\]'\)[^\n]*xpOpenPlan\(f\)/);
   assert.match(app, /if\(window\.PVW\) XP\.tab=xpPlanOn\(\)\?'plan'/);
-  assert.match(app, /function twSubOf\(f\)\{ return TW\.sub\.get\(tidOf\(f\)\)==='days'\?'days':'places'; \}/, "Miejsca is the default");
+  assert.match(app, /function twSubOf\(f\)\{ return TW\.sub\.get\(tidOf\(f\)\)==='places'\?'places':'days'; \}/, "the plan page is the default, collecting places opens from it");
+  assert.match(app, /tb\.dataset\.twSub\|\|\(tab==='plan'\?'days':''\)/, "the Plan tab always opens the plan page");
 });
 
 test("Dni: Wszystko, Transport or Zwiedzanie; transport leaves out the stay and sightseeing, sightseeing is grouped by activity", () => {
   const ctx = {}; vm.runInNewContext(read("assets/app.tripdash.js"), ctx); vm.runInNewContext(read("assets/app.places.js"), ctx);
   const { PVW, PVP } = ctx, t = (pl) => pl;
-  const bar = PVW.daysBarHtml({ show: "see", plan: true, loose: 3 }, t);
-  assert.match(bar, /data-tw-plandays[\s\S]*Planuj dni[\s\S]*3 miejsca bez dnia/);
+  const bar = PVW.seeBarHtml({ show: "see", can: true }, t);
   assert.match(bar, /data-tw-show="all" aria-pressed="false"[\s\S]*data-tw-show="move" aria-pressed="false"[\s\S]*data-tw-show="see" aria-pressed="true"/);
-  assert.doesNotMatch(PVW.daysBarHtml({}, t), /data-tw-plandays/, "a shared or archived trip cannot be planned");
+  assert.doesNotMatch(PVW.seeBarHtml({}, t), /tw-explorebtn/, "a shared or archived trip cannot be explored");
   assert.deepEqual([{ attrs: 'data-tp-step="out"' }, { attrs: 'data-tp-sheet="hotel"' }, { attrs: 'data-tw-day="2027-01-14"' }].map(PVW.isMove), [true, false, false]);
   const rows = PVW.withRides([{ time: "08:00" }, { time: "" }, { time: "20:10" }], [{ time: "09:20" }, { time: "21:00" }]);
   assert.equal(rows.map((x) => x.time).join(), "08:00,,09:20,20:10,21:00");
@@ -92,13 +92,17 @@ test("Planuj dni: a proposed order is shown with what moved, applied only on a t
   assert.match(app, /prop=\{ids:short, ai:false/, "without an answer from AI the shortest route is proposed, and it says so");
 });
 
-test("Dni: two numbered tasks, plan the days and start exploring the nearest day with places", () => {
+test("Plan: rows for places and days, and start exploring the nearest day with places", () => {
   const ctx = {}; vm.runInNewContext(read("assets/app.tripdash.js"), ctx);
   const { PVW } = ctx, t = (pl) => pl;
-  const empty = PVW.daysBarHtml({ plan: true, loose: 6, planned: 0, total: 3 }, t);
-  assert.match(empty, /tw-planbtn now" data-tw-plandays[^>]*aria-current="step"[\s\S]*Zaplanowane: 0 z 3 · 6 miejsc bez dnia[\s\S]*tw-explorebtn" disabled[\s\S]*Zacznij eksplorację/);
-  const ready = PVW.daysBarHtml({ plan: true, planned: 2, total: 3, explore: { attrs: 'data-tw-full="d1"', sub: "Dzień 1" } }, t);
-  assert.match(ready, /tw-planbtn" data-tw-plandays[\s\S]*tw-explorebtn now" data-tw-full="d1"[\s\S]*Zacznij eksplorację[\s\S]*Dzień 1/);
+  assert.match(PVW.planDaysRow({ loose: 6, planned: 0, total: 3 }, t), /data-tw-plandays[\s\S]*Zaplanuj pierwszy dzień[\s\S]*6 miejsc bez dnia/);
+  assert.match(PVW.planDaysRow({ planned: 2, total: 3 }, t), /Zaplanowane dni: 2 z 3/);
+  const places = ["Hyde Park", "Big <Ben>", "Tower", "Zoo"].map((name) => ({ name }));
+  assert.match(PVW.planPlacesRow(places, {}, t), /data-dash-tab="plan" data-tw-sub="places"[\s\S]*Zebrane miejsca: 4[\s\S]*Hyde Park, Big &lt;Ben&gt; i 2 więcej/);
+  assert.match(PVW.planPlacesRow([], {}, t), /Zbierz miejsca/);
+  assert.doesNotMatch(PVW.planPlacesRow([], { shared: true }, t), /Zbierz/, "a shared trip is only looked at");
+  assert.match(PVW.seeBarHtml({ can: true }, t), /tw-explorebtn" disabled[\s\S]*Zacznij eksplorację[\s\S]*Najpierw dodaj miejsca do dnia/);
+  assert.match(PVW.seeBarHtml({ can: true, planned: 2, explore: { attrs: 'data-tw-full="d1"', sub: "Dzień 1" } }, t), /tw-explorebtn now" data-tw-full="d1"[\s\S]*Dzień 1/);
   const days = [{ day: "2027-01-13", count: 1, done: true }, { day: "2027-01-14", count: 0 }, { day: "2027-01-15", count: 2 }, { day: "2027-01-16", count: 1 }];
   assert.equal(PVW.exploreDay(days, "2027-01-01").day, "2027-01-15");
   assert.equal(PVW.exploreDay(days, "2027-01-16").day, "2027-01-16", "today wins over earlier days");

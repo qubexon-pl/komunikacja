@@ -39,11 +39,11 @@ proposal is applied a place that is on another day stays there. Without the agen
 the AI day planner (`/api/ai/day-plan`, scope `day`: this day's places plus the unplanned ones).
 The "Wygeneruj cały plan z AI" banner above the tabs is gone.
 
-## Dni and "Planuj dni": numbered steps
+## "Planuj dni": numbered steps
 
-**Dni** starts with two tasks (`PVW.daysBarHtml`): **1. Planuj dni** (how many days are planned, places without a day)
-and **2. Zacznij eksplorację**. The second opens the nearest day with places (`PVW.exploreDay`): today it starts the
-sightseeing mode, before the trip it only opens that day's plan. The filled one is the step to do now.
+On the plan page (`docs/TRIP_WORKSPACE.md`) section **2. Planuj dni** shows how many days are planned and how many places
+have no day. **Zacznij eksplorację** in section 3 opens the nearest day with places (`PVW.exploreDay`): today it starts the
+sightseeing mode, before the trip it only opens that day's plan. It is off until a day has a place.
 
 **Planuj dni** (`PVP.dayPickHtml`) is the same three steps for every day:
 

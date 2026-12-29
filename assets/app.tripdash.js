@@ -349,24 +349,37 @@
     return `<section class="tw-card tw-sidecard${art?' has-art':''}">${art}${attrs?`<${tag} class="tw-sc-body" type="button" ${attrs}>${inner}</${tag}>`:`<div class="tw-sc-body">${inner}${action?`<button type="button" class="tw-btn" ${action.attrs}>${esc(action.label)}</button>`:''}</div>`}</section>`;
   }
 
-  // ---------- Plan: przełącznik Miejsca / Dni ----------
-  function planSwitchHtml(sub, places=0, t=PL){
-    const b=(id,label)=>`<button type="button" role="tab" class="tw-pill${sub===id?' on':''}" aria-selected="${sub===id}" data-dash-tab="plan" data-tw-sub="${id}">${esc(label)}</button>`;
-    return `<div class="tw-pills" role="tablist" aria-label="${esc(t('Widok planu','Plan view'))}">${b('places',t(`Miejsca · ${places}`,`Places · ${places}`))}${b('days',t('Dni','Days'))}</div>`;
+  // ---------- Plan: jedna strona z ponumerowanymi częściami ----------
+  /* 1. Miejsca, 2. Planuj dni, 3. Zwiedzanie, 4. Inne - nagłówki jak kategorie w Przeglądzie (essCard). Część bez treści
+     odpada, a numery idą po kolei (np. podróż udostępniona nie ma „Planuj dni”).
+     sections: [{id, title, rows:[planRow…] albo body:html, side:html w nagłówku}] */
+  const PLAN_SEC={places:['back','location-dot'], days:['go','calendar-days'], see:['prep','person-hiking'], other:['stay','ellipsis']};
+  function planSectionsHtml(sections){
+    return (sections||[]).filter(x=>x&&(x.body||x.rows?.length)).map((x,i)=>{ const [cat,icon]=PLAN_SEC[x.id];
+      return `<section class="tw-card tw-ess tw-psec cat-${cat} is-${x.id}" aria-labelledby="tw-psec-${x.id}"><div class="tw-ess-h"><span class="tw-ess-hic">${ic(icon)}</span><h2 class="tw-ch" id="tw-psec-${x.id}">${i+1}. ${esc(x.title)}</h2>${x.side||''}</div>${x.rows?.length?`<ul>${x.rows.join('')}</ul>`:''}${x.body||''}</section>`; }).join('');
   }
-
-  /* Dni: dwa zadania po kolei - 1. Planuj dni (okno na cały ekran), 2. Zacznij eksplorację (najbliższy dzień z miejscami) -
-     i wybór widoku: wszystko, transport albo zwiedzanie. Wypełniony kolorem jest krok, na który teraz pora: planowanie,
-     dopóki nie ma żadnego dnia z miejscami, potem eksploracja. explore: {attrs, sub, label} albo null (jeszcze nie ma czego). */
-  function daysBarHtml({show='all', plan=false, loose=0, planned=0, total=0, explore=null}={}, t=PL){
+  // Jeden wiersz części: ikona, nazwa, linie pod spodem i strzałka; cały jest przyciskiem.
+  const planRow=({icon, label, sub=[], attrs})=>`<li><button type="button" class="tw-ess-row" ${attrs}><span class="tw-ess-ic">${ic(icon)}</span><span class="tw-ess-tx"><b>${esc(label)}</b>${[].concat(sub).filter(Boolean).map(x=>`<small>${esc(x)}</small>`).join('')}</span>${ic('chevron-right','tw-chev')}</button></li>`;
+  // Część 1: ile miejsc jest zebranych i jak się nazywają dwa pierwsze; otwiera widok zbierania miejsc.
+  function planPlacesRow(places=[], {locked=false, shared=false}={}, t=PL){
+    if(shared) return planRow({icon:'location-dot', label:t('Miejsca do zobaczenia','Places to see'), sub:t('Atrakcje w okolicy','Nearby attractions'), attrs:'data-dash-tab="plan" data-tw-sub="places"'});
+    const n=places.length, names=places.slice(0,2).map(p=>p.name).join(', ')+(n>2?t(` i ${n-2} więcej`,` and ${n-2} more`):'');
+    return planRow({icon:locked?'list-check':'heart', label:n?t(`${locked?'Miejsca w planie':'Zebrane miejsca'}: ${n}`,`${locked?'Places in the plan':'Collected places'}: ${n}`):t('Zbierz miejsca','Collect places'), sub:n?names:t('Atrakcje w okolicy i Twoje własne miejsca','Nearby attractions and your own places'), attrs:'data-dash-tab="plan" data-tw-sub="places"'});
+  }
+  // Część 2: otwiera planer dni na cały ekran.
+  function planDaysRow({loose=0, planned=0, total=0}={}, t=PL){
+    return planRow({icon:'calendar-plus', label:planned?t(`Zaplanowane dni: ${planned} z ${total}`,`Days planned: ${planned} of ${total}`):t('Zaplanuj pierwszy dzień','Plan the first day'),
+      sub:loose?t(`${loose} ${plural(loose,'miejsce','miejsca','miejsc')} bez dnia`,`${loose} place${loose===1?'':'s'} without a day`):t('Sam albo z Pod.AI','Yourself or with Pod.AI'), attrs:'data-tw-plandays aria-haspopup="dialog"'});
+  }
+  /* Część 3, nad dniami: „Zacznij eksplorację” (najbliższy dzień z miejscami) i wybór widoku dni: wszystko, transport albo
+     miejsca. explore: {attrs, sub, label} albo null (jeszcze nie ma czego); can: czy plan można zmieniać. */
+  function seeBarHtml({show='all', can=false, planned=0, explore=null}={}, t=PL){
     const b=(id,icon,label)=>`<button type="button" class="tw-show${show===id?' on':''}" data-tw-show="${id}" aria-pressed="${show===id}">${icon?ic(icon)+' ':''}<span>${esc(label)}</span></button>`;
-    const step=(n,cls,attrs,icon,label,sub,now)=>`<li><button type="button" class="tw-task ${cls}${now?' now':''}" ${attrs}${now?' aria-current="step"':''}><span class="tw-taskno" aria-hidden="true">${n}</span><span class="tw-tasktx"><b>${esc(label)}</b><small>${esc(sub)}</small></span>${ic(icon)}</button></li>`;
-    const left=loose?t(`${loose} ${plural(loose,'miejsce','miejsca','miejsc')} bez dnia`,`${loose} place${loose===1?'':'s'} without a day`):'';
-    const days=total?t(`zaplanowane: ${planned} z ${total}`,`planned: ${planned} of ${total}`):'', cap=x=>x.charAt(0).toUpperCase()+x.slice(1);
-    const tasks=plan?`<ol class="tw-tasks" aria-label="${esc(t('Kolejne kroki','Next steps'))}">${step(1,'tw-planbtn','data-tw-plandays aria-haspopup="dialog"','calendar-days',t('Planuj dni','Plan the days'),cap([days,left].filter(Boolean).join(' · '))||t('Dzień po dniu','Day by day'),!explore)}${step(2,'tw-explorebtn',explore?`${explore.attrs} aria-haspopup="dialog"`:'disabled','person-hiking',explore?.label||t('Zacznij eksplorację','Start exploring'),explore?.sub||(planned?t('Wszystkie dni już za Tobą','All days are behind you'):t('Najpierw dodaj miejsca do dnia','Add places to a day first')),!!explore)}</ol>`:'';
-    return `<div class="tw-daysbar">${tasks}
-      <div class="tw-shows" role="group" aria-label="${esc(t('Pokaż w dniach','Show in days'))}">${b('all','',t('Wszystko','All'))}${b('move','bus',t('Transport','Transport'))}${b('see','person-hiking',t('Zwiedzanie','Sightseeing'))}</div></div>`;
+    const go=can?`<button type="button" class="tw-task tw-explorebtn${explore?' now':''}" ${explore?`${explore.attrs} aria-haspopup="dialog"`:'disabled'}>${ic('person-hiking')}<span class="tw-tasktx"><b>${esc(explore?.label||t('Zacznij eksplorację','Start exploring'))}</b><small>${esc(explore?.sub||(planned?t('Wszystkie dni już za Tobą','All days are behind you'):t('Najpierw dodaj miejsca do dnia','Add places to a day first')))}</small></span></button>`:'';
+    return `<div class="tw-daysbar">${go}<div class="tw-shows" role="group" aria-label="${esc(t('Pokaż w dniach','Show in days'))}">${b('all','',t('Wszystko','All'))}${b('move','bus',t('Transport','Transport'))}${b('see','location-dot',t('Miejsca','Places'))}</div></div>`;
   }
+  // Powrót ze zbierania miejsc na stronę planu.
+  const planBackHtml=(t=PL)=>`<button type="button" class="tw-btn tw-planback" data-dash-tab="plan" data-tw-sub="days">${ic('arrow-left')} ${esc(t('Wróć do planu','Back to the plan'))}</button>`;
   /* Dzień dla „Zacznij eksplorację”: rozpoczęty i niezakończony, potem dziś, potem najbliższy z miejscami. days: [{day,
      no, count, started, done}] po kolei; dni minione odpadają. */
   function exploreDay(days, today){
@@ -382,14 +395,13 @@
     return out;
   }
 
-  // Telefon: drugi wiersz przyklejonego paska w Planie - przełącznik Miejsca | Dni na całą szerokość i mapa z prawej.
-  function planRowHtml(sw, t=PL){
-    return `<div class="tw-planrow${sw?'':' only-map'}">${sw}<button type="button" class="tw-mapbtn" data-tp-sheet="map" aria-haspopup="dialog" aria-label="${esc(t('Mapa podróży','Trip map'))}" title="${esc(t('Mapa podróży','Trip map'))}">${ic('map')}</button></div>`;
-  }
-  /* Domyślnie rozwinięte dni: w podróży dzisiejszy, poza nią dwa pierwsze. Wybór użytkownika (saved: {dzień: 0|1}) wygrywa. */
+  // Telefon: drugi wiersz przyklejonego paska przy zbieraniu miejsc - powrót do planu i mapa z prawej.
+  const mapBtnHtml=(t=PL)=>`<button type="button" class="tw-mapbtn" data-tp-sheet="map" aria-haspopup="dialog" aria-label="${esc(t('Mapa podróży','Trip map'))}" title="${esc(t('Mapa podróży','Trip map'))}">${ic('map')}</button>`;
+  const planRowHtml=(t=PL)=>`<div class="tw-planrow">${planBackHtml(t)}${mapBtnHtml(t)}</div>`;
+  /* Domyślnie rozwinięte dni: w podróży dzisiejszy, poza nią pierwszy (pod dniami są jeszcze „Inne”). Wybór użytkownika (saved: {dzień: 0|1}) wygrywa. */
   function openDays(days, today, saved={}){
     const now=days.includes(today);
-    return days.map((d,i)=>saved && (saved[d]===0||saved[d]===1)?!!saved[d]:now?d===today:i<2);
+    return days.map((d,i)=>saved && (saved[d]===0||saved[d]===1)?!!saved[d]:now?d===today:i<1);
   }
   /* „Rozpocznij zwiedzanie” w Przeglądzie na telefonie (w Dniach przycisk ma każdy dzień z miejscami): tylko w trakcie podróży, tylko dziś i dopiero po przylocie albo przyjeździe.
      arr: {day, time} przyjazdu na miejsce; now: {day, time} teraz. */
@@ -547,5 +559,5 @@
     return `<section class="tw-card tw-ctx" aria-label="${esc(t('W skrócie','At a glance'))}"><h4 class="tw-h">${esc(t('W skrócie','At a glance'))}</h4><ul class="tw-ctx-list">${list.map(row).join('')}</ul></section>`;
   }
 
-  root.PVW={EXTRA, MAX_EXTRA, budgetId, budgetKey, budgetApply, withAccess, accessKey, PARK_IC, extraValue, extraNote, parseAmount, withFlightPrice, TABS, OLD_TABS, subOf, placeCity, essentialsHtml, overviewSummaryHtml, stepRowHtml, dayPlanHtml, budgetHtml, docsPackHtml, sideCardHtml, planSwitchHtml, planRowHtml, daysBarHtml, exploreDay, isMove, withRides, rideRows, rideKey, localDays, RIDE_AIR, RIDE_CITY, openDays, canStartDay, hashTab, tabHash, dateShort, contextHtml, journeyAsideHtml, TAB_IDS, tabOf, dateRange, nightsText, peopleText, headerHtml, menuHtml, stickyHtml, tabsHtml, readinessHtml, tasksHtml, primaryAction, primaryHtml, journeySummaryHtml, sightsSummaryHtml, toolCardHtml, toolsHtml, moreHtml, timelineItemHtml, timelineHtml, groupByDay};
+  root.PVW={EXTRA, MAX_EXTRA, budgetId, budgetKey, budgetApply, withAccess, accessKey, PARK_IC, extraValue, extraNote, parseAmount, withFlightPrice, TABS, OLD_TABS, subOf, placeCity, essentialsHtml, overviewSummaryHtml, stepRowHtml, dayPlanHtml, budgetHtml, docsPackHtml, sideCardHtml, planSectionsHtml, planRow, planPlacesRow, planDaysRow, seeBarHtml, planBackHtml, mapBtnHtml, planRowHtml, exploreDay, isMove, withRides, rideRows, rideKey, localDays, RIDE_AIR, RIDE_CITY, openDays, canStartDay, hashTab, tabHash, dateShort, contextHtml, journeyAsideHtml, TAB_IDS, tabOf, dateRange, nightsText, peopleText, headerHtml, menuHtml, stickyHtml, tabsHtml, readinessHtml, tasksHtml, primaryAction, primaryHtml, journeySummaryHtml, sightsSummaryHtml, toolCardHtml, toolsHtml, moreHtml, timelineItemHtml, timelineHtml, groupByDay};
 })(typeof window!=='undefined'?window:globalThis);
