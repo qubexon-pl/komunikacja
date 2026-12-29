@@ -94,7 +94,8 @@ test("Plan: one page with four numbered sections; each day a band with 'dzień N
   assert.match(ws, /wide\?`<aside class="tw-card tw-planaside"[\s\S]*<div class="tp-map-slot"><\/div>/);
   assert.match(ws, /link\('data-tp-sheet="transit"','bus',L2\('Transport i okolica','Transport and nearby'\),L2\('Dojazdy w mieście','Getting around the city'\)\)/);
   assert.match(ws, /link\('data-tp-about','circle-info',L2\('Informacje o miejscu','About the place'\)/);
-  assert.match(ws, /side:wide\?'':PVW\.mapBtnHtml\(L2\)/, "without the map beside it, a map button in the header of Zwiedzanie");
+  assert.match(ws, /side:wide\?'':PVW\.mapBtnHtml\(L2, \{places:!f\.shared\}\)/, "without the map beside it, a map button in the header of Zwiedzanie");
+  assert.match(ws, /:placesMapHtml\(f, 'tw-planmap'\)\}<\/aside>/, "beside the days: the places to visit, not the whole trip");
   assert.doesNotMatch(ws, /journeyAsideHtml/, "no Statusy panel");
   assert.match(app, /page\.querySelector\('\.dash-flow-map, \.tw-planmap'\)/, "the inline map is mounted");
 });

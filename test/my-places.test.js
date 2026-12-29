@@ -114,7 +114,7 @@ test("short labels: Do zaplanowania, icon buttons for Filtry/Zaznacz", () => {
 test("the map in „Miejsca do zobaczenia” shows only the selected places, not the whole trip", () => {
   const ctx = {}; vm.runInNewContext(read("assets/app.tripdash.js"), ctx);
   assert.match(ctx.PVW.planRowHtml(t, { places: true }), /data-tp-sheet="places"[^>]*aria-label="Mapa wybranych miejsc"/);
-  assert.match(ctx.PVW.mapBtnHtml(t), /data-tp-sheet="map"[^>]*aria-label="Mapa podróży"/, "the plan page keeps the trip map");
+  assert.match(ctx.PVW.mapBtnHtml(t), /data-tp-sheet="map"[^>]*aria-label="Mapa podróży"/, "a shared trip keeps the trip map");
   const app = read("assets/app.js"), fn = app.slice(app.indexOf("function placesOnMap("), app.indexOf("function tripMapBox("));
   assert.match(fn, /expPlan\(f, localKey\(c\)\)\.places/);
   assert.doesNotMatch(fn, /T\.home|T\.out|airport|polyline/, "no route, home or airports");

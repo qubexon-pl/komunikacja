@@ -1783,6 +1783,14 @@ body.explore-mode #exploreMap{height:clamp(420px,calc(100vh - 340px),760px)}
 .tp-map-box h4{margin:0 0 10px; font-size:1rem} .tp-map-box h4 i{color:var(--gold)}
 .tp-map{height:380px; border-radius:12px; overflow:hidden; border:1px solid var(--line); margin-bottom:6px}
 .tp-pin span{display:grid; place-items:center; width:28px; height:28px; border-radius:50%; color:#fff; border:2px solid #fff; box-shadow:0 2px 6px rgba(0,0,0,.35); font-size:.8rem}
+/* Miejsce do zobaczenia: pinezka z logo Podavo (złota kropla, granatowy środek) */
+.pv-place{--d:34px}
+.pv-place.sm{--d:24px}
+.pv-place-drop{position:absolute; left:0; top:0; width:var(--d); height:var(--d); box-sizing:border-box; border:1.5px solid #173B70; border-radius:50% 50% 50% 0; background:linear-gradient(45deg,#D9A441,#F8DE9C); transform:rotate(-45deg); box-shadow:-2px 2px 6px rgba(15,30,60,.4)}
+.pv-place-core{position:absolute; left:calc(var(--d)*.15); top:calc(var(--d)*.15); display:grid; place-items:center; width:calc(var(--d)*.7); height:calc(var(--d)*.7); border-radius:50%; background:#173B70; color:#fff; font-size:calc(var(--d)*.36)}
+.pv-place.done .pv-place-core{background:#14796B}
+.tw-planaside .places-note{display:block; padding:8px 14px 12px}
+.tw-planaside .empty-note{margin:14px}
 .hotel-list{display:grid; grid-template-columns:repeat(auto-fill,minmax(330px,1fr)); gap:10px}
 .hotel-card{display:flex; gap:12px; padding:10px; border:1px solid var(--line); border-radius:12px; background:var(--bg)}
 .hotel-card img,.hotel-noimg{flex:none; width:110px; height:90px; object-fit:cover; border-radius:10px; background:var(--soft); display:grid; place-items:center; color:var(--ink-soft); font-size:1.6rem}
