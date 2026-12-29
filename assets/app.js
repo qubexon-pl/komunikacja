@@ -7020,7 +7020,7 @@ function tripStepPanel(T, f, price){
   const box=(icon,title,body)=>`<section class="tp-sec tp-panel"><h4><i class="fa-solid fa-${icon}" aria-hidden="true"></i> ${title}</h4><div class="tp-sec-body">${body}</div></section>`;
   if(step==='go') return box('route','Dojazd na lotnisko', a?`<div class="tp-line"><div><b>${esc((a.title||'').replace(/ \+ samolot$/,''))}</b><small>${a.leave?`wyjście ${fmtTs(a.leave)} · `:''}${esc(T.home?.label||f.from)} → ${esc(T.out?.fromLabel||'')}</small></div>
       <span class="tp-icons">${home&&T.out?.fromPoint?iconMap('access','Trasa na mapie'):''}${iconLink(gDir(home,T.out?.fromPoint,mode),'diamond-turn-right','Wskazówki dojazdu (Google Maps)')}</span></div>${a.steps?.length?stepsHtml(a.steps):''}`:`<p class="lp-lead">${flowTag('noaccess')} ${L2('Dojazd z domu na lotnisko nie jest zapisany. Wybierz go w planerze - policzymy też godzinę wyjścia z domu.','The ride from home to the airport isn’t saved. Choose it in the planner - we’ll also work out when to leave home.')}</p>${f.shared?'':`<button type="button" class="btn-grad" data-tp-plan><i class="fa-solid fa-pen" aria-hidden="true"></i> ${L2('Zaplanuj w planerze','Plan it in the planner')}</button>`}`);
-  const swap=twPhone()&&T.out&&!f.shared?`<div class="tp-where"><button type="button" class="btn-ghost" data-tp-sheet="flight"><i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i> ${L2('Zmień lot','Change flight')}</button></div>`:'';
+  const swap=T.out&&!f.shared?`<div class="tp-where"><button type="button" class="btn-ghost" data-tp-sheet="flight"><i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i> ${L2('Zmień lot','Change flight')}</button></div>`:'';
   if(step==='out' && T.out) return box('plane-departure','Wylot', flightBox(T.out,'Wylot','out')+price+swap);
   if(step==='arr' && T.out) return box('plane-arrival',`Przylot: ${esc(T.out.toLabel)}`, `<div class="tp-line"><div><b>${esc(T.out.arr)} · ${longDay(T.out.arrDay||T.out.day,{weekday:'short', day:'numeric', month:'long'})}</b><small>${esc(T.out.toLabel)}</small></div><span class="tp-icons">${T.out.toPoint?iconMap('out-to','Lotnisko na mapie'):''}${iconLink(gPlace(T.out.toPoint,T.out.toLabel+' airport'),'diamond-turn-right','Lotnisko w Google Maps')}</span></div>
       <div class="tp-where">${wxChip(T.out.toPoint||centre,T.out.arrDay||T.out.day)} <small>pogoda w dniu przylotu</small></div>`);
@@ -7659,7 +7659,7 @@ function tripDashboard(f, T, flow, costs, cityBox, day, back){
    Zwarty nagłówek celu i cztery zakładki: Przegląd (gotowość, zadania, jedna główna akcja, loty, zwiedzanie,
    narzędzia), Podróż (oś od wyjścia z domu do powrotu), Zwiedzanie (plan zwiedzania na miejscu) i Więcej.
    Wybrana zakładka i rozwinięta gotowość zostają dla podróży (sesja przeglądarki). Dane - te same co dotąd. */
-const TW={tab:new Map(), sub:new Map(), show:new Map(), ready:new Map(), menu:false}; // show: widok Dni (all | move | see)
+const TW={tab:new Map(), sub:new Map(), ready:new Map(), menu:false};
 const TW_DAYS=new Map();
 try{ for(const [k,v] of Object.entries(JSON.parse(sessionStorage.getItem('pv-tw-tab')||'{}'))){ TW.tab.set(k, window.PVW?PVW.tabOf(v):v); const sub=window.PVW?.subOf?.(v); if(sub) TW.sub.set(k,sub); } }catch(e){}
 try{ for(const [k,v] of Object.entries(JSON.parse(sessionStorage.getItem('pv-tw-sub')||'{}'))) TW.sub.set(k,v); }catch(e){}
@@ -7998,62 +7998,42 @@ function twWorkspace(v){
         body=sw+(all.length?PVW.moreHtml([{title:L2('Odwiedzone miejsca','Visited places'), rows:all.filter(p=>p.visited).map(row)}, {title:L2('Pozostałe miejsca z planu','Other places in the plan'), rows:all.filter(p=>!p.visited).map(row)}], L2):`<section class="tw-card"><p class="tw-muted">${L2('Ta podróż nie miała planu zwiedzania.','This trip had no sightseeing plan.')}</p></section>`);
       } else body=`${sw}<section class="tw-card tw-sightsws"><div class="tw-cardhead"><h2 class="tw-ch sm">${esc(L2('Miejsca do zobaczenia','Places to see'))}</h2></div>${TRIPV.sheet==='dayplan'?'':cityBox}</section>`;
     } else {
-      // Dni: oś podróży ze zwiedzaniem; pusty dzień to jedna krótka linia „Czas wolny + Dodaj miejsce”.
-      // Na telefonie bez przycisków „Zmień…”: dotknięcie wiersza otwiera to samo okno, a „Zmień lot” jest w oknie lotu.
-      if(!phone) if(!locked && !f.shared && st!=='COMPLETED') for(const x of items){
-        const a=x.attrs||'', q=(icon,label,attrs)=>{ x.quick={icon, label, attrs}; };
-        if(/data-tp-step="(out|ret)"/.test(a) && T.out && /^plane-departure$/.test(x.icon)) q('arrows-rotate', L2('Zmień lot','Change flight'), 'data-tp-sheet="flight" aria-haspopup="dialog"');
-        else if(/data-tp-sheet="hotel"/.test(a) && x.icon==='hotel') q('arrows-rotate', L2('Zmień nocleg','Change stay'), `data-tp-sheet="hotel" data-tp-hotel-change="${x.stayKey||'dest'}" aria-haspopup="dialog"`);
-        else if(/data-tp-step="xfer"/.test(a)) q('arrows-rotate', L2('Zmień transfer','Change transfer'), 'data-tp-step="xfer" aria-haspopup="dialog"');
-        else if(/data-tp-step="go"/.test(a) && T.out) q('arrows-rotate', L2('Zmień dojazd','Change ride'), 'data-tp-step="go" aria-haspopup="dialog"');
-      }
-      if(['IN_PROGRESS','RETURN_DAY','COMPLETED'].includes(st)||locked){ const today=ymdOf(0); for(const x of items) if(validDay(x.day) && x.day<today && x.status!=='missing'){ x.status='done'; x.statusText=L2('Zakończone','Completed'); } }
-      // Dzień po dniu: pasek z datą i „dzień N z M” (ostatni dzień po wyjeździe - „powrót”), wiersze jak w Przeglądzie,
-      // „+ Dodaj miejsce” na dniach na miejscu; pusty dzień to jedna linia „Czas wolny - nic nie zaplanowano”.
+      // Zwiedzanie: same miejsca, dzień po dniu. Loty, dojazdy i nocleg są w oknie „Loty i dojazdy” (twMovesHtml) w części „Inne”.
+      // „+ Dodaj miejsce” na każdym dniu, który można planować; dzień bez miejsc to jedna krótka linia.
       const tripDays=xpTripDays(f), total=tripDays.length, canAdd=!!(cityBox&&!locked&&!f.shared);
-      const groups=PVW.groupByDay(items, d=>{ const x=validDay(d)?longDay(d,{weekday:'long', day:'numeric', month:'long'}):L2('Termin do ustalenia','Date to be set'); return x.charAt(0).toUpperCase()+x.slice(1); });
       // Dzień ze zwiedzaniem: każde miejsce osobno (z aparatem - zdjęcie trafia do zdjęć podróży przy tym miejscu)
       // i przycisk „Rozpocznij zwiedzanie” (tryb zwiedzania dnia: kolejne miejsca, nawigacja, „jestem na miejscu”, zdjęcia).
       // Dotknięcie miejsca otwiera okno tego miejsca, a przycisk zwiedzania - okno z całym planem dnia.
       const c3=dashCity(f,T), splan=c3&&window.PVP&&!f.shared?expPlan(f, localKey(c3)):null, cam=xpPhotosOn(f)&&!locked;
       const placesOf=day=>splan?PVP.dayPlaces(splan, day):[];
       const placeAct=(id, name, day)=>({attrs:splan&&canAdd?`data-tw-place="${esc(id)}" data-tw-pday="${esc(day)}" aria-haspopup="dialog"`:'', ...(cam?{quick:{icon:'camera', label:L2('Zdjęcie','Photo'), attrs:`data-xp-photo="${esc(id)}" data-xp-photo-name="${esc(name)}" aria-label="${esc(L2(`Zrób zdjęcie: ${name}`,`Take a photo: ${name}`))}"`}}:{})});
-      // Dzień jako osobne wiersze: dojście z poprzedniego miejsca (od-do) i zwiedzanie (od-do), z tej samej osi co cały plan dnia.
-      const dayRows=(entries, day)=>PVP.dayRows(entries, L2).map(r=>r.id?{...r, ...placeAct(r.id, r.title, day)}:r);
-      // Widok Dni: wszystko, sam transport (loty, dojazdy, zapisane przejazdy) albo samo zwiedzanie, pogrupowane po rodzaju.
-      const show=TW.show.get(tid)||'all', rides=show==='move'?allLocalItems(T).filter(x=>validDay(x.day)):[];
-      const opened=phone?PVW.openDays(groups.map(g=>g.day), ymdOf(0), (store(TW_FOLD)||{})[tid]):[];
-      const days=groups.map((g,gi)=>{ const i=tripDays.findIndex(x=>x.value===g.day), list=i>=0?placesOf(g.day):[], entries=list.length&&show!=='move'?xpDayEntries(f, c3, g.day):[], places=dayRows(entries, g.day);
-        const right=i>=0?L2(`dzień ${i+1} z ${total}`,`day ${i+1} of ${total}`):validDay(g.day)&&T.ret&&g.day>T.ret.day?L2('powrót','return'):'';
-        if(show==='move'){
-          const moves=PVW.withRides(g.items.filter(x=>PVW.isMove(x)).map(x=>twStepRow(x, T, {phone})), rides.filter(x=>x.day===g.day).map(x=>({time:x.dep||'', icon:x.walk?'person-walking':'bus', title:`${x.from} → ${x.to}`, sub:x.minutes?fmtDuration(x.minutes):'', attrs:'data-tp-sheet="transit" aria-haspopup="dialog"'})));
-          return moves.length?{day:g.day, no:i+1, today:g.day===ymdOf(0), open:opened[gi], label:g.label, right, rows:moves, add:null}:null;
-        }
-        if(show==='see' && i<0) return null;
-        const rows=show==='see'?[]:g.items.filter(x=>!(/data-tw-day=/.test(x.attrs||'') && x.soft)).flatMap(x=>places.length&&x.icon==='person-hiking'&&/data-tw-day=/.test(x.attrs||'')?places:[twStepRow(x, T, {phone})]);
-        const r=splan?.days?.[g.day]?.run, going=!!(r?.started&&!r.done);
-        // W grupach (muzea, parki…) kolejność jest inna niż w dniu, więc przy dojściu widać też, skąd się idzie.
-        const grouped=()=>PVP.byActivity(list, L2).map(x=>({icon:x.icon, label:x.label, n:x.places.length, rows:x.places.flatMap(({n})=>dayRows(entries.filter(e=>e.i===n-1), g.day).map(r=>r.from?{...r, sub:L2(`z: ${r.from}`,`from: ${r.from}`)}:r))}));
-        return {day:g.day, no:i+1, today:g.day===ymdOf(0), sum:list.length?PVP.daySum(entries, L2):'', open:opened[gi], label:g.label, right, rows, ...(show==='see'&&places.length?{groups:grouped()}:{}), add:canAdd&&i>=0?`data-tw-day="${esc(g.day)}"`:null,
-          ...(places.length&&canAdd?{run:`data-tw-run="${esc(g.day)}"`, runLabel:going?L2('Kontynuuj zwiedzanie','Continue sightseeing'):r?.done?L2('Zwiedzanie jeszcze raz','Sightseeing again'):L2('Rozpocznij zwiedzanie','Start sightseeing')}:{})}; }).filter(Boolean);
-      const note=`<p class="tw-muted tw-note">${L2('Godziny lotów są według rozkładu przewoźnika, a dojazdy to szacunek - nie potwierdzone rezerwacje.','Flight times follow the airline timetable; rides are estimates, not confirmed bookings.')}</p>`;
-      const list=items.length?`<div class="tw-daycol">${phone||show==='see'?'':note}${days.length?PVW.dayPlanHtml(days, L2, {phone}):`<p class="tw-muted">${esc(show==='move'?L2('Nie ma jeszcze zapisanych przejazdów.','No rides saved yet.'):L2('Nie ma jeszcze dni na zwiedzanie.','No sightseeing days yet.'))}</p>`}${phone&&show!=='see'?note:''}</div>`
-        :`<p class="tw-muted">${L2('Ta podróż nie ma jeszcze zapisanego przebiegu.','This trip has no saved journey yet.')}</p>`;
+      const opened=phone?PVW.openDays(tripDays.map(d=>d.value), ymdOf(0), (store(TW_FOLD)||{})[tid]):[];
+      // „Rozpocznij zwiedzanie” nad dniami: dziś od razu tryb zwiedzania, przed podróżą - plan najbliższego dnia (bez rozpoczynania).
+      // Ten dzień nie powtarza przycisku w swojej karcie.
+      const xdays=splan?tripDays.map((d,i)=>({day:d.value, no:i+1, count:placesOf(d.value).length, started:!!splan.days?.[d.value]?.run?.started, done:!!splan.days?.[d.value]?.run?.done})):[], xd=canAdd?PVW.exploreDay(xdays, ymdOf(0)):null;
+      const explore=xd?{attrs:`data-tw-${xd.day===ymdOf(0)?'run':'full'}="${esc(xd.day)}"`, sub:`${xd.day===ymdOf(0)?L2('Dziś','Today'):L2(`Dzień ${xd.no}`,`Day ${xd.no}`)} · ${xd.day===ymdOf(0)?mpN(xd.count):longDay(xd.day,{weekday:'short', day:'numeric', month:'short'})}`, label:xd.started?L2('Kontynuuj zwiedzanie','Continue sightseeing'):''}:null;
+      const travel=new Set(items.filter(x=>x.phase==='out'||x.phase==='back').map(x=>x.day));
+      const days=tripDays.map((d,i)=>{ const day=d.value, entries=placesOf(day).length?xpDayEntries(f, c3, day):[], r=splan?.days?.[day]?.run, going=!!(r?.started&&!r.done);
+        // Tylko miejsca (z numerem i godzinami); dojścia i przerwy pokazuje cały plan dnia.
+        const places=PVP.dayRows(entries, L2).filter(x=>x.id).map(x=>({...x, ...placeAct(x.id, x.title, day)}));
+        return {day, no:i+1, today:day===ymdOf(0), sum:entries.length?PVP.daySum(entries, L2):'', open:opened[i], label:twDayLabel(day), right:L2(`dzień ${i+1} z ${total}`,`day ${i+1} of ${total}`), rows:places,
+          empty:travel.has(day)?L2('Dzień podróży, bez miejsc w planie','Travel day, no places planned'):L2('Brak miejsc na ten dzień','No places on this day'), add:canAdd?`data-tw-day="${esc(day)}"`:null,
+          ...(places.length&&canAdd&&day!==xd?.day?{run:`data-tw-run="${esc(day)}"`, runLabel:going?L2('Kontynuuj zwiedzanie','Continue sightseeing'):r?.done?L2('Zwiedzanie jeszcze raz','Sightseeing again'):L2('Rozpocznij zwiedzanie','Start sightseeing')}:{})}; });
+      const list=splan&&days.length?`<div class="tw-daycol">${PVW.dayPlanHtml(days, L2, {phone})}</div>`
+        :`<p class="tw-muted">${f.shared?L2('Plan zwiedzania widzi tylko właściciel podróży.','Only the owner of the trip sees the sightseeing plan.'):L2('Ta podróż nie ma jeszcze planu zwiedzania.','This trip has no sightseeing plan yet.')}</p>`;
       // Mapa: od 1024 px obok i przyklejona, węziej z przycisku w nagłówku części „Zwiedzanie” i z wiersza w „Inne”.
       const wide=twWide(), link=(attrs, icon, label, sub)=>PVW.planRow({icon, label, sub, attrs:`${attrs} aria-haspopup="dialog"`});
-      const links=[cityBox&&!locked?link('data-tp-sheet="transit"','bus',L2('Transport i okolica','Transport and nearby'),L2('Dojazdy w mieście','Getting around the city')):'',
+      const links=[items.length?link('data-tp-sheet="moves"','route',L2('Loty i dojazdy','Flights and rides'),L2('Razem z noclegiem, dzień po dniu','With the stay, day by day')):'',
+        cityBox&&!locked?link('data-tp-sheet="transit"','bus',L2('Transport i okolica','Transport and nearby'),L2('Dojazdy w mieście','Getting around the city')):'',
         c2?.centre?link('data-tp-about','circle-info',L2('Informacje o miejscu','About the place'),[tripDestName(c2.label), about?.country].filter(Boolean).join(', ')):'',
         wide?'':link('data-tp-sheet="map"','map',L2('Mapa podróży','Trip map'),L2('Trasa, nocleg i miejsca','Route, stay and places'))].filter(Boolean);
       const aside=wide?`<aside class="tw-card tw-planaside" aria-label="${esc(L2('Mapa podróży','Trip map'))}"><section class="tp-map-box tw-planmap"><div class="tp-map-slot"></div></section></aside>`:'';
-      // „Zacznij eksplorację”: dziś od razu tryb zwiedzania, przed podróżą - plan najbliższego dnia (bez rozpoczynania).
-      const xdays=splan?tripDays.map((d,i)=>({day:d.value, no:i+1, count:placesOf(d.value).length, started:!!splan.days?.[d.value]?.run?.started, done:!!splan.days?.[d.value]?.run?.done})):[], xd=PVW.exploreDay(xdays, ymdOf(0));
-      const explore=xd?{attrs:`data-tw-${xd.day===ymdOf(0)?'run':'full'}="${esc(xd.day)}"`, sub:`${xd.day===ymdOf(0)?L2('Dziś','Today'):L2(`Dzień ${xd.no}`,`Day ${xd.no}`)} · ${xd.day===ymdOf(0)?mpN(xd.count):longDay(xd.day,{weekday:'short', day:'numeric', month:'short'})}`, label:xd.started?L2('Kontynuuj eksplorację','Continue exploring'):''}:null;
-      const bar=PVW.seeBarHtml({show, can:canAdd&&!!splan&&total>0, planned:xdays.filter(d=>d.count).length, explore}, L2);
+      const bar=canAdd&&splan&&total?PVW.seeBarHtml({planned:xdays.filter(d=>d.count).length, explore}, L2):'';
       // Strona planu: cztery części po kolei. Udostępniona i zakończona podróż nie ma „Planuj dni”, a numery idą dalej.
       body=`<div class="tw-plansplit"><div class="tw-plansecs">${PVW.planSectionsHtml([
         {id:'places', title:L2('Miejsca','Places'), rows:cityBox||locked?[PVW.planPlacesRow(splan?splan.places:[], {locked, shared:!!f.shared}, L2)]:[]},
         {id:'days', title:L2('Planuj dni','Plan the days'), rows:canAdd&&splan&&total?[PVW.planDaysRow({loose:PVP.unassigned(splan).filter(p=>!p.skipped).length, planned:xdays.filter(d=>d.count).length, total}, L2)]:[]},
-        {id:'see', title:L2('Zwiedzanie','Sightseeing'), side:wide?'':PVW.mapBtnHtml(L2), body:`${items.length?bar:''}${list}`},
+        {id:'see', title:L2('Zwiedzanie','Sightseeing'), side:wide?'':PVW.mapBtnHtml(L2), body:bar+list},
         {id:'other', title:L2('Inne','Other'), rows:links}])}</div>${aside}</div>`;
     }
   } else if(tab==='budget'){
@@ -8308,10 +8288,25 @@ function twStepRow(x, T, {phone=false}={}){
   const stText=phone&&x.status==='scheduled'?L2('Wg rozkładu','Scheduled'):x.statusText;
   return {time:x.time, icon:x.icon, title, sub, status:x.status, statusText:showSt?stText:'', attrs:x.attrs, calc:x.status==='estimated', quick:x.quick||null};
 }
+const twDayLabel=d=>{ const x=validDay(d)?longDay(d,{weekday:'long', day:'numeric', month:'long'}):L2('Termin do ustalenia','Date to be set'); return x.charAt(0).toUpperCase()+x.slice(1); };
+/* Okno „Loty i dojazdy” (Plan → Inne): wyjście z domu, loty, transfery, nocleg, zapisane przejazdy po mieście i powrót,
+   dzień po dniu. Dotknięcie wiersza otwiera okno etapu, a „Wróć” prowadzi z powrotem tutaj. Okno jest wąskie także na komputerze,
+   więc wiersze są jak na telefonie, a zmiana lotu, noclegu i dojazdu jest w oknie etapu. Archiwum: tylko do oglądania. */
+function twMovesHtml(f, T){
+  const st=twLife(f).state, locked=tripLocked(f, st), items=twJourneyItems(f, T).filter(PVW.isMove), rides=allLocalItems(T).filter(x=>validDay(x.day));
+  if(['IN_PROGRESS','RETURN_DAY','COMPLETED'].includes(st)||locked){ const today=ymdOf(0); for(const x of items) if(validDay(x.day) && x.day<today && x.status!=='missing'){ x.status='done'; x.statusText=L2('Zakończone','Completed'); } }
+  for(const x of rides) if(!items.some(i=>i.day===x.day)) items.push({day:x.day, only:true});
+  items.sort((a,b)=>(a.day||'').localeCompare(b.day||''));
+  const look=r=>locked?{...r, attrs:''}:r;
+  const tripDays=xpTripDays(f), days=PVW.groupByDay(items, twDayLabel).map(g=>{ const i=tripDays.findIndex(x=>x.value===g.day);
+    const rows=PVW.withRides(g.items.filter(x=>!x.only).map(x=>twStepRow(x, T, {phone:true})), rides.filter(x=>x.day===g.day).map(x=>({time:x.dep||'', icon:x.walk?'person-walking':'bus', title:`${x.from} → ${x.to}`, sub:x.minutes?fmtDuration(x.minutes):'', attrs:f.shared?'':'data-tp-sheet="transit" aria-haspopup="dialog"'}))).map(look);
+    return {day:g.day, no:i+1, today:g.day===ymdOf(0), label:g.label, right:i>=0?L2(`dzień ${i+1} z ${tripDays.length}`,`day ${i+1} of ${tripDays.length}`):validDay(g.day)&&T.ret&&g.day>T.ret.day?L2('powrót','return'):'', rows, add:null}; });
+  return `<div class="tw tw-moves">${days.length?PVW.dayPlanHtml(days, L2, {phone:true, fold:false}):''}<p class="tw-muted tw-note">${L2('Godziny lotów są według rozkładu przewoźnika, a dojazdy to szacunek - nie potwierdzone rezerwacje.','Flight times follow the airline timetable; rides are estimates, not confirmed bookings.')}</p></div>`;
+}
 // Szeroki ekran (od 1024 px): mapa w zakładce Plan stoi obok osi dni; węższy - mapa z przycisku.
 try{ matchMedia('(min-width:1024px)').addEventListener('change', ()=>{ if(S.sub==='trip' && document.querySelector('#tripPage .tw.is-plan')) renderTripPage(); }); }catch(e){}
 function twWide(){ try{ return matchMedia('(min-width:1024px)').matches; }catch(e){ return true; } }
-const TP_SHEETS={get edit(){ return ['pen-to-square',L2('Edytuj podróż','Edit the trip')]; }, get rename(){ return ['pen',L2('Zmień nazwę','Rename')]; }, get stage(){ return ['flag',L2('Etap podróży','Trip stage')]; }, get memories(){ return ['images',L2('Zdjęcia i wspomnienia','Photos and memories')]; }, get flight(){ return ['plane',L2('Zmień lot','Change flight')]; }, get transit(){ return ['bus',L2('Transport i okolica','Transport and nearby')]; }, get cost(){ return ['wallet',L2('Koszt podróży','Trip cost')]; }, get photos(){ return ['images',L2('Zdjęcia z podróży','Trip photos')]; }, get hotel(){ return ['bed',L2('Nocleg','Stay')]; }, get map(){ return ['map',L2('Mapa podróży','Trip map')]; }, get city(){ return ['landmark',L2('Plan zwiedzania','Sightseeing plan')]; }, get dayplan(){ return TRIPV.planRun?['person-hiking',L2('Zwiedzanie','Sightseeing')]:TRIPV.dayMode==='run'?['list-ol',L2('Plan dnia','Day plan')]:['calendar-days',L2('Planuj dni','Plan the days')]; }, get prep(){ return ['suitcase',L2('Przygotowanie do wyjazdu','Getting ready')]; }};
+const TP_SHEETS={get edit(){ return ['pen-to-square',L2('Edytuj podróż','Edit the trip')]; }, get rename(){ return ['pen',L2('Zmień nazwę','Rename')]; }, get stage(){ return ['flag',L2('Etap podróży','Trip stage')]; }, get memories(){ return ['images',L2('Zdjęcia i wspomnienia','Photos and memories')]; }, get flight(){ return ['plane',L2('Zmień lot','Change flight')]; }, get moves(){ return ['route',L2('Loty i dojazdy','Flights and rides')]; }, get transit(){ return ['bus',L2('Transport i okolica','Transport and nearby')]; }, get cost(){ return ['wallet',L2('Koszt podróży','Trip cost')]; }, get photos(){ return ['images',L2('Zdjęcia z podróży','Trip photos')]; }, get hotel(){ return ['bed',L2('Nocleg','Stay')]; }, get map(){ return ['map',L2('Mapa podróży','Trip map')]; }, get city(){ return ['landmark',L2('Plan zwiedzania','Sightseeing plan')]; }, get dayplan(){ return TRIPV.planRun?['person-hiking',L2('Zwiedzanie','Sightseeing')]:TRIPV.dayMode==='run'?['list-ol',L2('Plan dnia','Day plan')]:['calendar-days',L2('Planuj dni','Plan the days')]; }, get prep(){ return ['suitcase',L2('Przygotowanie do wyjazdu','Getting ready')]; }};
 function tripTools(f, T, costs, cityBox){
   const tool=(key,sub,extra='')=>{ const [icon,label]=TP_SHEETS[key], on=TRIPV.sheet===key||(key==='hotel'&&TRIPV.sheet==='step'&&TRIPV.step==='hotel');
     return `<button type="button" class="tp-tool ${on?'on':''}" data-tp-sheet="${key}" aria-haspopup="dialog"><span class="tp-tool-ic"><i class="fa-solid fa-${icon}" aria-hidden="true"></i></span><span class="tp-tool-tx"><b>${label}</b><small${extra}>${sub}</small></span></button>`; };
@@ -8350,6 +8345,7 @@ function tripSheetBody(f, T, flow, stepPanel, costs, cityBox){
   // Planer dni (same miejsca do dodania) albo cały plan dnia i tryb zwiedzania, z rozmową „Zapytaj” nad nim.
   if(k==='dayplan') return `<div class="tw-sightsws tw-dayplan">${cityBox}</div>${TRIPV.dayMode==='run'?askLayerHtml(f,'days'):''}`;
   if(k==='flight') return quickFlightHtml(f, T);
+  if(k==='moves') return twMovesHtml(f, T);
   // Transport i okolica (z zakładki „Więcej”, z trybu zwiedzania i z planu dnia): ten sam panel co dawniej w Zwiedzaniu.
   if(k==='transit') return TRIPV.transitFn?`<div class="tp-transit">${TRIPV.transitFn(true)}</div>`:'';
   if(k==='prep'){ if(FAV.user && AIP.enabled===null) aiInit(); return PVD.prepHtml(prepOf(f,T), {tab:DASH.prepTab||'pack', edit:!f.shared, t:L2})+prepAiHtml(f); }
@@ -8364,7 +8360,7 @@ function paintTripPage(page, f, T, head, flow, stepPanel, costs, cityBox, day, b
   if(f.shared && ['edit','rename','stage'].includes(TRIPV.sheet)) TRIPV.sheet='';
   if(TRIPV.sheet==='cost' && !costs?.rows?.length) TRIPV.sheet='';
   // Archiwum: tylko okna do oglądania (zdjęcia, mapa, koszt) i zmiana etapu - etapy, nocleg, plan zwiedzania i pakowanie są do edycji.
-  if(TRIPV.sheet && window.PVD && !['photos','map','cost','memories','stage'].includes(TRIPV.sheet) && tripLocked(f, PVD.lifecycle({booked:true, day:day||'', back:back||'', today:ymdOf(0), override:T.dash||null}).state)) TRIPV.sheet='';
+  if(TRIPV.sheet && window.PVD && !['photos','map','cost','memories','stage','moves'].includes(TRIPV.sheet) && tripLocked(f, PVD.lifecycle({booked:true, day:day||'', back:back||'', today:ymdOf(0), override:T.dash||null}).state)) TRIPV.sheet='';
   TRIPV.map=TRIPV.sheet==='map';
   if(!xpShown()) TRIPV.city=false;
   // Odświeżenie strony nie może jej przewinąć: zostaje to samo miejsce na stronie i w otwartym oknie.
@@ -8421,6 +8417,8 @@ function openTripSheet(key, back=''){
   const toTab=f0&&TW_SHEET_TAB[key];
   if(toTab && key==='city' && XP.tab==='plan'){ xpOpenPlan(f0); return; }
   if(toTab){ TRIPV.sheet=''; twSetTab(f0, ...toTab); renderTripPage(); twScrollTop(); return; }
+  // Okno otwarte z „Loty i dojazdy” (i kolejne etapy w nim) ma „Wróć” do tej listy.
+  if(!back && (TRIPV.sheet==='moves'||TRIPV.back==='moves') && key!=='moves') back='moves';
   TRIPV.back=back; if(!TRIPV.sheet) twPin();
   if(key==='transit' && TRIPV.sheet!=='transit') trReset();
   if(key==='dayplan') TRIPV.city=false;
@@ -11481,10 +11479,9 @@ document.getElementById('tripPage').addEventListener('click', e=>{
   const twr=e.target.closest('[data-tw-run]'); if(twr && f.trip){ const day=twr.dataset.twRun, c=xpPickDay(f, day); if(!c) return;
     xpOpenPlan(f, {mode:'run'});
     expChange(f,c,pl=>{ pl.days[day]={...(pl.days[day]||{})}; const r=pl.days[day].run={...(pl.days[day].run||{})}; delete r.paused; if(!r.started||r.done){ r.started=Date.now(); delete r.done; } }); return; }
-  // Dni: „Planuj dni” (pierwszy dzień bez miejsc), jedno miejsce w oknie i widok transport / zwiedzanie.
+  // Dni: „Planuj dni” (pierwszy dzień bez miejsc) i jedno miejsce w oknie.
   if(e.target.closest('[data-tw-plandays]') && f.trip){ const c=xpPickDay(f, ''); if(!c) return; const pl=expPlan(f,localKey(c)), all=xpTripDays(f), d=all.find(x=>x.value>=ymdOf(0)&&!PVP.dayPlaces(pl,x.value).length); if(d) XP.days.set(`${TRIPV.id}|${localKey(c)}`, d.value); xpOpenPlan(f); return; }
   const twp=e.target.closest('[data-tw-place]'); if(twp && f.trip){ if(!xpPickDay(f, twp.dataset.twPday)) return; EXP.mp.sheet={kind:'tlplace', id:twp.dataset.twPlace}; renderTripPage(); document.querySelector('#tripPage [data-mp-sheet] [data-mp-close]')?.focus({preventScroll:true}); return; }
-  const tws=e.target.closest('[data-tw-show]'); if(tws){ TW.show.set(tidOf(f), tws.dataset.twShow); renderTripPage(); document.querySelector(`#tripPage [data-tw-show="${tws.dataset.twShow}"]`)?.focus({preventScroll:true}); return; }
   const twa=e.target.closest('[data-tw-full]'); if(twa && f.trip){ if(xpPickDay(f, twa.dataset.twFull)) xpOpenPlan(f, {mode:'run'}); return; }
   const twph=e.target.closest('#tripPage .tw-days [data-xp-photo]'); if(twph && f.trip){ if(xpPhotosOn(f)) xpTakePhoto(f, twph.dataset.xpPhoto, twph.dataset.xpPhotoName||''); return; }
   const twd=e.target.closest('[data-tw-day]'); if(twd && f.trip){ if(xpPickDay(f, twd.dataset.twDay)) xpOpenPlan(f); return; }

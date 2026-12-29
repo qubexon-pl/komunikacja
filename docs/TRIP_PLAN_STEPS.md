@@ -42,7 +42,7 @@ The "Wygeneruj cały plan z AI" banner above the tabs is gone.
 ## "Planuj dni": numbered steps
 
 On the plan page (`docs/TRIP_WORKSPACE.md`) section **2. Planuj dni** shows how many days are planned and how many places
-have no day. **Zacznij eksplorację** in section 3 opens the nearest day with places (`PVW.exploreDay`): today it starts the
+have no day. **Rozpocznij zwiedzanie** at the top of section 3 opens the nearest day with places (`PVW.exploreDay`): today it starts the
 sightseeing mode, before the trip it only opens that day's plan. It is off until a day has a place.
 
 **Planuj dni** (`PVP.dayPickHtml`) is the same three steps for every day:

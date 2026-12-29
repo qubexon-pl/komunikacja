@@ -587,22 +587,16 @@ button.tw-dayhead{cursor:pointer}
 .tw .tw-psec .tw-daycard + .tw-daycard{border-top:1px solid var(--rf-card)}
 .tw-psec .tw-daycol>:is(.tw-note,.tw-muted){margin:0; padding:4px 24px 14px}
 .tw .tw-planback{margin-bottom:12px}
+.tw-psec>.tw-muted{margin:0; padding:10px 0 14px}
+.tw-moves .tw-days{gap:14px} .tw-moves .tw-note{margin:12px 4px 0} .tw-moves .tw-step-t{display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:2px 8px} .tw-moves .tw-step+.tw-step{border-top:1px solid var(--rf-line)}
 .tw-daysbar{display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin:10px 0 14px}
 .tw-task{--c:#17756a; display:flex; flex:1 1 260px; align-items:center; gap:12px; min-width:0; min-height:58px; padding:8px 14px; border:2px solid var(--c); border-radius:16px; background:var(--rf-card); color:var(--rf-ink); text-align:left; cursor:pointer}
 .tw-tasktx{flex:1; min-width:0; display:grid; line-height:1.25} .tw-tasktx b{font-weight:800} .tw-tasktx small{font-size:.84rem; color:var(--rf-muted)}
 .tw-task>i{flex:none; width:24px; text-align:center; font-size:1.2rem; color:var(--c)}
 .tw-task.now{background:var(--c); color:#fff} .tw-task.now :is(small,i){color:#fff}
 .tw-task:disabled{border-color:var(--rf-line); border-style:dashed; cursor:default} .tw-task:disabled :is(b,i){color:var(--rf-muted)}
-.tw-shows{display:grid; grid-template-columns:repeat(3,auto); border:1px solid var(--rf-line); border-radius:12px; background:var(--rf-card); overflow:hidden}
-.tw-show{display:inline-flex; align-items:center; justify-content:center; gap:6px; min-width:0; min-height:44px; padding:0 14px; border:0; background:transparent; color:var(--rf-ink); font-size:.9rem; font-weight:600; cursor:pointer}
-.tw-show + .tw-show{border-left:1px solid var(--rf-line)}
-.tw-show i{color:var(--rf-blue)}
-.tw-show.on{background:var(--rf-navy); color:#fff} .tw-show.on i{color:var(--rf-gold)}
 .tw-task:focus-visible{outline:3px solid var(--rf-gold); outline-offset:2px}
-.tw-show:focus-visible{outline:3px solid var(--rf-gold); outline-offset:-3px}
-.tw-actgroup{display:flex; align-items:center; gap:8px; margin:12px 0 0; padding:0 12px; font-size:.86rem; font-weight:800; color:var(--rf-ink)}
-.tw-actgroup i{width:20px; text-align:center; color:var(--rf-blue)} .tw-actgroup small{color:var(--rf-muted); font-weight:700}
-@media (max-width:599.98px){ .tw-psec .tw-daycol{margin-inline:-16px} .tw-psec .tw-daycol>:is(.tw-note,.tw-muted){padding-inline:16px} .tw-daysbar{display:grid; gap:10px; margin:10px 0 12px} .tw-shows{grid-template-columns:1fr 1.15fr 1.25fr} .tw-show{padding:0 6px} .tw-actgroup{padding:0 6px} }
+@media (max-width:599.98px){ .tw-psec .tw-daycol{margin-inline:-16px} .tw-psec .tw-daycol>:is(.tw-note,.tw-muted){padding-inline:16px} .tw-daysbar{display:grid; gap:10px; margin:10px 0 12px} }
 /* Planer dni i tryb zwiedzania: okno na cały ekran nad Dniami. Paski w środku kleją się do góry okna, nie strony. */
 .tp-sheet-dayplan{--tw-top:0px; --tw-bar:0px; --tp-accent:var(--gold)}
 .tp-sheet-dayplan .tp-sheet-body{padding-top:0 !important}
