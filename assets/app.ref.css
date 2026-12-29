@@ -546,41 +546,70 @@ button.tw-dayhead{cursor:pointer}
 .tw-visit .tw-step-tx b{overflow-wrap:anywhere}
 .tw .tw-step.tw-visit>.tw-step-quick{flex:none; display:grid; place-items:center; width:44px; min-height:44px; margin:0; padding:0; border:0; background:transparent; font-size:1rem}
 @media (max-width:599.98px){ .tw-step.tw-way,.tw-step.tw-visit .tw-step-row{padding-left:8px; padding-right:8px; gap:10px} }
-/* „Planuj dni”: same miejsca do dodania; na szerokim ekranie dzień obok listy */
-.dp{display:grid; gap:26px; padding:16px 0 32px}
+/* „Planuj dni”: trzy numerowane kroki dnia (ustawienia, miejsca, plan); na szerokim ekranie plan obok listy */
+.dp{display:grid; gap:14px; padding:14px 0 32px}
 .dp-col{min-width:0}
 .dp-h{display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:4px 12px; margin:0 0 10px} .dp-h h4{margin:0; font-size:1.2rem; font-weight:800; color:var(--ink)} .dp-h .xa-linkbtn{min-height:44px; color:var(--tw-hours,var(--btn,#1f6bc4))}
 .dp-sum{color:var(--ink-soft); font-weight:600; font-variant-numeric:tabular-nums}
 .dp-list{list-style:none; margin:0 0 8px; padding:0; display:grid; gap:8px}
-.dp-row{display:flex; align-items:center; gap:12px; width:100%; min-width:0; min-height:60px; padding:8px 12px; border:1px solid var(--line); border-radius:14px; background:var(--bg-alt); color:var(--ink); text-align:left; cursor:pointer}
+.dp-row{display:flex; flex:1 1 0; align-items:center; gap:10px; width:100%; min-width:0; min-height:60px; padding:8px 4px 8px 10px; border:0; border-radius:14px; background:none; color:var(--ink); text-align:left; cursor:pointer}
 .dp-row .jr-ctx{flex:1} .dp-row .jr-ctx small{font-size:.84rem; font-variant-numeric:tabular-nums}
-.dp-plus{flex:none; display:grid; place-items:center; width:38px; height:38px; border-radius:50%; background:var(--btn,#2878D0); color:#fff}
+.dp-in{display:flex; align-items:center; border:1px solid var(--line); border-radius:14px; background:var(--bg-alt)}
+.dp-plus{flex:none; display:grid; place-items:center; width:42px; height:42px; margin-right:8px; border:0; border-radius:50%; background:var(--btn,#2878D0); color:#fff; cursor:pointer}
 .dp-other .dp-plus{background:var(--soft,#EEF3F9); color:var(--btn,#2878D0)}
-.dp-in{display:flex; align-items:center; border:1px solid var(--line); border-radius:14px; background:var(--bg-alt)} .dp-in .dp-row{border:0; background:none}
 .dp-n{flex:none; display:grid; place-items:center; width:34px; height:34px; border-radius:50%; background:var(--navy,#173a70); color:#fff; font-weight:800}
-.dp-x{flex:none; width:48px; height:48px; border:0; border-radius:12px; background:none; color:var(--ink-soft); font-size:1.05rem; cursor:pointer}
+.dp-x,.dp-i{flex:none; width:44px; height:48px; padding:0; border:0; border-radius:12px; background:none; color:var(--ink-soft); font-size:1.05rem; cursor:pointer}
+.dp-i{color:var(--tw-hours,var(--btn,#1f6bc4)); font-size:1.2rem} .dp-mv{color:var(--tw-hours,var(--btn,#1f6bc4))} .dp-mv:disabled{opacity:.3; cursor:default}
+.ag-day .dp-i{width:36px; height:32px; font-size:1rem; vertical-align:middle}
+/* kroki dnia */
+.dp-step{padding:14px; border:1px solid var(--line); border-radius:18px; background:var(--soft,#EEF3F9)}
+.dp-step .dp-h{flex-wrap:nowrap; justify-content:flex-start; gap:10px} .dp-step .dp-h h4{flex:1 1 auto; min-width:0}
+.dp-no{flex:none; display:grid; place-items:center; width:32px; height:32px; border-radius:10px; background:var(--gold,#f3b94d); color:#14284a; font-weight:800}
+.dp-h .dp-sum{flex:none; font-size:.86rem}
+.dp-s3.is-empty .dp-no{background:var(--line)} .dp-s3.is-empty .dp-h h4{color:var(--ink-soft)} .dp-s3 .dp-none{margin:0}
+.dp-set{display:flex; align-items:center; gap:12px; width:100%; min-height:60px; padding:8px 14px; border:1px solid var(--line); border-radius:14px; background:var(--bg-alt); color:var(--ink); text-align:left; cursor:pointer}
+.dp-set .jr-ctx{flex:1} .dp-chg{flex:none; font-weight:700; color:var(--tw-hours,var(--btn,#1f6bc4))}
+.dp-ai{display:flex; align-items:center; gap:12px; width:100%; min-height:80px; padding:10px 16px 10px 10px; border:2px solid var(--gold,#f3b94d); border-radius:18px; background:linear-gradient(120deg,#173a70,#2468b8); color:#fff; text-align:left; cursor:pointer}
+.dp-ai img{flex:none; width:60px; height:60px} .dp-ai-tx{flex:1; min-width:0; display:grid; gap:2px} .dp-ai b{font-size:1.1rem; font-weight:800} .dp-ai small{font-size:.86rem; line-height:1.35; color:#e3ecf8} .dp-ai>i{color:var(--gold,#f3b94d); font-size:1.1rem}
+.dp-ai:disabled{cursor:progress; opacity:.85}
+.dp-sub{display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:0 12px; min-height:44px; margin-top:6px} .dp-sub h5{margin:0; font-size:.95rem; font-weight:700; color:var(--ink)} .dp-sub .xa-linkbtn{min-height:44px; color:var(--tw-hours,var(--btn,#1f6bc4))}
+.dp-more{display:flex; align-items:center; justify-content:center; gap:8px; width:100%; min-height:44px; margin:0 0 8px; border:1px dashed var(--line); border-radius:12px; background:none; color:var(--tw-hours,var(--btn,#1f6bc4)); font-size:.92rem; font-weight:700; cursor:pointer}
+.dp-ordertools .dp-tool{flex:1 1 auto; justify-content:center; padding:0 10px} .dp-ordertools .dp-aitool{flex-basis:100%; min-height:48px; font-size:1rem}
+.dp-tool.dp-aitool,.dp-tool.dp-aitool:not(.on):hover{border:2px solid var(--gold,#f3b94d); background:linear-gradient(120deg,#173a70,#2468b8); color:#fff} .dp-aitool img{width:30px; height:30px; margin-left:-6px} .dp-tool.on{background:var(--navy,#173a70); color:#fff} .dp-tool.on i{color:var(--gold,#f3b94d)}
+.dp-next{display:inline-flex; align-items:center; justify-content:center; gap:10px; width:100%; min-height:50px; margin-top:12px; padding:0 18px; border:0; border-radius:14px; background:var(--btn,#2878D0); color:#fff; font-weight:800; cursor:pointer}
+.dp-prop{padding:12px; border:2px solid var(--gold,#f3b94d); border-radius:16px; background:var(--bg-alt); color:var(--ink)} .dp-prop:focus{outline:none} .dp-prop p{margin:0 0 10px}
+.dp-prop-h{display:flex; align-items:center; gap:10px; margin:0 0 8px; font-size:1.05rem} .dp-prop-h img{width:44px; height:44px}
+.dp-prop .dp-next{width:auto; flex:1 1 auto; margin:0; min-height:48px}
+.dp-new{display:flex; align-items:flex-start; gap:12px; padding:6px 0} .dp-new .jr-ctx small{font-size:.84rem} .dp-new.moved .dp-n{background:var(--gold,#f3b94d); color:#14284a} .dp-new .dp-why{color:var(--ink)}
+.dp-about p{line-height:1.5} .dp-about .dp-lead{font-weight:700} .dp-about .dp-note{padding:10px 12px; border-radius:12px; background:var(--soft,#EEF3F9)} a.dp-tool{text-decoration:none}
 .dp-none{margin:0 0 10px; padding:16px; border:1px dashed var(--line); border-radius:14px; color:var(--ink-soft)}
 .dp-over{display:flex; gap:8px; margin:0 0 10px; padding:10px 12px; border-radius:12px; background:#fdf0ea; color:#8f2f12; font-size:.9rem}
 .dp-tools{display:flex; flex-wrap:wrap; gap:8px; margin-top:10px}
 .dp-tool{display:inline-flex; align-items:center; gap:8px; min-height:44px; padding:0 14px; border:1px solid var(--line); border-radius:12px; background:var(--bg-alt); color:var(--ink); font-size:.9rem; font-weight:700; cursor:pointer} .dp-tool i{color:var(--btn,#2878D0)}
-.dp :is(.dp-row,.dp-x,.dp-tool):focus-visible{outline:3px solid var(--gold,#f3b94d); outline-offset:2px}
-@media (hover:hover){ button.dp-row:hover,.dp-x:hover,.dp-tool:hover{background:var(--soft,#EEF3F9)} }
-@media (min-width:900px){ .dp{grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:28px 36px; align-items:start} .dp-other{grid-column:1} }
+:is(.dp-row,.dp-x,.dp-i,.dp-tool,.dp-set,.dp-ai,.dp-more,.dp-next):focus-visible{outline:3px solid var(--gold,#f3b94d); outline-offset:2px}
+@media (hover:hover){ .dp-in:hover,.dp-x:hover,.dp-tool:not(.on):hover,.dp-set:hover{background:var(--soft,#EEF3F9)} .dp-ai:hover{filter:brightness(1.08)} }
+@media (min-width:900px){ .dp{grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:20px; align-items:start} .dp-s1{grid-column:1/-1} }
 
 /* Plan → Dni: „Planuj dni”, wybór widoku (wszystko, transport, zwiedzanie) i grupy zwiedzania */
 .tw-daysbar{display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin:0 0 12px}
-.tw-planbtn{display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:48px; padding:0 18px; border:0; border-radius:12px; background:var(--rf-blue); color:#fff; font-weight:800; cursor:pointer}
-.tw-planbtn small{padding:2px 8px; border-radius:99px; background:rgba(255,255,255,.2); font-size:.78rem; font-weight:700}
+.tw-tasks{display:flex; flex:1 1 520px; gap:10px; list-style:none; margin:0; padding:0; counter-reset:none} .tw-tasks li{flex:1 1 0; min-width:0}
+.tw-task{--c:var(--rf-blue); display:flex; align-items:center; gap:12px; width:100%; min-height:62px; padding:8px 14px 8px 10px; border:2px solid var(--c); border-radius:16px; background:var(--rf-card); color:var(--rf-ink); text-align:left; cursor:pointer}
+.tw-explorebtn{--c:#17756a}
+.tw-taskno{flex:none; display:grid; place-items:center; width:36px; height:36px; border-radius:11px; background:var(--c); color:#fff; font-size:1.05rem; font-weight:800}
+.tw-tasktx{flex:1; min-width:0; display:grid; line-height:1.25} .tw-tasktx b{font-weight:800} .tw-tasktx small{font-size:.84rem; color:var(--rf-muted)}
+.tw-task>i{flex:none; width:24px; text-align:center; font-size:1.15rem; color:var(--c)}
+.tw-task.now{background:var(--c); color:#fff} .tw-task.now :is(small,i){color:#fff} .tw-task.now .tw-taskno{background:var(--rf-gold); color:#14284a}
+.tw-task:disabled{border-color:var(--rf-line); border-style:dashed; cursor:default} .tw-task:disabled .tw-taskno{background:var(--rf-soft); color:var(--rf-muted)} .tw-task:disabled :is(b,i){color:var(--rf-muted)}
 .tw-shows{display:grid; grid-template-columns:repeat(3,auto); border:1px solid var(--rf-line); border-radius:12px; background:var(--rf-card); overflow:hidden}
 .tw-show{display:inline-flex; align-items:center; justify-content:center; gap:6px; min-width:0; min-height:44px; padding:0 14px; border:0; background:transparent; color:var(--rf-ink); font-size:.9rem; font-weight:600; cursor:pointer}
 .tw-show + .tw-show{border-left:1px solid var(--rf-line)}
 .tw-show i{color:var(--rf-blue)}
 .tw-show.on{background:var(--rf-navy); color:#fff} .tw-show.on i{color:var(--rf-gold)}
-.tw-planbtn:focus-visible{outline:3px solid var(--rf-gold); outline-offset:2px}
+.tw-task:focus-visible{outline:3px solid var(--rf-gold); outline-offset:2px}
 .tw-show:focus-visible{outline:3px solid var(--rf-gold); outline-offset:-3px}
 .tw-actgroup{display:flex; align-items:center; gap:8px; margin:12px 0 0; padding:0 12px; font-size:.86rem; font-weight:800; color:var(--rf-ink)}
 .tw-actgroup i{width:20px; text-align:center; color:var(--rf-blue)} .tw-actgroup small{color:var(--rf-muted); font-weight:700}
-@media (max-width:599.98px){ .tw-daysbar{display:grid; gap:8px; margin-bottom:10px} .tw-shows{grid-template-columns:1fr 1.15fr 1.25fr} .tw-show{padding:0 6px} .tw-actgroup{padding:0 6px} }
+@media (max-width:599.98px){ .tw-daysbar{display:grid; gap:10px; margin-bottom:10px} .tw-tasks{flex-direction:column; gap:8px} .tw-shows{grid-template-columns:1fr 1.15fr 1.25fr} .tw-show{padding:0 6px} .tw-actgroup{padding:0 6px} }
 /* Planer dni i tryb zwiedzania: okno na cały ekran nad Dniami. Paski w środku kleją się do góry okna, nie strony. */
 .tp-sheet-dayplan{--tw-top:0px; --tw-bar:0px; --tp-accent:var(--gold)}
 .tp-sheet-dayplan .tp-sheet-body{padding-top:0 !important}

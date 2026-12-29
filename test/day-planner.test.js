@@ -6,7 +6,7 @@ const assert = require("node:assert/strict");
 const test = require("node:test");
 const fs = require("node:fs");
 const path = require("node:path");
-const { createDayPlanner, cleanInput, sanitize } = require("../src/day-planner");
+const { createDayPlanner, cleanInput, sanitize, sanitizeOrder } = require("../src/day-planner");
 
 const read = (file) => fs.readFileSync(path.join(__dirname, "..", file), "utf8");
 const D1 = "2026-12-03", D2 = "2026-12-04";
@@ -52,6 +52,24 @@ test("the planner needs a model, places and days, and limits how often it is ask
   const limited = createDayPlanner({ llm });
   for (let i = 0; i < 10; i += 1) await limited.plan("u2", BODY);
   await assert.rejects(limited.plan("u2", BODY), (e) => e.status === 429);
+});
+
+test("order: every place of the day stays, bookings follow their times, visited places stay first", async () => {
+  const body = { city: "Londyn", scope: "order", days: [{ day: D1 }], from: { name: "Hotel", lat: 51.5, lon: -0.1 }, shortest: ["c", "zzz", "a", "d", "b", "v"],
+    places: [{ id: "a", name: "A", fixed: { day: D1, time: "15:00" } }, { id: "b", name: "B", fixed: { day: D1, time: "11:00" } }, { id: "c", name: "C" }, { id: "d", name: "D" }, { id: "v", name: "V", visited: true }] };
+  const input = cleanInput(body);
+  assert.deepEqual(input.shortest, ["c", "a", "d", "b", "v"]);
+  const out = sanitizeOrder({ order: ["a", "a", "nope", "c", "b"], why: "Bo tak.", reasons: [{ id: "c", why: "blisko" }, { id: "nope", why: "x" }] }, input);
+  assert.deepEqual(out.order.slice().sort(), ["a", "b", "c", "d", "v"], "nothing added, dropped or repeated");
+  assert.equal(out.order[0], "v");
+  assert.ok(out.order.indexOf("b") < out.order.indexOf("a"), "the 11:00 booking comes before the 15:00 one");
+  assert.deepEqual(out.reasons, [{ id: "c", why: "blisko" }]);
+  assert.deepEqual(sanitizeOrder({}, input).order, ["v", "c", "b", "d", "a"], "no answer: the shortest order, bookings by time");
+  let asked;
+  const p = createDayPlanner({ llm: { enabled: () => true, model: () => "m", askJson: async (ask) => { asked = ask; return { order: ["c", "d", "b", "a", "v"], why: "W", reasons: [] }; } } });
+  assert.deepEqual((await p.plan("u", body)).order, ["v", "c", "d", "b", "a"]);
+  assert.equal(asked.name, "day_order");
+  await assert.rejects(p.plan("u", { ...body, places: body.places.slice(0, 1) }), /co najmniej dwóch/);
 });
 
 test("the app asks for all days, one day or the rest of today, and shows a proposal before changing anything", () => {

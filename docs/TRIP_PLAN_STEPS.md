@@ -38,3 +38,23 @@ other days are not sent to the agent (neither as the traveller's places nor as a
 proposal is applied a place that is on another day stays there. Without the agent configured, the button uses
 the AI day planner (`/api/ai/day-plan`, scope `day`: this day's places plus the unplanned ones).
 The "Wygeneruj cały plan z AI" banner above the tabs is gone.
+
+## Dni and "Planuj dni": numbered steps
+
+**Dni** starts with two tasks (`PVW.daysBarHtml`): **1. Planuj dni** (how many days are planned, places without a day)
+and **2. Zacznij eksplorację**. The second opens the nearest day with places (`PVW.exploreDay`): today it starts the
+sightseeing mode, before the trip it only opens that day's plan. The filled one is the step to do now.
+
+**Planuj dni** (`PVP.dayPickHtml`) is the same three steps for every day:
+
+1. **Ustawienia dnia**: hours, walking or driving, start, pace; a tap opens the settings.
+2. **Wybierz miejsca**: **Ułóż dzień z Pod.AI** (the form starts from the settings of step 1, its proposal shows in this
+   step) or choose places by hand; places of other days are folded.
+3. **Plan dnia**: places with times. **Zmień kolejność** shows arrows; **Kolejność z Pod.AI** asks `/api/ai/day-plan`
+   with `scope: "order"`. The server returns a full permutation whatever the model says (`sanitizeOrder`: bookings follow
+   their times, visited places stay first). The new order is shown with what moved, and changes nothing before **Zastosuj
+   kolejność**; "Cofnij" restores the day. When AI does not answer, the shortest route is proposed and labelled so.
+   Without AI the button is **Najkrótsza trasa**.
+
+Every place has an ⓘ (`openPlaceAbout`): category, visit time, description and picture from the attractions list, or
+the Wikipedia article of that name near the place (`/api/places/about`).
