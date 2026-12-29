@@ -391,8 +391,9 @@
   }
 
   // Telefon: drugi wiersz przyklejonego paska przy zbieraniu miejsc - powrót do planu i mapa z prawej.
-  const mapBtnHtml=(t=PL)=>`<button type="button" class="tw-mapbtn" data-tp-sheet="map" aria-haspopup="dialog" aria-label="${esc(t('Mapa podróży','Trip map'))}" title="${esc(t('Mapa podróży','Trip map'))}">${ic('map')}</button>`;
-  const planRowHtml=(t=PL)=>`<div class="tw-planrow">${planBackHtml(t)}${mapBtnHtml(t)}</div>`;
+  // places: mapa samych wybranych miejsc zamiast mapy całej podróży.
+  const mapBtnHtml=(t=PL, {places=false}={})=>{ const label=esc(places?t('Mapa wybranych miejsc','Map of selected places'):t('Mapa podróży','Trip map')); return `<button type="button" class="tw-mapbtn" data-tp-sheet="${places?'places':'map'}" aria-haspopup="dialog" aria-label="${label}" title="${label}">${ic('map')}</button>`; };
+  const planRowHtml=(t=PL, {places=false}={})=>`<div class="tw-planrow">${planBackHtml(t)}${mapBtnHtml(t, {places})}</div>`;
   /* Domyślnie rozwinięte dni: w podróży dzisiejszy, poza nią pierwszy (pod dniami są jeszcze „Inne”). Wybór użytkownika (saved: {dzień: 0|1}) wygrywa. */
   function openDays(days, today, saved={}){
     const now=days.includes(today);

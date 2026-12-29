@@ -110,3 +110,18 @@ test("short labels: Do zaplanowania, icon buttons for Filtry/Zaznacz", () => {
   const icons = PVP.collectionHtml({ ...PVP.newPlan("X"), places: [{ id: "c1", name: "Dubrovnik Cathedral" }, { id: "c2", name: "Mury miejskie" }, { id: "c3", name: "Rector's Palace" }] }, { days, t });
   assert.match(icons, /fa-church/); assert.match(icons, /fa-chess-rook/); assert.match(icons, /fa-monument/);
 });
+
+test("the map in „Miejsca do zobaczenia” shows only the selected places, not the whole trip", () => {
+  const ctx = {}; vm.runInNewContext(read("assets/app.tripdash.js"), ctx);
+  assert.match(ctx.PVW.planRowHtml(t, { places: true }), /data-tp-sheet="places"[^>]*aria-label="Mapa wybranych miejsc"/);
+  assert.match(ctx.PVW.mapBtnHtml(t), /data-tp-sheet="map"[^>]*aria-label="Mapa podróży"/, "the plan page keeps the trip map");
+  const app = read("assets/app.js"), fn = app.slice(app.indexOf("function placesOnMap("), app.indexOf("function tripMapBox("));
+  assert.match(fn, /expPlan\(f, localKey\(c\)\)\.places/);
+  assert.doesNotMatch(fn, /T\.home|T\.out|airport|polyline/, "no route, home or airports");
+});
+
+test("questions are asked in Podavo's own dialog, never the browser's confirm()", () => {
+  const app = read("assets/app.js");
+  assert.doesNotMatch(app, /(^|[^.\w])confirm\(/m);
+  assert.match(app, /askForget\(p\)\.then\(ok=>\{ if\(ok\) drop\(\); \}\)/);
+});
