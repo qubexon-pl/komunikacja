@@ -59,16 +59,50 @@ test("Dni: the way there and the visit are separate rows, each with its own hour
   assert.match(read("assets/app.js"), /\.\.\.\(places\.length&&canAdd\?\{run:/, "not only today: every day with places");
 });
 
-test("Planuj dni only adds places: the same view for a started and a new day, no sightseeing mode", () => {
+test("Planuj dni: the same three numbered steps for a started and a new day, no sightseeing mode", () => {
   const ctx = {}; vm.runInNewContext(read("assets/app.places.js"), ctx);
   const { PVP } = ctx, t = (pl) => pl, days = [{ value: "d1", label: "śr." }, { value: "d2", label: "czw." }];
-  const plan = { places: [{ id: "a", name: "Hyde Park", day: "d1", order: 0 }, { id: "b", name: "Big Ben", day: "", order: 0 }, { id: "c", name: "Tower", day: "d2", order: 0 }], days: { d1: { run: { started: 1 } } } };
-  const view = (day) => PVP.dayPickHtml(plan, day, { entries: PVP.buildTimeline(plan, day, {}), stats: PVP.dayStats(plan, day, {}), days, t });
+  const plan = { places: [{ id: "a", name: "Hyde Park", day: "d1", order: 0 }, { id: "a2", name: "Zoo", day: "d1", order: 1 }, { id: "b", name: "Big Ben", day: "", order: 0 }, { id: "c", name: "Tower", day: "d2", order: 0 }], days: { d1: { run: { started: 1 }, start: "10:30" } } };
+  const view = (day, o = {}) => PVP.dayPickHtml(plan, day, { entries: PVP.buildTimeline(plan, day, {}), stats: PVP.dayStats(plan, day, {}), days, others: true, t, ...o });
   const one = view("d1"), two = view("d2");
-  for (const html of [one, two]) assert.doesNotMatch(html, /data-run-|Rozpocznij|Kontynuuj|ds-metrics|data-xp-mapfull/);
-  assert.match(one, /Dodaj do Dnia 1[\s\S]*data-dp-add="b"[\s\S]*data-dp-off="a"[\s\S]*Przenieś z innego dnia[\s\S]*data-dp-add="c"/);
-  assert.match(two, /Dodaj do Dnia 2[\s\S]*data-dp-add="b"[\s\S]*data-dp-off="c"[\s\S]*data-dp-add="a"/);
+  for (const html of [one, two]) {
+    assert.doesNotMatch(html, /data-run-|Rozpocznij|Kontynuuj|ds-metrics|data-xp-mapfull|class="dp-ai"/);
+    assert.match(html, /Krok 1:[\s\S]*Ustawienia dnia[\s\S]*data-xp-settings[\s\S]*Krok 2:[\s\S]*Wybierz miejsca[\s\S]*Krok 3:[\s\S]*Plan dnia/);
+  }
+  assert.match(one, /10:30 – 18:30 · pieszo/, "the settings step says what is set");
+  assert.match(one, /data-dp-add="b"[\s\S]*Przenieś z innego dnia \(1\)[\s\S]*data-dp-add="c"[\s\S]*Krok 3:[\s\S]*data-dp-off="a"[\s\S]*data-jr-next="d2"[\s\S]*dalej Dzień 2/);
+  assert.match(two, /data-dp-add="b"[\s\S]*data-dp-add="a"[\s\S]*Krok 3:[\s\S]*data-dp-off="c"[\s\S]*data-jr-next=""[\s\S]*Dzień gotowy/);
+  assert.doesNotMatch(view("d1", { others: false }), /data-dp-add="c"/, "other days are folded");
+  for (const id of ["a", "a2", "b", "c"]) assert.match(one, new RegExp(`data-dp-info="${id}"`), "every place has its info button");
+  const ai = view("d1", { ai: true, orderAi: true });
+  assert.match(ai, /Krok 2:[\s\S]*class="dp-ai" data-agent-day="d1"[\s\S]*Ułóż dzień z Pod\.AI[\s\S]*albo wybierz samodzielnie[\s\S]*data-dp-order="ai"/);
+  const sort = view("d1", { sorting: true });
+  assert.match(sort, /data-dp-move="a" data-dir="-1" disabled[\s\S]*data-dp-move="a" data-dir="1" [\s\S]*data-dp-move="a2" data-dir="1" disabled/);
+  assert.doesNotMatch(sort, /data-dp-off/);
   assert.match(read("assets/app.js"), /running=!picking && stats\.runStarted/);
+});
+
+test("Planuj dni: a proposed order is shown with what moved, applied only on a tap and can be undone", () => {
+  const ctx = {}; vm.runInNewContext(read("assets/app.places.js"), ctx);
+  const html = ctx.PVP.orderProposalHtml({ ai: true, why: "Obiad w środku dnia.", rows: [{ name: "Tower", was: 2, arrive: "09:20", why: "" }, { name: "Borough Market", was: 1, arrive: "12:10", why: "Dobre na obiad" }, { name: "Zoo", was: 3, arrive: "14:00" }], now: 5.2, next: 4.1, late: [{ name: "Zoo", late: 20 }] }, (pl) => pl);
+  assert.match(html, /Pod\.AI proponuje kolejność[\s\S]*Tower[\s\S]*było 2\.[\s\S]*Borough Market[\s\S]*Dobre na obiad[\s\S]*Zoo[\s\S]*bez zmian[\s\S]*spóźnienie na rezerwację[\s\S]*data-xp-apply[\s\S]*data-xp-discard/);
+  const app = read("assets/app.js");
+  assert.match(app, /expChange\(f,c,pr\.apply\); toast\([^\n]*expUndo\(f,c,snap\)\)/);
+  assert.match(app, /scope:'order'/);
+  assert.match(app, /prop=\{ids:short, ai:false/, "without an answer from AI the shortest route is proposed, and it says so");
+});
+
+test("Dni: two numbered tasks, plan the days and start exploring the nearest day with places", () => {
+  const ctx = {}; vm.runInNewContext(read("assets/app.tripdash.js"), ctx);
+  const { PVW } = ctx, t = (pl) => pl;
+  const empty = PVW.daysBarHtml({ plan: true, loose: 6, planned: 0, total: 3 }, t);
+  assert.match(empty, /tw-planbtn now" data-tw-plandays[^>]*aria-current="step"[\s\S]*Zaplanowane: 0 z 3 · 6 miejsc bez dnia[\s\S]*tw-explorebtn" disabled[\s\S]*Zacznij eksplorację/);
+  const ready = PVW.daysBarHtml({ plan: true, planned: 2, total: 3, explore: { attrs: 'data-tw-full="d1"', sub: "Dzień 1" } }, t);
+  assert.match(ready, /tw-planbtn" data-tw-plandays[\s\S]*tw-explorebtn now" data-tw-full="d1"[\s\S]*Zacznij eksplorację[\s\S]*Dzień 1/);
+  const days = [{ day: "2027-01-13", count: 1, done: true }, { day: "2027-01-14", count: 0 }, { day: "2027-01-15", count: 2 }, { day: "2027-01-16", count: 1 }];
+  assert.equal(PVW.exploreDay(days, "2027-01-01").day, "2027-01-15");
+  assert.equal(PVW.exploreDay(days, "2027-01-16").day, "2027-01-16", "today wins over earlier days");
+  assert.equal(PVW.exploreDay(days, "2027-01-17"), null);
 });
 
 test("phones: Wybierz is a round + button, the name stays for screen readers", () => {

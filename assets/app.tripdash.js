@@ -354,11 +354,23 @@
     return `<div class="tw-pills" role="tablist" aria-label="${esc(t('Widok planu','Plan view'))}">${b('places',t(`Miejsca · ${places}`,`Places · ${places}`))}${b('days',t('Dni','Days'))}</div>`;
   }
 
-  // Dni: „Planuj dni” (okno na cały ekran) i wybór widoku - wszystko, transport albo zwiedzanie.
-  function daysBarHtml({show='all', plan=false, loose=0}={}, t=PL){
+  /* Dni: dwa zadania po kolei - 1. Planuj dni (okno na cały ekran), 2. Zacznij eksplorację (najbliższy dzień z miejscami) -
+     i wybór widoku: wszystko, transport albo zwiedzanie. Wypełniony kolorem jest krok, na który teraz pora: planowanie,
+     dopóki nie ma żadnego dnia z miejscami, potem eksploracja. explore: {attrs, sub, label} albo null (jeszcze nie ma czego). */
+  function daysBarHtml({show='all', plan=false, loose=0, planned=0, total=0, explore=null}={}, t=PL){
     const b=(id,icon,label)=>`<button type="button" class="tw-show${show===id?' on':''}" data-tw-show="${id}" aria-pressed="${show===id}">${icon?ic(icon)+' ':''}<span>${esc(label)}</span></button>`;
-    return `<div class="tw-daysbar">${plan?`<button type="button" class="tw-planbtn" data-tw-plandays aria-haspopup="dialog">${ic('calendar-days')} <span>${esc(t('Planuj dni','Plan the days'))}</span>${loose?`<small>${esc(t(`${loose} ${plural(loose,'miejsce','miejsca','miejsc')} bez dnia`,`${loose} place${loose===1?'':'s'} without a day`))}</small>`:''}</button>`:''}
+    const step=(n,cls,attrs,icon,label,sub,now)=>`<li><button type="button" class="tw-task ${cls}${now?' now':''}" ${attrs}${now?' aria-current="step"':''}><span class="tw-taskno" aria-hidden="true">${n}</span><span class="tw-tasktx"><b>${esc(label)}</b><small>${esc(sub)}</small></span>${ic(icon)}</button></li>`;
+    const left=loose?t(`${loose} ${plural(loose,'miejsce','miejsca','miejsc')} bez dnia`,`${loose} place${loose===1?'':'s'} without a day`):'';
+    const days=total?t(`zaplanowane: ${planned} z ${total}`,`planned: ${planned} of ${total}`):'', cap=x=>x.charAt(0).toUpperCase()+x.slice(1);
+    const tasks=plan?`<ol class="tw-tasks" aria-label="${esc(t('Kolejne kroki','Next steps'))}">${step(1,'tw-planbtn','data-tw-plandays aria-haspopup="dialog"','calendar-days',t('Planuj dni','Plan the days'),cap([days,left].filter(Boolean).join(' · '))||t('Dzień po dniu','Day by day'),!explore)}${step(2,'tw-explorebtn',explore?`${explore.attrs} aria-haspopup="dialog"`:'disabled','person-hiking',explore?.label||t('Zacznij eksplorację','Start exploring'),explore?.sub||(planned?t('Wszystkie dni już za Tobą','All days are behind you'):t('Najpierw dodaj miejsca do dnia','Add places to a day first')),!!explore)}</ol>`:'';
+    return `<div class="tw-daysbar">${tasks}
       <div class="tw-shows" role="group" aria-label="${esc(t('Pokaż w dniach','Show in days'))}">${b('all','',t('Wszystko','All'))}${b('move','bus',t('Transport','Transport'))}${b('see','person-hiking',t('Zwiedzanie','Sightseeing'))}</div></div>`;
+  }
+  /* Dzień dla „Zacznij eksplorację”: rozpoczęty i niezakończony, potem dziś, potem najbliższy z miejscami. days: [{day,
+     no, count, started, done}] po kolei; dni minione odpadają. */
+  function exploreDay(days, today){
+    const open=(days||[]).filter(d=>d.count>0&&!d.done&&d.day>=today);
+    return open.find(d=>d.day===today)||open.find(d=>d.started)||open[0]||null;
   }
   // Transport w dniach: loty, dojazdy i transfery - bez noclegu i zwiedzania.
   const isMove=x=>!/data-tp-sheet="hotel"|data-tw-day=/.test(x.attrs||'');
@@ -534,5 +546,5 @@
     return `<section class="tw-card tw-ctx" aria-label="${esc(t('W skrócie','At a glance'))}"><h4 class="tw-h">${esc(t('W skrócie','At a glance'))}</h4><ul class="tw-ctx-list">${list.map(row).join('')}</ul></section>`;
   }
 
-  root.PVW={EXTRA, MAX_EXTRA, budgetId, budgetKey, budgetApply, withAccess, accessKey, PARK_IC, extraValue, extraNote, parseAmount, withFlightPrice, TABS, OLD_TABS, subOf, placeCity, essentialsHtml, overviewSummaryHtml, stepRowHtml, dayPlanHtml, budgetHtml, docsPackHtml, sideCardHtml, planSwitchHtml, planRowHtml, daysBarHtml, isMove, withRides, rideRows, rideKey, localDays, RIDE_AIR, RIDE_CITY, openDays, canStartDay, hashTab, tabHash, dateShort, contextHtml, journeyAsideHtml, TAB_IDS, tabOf, dateRange, nightsText, peopleText, headerHtml, menuHtml, stickyHtml, tabsHtml, readinessHtml, tasksHtml, primaryAction, primaryHtml, journeySummaryHtml, sightsSummaryHtml, toolCardHtml, toolsHtml, moreHtml, timelineItemHtml, timelineHtml, groupByDay};
+  root.PVW={EXTRA, MAX_EXTRA, budgetId, budgetKey, budgetApply, withAccess, accessKey, PARK_IC, extraValue, extraNote, parseAmount, withFlightPrice, TABS, OLD_TABS, subOf, placeCity, essentialsHtml, overviewSummaryHtml, stepRowHtml, dayPlanHtml, budgetHtml, docsPackHtml, sideCardHtml, planSwitchHtml, planRowHtml, daysBarHtml, exploreDay, isMove, withRides, rideRows, rideKey, localDays, RIDE_AIR, RIDE_CITY, openDays, canStartDay, hashTab, tabHash, dateShort, contextHtml, journeyAsideHtml, TAB_IDS, tabOf, dateRange, nightsText, peopleText, headerHtml, menuHtml, stickyHtml, tabsHtml, readinessHtml, tasksHtml, primaryAction, primaryHtml, journeySummaryHtml, sightsSummaryHtml, toolCardHtml, toolsHtml, moreHtml, timelineItemHtml, timelineHtml, groupByDay};
 })(typeof window!=='undefined'?window:globalThis);
