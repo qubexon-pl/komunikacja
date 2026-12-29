@@ -28,8 +28,12 @@ Texts use the app's `t(pl, en)` / `L2` mechanism.
   shows the trip name, dates and stage, so the open trip is always clear. The full picture is never sticky.
 * **Tabs** (`PVW.tabsHtml`): Przegląd, Podróż, Zwiedzanie, Więcej - an underlined tablist (arrow keys, Home, End),
   visually different from the app's bottom navigation. The chosen tab is kept per trip for the browser session
-  (`sessionStorage['pv-tw-tab']`). Below 600 px the tabs show only icons (overview grid, route, wallet, passport); the name
+  (`sessionStorage['pv-tw-tab']`). Below 600 px the tabs show only icons (overview grid, route, wallet, sheet with lines); the name
   stays as the button's `aria-label` and `title`. Wider screens show the names.
+
+* **Colours by level** (tokens at the top of `app.ref.css`, light and dark): app bar navy, the trip (header, scrolled bar, selected
+  tab) teal `--tw-trip`/`--tw-tab-*`, day headers amber `--tw-day-*`, buttons blue. Przegląd categories have their own colour and
+  icon: Dojazd blue, Nocleg violet, Powrót orange, Przygotowania green (`--cat-*`).
 
 ## Przegląd
 
@@ -75,7 +79,7 @@ A sightseeing day opens the Zwiedzanie tab on that day.
   `PVP.dayPickHtml`) on the first day without places; *+ Dodaj miejsce* opens it on that day. It only adds places: tap to add,
   × to take off, move from another day. Every day looks the same there and it never shows sightseeing mode.
   *Rozpocznij / Kontynuuj zwiedzanie* is on every day with places and opens the full day plan (`dayMode='run'`). A tapped place opens only that place (`xpPlaceOn`, `twPlaceSheet`).
-- **Day cards**: navy bar with the day number, date, number of places and hours. The way there and the visit are separate
+- **Day cards**: amber bar with the day number, date, number of places and hours. The way there and the visit are separate
   rows (`PVP.dayRows`), each with its own "11:00 – 12:30", from the same timeline as the full day plan (`xpDayEntries`).
 - **Views in Dni**: *Wszystko*, *Transport* (flights, transfers and saved city rides) and *Zwiedzanie* (places of each day
   grouped by activity, `PVP.byActivity`; the number is the place's order in the day).
