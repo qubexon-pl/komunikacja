@@ -42,7 +42,7 @@ const ENDPOINTS = [
   { name: "settings", label: "Ustawienia (/api/settings)", path: "/api/settings", weight: 2 },
   { name: "favorites", label: "Ulubione (/api/favorites)", path: "/api/favorites", weight: 1, auth: true },
   { name: "flights", label: "Loty (/api/flights/status)", path: "/api/flights/status", weight: 1 },
-  { name: "schedule", label: "Rozkład (/api/schedule/ztm)", path: "/api/schedule/ztm", weight: 1 },
+  { name: "schedule", label: "Rozkład (/api/schedule/ztm)", path: "/api/schedule/ztm?format=2", weight: 1 },
   { name: "health", label: "Baza danych (/api/health)", path: "/api/health", weight: 1 },
 ];
 
