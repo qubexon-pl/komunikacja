@@ -1512,6 +1512,9 @@ const RZ_TX={...RZ_CITY, modes:['bus'], live:true, operator:'ZTM Rzeszów · PKS
 const searchTxCity=()=>txCity()||(LOCAL_TRANSIT.has(TCITY.name)?RZ_TX:null);
 const txCity=(name=TCITY.name)=>LOCAL_TRANSIT.has(name)?null:TXC.byName.get(name)||null;
 const TX_MODE_NAMES={metro:['metro','metro'], tram:['tramwaje','trams'], bus:['autobusy','buses'], trolleybus:['trolejbusy','trolleybuses'], rail:['SKM','city rail']};
+// Pasek pod zakładkami: czym się jeździ, przewoźnik i znaczek danych. Bez nazwy miasta, bo jest tuż wyżej na przycisku „Miasto”.
+const txOperator=c=>String(c.operator||'').split(' · ').map(x=>x.endsWith(' '+c.name)?x.slice(0,-c.name.length-1):x).filter(Boolean).join(' · ');
+const txStatus=(icon,text,badge)=>`<div class="ctx-head"><p class="ctx-sum"><i class="fa-solid ${icon}" aria-hidden="true"></i> <span>${esc(text)}</span></p>${badge}</div>`;
 const txModes=c=>c.modes.map(m=>L2(...(TX_MODE_NAMES[m]||[m,m]))).join(' · ');
 const TCITY={name:store('onward.city')||'Rzeszów', list:null, size:0, open:false, q:'', applied:false};
 // Miasta ze stacjami: ta sama zasada co w wyszukiwarce pociągów (railCities: co najmniej dwie stacje i własna stacja główna),
@@ -1644,9 +1647,9 @@ function renderTransitTabs(current){
   const modes=TRANSIT_MODES.filter(([v])=>v!=='pks').map(([v,icon,pl,en])=>{ const on=v==='kolej'?current==='kolej':bus; const soon=v==='ztm'&&!local&&!tx; if(v==='ztm'){ [pl,en]=tx||local?['Komunikacja miejska','City transport']:['Autobusy','Buses']; } return `<button type="button" class="tx-mode ${on?'on':''} ${soon?'soon':''}" data-transit-go="${v}" aria-pressed="${on}" ${soon?`title="${esc(L2(`${TCITY.name}: wkrótce - na razie pociągi`,`${TCITY.name}: coming soon - trains for now`))}" aria-disabled="true"`:''}><i class="oi oi-${icon}" aria-hidden="true"></i> ${L2(pl,en)}</button>`; }).join('');
   const searchTab=current==='ztm'&&S.sub==='';
   const kinds=local&&bus&&!searchTab?`<div class="tx-kinds" role="group" aria-label="${L2('Rodzaj autobusów','Kind of buses')}">${[['ztm',L2('Miejskie','City')],['pks',L2('Podmiejskie','Suburban')]].map(([v,label])=>`<button type="button" class="tx-kind ${v===current?'on':''}" data-transit-go="${v}" aria-pressed="${v===current}">${label}</button>`).join('')}</div>`:'';
-  // Rzeszów: ten sam nagłówek miasta co w innych miastach (nazwa, rodzaje komunikacji, znaczek „na żywo”).
-  const head=local&&bus&&!searchTab?`<div class="ctx-head tx-city-head"><div><h3><i class="fa-solid fa-bus" aria-hidden="true"></i> ${esc(TCITY.name)}</h3><small>${L2('autobusy miejskie · podmiejskie · ZTM Rzeszów, PKS Rzeszów','city buses · suburban buses · ZTM Rzeszów, PKS Rzeszów')}</small></div>
-    <span class="ctx-badge live"><i class="fa-solid fa-tower-broadcast" aria-hidden="true"></i> ${L2('Pozycje na żywo','Live positions')}</span></div>`:'';
+  // Rzeszów: ten sam pasek co w innych miastach (rodzaje komunikacji, przewoźnicy, znaczek „na żywo”).
+  const head=local&&bus&&!searchTab?txStatus('fa-bus', `${L2('autobusy miejskie · podmiejskie','city buses · suburban buses')} · ${txOperator(RZ_TX)}`,
+    `<span class="ctx-badge live"><i class="fa-solid fa-tower-broadcast" aria-hidden="true"></i> ${L2('Pozycje na żywo','Live positions')}</span>`):'';
   el.innerHTML=`${cityPickerHtml()}<div class="tx-modes" role="group" aria-label="${L2('Rodzaj komunikacji','Kind of transport')}">${modes}</div>
     <div class="tx-subs" role="group" aria-label="${L2('Widok','View')}">${subs.map(([v,label,icon])=>`<button type="button" class="tx-sub ${(fav?'ulubione':S.sub)===v?'on':''}" data-transit-sub="${v}" aria-pressed="${(fav?'ulubione':S.sub)===v}"><i class="${icon}" aria-hidden="true"></i> ${label}</button>`).join('')}</div>${head}${kinds}`;
 }
@@ -4425,9 +4428,10 @@ function mountCity(slot=document.querySelector('.city-slot')){
     CITY.map.on('click', e=>{ if(!CITY.pick) return; setEnd(CITY.pick,[e.latlng.lat,e.latlng.lng],`Punkt na mapie (${e.latlng.lat.toFixed(4)}, ${e.latlng.lng.toFixed(4)})`); CITY.pick=null; CITY.el.classList.remove('picking'); setCityStatus(''); });
   }
   pickBaseLayer(CITY.map, CITY);
+  // Na stronie Komunikacja miasto jest już w nagłówku i na przycisku „Miasto”, więc panel mówi tylko, do czego służy.
+  if(w.centre) el.querySelector('.cp-title').textContent=slot.closest('#cityTxPage')?L2('Zaplanuj przejazd','Plan a ride'):`${L2('Komunikacja','Transport')}: ${w.city}`;
   if(fresh && w.centre){
     CITY.code=w.code; CITY.zone=w.zone; CITY.ends={from:null,to:null}; CITY.trips=null; CITY.sel=null; renderCitySummary(); clearRoute(); drawEnds();
-    el.querySelector('.cp-title').textContent=`${L2('Komunikacja','Transport')}: ${w.city}`;
     el.querySelector('.cp-results').innerHTML='';
     const form=el.querySelector('.cp-form'); form.reset();
     form.from.placeholder=w.fromHint||'np. adres hotelu, Sagrada Família'; form.to.placeholder=w.toHint||'np. Park Güell';
@@ -4586,8 +4590,8 @@ function syncCityTx(){
   CTX.sub=S.sub;
   if(!changed) return;
   clearInterval(CTX.timer); CTX.timer=null;
-  const head=`<div class="ctx-head"><div><h3><i class="fa-solid fa-train-tram" aria-hidden="true"></i> ${esc(tx.name)}</h3><small>${esc(txModes(tx))}${tx.operator?` · ${esc(tx.operator)}`:''}</small></div>
-    <span class="ctx-badge ${tx.live?'live':''}">${tx.live?`<i class="fa-solid fa-tower-broadcast" aria-hidden="true"></i> ${L2('Opóźnienia na żywo','Live delays')}`:`<i class="fa-regular fa-clock" aria-hidden="true"></i> ${L2('Według rozkładu','Scheduled times')}`}</span></div>`;
+  const head=txStatus('fa-train-tram', [txModes(tx), txOperator(tx)].filter(Boolean).join(' · '),
+    `<span class="ctx-badge ${tx.live?'live':''}">${tx.live?`<i class="fa-solid fa-tower-broadcast" aria-hidden="true"></i> ${L2('Opóźnienia na żywo','Live delays')}`:`<i class="fa-regular fa-clock" aria-hidden="true"></i> ${L2('Według rozkładu','Scheduled times')}`}</span>`);
   if(S.sub==='rozklad'){
     page.innerHTML=`<section class="ctx">${head}
       <form class="ctx-search" id="ctxForm" role="search" autocomplete="off"><label for="ctxStop">${L2('Przystanek','Stop')}</label>
