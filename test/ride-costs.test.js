@@ -68,6 +68,6 @@ test("prices are asked for only by the button, and the endpoint goes through the
 
 test("Dokumenty: every section has its own icon and count", () => {
   const html = PVW.docsPackHtml({ docs: [], pack: [{ n: "Ubrania", i: [{ t: "a", d: 1 }, { t: "b" }] }, { n: "Electronics", i: [] }, { n: "Higiena i zdrowie", i: [] }, { n: "Moje", i: [] }] }, { edit: true }, t);
-  for (const i of ["passport", "suitcase-rolling", "shirt", "plug", "pump-soap", "box-open"]) assert.match(html, new RegExp(`tw-secic[^>]*><i class="fa-solid fa-${i}`), i);
+  for (const i of ["file-lines", "suitcase-rolling", "shirt", "plug", "pump-soap", "box-open"]) assert.match(html, new RegExp(`tw-secic[^>]*><i class="fa-solid fa-${i}`), i);
   assert.match(html, /Ubrania<\/span><span class="tw-psub-c">1 z 2<\/span>/);
 });

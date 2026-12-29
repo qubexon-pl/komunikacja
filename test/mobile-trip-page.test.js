@@ -40,7 +40,7 @@ test("phone tabs: always four icons, named for screen readers in both languages;
     const out = tabsHtml(cur, t, { phone: true, memories: true });
     assert.equal((out.match(/role="tab"/g) || []).length, 4);
     assert.equal((out.match(/tabindex="0"/g) || []).length, 1, "the keyboard can always enter the tabs");
-    for (const [icon, name] of [["table-cells-large", "Przegląd"], ["route", "Plan"], ["wallet", "Budżet"], ["passport", "Dokumenty"]])
+    for (const [icon, name] of [["table-cells-large", "Przegląd"], ["route", "Plan"], ["wallet", "Budżet"], ["file-lines", "Dokumenty"]])
       assert.match(out, new RegExp(`aria-label="${name}" title="${name}"><i class="fa-solid fa-${icon}" aria-hidden="true"></i></button>`));
   }
   assert.match(tabsHtml("docs", en, { phone: true }), /aria-label="Documents"/);

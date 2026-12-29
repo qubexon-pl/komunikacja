@@ -7,9 +7,14 @@
   --rf-card:var(--bg-alt,#fff); --rf-ink:var(--ink,#14284a); --rf-muted:var(--ink-soft,#56688a); --rf-gold:#f3b94d;
   --rf-warn-bg:#fdf0ea; --rf-warn-ink:#8f2f12; --rf-warn-sub:#6b4031; --rf-est-bg:#fdf0d2; --rf-est-ink:#744d00;
   --rf-ok-bg:#e3f4ec; --rf-ok-ink:#14633f; --rf-r:20px;
+  /* poziomy strony podróży: pasek aplikacji granatowy, podróż (nagłówek i jej zakładki) morska, dni bursztynowe, przyciski niebieskie;
+     cat-… - kategorie Przeglądu */
+  --tw-trip:#0f5f5b; --tw-trip-2:#2a7c77; --tw-tab-bg:#d8eeea; --tw-tab-ink:#0b5652; --tw-day-bg:#fce9c0; --tw-day-ink:#3a2a05; --tw-day-sub:#6b5320; --cat-go:#1f6bc4; --cat-stay:#6a4fb3; --cat-back:#a8551f; --cat-prep:#1f7a4d; --cat-tint:13%;
 }
-:root[data-theme="dark"]{ --rf-soft:#1c2f4d; --rf-warn-bg:#3a2219; --rf-warn-ink:#ffb69c; --rf-warn-sub:#f1cbbd; --rf-est-bg:#3b3015; --rf-est-ink:#f5d37a; --rf-ok-bg:#183a2b; --rf-ok-ink:#8fe0b6; --tw-hours:#9cc8f7; }
-@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){ --rf-soft:#1c2f4d; --rf-warn-bg:#3a2219; --rf-warn-ink:#ffb69c; --rf-warn-sub:#f1cbbd; --rf-est-bg:#3b3015; --rf-est-ink:#f5d37a; --rf-ok-bg:#183a2b; --rf-ok-ink:#8fe0b6; --tw-hours:#9cc8f7; } }
+:root[data-theme="dark"]{ --rf-soft:#1c2f4d; --rf-warn-bg:#3a2219; --rf-warn-ink:#ffb69c; --rf-warn-sub:#f1cbbd; --rf-est-bg:#3b3015; --rf-est-ink:#f5d37a; --rf-ok-bg:#183a2b; --rf-ok-ink:#8fe0b6; --tw-hours:#9cc8f7;
+  --tw-trip:#11524f; --tw-trip-2:#2a6f6b; --tw-tab-bg:#17433f; --tw-tab-ink:#93e4d8; --tw-day-bg:#43361a; --tw-day-ink:#fbeac2; --tw-day-sub:#dcc68f; --cat-go:#8fbdf5; --cat-stay:#c3b1f7; --cat-back:#f3b58a; --cat-prep:#8fe0b6; --cat-tint:20%; }
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){ --rf-soft:#1c2f4d; --rf-warn-bg:#3a2219; --rf-warn-ink:#ffb69c; --rf-warn-sub:#f1cbbd; --rf-est-bg:#3b3015; --rf-est-ink:#f5d37a; --rf-ok-bg:#183a2b; --rf-ok-ink:#8fe0b6; --tw-hours:#9cc8f7;
+  --tw-trip:#11524f; --tw-trip-2:#2a6f6b; --tw-tab-bg:#17433f; --tw-tab-ink:#93e4d8; --tw-day-bg:#43361a; --tw-day-ink:#fbeac2; --tw-day-sub:#dcc68f; --cat-go:#8fbdf5; --cat-stay:#c3b1f7; --cat-back:#f3b58a; --cat-prep:#8fe0b6; --cat-tint:20%; } }
 
 /* ---------- wspólne ---------- */
 .tw{--tw-gap:20px}
@@ -26,7 +31,7 @@
 .tw-btn.primary{background:var(--rf-blue); border-color:var(--rf-blue); color:#fff}
 .tw-btn.primary:hover{filter:brightness(1.06); background:var(--rf-blue)}
 .tw-btn.ghost{border-color:transparent}
-.tw-chip{display:inline-block; padding:3px 11px; border-radius:99px; font-size:.8rem; font-weight:600; white-space:nowrap; background:var(--rf-soft); color:var(--rf-navy)}
+.tw-chip{display:inline-block; padding:3px 11px; border-radius:99px; font-size:.8rem; font-weight:600; white-space:nowrap; background:var(--rf-soft); color:var(--rf-ink)}
 .tw-chip.st-estimated{background:var(--rf-est-bg); color:var(--rf-est-ink)}
 .tw-chip.st-missing{background:var(--rf-warn-bg); color:var(--rf-warn-ink)}
 .tw-chip.st-confirmed,.tw-chip.st-done{background:var(--rf-ok-bg); color:var(--rf-ok-ink)}
@@ -34,10 +39,10 @@
 .tw :is(.tw-btn,.tw-step-row,.tw-sc-body,.tw-pill,.tw-maplink,.tw-addplace,.tw-step-quick):focus-visible{outline:3px solid var(--rf-gold); outline-offset:2px}
 
 /* ---------- nagłówek ---------- */
-.tw-head{position:relative; display:block; min-height:160px; max-height:none; height:auto; border-radius:22px; background:var(--rf-navy); color:#fff; overflow:visible; isolation:isolate}
+.tw-head{position:relative; display:block; min-height:160px; max-height:none; height:auto; border-radius:22px; background:var(--tw-trip); color:#fff; overflow:visible; isolation:isolate}
 .tw-head .tw-art-wrap{position:absolute; top:0; right:0; bottom:0; left:auto; width:min(50%, calc(100% - 400px)); border-radius:0 22px 22px 0; overflow:hidden; z-index:0}
 .tw-head .tw-art-wrap::after{display:none}
-.tw-head .tw-art-wrap::before{content:""; position:absolute; z-index:1; left:-1px; top:0; bottom:0; width:90px; background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 90 160' preserveAspectRatio='none'%3E%3Cpath d='M0 0H90C40 50 60 110 0 160Z' fill='%23173a70'/%3E%3C/svg%3E") no-repeat; background-size:100% 100%}
+.tw-head .tw-art-wrap::before{content:""; position:absolute; z-index:1; left:-1px; top:0; bottom:0; width:90px; background:var(--tw-trip); -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 90 160' preserveAspectRatio='none'%3E%3Cpath d='M0 0H90C40 50 60 110 0 160Z' fill='%23173a70'/%3E%3C/svg%3E") no-repeat 0 0/100% 100%; mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 90 160' preserveAspectRatio='none'%3E%3Cpath d='M0 0H90C40 50 60 110 0 160Z' fill='%23173a70'/%3E%3C/svg%3E") no-repeat 0 0/100% 100%}
 .tw-head .tw-art{width:100%; height:100%; object-fit:cover; object-position:center 60%}
 .tw-hrow{position:relative; z-index:2; display:flex; align-items:flex-start; gap:14px; padding:18px 20px}
 .tw-head .tw-tx{flex:1; min-width:0; display:flex; flex-direction:column; align-items:flex-start; gap:5px; padding:0; text-shadow:none}
@@ -48,7 +53,7 @@
 .tw-head .tw-status{margin:0; background:var(--rf-gold); color:#14284a; border-radius:99px; padding:4px 13px; font-weight:700; font-size:.88rem}
 .tw-head .tw-wx:empty{display:none}
 .tw-hact{display:flex; gap:8px; flex:none}
-.tw-head .tw-icon{width:44px; height:44px; border-radius:50%; background:#2b5c9f; color:#fff; backdrop-filter:none}
+.tw-head .tw-icon{width:44px; height:44px; border-radius:50%; background:var(--tw-trip-2); color:#fff; backdrop-filter:none}
 .tw-head .tw-icon.light{background:#fff; color:var(--rf-navy)}
 .tw-head .tw-icon.light:hover{background:#eef3fa}
 .tw-head .tw-back{flex:none}
@@ -61,7 +66,8 @@
 .tw .tw-tabs{display:flex; width:100%; overflow-x:auto; gap:4px; padding:5px; background:var(--rf-card); border:1px solid var(--rf-line); border-radius:16px; box-shadow:none}
 .tw .tw-tabs button{flex:none; min-height:44px; padding:0 20px; border-radius:12px; font-weight:600; color:var(--rf-muted); flex-direction:row}
 .tw .tw-tabs button i{display:none}
-.tw .tw-tabs button.on{background:var(--rf-navy); color:#fff; font-weight:700; box-shadow:none}
+.tw .tw-tabs button.on{background:var(--tw-tab-bg); color:var(--tw-tab-ink); font-weight:700; box-shadow:inset 0 0 0 2px var(--tw-tab-ink)}
+.tw .tw-tabs button.on i{color:inherit}
 @media (min-width:768px){ .tw .tw-tabs{display:flex} }
 
 /* ---------- Przegląd: dwie kolumny ---------- */
@@ -80,16 +86,17 @@
 .tw-ess ol{list-style:none; margin:0; padding:0}
 /* Kategorie Przeglądu: każda w swojej karcie z nagłówkiem; wiersz sięga 8 px poza treść, żeby podświetlenie nie dotykało godzin */
 .tw .tw-ess + .tw-ess{margin-top:14px}
-.tw .tw-ess-h{padding:8px 0 4px; font-size:1.05rem}
+.tw-ess{--cat:var(--cat-go)} .tw-ess.cat-stay{--cat:var(--cat-stay)} .tw-ess.cat-back{--cat:var(--cat-back)} .tw-ess.cat-prep{--cat:var(--cat-prep)}
+.tw .tw-ess:not(.empty){padding-top:0; overflow:hidden}
+.tw .tw-ess-h{display:flex; align-items:center; gap:10px; margin:0 -24px 4px; padding:10px 24px; background:var(--rf-soft); background:color-mix(in srgb, var(--cat) var(--cat-tint), var(--rf-card)); font-size:1.1rem}
+.tw-ess-hic{flex:none; display:grid; place-items:center; width:34px; height:34px; border-radius:10px; background:var(--cat); color:var(--rf-card); font-size:1rem}
 .tw-ess li+li{border-top:1px solid var(--rf-line)}
 .tw-ess-row{display:grid; grid-template-columns:44px minmax(0,1fr) auto; align-items:center; gap:14px; width:calc(100% + 16px); margin-inline:-8px; min-height:72px; padding:12px 8px; border:0; background:none; color:var(--rf-ink); text-align:left}
 button.tw-ess-row{cursor:pointer; border-radius:12px}
 @media (hover:hover){ button.tw-ess-row:hover{background:var(--rf-soft)} }
 button.tw-ess-row:active{background:var(--rf-soft)}
 .tw-ess-row:focus-visible{outline:3px solid var(--rf-gold); outline-offset:-2px}
-.tw-ess-ic{display:grid; place-items:center; width:44px; height:44px; border-radius:50%; background:var(--rf-soft); color:var(--rf-blue); font-size:1.05rem}
-:root[data-theme="dark"] .tw-ess-ic{color:#8fbdf5}
-@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) .tw-ess-ic{color:#8fbdf5} }
+.tw-ess-ic{display:grid; place-items:center; width:44px; height:44px; border-radius:50%; background:var(--rf-soft); background:color-mix(in srgb, var(--cat) var(--cat-tint), var(--rf-card)); color:var(--cat); font-size:1.05rem}
 .tw-ess-tx,.tw-ess-when{display:flex; flex-direction:column; min-width:0}
 .tw-ess-tx b{font-size:1.08rem; font-weight:700; line-height:1.3; overflow-wrap:anywhere}
 .tw-ess-row small{font-size:.86rem; color:var(--rf-muted)}
@@ -98,7 +105,7 @@ button.tw-ess-row:active{background:var(--rf-soft)}
 .tw-ess-when small{font-variant-numeric:tabular-nums}
 .tw-ess .gap .tw-ess-ic{background:var(--rf-warn-bg); color:var(--rf-warn-ink)}
 .tw-ess .gap b{color:var(--rf-warn-ink)}
-@media (max-width:599.98px){ .tw-ess-row{grid-template-columns:40px minmax(0,1fr) auto; gap:10px; padding:10px 8px; min-height:66px} .tw-ess-ic{width:40px; height:40px} .tw-ess-tx b{font-size:1rem} .tw-ess-when b{font-size:.9rem} }
+@media (max-width:599.98px){ .tw-ess-row{grid-template-columns:40px minmax(0,1fr) auto; gap:10px; padding:10px 8px; min-height:66px} .tw .tw-ess-h{margin-inline:-16px; padding-inline:16px} .tw-ess-ic{width:40px; height:40px} .tw-ess-tx b{font-size:1rem} .tw-ess-when b{font-size:.9rem} }
 
 /* Przebieg i plan: paski dni i wiersze */
 .tw-sec{padding:6px 0 10px}
@@ -135,7 +142,7 @@ button.tw-sc-body:hover{background:var(--rf-soft)}
 /* ---------- Plan ---------- */
 .tw-pills{display:flex; flex-wrap:wrap; gap:8px; margin:0 0 16px; padding:0; border:0; background:none}
 .tw-pill{min-height:44px; padding:0 18px; border:1px solid var(--rf-line); border-radius:99px; background:var(--rf-card); color:var(--rf-ink); font-weight:600; cursor:pointer}
-.tw-pill.on{background:var(--rf-soft); border-color:var(--rf-blue); color:var(--rf-navy)}
+.tw-pill.on{background:var(--rf-soft); border-color:var(--rf-blue); color:var(--rf-ink)}
 .tw-plansplit{gap:20px}
 @media (min-width:1024px){ .tw-plansplit{grid-template-columns:minmax(0,1.5fr) minmax(300px,1fr); gap:20px} }
 .tw .tw-planaside{padding:0; overflow:hidden; display:block}
@@ -472,7 +479,7 @@ a.tw-bact{background:var(--rf-blue); border-color:var(--rf-blue); color:#fff} a.
   /* przyklejony pasek: nazwa i daty (po przewinięciu), zakładki, Dni | Miejsca */
   .tw-sticky.is-phone{margin:8px 0 8px; padding:0 0 4px; box-shadow:-12px 0 0 var(--bg), 12px 0 0 var(--bg)}
   .tw.tw-scrolled .tw-sticky.is-phone{box-shadow:-12px 0 0 var(--bg), 12px 0 0 var(--bg), 0 8px 12px -10px rgba(10,20,40,.4)}
-  .is-phone .tw-mini{gap:4px; min-height:44px; margin:0 -12px 4px; padding:env(safe-area-inset-top,0px) 14px 0 4px; background:var(--rf-navy); color:#fff}
+  .is-phone .tw-mini{gap:4px; min-height:44px; margin:0 -12px 4px; padding:env(safe-area-inset-top,0px) 14px 0 4px; background:var(--tw-trip); color:#fff}
   .is-phone .tw-mini .tw-icon.sm{width:44px; height:44px; color:#fff}
   .is-phone .tw-mini b{flex:1; min-width:0; font-size:1rem; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
   .is-phone .tw-mini small{flex:none; font-size:.82rem; color:#fff; opacity:.9}
@@ -517,16 +524,16 @@ a.tw-bact{background:var(--rf-blue); border-color:var(--rf-blue); color:#fff} a.
 }
 @media (max-width:599.98px) and (prefers-reduced-motion:reduce){ .tw-dayhead>i{transition:none} }
 
-/* Dni: każdy dzień to osobna karta z granatowym paskiem i złotym numerem */
+/* Dni: każdy dzień to osobna karta z bursztynowym paskiem i złotym numerem */
 .tw-days{display:grid; gap:22px} .tw-daycol>.tw-note{margin-bottom:10px}
 .tw .tw-daycard{padding:0; border-radius:16px; overflow:hidden}
 .tw-dayh{margin:0; font-size:1rem}
-.tw-dayhead{display:flex; align-items:center; gap:12px; width:100%; min-height:60px; padding:8px 14px; border:0; background:var(--tw-daybar,#173a70); color:#fff; text-align:left; font-size:1rem}
+.tw-dayhead{display:flex; align-items:center; gap:12px; width:100%; min-height:60px; padding:8px 14px; border:0; background:var(--tw-day-bg); color:var(--tw-day-ink); text-align:left; font-size:1rem}
 button.tw-dayhead{cursor:pointer}
 .tw-dayno{flex:none; display:grid; place-items:center; width:36px; height:36px; border-radius:11px; background:var(--rf-gold); color:#14284a; font-size:1.15rem; font-weight:800}
-.tw-daynm{flex:1; min-width:0; display:grid; line-height:1.25} .tw-daynm b{font-weight:800} .tw-daynm small{color:#d5e0f0; font-size:.84rem; font-variant-numeric:tabular-nums}
-.tw-dayhead .tw-band-r{flex:none; color:#d5e0f0; font-size:.84rem} .tw-dayhead .tw-band-r.is-today{padding:2px 10px; border-radius:99px; background:var(--rf-gold); color:#14284a; font-weight:800}
-.tw-dayhead:focus-visible{outline:3px solid var(--rf-gold); outline-offset:-3px}
+.tw-daynm{flex:1; min-width:0; display:grid; line-height:1.25} .tw-daynm b{font-weight:800} .tw-daynm small{color:var(--tw-day-sub); font-size:.84rem; font-variant-numeric:tabular-nums}
+.tw-dayhead .tw-band-r{flex:none; color:var(--tw-day-sub); font-size:.84rem} .tw-dayhead .tw-band-r.is-today{padding:2px 10px; border-radius:99px; background:var(--tw-day-ink); color:var(--tw-day-bg); font-weight:800}
+.tw-dayhead:focus-visible{outline:3px solid var(--rf-blue); outline-offset:-3px}
 @media (min-width:600px){ .tw-daybody{padding:10px 14px 14px} }
 /* Dojście i zwiedzanie osobno: każde ma swoje godziny od-do */
 .tw-step.tw-way{flex-wrap:nowrap; gap:12px; min-height:34px; padding:4px 12px; color:var(--rf-muted); font-size:.88rem}

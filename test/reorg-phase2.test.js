@@ -39,7 +39,8 @@ test("Przegląd: home, flight, destination, stay, return flight and home, in ord
   const html = PVW.essentialsHtml(rows, t);
   assert.equal((html.match(/<li>/g) || []).length, 6);
   assert.match(html, /data-tp-step="out"[\s\S]*data-tp-sheet="hotel"[\s\S]*data-tp-step="ret"/, "a row opens its window");
-  assert.deepEqual([...html.matchAll(/<h2 class="tw-ch tw-ess-h">([^<]+)<\/h2><ol>(.*?)<\/ol>/g)].map((m) => [m[1], (m[2].match(/<li>/g) || []).length]), [["Dojazd", 3], ["Nocleg", 1], ["Powrót", 2]], "categories with their rows");
+  assert.deepEqual([...html.matchAll(/<h2 class="tw-ch tw-ess-h"><span class="tw-ess-hic">.*?<\/span>([^<]+)<\/h2><ol>(.*?)<\/ol>/g)].map((m) => [m[1], (m[2].match(/<li>/g) || []).length]), [["Dojazd", 3], ["Nocleg", 1], ["Powrót", 2]], "categories with their rows");
+  assert.deepEqual([...(html + PVW.overviewSummaryHtml({}, t)).matchAll(/tw-ess cat-(\w+).*?tw-ess-hic"><i class="fa-solid fa-([\w-]+)/g)].map((m) => [m[1], m[2]]), [["go", "suitcase-rolling"], ["stay", "moon"], ["back", "rotate-left"], ["prep", "list-check"]], "each category has its own colour and icon");
   const noStay = PVW.essentialsHtml(rows.filter((r) => r.cat !== "stay"), t);
   assert.doesNotMatch(noStay, /Nocleg/, "no empty category");
   assert.match(PVW.essentialsHtml([...rows, rows[3]], t), />Noclegi</, "several stays");
