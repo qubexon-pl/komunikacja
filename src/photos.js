@@ -17,7 +17,12 @@
    <ADLS_FILE_SYSTEM>/users/u-<user guid>/… instead. Rows are in dbo.TripPhoto (database/schema.sql).
 
    Previews: the app makes a small JPEG of each photo anyway (for its own grid) and uploads it after the photo
-   (PUT /api/photos/<id>/thumb). Other devices show that preview; a photo without one shows an icon, never the photo. */
+   (PUT /api/photos/<id>/thumb). Other devices show that preview; a photo without one shows an icon, never the photo.
+
+   Whose photo: a photo belongs to the account of the person who added it, and counts towards their space, also when the
+   trip is someone else's and only shared with them. Nobody else sees it, not even the trip's organiser, until its owner
+   shows it to chosen people with an account (dbo.TripPhotoShare, /api/photos/share). They can look at it and save a
+   copy; the owner can take that back, and deleting the photo removes it for everyone. */
 const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
@@ -30,6 +35,8 @@ const QUOTA_BYTES = 5 * 1024 ** 3;
 const MAX_THUMB_BYTES = 512 * 1024;
 const USER_PREFIX = "u-";
 const SHARED_USERS_DIR = "users";
+const MAX_SHARE_PHOTOS = 200;
+const MAX_SHARE_PEOPLE = 20;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 class PhotoError extends Error {
@@ -248,12 +255,84 @@ function createPhotoRepo(pool) {
       await (await req()).input("id", sql.UniqueIdentifier, photoId).input("user", sql.UniqueIdentifier, userId)
         .query("DELETE FROM dbo.TripPhoto WHERE photo_id = @id AND user_id = @user;");
     },
+    // Whether somebody shared this trip with the person and they accepted it.
+    async isTripMember(userId, tripId) {
+      const r = await (await req()).input("user", sql.UniqueIdentifier, userId).input("trip", sql.VarChar(24), tripId)
+        .query("SELECT TOP (1) 1 AS ok FROM dbo.TripShare WHERE member_user_id = @user AND trip_id = @trip AND status = 'accepted';");
+      return r.recordset.length > 0;
+    },
+    /* ----- photos shown to other people (dbo.TripPhotoShare) ----- */
+    // Everyone else on these trips (organiser and accepted members), for the trips the person is on.
+    async tripPeople(userId, tripIds) {
+      const r = await (await req()).input("user", sql.UniqueIdentifier, userId).input("trips", sql.NVarChar(sql.MAX), JSON.stringify(tripIds))
+        .query(`WITH trips AS (
+            SELECT DISTINCT s.owner_user_id, s.trip_id FROM dbo.TripShare s
+            WHERE s.status = 'accepted' AND (s.owner_user_id = @user OR s.member_user_id = @user)
+              AND s.trip_id IN (SELECT CONVERT(VARCHAR(24), value) FROM OPENJSON(@trips))),
+          people AS (
+            SELECT owner_user_id AS uid FROM trips
+            UNION SELECT s.member_user_id FROM dbo.TripShare s INNER JOIN trips t ON t.owner_user_id = s.owner_user_id AND t.trip_id = s.trip_id WHERE s.status = 'accepted')
+          SELECT u.user_id, u.display_name FROM people p INNER JOIN dbo.AppUser u ON u.user_id = p.uid WHERE u.user_id <> @user ORDER BY u.display_name;`);
+      return r.recordset.map((x) => ({ id: String(x.user_id).toLowerCase(), name: x.display_name }));
+    },
+    // Shows the person's own uploaded photos to registered people. Says how many of each were found.
+    async share(userId, photoIds, userIds) {
+      const r = await (await req()).input("user", sql.UniqueIdentifier, userId)
+        .input("photos", sql.NVarChar(sql.MAX), JSON.stringify(photoIds)).input("people", sql.NVarChar(sql.MAX), JSON.stringify(userIds))
+        .query(`SET NOCOUNT ON; SET XACT_ABORT ON;
+          DECLARE @p TABLE (id UNIQUEIDENTIFIER PRIMARY KEY);
+          DECLARE @u TABLE (id UNIQUEIDENTIFIER PRIMARY KEY);
+          INSERT INTO @p SELECT photo_id FROM dbo.TripPhoto WHERE user_id = @user AND status = 'ready'
+            AND photo_id IN (SELECT CONVERT(UNIQUEIDENTIFIER, value) FROM OPENJSON(@photos));
+          INSERT INTO @u SELECT user_id FROM dbo.AppUser WHERE user_id <> @user
+            AND user_id IN (SELECT CONVERT(UNIQUEIDENTIFIER, value) FROM OPENJSON(@people));
+          INSERT INTO dbo.TripPhotoShare (photo_id, recipient_user_id)
+            SELECT p.id, u.id FROM @p p CROSS JOIN @u u
+            WHERE NOT EXISTS (SELECT 1 FROM dbo.TripPhotoShare s WITH (UPDLOCK, HOLDLOCK) WHERE s.photo_id = p.id AND s.recipient_user_id = u.id);
+          SELECT (SELECT COUNT(*) FROM @p) AS photos, (SELECT COUNT(*) FROM @u) AS people;`);
+      return r.recordset[0];
+    },
+    async unshare(ownerId, photoId, recipientId) {
+      await (await req()).input("owner", sql.UniqueIdentifier, ownerId).input("id", sql.UniqueIdentifier, photoId).input("to", sql.UniqueIdentifier, recipientId)
+        .query(`DELETE s FROM dbo.TripPhotoShare s INNER JOIN dbo.TripPhoto p ON p.photo_id = s.photo_id
+          WHERE s.photo_id = @id AND s.recipient_user_id = @to AND p.user_id = @owner;`);
+    },
+    // The person takes a photo somebody showed them off their own list.
+    async hideShared(userId, photoId) {
+      await (await req()).input("user", sql.UniqueIdentifier, userId).input("id", sql.UniqueIdentifier, photoId)
+        .query("DELETE FROM dbo.TripPhotoShare WHERE photo_id = @id AND recipient_user_id = @user;");
+    },
+    async getShared(userId, photoId) {
+      const cols = (await columns()).split(", ").map((c) => `p.${c}`).join(", ");
+      const r = await (await req()).input("id", sql.UniqueIdentifier, photoId).input("user", sql.UniqueIdentifier, userId)
+        .query(`SELECT ${cols} FROM dbo.TripPhoto p INNER JOIN dbo.TripPhotoShare s ON s.photo_id = p.photo_id
+          WHERE p.photo_id = @id AND s.recipient_user_id = @user AND p.status = 'ready';`);
+      return r.recordset[0] ? rowPhoto(r.recordset[0]) : null;
+    },
+    // Photos other people show to this person.
+    async sharedWithMe(userId) {
+      const cols = (await columns()).split(", ").map((c) => `p.${c}`).join(", ");
+      const r = await (await req()).input("user", sql.UniqueIdentifier, userId)
+        .query(`SELECT ${cols}, u.display_name AS owner_name, s.created_at AS shared_at FROM dbo.TripPhotoShare s
+          INNER JOIN dbo.TripPhoto p ON p.photo_id = s.photo_id INNER JOIN dbo.AppUser u ON u.user_id = p.user_id
+          WHERE s.recipient_user_id = @user AND p.status = 'ready' ORDER BY COALESCE(p.taken_at, p.created_at) DESC;`);
+      return r.recordset.map((x) => ({ ...rowPhoto(x), ownerName: x.owner_name, sharedAt: iso(x.shared_at) }));
+    },
+    // Who sees the person's own photos: [{ photoId, id, name }].
+    async sharedByMe(userId) {
+      const r = await (await req()).input("user", sql.UniqueIdentifier, userId)
+        .query(`SELECT s.photo_id, u.user_id, u.display_name FROM dbo.TripPhotoShare s
+          INNER JOIN dbo.TripPhoto p ON p.photo_id = s.photo_id INNER JOIN dbo.AppUser u ON u.user_id = s.recipient_user_id
+          WHERE p.user_id = @user ORDER BY u.display_name;`);
+      return r.recordset.map((x) => ({ photoId: String(x.photo_id).toLowerCase(), id: String(x.user_id).toLowerCase(), name: x.display_name }));
+    },
   };
 }
 
 /* ---------- the API ---------- */
 const publicPhoto = (p) => ({ id: p.id, tripId: p.tripId, contentType: p.contentType, size: p.size, received: p.received, status: p.status,
   caption: p.caption, takenAt: p.takenAt, createdAt: p.createdAt, placeId: p.placeId || "", placeName: p.placeName || "" });
+const missingTable = (error) => /Invalid object name|Invalid column name/i.test(error?.message || "");
 const gb = (n) => `${(n / 1024 ** 3).toFixed(1)} GB`.replace(".", ",");
 
 function createPhotoApi({ repo, storage, getFavorites, readBody, quota = QUOTA_BYTES, maxBytes = MAX_BYTES, chunkBytes = CHUNK_BYTES, log = console, now = Date.now }) {
@@ -274,6 +353,19 @@ function createPhotoApi({ repo, storage, getFavorites, readBody, quota = QUOTA_B
     if (!photo) throw new PhotoError(404, "Nie znaleziono zdjęcia.");
     return photo;
   }
+  // A photo the person may look at: their own, or one its owner shows to them.
+  async function viewable(user, id) {
+    if (!UUID.test(id || "")) throw new PhotoError(404, "Nie znaleziono zdjęcia.");
+    const own = await repo.get(user.id, id.toLowerCase());
+    if (own) return own;
+    const shared = await repo.getShared(user.id, id.toLowerCase()).catch((error) => { if (missingTable(error)) return null; throw error; });
+    if (!shared) throw new PhotoError(404, "Nie znaleziono zdjęcia.");
+    return { ...shared, shared: true };
+  }
+  const idList = (value, max) => {
+    const ids = [...new Set((Array.isArray(value) ? value : []).map((x) => String(x).toLowerCase()))];
+    return ids.length && ids.length <= max && ids.every((x) => UUID.test(x)) ? ids : null;
+  };
   async function jsonBody(req, limit) {
     const raw = await readBody(req, limit);
     try { return JSON.parse(raw.toString("utf8") || "{}"); } catch { throw new PhotoError(400, "Nieprawidłowe dane."); }
@@ -286,7 +378,9 @@ function createPhotoApi({ repo, storage, getFavorites, readBody, quota = QUOTA_B
       const body = await jsonBody(req, 8 * 1024);
       const { tripId, contentType, size } = body;
       const trips = new Set((await getFavorites(user.id)).filter((f) => f && f.type === "trip" && f.tid).map((f) => f.tid));
-      if (typeof tripId !== "string" || !trips.has(tripId)) throw new PhotoError(404, "Nie znaleziono tej podróży.", { code: "trip-not-found" });
+      // The person's own trip, or one shared with them: the photo is theirs in both cases.
+      const known = typeof tripId === "string" && tripId.length <= 24 && (trips.has(tripId) || await repo.isTripMember(user.id, tripId));
+      if (!known) throw new PhotoError(404, "Nie znaleziono tej podróży.", { code: "trip-not-found" });
       if (!TYPES[contentType]) throw new PhotoError(415, "Dozwolone są zdjęcia JPEG, PNG, WebP i HEIC.");
       if (!Number.isInteger(size) || size <= 0 || size > maxBytes) throw new PhotoError(413, `Zdjęcie może mieć najwyżej ${Math.floor(maxBytes / 1024 / 1024)} MB.`);
       const { used } = await repo.usage(user.id);
@@ -342,6 +436,26 @@ function createPhotoApi({ repo, storage, getFavorites, readBody, quota = QUOTA_B
       await st.write(thumbPath(photo.path), data, "image/jpeg");
       return [200, { saved: true }];
     },
+    async share(req, user) {
+      const body = await jsonBody(req, 32 * 1024);
+      const photoIds = idList(body.photoIds, MAX_SHARE_PHOTOS), userIds = idList(body.userIds, MAX_SHARE_PEOPLE);
+      if (!photoIds || !userIds) throw new PhotoError(400, `Wybierz od 1 do ${MAX_SHARE_PHOTOS} zdjęć i od 1 do ${MAX_SHARE_PEOPLE} osób.`);
+      const done = await repo.share(user.id, photoIds, userIds);
+      if (!done.photos) throw new PhotoError(404, "Nie znaleziono zdjęcia.");
+      if (!done.people) throw new PhotoError(404, "Zdjęcia można udostępnić tylko osobom z kontem Podavo.", { code: "no-account" });
+      return [200, { photos: done.photos, people: done.people }];
+    },
+    async shared(user) {
+      try {
+        const [photos, mine] = await Promise.all([repo.sharedWithMe(user.id), repo.sharedByMe(user.id)]);
+        const by = {};
+        for (const x of mine) (by[x.photoId] ||= []).push({ id: x.id, name: x.name });
+        return [200, { photos: photos.map((p) => ({ ...publicPhoto(p), ownerId: p.userId, ownerName: p.ownerName, sharedAt: p.sharedAt })), mine: by }];
+      } catch (error) {
+        if (missingTable(error)) return [200, { photos: [], mine: {} }]; // before the migration nothing is shared yet
+        throw error;
+      }
+    },
   };
 
   // Answers one /api/photos… request of a signed-in user. Returns false when the path is not a photo endpoint.
@@ -359,6 +473,18 @@ function createPhotoApi({ repo, storage, getFavorites, readBody, quota = QUOTA_B
       } else if (segments.length === 3 && a === "library" && method === "GET") {
         out = [200, { photos: (await repo.all(user.id)).map(publicPhoto), usage: await usage(user) }];
       } else if (segments.length === 3 && a === "usage" && method === "GET") out = [200, { usage: await usage(user) }];
+      else if (segments.length === 3 && a === "shared" && method === "GET") out = await routes.shared(user);
+      else if (segments.length === 3 && a === "share" && method === "POST") out = await routes.share(req, user);
+      else if (segments.length === 3 && a === "people" && method === "GET") {
+        const trips = String(url.searchParams.get("trips") || "").split(",").filter((x) => x && x.length <= 24).slice(0, 20);
+        out = [200, { people: trips.length ? await repo.tripPeople(user.id, trips) : [] }];
+      } else if (segments.length === 5 && b === "shares" && method === "DELETE") {
+        // /shares/me: a photo shown to me leaves my list; /shares/<person>: that person no longer sees my photo.
+        if (!UUID.test(a) || (segments[4] !== "me" && !UUID.test(segments[4]))) throw new PhotoError(404, "Nie znaleziono zdjęcia.");
+        if (segments[4] === "me") await repo.hideShared(user.id, a.toLowerCase());
+        else await repo.unshare(user.id, a.toLowerCase(), segments[4].toLowerCase());
+        out = [200, { removed: true }];
+      }
       else if (segments.length === 3 && method === "GET") out = [200, { photo: publicPhoto(await owned(user, a)) }];
       else if (segments.length === 3 && method === "DELETE") {
         const photo = await owned(user, a);
@@ -374,7 +500,7 @@ function createPhotoApi({ repo, storage, getFavorites, readBody, quota = QUOTA_B
       } else if (segments.length === 4 && b === "content" && method === "PUT") out = await routes.chunk(req, user, a);
       else if (segments.length === 4 && b === "thumb" && method === "PUT") out = await routes.putThumb(req, user, a);
       else if (segments.length === 4 && (b === "file" || b === "thumb") && method === "GET") {
-        const photo = await owned(user, a);
+        const photo = await viewable(user, a);
         if (photo.status !== "ready") throw new PhotoError(409, "Zdjęcie nie zostało jeszcze przesłane.");
         const data = await store().get(b === "file" ? photo.path : thumbPath(photo.path));
         if (!data) {
@@ -383,7 +509,8 @@ function createPhotoApi({ repo, storage, getFavorites, readBody, quota = QUOTA_B
         }
         res.writeHead(200, {
           "Content-Type": b === "file" ? photo.contentType : "image/jpeg", "Content-Length": data.length, "X-Content-Type-Options": "nosniff",
-          "Cache-Control": b === "file" ? "private, max-age=86400" : "private, max-age=2592000, immutable",
+          // A photo of someone else is asked for again each time: its owner can stop showing it.
+          "Cache-Control": photo.shared ? "private, no-store" : b === "file" ? "private, max-age=86400" : "private, max-age=2592000, immutable",
           ...(b === "file" ? { "Content-Disposition": "inline" } : {}),
         });
         res.end(data);
@@ -393,7 +520,11 @@ function createPhotoApi({ repo, storage, getFavorites, readBody, quota = QUOTA_B
     } catch (error) {
       if (error instanceof PhotoError) { send(res, error.status, error.body); return true; }
       if (error.statusCode === 413) { send(res, 413, { error: "Za dużo danych." }); return true; }
-      if (/Invalid object name|Invalid column name/i.test(error.message || "")) {
+      if (/TripPhotoShare/i.test(error.message || "") && missingTable(error)) {
+        send(res, 503, { error: "Udostępnianie zdjęć nie jest jeszcze włączone na serwerze (uruchom migrację bazy).", code: "photo-share-db-missing" });
+        return true;
+      }
+      if (missingTable(error)) {
         log.error("Photos: database table missing:", error.message);
         send(res, 503, { error: "Kopia w chmurze nie jest jeszcze włączona na serwerze (brak tabeli zdjęć – uruchom migrację bazy).", code: "photo-db-missing" });
         return true;

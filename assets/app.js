@@ -6557,7 +6557,7 @@ function mtVM(f){
   const explore=localPlans.length?PVT.exploreAgg(localPlans):MTV.sum?.explore?.[tid]||PVT.exploreAgg([{places:xpGroups(T).filter(g=>!g.trip).flatMap(g=>g.items.map(x=>({...x, day:g.day||''})))}]);
   const st=life.state, active=['DEPARTURE_DAY','IN_PROGRESS','RETURN_DAY'].includes(st);
   const todayNext=st==='IN_PROGRESS'?dashExplore(f,T,null,today).next:'';
-  const action=f.shared?null:st==='COMPLETED'||f.archived?{label:L2('Dodaj zdjęcia','Add photos'), attrs:'data-tp-sheet="photos"', icon:'images'}
+  const action=f.shared&&st!=='COMPLETED'?null:st==='COMPLETED'||f.archived?{label:L2('Dodaj zdjęcia','Add photos'), attrs:'data-tp-sheet="photos"', icon:'images'}
     :st==='IN_PROGRESS'?{label:L2('Plan na dziś','Today’s plan'), attrs:'today', icon:'person-hiking'}
     :st==='DEPARTURE_DAY'?{label:L2('Dzisiejsza podróż','Today’s journey'), attrs:'data-tp-step="go"', icon:'route'}
     :st==='RETURN_DAY'?{label:L2('Powrót','Going home'), attrs:'data-tp-step="ret"', icon:'plane-departure'}
@@ -7016,7 +7016,7 @@ async function loadShared(){
   try{
     const [a,b]=await Promise.all([fetch('/api/trips/shared'), fetch('/api/trips/mine/shares')]);
     SHARED.ok=a.ok;
-    if(a.ok){ SHARED.items=(await a.json()).trips||[]; SHARED.why=''; }
+    if(a.ok){ SHARED.items=(await a.json()).trips||[]; SHARED.why=''; window.TripPhotos?.setAccountTrips(SHARED.items.map(x=>x.trip?.tid).filter(Boolean)); }
     else { const b=await a.json().catch(()=>({})); SHARED.why=a.status===404||b.code==='api-offline'?'no-api':(b.error||'error'); }
     if(b.ok) SHARED.mine=(await b.json()).shares||{};
   }catch(e){ console.warn('Udostępnione podróże', e); SHARED.why='offline'; }
@@ -7503,7 +7503,7 @@ function tripDashboard(f, T, flow, costs, cityBox, day, back){
     ...(c?.centre?[{icon:'landmark', title:L2('O miejscu','About the place'), sub:about?.country||'', attrs:'data-tp-about'}]:[]),
     {icon:'trash-can', title:L2('Usuń podróż','Delete the trip'), sub:'', attrs:'data-tp-remove'}]
     :[...(f.shared||readyShown?[]:[{icon:'suitcase', title:L2('Pakowanie i dokumenty','Packing and documents'), sub:pc?.total?`${pc.done}/${pc.total}`:L2('lista do odhaczania','a checklist'), attrs:'data-tp-sheet="prep"', on:false}]), ...(alertOk?[{icon:'bell', title:L2('Alert cenowy','Price alert'), sub:alertSet?L2('włączony','on'):L2('wyłączony','off'), attrs:facts.alertAttrs, on:!!alertSet}]:[]),
-    ...(f.tid&&!f.shared?[{icon:'images', title:L2('Zdjęcia z podróży','Trip photos'), sub:'', attrs:'data-tp-sheet="photos"'}]:[]),
+    ...(f.tid?[{icon:'images', title:L2('Zdjęcia z podróży','Trip photos'), sub:'', attrs:'data-tp-sheet="photos"'}]:[]),
     ...(c?.centre?[{icon:'landmark', title:L2('O miejscu','About the place'), sub:about?.country||'', attrs:'data-tp-about'}]:[]),
     ...(f.shared?[]:[{icon:'pen', title:L2('Edytuj w planerze','Edit in the planner'), sub:'', attrs:'data-tp-plan'}, {icon:'trash-can', title:L2('Usuń podróż','Delete the trip'), sub:'', attrs:'data-tp-remove'}])];
   const parts={explore, cards:PVD.secondaryHtml(cards, L2), journey};
@@ -7756,7 +7756,7 @@ function twWorkspace(v){
   const {f, T, st, locked, booked, about, dest, title, day, back, nights, people, countdown, cityBox, facts, ex, out, ret, mode, costs, h, stays, alertOk, alertSet, R, coast}=v;
   const tid=tidOf(f), lang=isEn()?'en':'pl', phone=twPhone();
   // Wspomnienia są zakładką od pierwszego dnia podróży; wcześniej otwiera się je z menu ⋮ (wtedy też są zakładką).
-  const started=locked || ['DEPARTURE_DAY','IN_PROGRESS','RETURN_DAY','COMPLETED'].includes(st), memOk=!!(f.tid && !f.shared);
+  const started=locked || ['DEPARTURE_DAY','IN_PROGRESS','RETURN_DAY','COMPLETED'].includes(st), memOk=!!f.tid;
   let tab=twTabOf(f); if(tab==='memories' && !memOk) tab='overview';
   const sub=twSubOf(f);
   const backL={href:booked?(locked?'/my-trips#archive':'/my-trips'):'/favourites#trips', attrs:booked?`data-go-mytrips="${locked?'archive':''}"`:'data-fav-goto', label:booked?(locked?L2('Wróć do archiwum','Back to the archive'):L2('Wróć do Moich podróży','Back to My trips')):L2('Wróć do ulubionych','Back to favourites')};
@@ -7780,7 +7780,7 @@ function twWorkspace(v){
   const head=PVW.headerHtml({phone, shortDates:phone?PVW.dateShort(day, back, lang):'', title, dest:title.toLowerCase().includes(String(dest).toLowerCase())?'':dest, country:about?.country||'', dates:PVW.dateRange(day, back, lang), nights, people, stateLabel:stLabel, countdown:countdownTx, pill, art, back:backL,
     share:canShare?{attrs:`data-tp-share aria-expanded="${PEOPLE.open}"`, label:f.shared?L2('Uczestnicy','Participants'):L2('Udostępnij podróż','Share the trip'), short:f.shared?L2('Uczestnicy','Participants'):L2('Udostępnij','Share')}:null,
     menu, menuOpen:TW.menu, stateMenu:DASH.menu&&!locked?PVD.stateMenuHtml(st, v.life.auto, L2):'', renaming:DASH.renaming&&!locked, locked, manual:v.life.manual, extra:wx, source:about?.image&&!window.PVCA?.has(dest)?{url:about.url}:null}, L2)
-    +(f.shared?`<p class="tp-status shared dash-shared"><i class="fa-solid fa-user-group" aria-hidden="true"></i> ${L2('Udostępnił(a)','Shared by')}: ${esc(f.shared.ownerName)}</p>`:'');
+    +(f.shared?`<div class="dash-shared-row"><p class="tp-status shared dash-shared"><i class="fa-solid fa-user-group" aria-hidden="true"></i> ${L2('Udostępnił(a)','Shared by')}: ${esc(f.shared.ownerName)}</p>${memOk&&tab!=='memories'?`<button type="button" class="tw-btn" data-dash-tab="memories"><i class="fa-solid fa-camera" aria-hidden="true"></i> ${L2('Moje zdjęcia z podróży','My trip photos')}</button>`:''}</div>`:'');
   const pre=['PLANNING','PRE_DEPARTURE'].includes(st) && !locked;
   const tasks=tab==='overview'?PVD.nextActions(facts, L2).filter(a=>a.id!=='plan' && !(st==='IN_PROGRESS'&&a.id==='explore')):[];
   // Główna akcja tylko w trakcie i po podróży; na pasku zakładek (komputer).
@@ -7866,7 +7866,7 @@ function twWorkspace(v){
     if(FAV.user && AIP.enabled===null) aiInit();
     body=`<div class="tw-docs">${PVW.docsPackHtml(prepOf(f,T), {edit:!f.shared&&!locked}, L2)}${locked?'':prepAiHtml(f)}</div>`;
   } else if(tab==='memories'){
-    const c2=dashCity(f,T), plan=c2&&window.PVP?expPlan(f, localKey(c2)):null, seen=plan?plan.places.filter(p=>p.visited):[];
+    const c2=dashCity(f,T), plan=c2&&window.PVP&&!f.shared?expPlan(f, localKey(c2)):null, seen=plan?plan.places.filter(p=>p.visited):[];
     const visit=p=>`<li class="tw-check${p.visited?' done':''}"><span class="tw-vis">${p.visited?'<i class="fa-solid fa-square-check" aria-hidden="true"></i>':'<i class="fa-regular fa-square" aria-hidden="true"></i>'}</span><span class="tw-step-tx"><b>${esc(p.name)}</b>${p.day?`<small>${esc(longDay(p.day,{weekday:'long', day:'numeric', month:'long'}))}</small>`:''}</span><span class="visually-hidden">${esc(p.visited?L2('odwiedzone','visited'):L2('jeszcze nie','not yet'))}</span></li>`;
     const all=plan?plan.places:[];
     body=`<div class="tw-ov2"><div class="tw-col tw-col-main"><div class="tw-o1"><section class="tw-card tw-photos"><div class="tw-cardhead"><h2 class="tw-ch sm">${esc(L2('Zdjęcia','Photos'))}</h2></div><section class="tp-photos" id="tripPhotos" aria-live="polite"></section></section></div></div>
@@ -8120,7 +8120,7 @@ function tripTools(f, T, costs, cityBox){
   const h=T.hotel, stays=(T.stopHotels||[]).length+(h?1:0), cities=tripCities(T,f), planned=allLocalItems(T).length+xpGroups(T).reduce((n,g)=>n+g.items.length,0);
   const out=[];
   if(costs?.rows?.length) out.push(tool('cost', `${costs.missing?'od ':'ok. '}${costs.total} zł${(costs.people||1)>1?` · ${peopleText(costs.people)}`:''}`));
-  if(f.tid && !f.shared) out.push(tool('photos', L2('Dodaj i przeglądaj','Add and browse'), ' data-tp-photo-count'));
+  if(f.tid) out.push(tool('photos', L2('Dodaj i przeglądaj','Add and browse'), ' data-tp-photo-count'));
   out.push(tool('hotel', h?esc(h.name)+(stays>1?` +${stays-1}`:''):L2('Dodaj hotel','Add a stay')));
   out.push(tool('map', L2('Trasa i uczestnicy','Route and people')));
   // Alert cenowy widoczny od razu na stronie podróży (dotąd był tylko w oknie etapu „Lot”).
@@ -8158,7 +8158,7 @@ function paintTripPage(page, f, T, head, flow, stepPanel, costs, cityBox, day, b
   if((TRIPV.sheet==='city'||TRIPV.sheet==='dayplan') && !cityBox) TRIPV.sheet='';
   // Przestrzeń podróży: plan zwiedzania to zakładka „Zwiedzanie”, nie okno nad pulpitem.
   if(TRIPV.sheet==='city' && window.PVW){ TRIPV.sheet=''; twSetTab(f,'sights'); }
-  if(TRIPV.sheet==='photos' && !(f.tid && !f.shared)) TRIPV.sheet='';
+  if(TRIPV.sheet==='photos' && !f.tid) TRIPV.sheet='';
   if(TRIPV.sheet==='cost' && !costs?.rows?.length) TRIPV.sheet='';
   // Archiwum: tylko okna do oglądania (zdjęcia, mapa, koszt) - etapy, nocleg, plan zwiedzania i pakowanie są do edycji.
   if(TRIPV.sheet && window.PVD && !['photos','map','cost'].includes(TRIPV.sheet) && tripLocked(f, PVD.lifecycle({booked:true, day:day||'', back:back||'', today:ymdOf(0), override:T.dash||null}).state)) TRIPV.sheet='';
@@ -9189,7 +9189,8 @@ document.addEventListener('submit', e=>{ const form=e.target.closest?.('#tripPag
 document.addEventListener('change', e=>{ if(e.target.matches?.('#tripPage .ow-form input[name=sub]')) XP.addSub=e.target.value==='yes'; });
 /* Zdjęcia z miejsc: aparat przy każdym miejscu planu (oś dnia, tryb zwiedzania, lista) dodaje zdjęcie do zdjęć podróży
    z przypisanym miejscem; pod planem zdjęcia pogrupowane po miejscach. Zdjęcia są w app.photos.js (najpierw na urządzeniu). */
-const xpPhotosOn=f=>!!(f?.tid && !f.shared && window.TripPhotos?.takeFor);
+// W podróży udostępnionej przez kogoś zdjęcia robi się tak samo: trafiają na konto tego, kto je zrobił.
+const xpPhotosOn=f=>!!(f?.tid && window.TripPhotos?.takeFor);
 function xpPhotoCounts(tid){
   if(!window.TripPhotos?.placeCounts) return;
   TripPhotos.placeCounts(tid).then(m=>document.querySelectorAll('#tripPage [data-photo-n]').forEach(el=>{ const n=m.get(el.dataset.photoN)||0; el.textContent=n?String(n):''; el.hidden=!n; el.closest('[data-xp-photo]')?.classList.toggle('has', !!n); })).catch(()=>{});

@@ -14,7 +14,9 @@
    the way to keep them, and the page warns before it is left while any photo is still at risk. Copying photos to the cloud (the account) is an option the traveller turns on; it uploads in
    chunks that resume after a dropped connection (the server says how many bytes it already has).
    cloudAllowed() is the one place that decides whether the cloud option is offered, so it can later be limited to a
-   paid plan without touching the rest. */
+   paid plan without touching the rest.
+   On a trip somebody else shared with me my photos are mine: they always go to my own account (accountTrips), and the
+   others see only those I share with them in Moje zdjęcia (app.photoshare.js). */
 (function(){
   const DB_NAME = 'onward-photos', QUEUE = 'uploads', LOCAL = 'photos';
   const CLOUD_KEY = 'onward.photosCloud';
@@ -125,26 +127,36 @@
   }
   function cloudChosen(){ try{ return localStorage.getItem(CLOUD_KEY) === '1'; }catch(e){ return false; } }
   const cloudOn = () => cloudAllowed() && cloudChosen();
+  // Trips other people shared with me (app.js tells which): photos added there go to my account without the option.
+  let accountTrips = new Set();
+  function setAccountTrips(tids){ accountTrips = new Set((tids || []).map(String)); }
+  const onAccount = (tripId) => cloudAllowed() && accountTrips.has(String(tripId));
   async function setCloud(on){
     try{ localStorage.setItem(CLOUD_KEY, on ? '1' : '0'); }catch(e){}
     const trips = new Set();
     if(on){
-      for(const p of await locals()) if(!p.cloud){ await enqueue(p); trips.add(p.tripId); }
+      for(const p of await locals()) if(!p.cloud && await enqueue(p)) trips.add(p.tripId);
       run();
     } else {
       // Photos not yet sent stay on the phone only; photos already in the cloud stay there.
       clearTimeout(retryTimer);
       for(const q of await queued()){
+        if(q.account) continue; // meant for the account whatever the option says
         await unqueue(q.id); trips.add(q.tripId);
         const p = await getLocal(q.id); if(p && p.cloud === 'queued'){ p.cloud = ''; await putLocal(p); }
       }
     }
     trips.forEach(changed);
   }
-  async function enqueue(p){
-    await putQueued({ id: p.id, tripId: p.tripId, blob: p.blob, type: p.type, size: p.size, caption: p.caption || '', takenAt: p.takenAt,
+  // account: goes to the account even with the cloud option off. false: the whole photo is not on this device any more.
+  async function enqueue(p, account){
+    let blob = p.blob;
+    if(!blob && p.ref && window.ONWARD && window.ONWARD.galleryRead) blob = await window.ONWARD.galleryRead(p.ref).catch(() => null);
+    if(!blob) return false;
+    await putQueued({ id: p.id, tripId: p.tripId, blob, account: !!account, type: p.type, size: blob.size, caption: p.caption || '', takenAt: p.takenAt,
       placeId: p.placeId || '', placeName: p.placeName || '', state: 'queued', received: 0, serverId: null });
     p.cloud = 'queued'; await putLocal(p);
+    return true;
   }
 
   /* ---------- upload ---------- */
@@ -193,12 +205,12 @@
   }
 
   async function run(){
-    if(running || !cloudOn()) return;
+    if(running || !cloudAllowed()) return;
     running = true; clearTimeout(retryTimer);
     let again = false;
     try{
       for(const item of await queued()){
-        if(item.state === 'failed') continue;
+        if(item.state === 'failed' || !(item.account || cloudOn())) continue;
         if(!navigator.onLine){ again = true; break; }
         if(item.state === 'waiting'){ item.state = 'sending'; changed(item.tripId); }
         try{ await uploadOne(item); }
@@ -266,8 +278,8 @@
       p.thumb = await makeThumb(file);
       let stored = true;
       try{ await putLocal(p); }catch(e){ stored = false; console.warn('photo store', e); }
-      const cloud = cloudOn() && stored;
-      if(cloud){ try{ await enqueue(p); run(); }catch(e){ console.warn('photo queue', e); } }
+      const account = onAccount(tripId), cloud = (cloudOn() || account) && stored;
+      if(cloud){ try{ await enqueue(p, account); run(); }catch(e){ console.warn('photo queue', e); } }
       // A camera shot goes to the device gallery at once, unless the traveller turned that off. The app's camera
       // saves it itself; in the browser it is saved here (on iPhone saving needs a tap, so the notice asks for it).
       if(p.source === 'camera-web' && deviceSaveOn() && !iOS()) await saveToPhone(p, { quiet: true }).then(ok => { if(ok) note(t('Zapisano w galerii urządzenia.', 'Saved to the device gallery.')); }).catch(() => {});
@@ -466,7 +478,9 @@
     const deviceRow = phone()
       ? `<label class="tp-cloud-switch"><input type="checkbox" data-photo-device ${deviceSaveOn() ? 'checked' : ''}><span><b>${t('Zapisuj w galerii urządzenia', 'Save to the device gallery')}</b><small>${t('Zdjęcie z aparatu trafi też do galerii telefonu. Wyłącz, jeśli chcesz je mieć tylko w aplikacji.', 'A camera shot also goes to your phone gallery. Turn off to keep photos only in the app.')}</small></span></label>`
       : '';
-    const cloudRow = cloudAllowed()
+    const cloudRow = onAccount(tripId)
+      ? `<p class="tp-photo-mine"><i class="fa-solid fa-user-lock" aria-hidden="true"></i> <span>${t('Twoje zdjęcia z tej podróży zapisujemy na Twoim koncie. Inni zobaczą tylko te, które im udostępnisz w „Moje zdjęcia”.', 'Your photos from this trip are saved to your account. Others see only those you share with them in “My photos”.')}</span></p>`
+      : cloudAllowed()
       ? `<label class="tp-cloud-switch"><input type="checkbox" data-photo-cloud ${cloudChosen() ? 'checked' : ''}><span><b>${t('Kopia w chmurze', 'Cloud backup')}</b><small>${t('Zdjęcia będą też na Twoim koncie i na innych urządzeniach.', 'Photos are also kept on your account and your other devices.')}</small></span></label>`
       : !signedIn() ? `<small class="text-soft">${t('Zaloguj się, aby móc włączyć kopię zdjęć w chmurze.', 'Sign in to be able to turn on a cloud backup of your photos.')}</small>` : '';
     // Groups by place, in the order the first photo at each place was taken; photos without a place come last.
@@ -596,12 +610,14 @@
   async function library(opts){
     const fresh = opts && opts.fresh;
     if(signedIn() && navigator.onLine !== false && (fresh || !libCache || Date.now() - libCache.at > CLOUD_LIST_MS)){
-      const r = await api('/api/photos/library').catch(() => ({ ok: false }));
-      if(r.ok) libCache = { at: Date.now(), photos: r.body.photos || [], usage: r.body.usage || null };
+      const [r, sh] = await Promise.all([api('/api/photos/library'), api('/api/photos/shared')].map(x => x.catch(() => ({ ok: false }))));
+      const old = libCache || {};
+      if(r.ok) libCache = { at: Date.now(), photos: r.body.photos || [], usage: r.body.usage || null, shared: old.shared, sharedBy: old.sharedBy };
+      if(sh.ok) libCache = { at: 0, photos: [], usage: null, ...libCache, shared: sh.body.photos || [], sharedBy: sh.body.mine || {} };
       // The free space is shown even when the list could not be read.
       if(!libCache || !libCache.usage){
         const u = await api('/api/photos/usage').catch(() => ({ ok: false }));
-        if(u.ok && u.body.usage) libCache = { at: libCache ? libCache.at : 0, photos: libCache ? libCache.photos : [], usage: u.body.usage };
+        if(u.ok && u.body.usage) libCache = { at: 0, photos: [], ...libCache, usage: u.body.usage };
       }
     }
     const saved = savedIds(), mine = await locals(), here = new Set(mine.map(p => p.serverId).filter(Boolean));
@@ -614,7 +630,12 @@
         size: c.size || 0, type: c.contentType, local: false, cloud: true, risk: false, saved: false });
     }
     backfillThumbs(mine, '');
-    return { photos: out, usage: libCache ? libCache.usage : null, signedIn: signedIn() };
+    // Who sees each of my photos, and the photos other people show to me (from: { id, name }): never mixed with mine.
+    const by = (signedIn() && libCache && libCache.sharedBy) || {};
+    for(const x of out) x.sharedWith = (x.serverId && by[x.serverId]) || [];
+    const shared = ((signedIn() && libCache && libCache.shared) || []).map(c => ({ key: 's:' + c.id, id: '', serverId: c.id, tripId: c.tripId, from: { id: c.ownerId, name: c.ownerName || '' },
+      takenAt: c.takenAt || c.createdAt || '', placeName: c.placeName || '', caption: c.caption || '', size: c.size || 0, type: c.contentType, local: false, cloud: true, risk: false, saved: false, sharedWith: [] }));
+    return { photos: out, shared, usage: libCache ? libCache.usage : null, signedIn: signedIn() };
   }
   // The tile's small picture: this device's own small copy, else the server's preview ('' when there is none).
   const tileUrl = async (item) => { if(item.local){ const p = await getLocal(item.id); return p ? localUrl(p) : ''; } return thumb(item.serverId); };
@@ -633,8 +654,16 @@
     return item.serverId && fetchCloud ? fetchCloud(item.serverId) : null;
   }
   // Removes a photo everywhere it is: this device, the upload queue and the cloud copy. step(pct) moves the bar.
+  // A photo somebody shows to me only leaves my list; it stays on its owner's account.
   async function removeItem(item, step){
     step = step || (() => {});
+    if(item.from){
+      step(45);
+      const r = await api(`/api/photos/${item.serverId}/shares/me`, { method: 'DELETE' });
+      if(!r.ok) throw Object.assign(new Error(r.body.error || 'delete failed'), { status: r.status });
+      if(libCache && libCache.shared) libCache.shared = libCache.shared.filter(x => x.id !== item.serverId);
+      step(100); return;
+    }
     if(item.local){
       step(15);
       await unqueue(item.id).catch(() => {});
@@ -650,6 +679,46 @@
     }
     changed(item.tripId);
   }
+  /* ---------- showing photos to other people (app.photoshare.js) ---------- */
+  const fail = (message, code) => Object.assign(new Error(message), { code });
+  // Other people can only see a photo that is on the account, so one that is only on this device is uploaded first.
+  // Returns its server id. Throws with a message for the person when it cannot be uploaded; it then stays as it was.
+  async function toAccount(id){
+    let p = await getLocal(id);
+    if(p && p.cloud === 'done' && p.serverId) return p.serverId;
+    if(!p) throw fail(t('Nie znaleziono zdjęcia.', 'Photo not found.'));
+    if(navigator.onLine === false) throw fail(t('Brak internetu.', 'No internet.'));
+    const find = async () => (await queued()).find(x => x.id === id);
+    const before = await find();
+    if(before) await putQueued({ ...before, state: 'queued', error: '' });
+    else if(!(await enqueue(p, true))) throw fail(t('Na tym urządzeniu jest tylko mały podgląd. Dodaj zdjęcie jeszcze raz z galerii.', 'Only a small preview is on this device. Add the photo again from your gallery.'), 'preview-only');
+    // Only this photo is asked for: with the cloud option off, an older waiting one stays where it is.
+    if(before && !before.account && !cloudOn()) await putQueued({ ...(await find()), account: true });
+    for(;;){
+      await run();
+      p = await getLocal(id);
+      if(p && p.cloud === 'done' && p.serverId) return p.serverId;
+      const q = await find();
+      if(!p || !q || q.state === 'failed' || q.state === 'waiting' || navigator.onLine === false){
+        if(!before && p && q){ await unqueue(id); p.cloud = ''; await putLocal(p); changed(p.tripId); }
+        throw fail((q && q.state === 'failed' && q.error) || t('Nie udało się wysłać zdjęcia na Twoje konto. Spróbuj później.', 'The photo could not be uploaded to your account. Try again later.'));
+      }
+      await new Promise(r => setTimeout(r, 300)); // another upload is running
+    }
+  }
+  async function call(path, init){
+    const r = await api(path, init).catch(() => { throw fail(t('Brak połączenia.', 'No connection.')); });
+    if(!r.ok) throw fail(r.body.error || t('Nie udało się. Spróbuj ponownie.', 'That did not work. Please try again.'), r.body.code);
+    if(libCache) libCache.at = 0; // the next library() asks the server who sees what
+    return r.body;
+  }
+  const share = (photoIds, userIds) => call('/api/photos/share', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ photoIds, userIds }) });
+  const unshare = (photoId, userId) => call(`/api/photos/${photoId}/shares/${userId}`, { method: 'DELETE' });
+  async function tripPeople(tripIds){
+    const r = await api('/api/photos/people?' + new URLSearchParams({ trips: tripIds.slice(0, 20).join(',') })).catch(() => ({ ok: false }));
+    return r.ok ? r.body.people || [] : [];
+  }
+
   // Saving to the phone or computer: list of { item, blob }. iPhone: one share sheet ("Save Images"); elsewhere downloads.
   async function saveItems(list){
     const ps = list.filter(x => x.blob).map(({ item, blob }) => ({ id: item.id || item.serverId, tripId: item.tripId, blob, type: blob.type || item.type || 'image/jpeg', takenAt: item.takenAt }));
@@ -658,7 +727,7 @@
     await saveAll(ps); return true;
   }
   refreshRisk().catch(() => {});
-  window.TripPhotos = { mount, add, run, cloudAllowed, setCloud, count, placeCounts, takeFor, preview, deleteCloud, library, tileUrl, original, removeItem, saveItems,
+  window.TripPhotos = { mount, add, run, setAccountTrips, toAccount, share, unshare, tripPeople, cloudAllowed, setCloud, count, placeCounts, takeFor, preview, deleteCloud, library, tileUrl, original, removeItem, saveItems,
     canSave: () => !isNative() || !!(navigator.canShare && window.File && navigator.canShare({ files: [new File([''], 'x.jpg', { type: 'image/jpeg' })] })), phone, onChange: (fn) => listeners.add(fn), offChange: (fn) => listeners.delete(fn) };
   if(document.readyState !== 'loading') setTimeout(run, 2000); else document.addEventListener('DOMContentLoaded', () => setTimeout(run, 2000));
 })();
