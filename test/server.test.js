@@ -631,7 +631,7 @@ test("rail data is read from the database, with no visitor key or session", asyn
   const body = zlib.gzipSync("[]");
   const snapshots = {
     info: async (key) => { asked.push(key); return key === "plk:schedule:2026-11-05" ? { etag: '"v1"', type: "application/json", fetchedAt: new Date() } : null; },
-    read: async () => body,
+    load: async () => ({ etag: '"v1"', type: "application/json", fetchedAt: new Date(), body }),
   };
   const server = createServer({ database: {}, auth: { resolveSession: async () => null }, snapshots, fetchSource: async () => { throw new Error("visitors must not reach outside services"); } });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -648,12 +648,56 @@ test("rail data is read from the database, with no visitor key or session", asyn
   assert.deepEqual(asked, ["plk:schedule:2026-11-05", "plk:schedule:2026-11-05", "plk:schedule:2026-11-06", "plk:operations"]);
 });
 
+test("visitors asking for the timetable at once share one database read, and a new import replaces it", async (t) => {
+  const { createServer } = require("../src/server");
+  let version = 1, loads = 0, broken = false;
+  const info = () => ({ etag: `"v${version}"`, type: "application/json", fetchedAt: new Date() });
+  const snapshots = {
+    info: async () => info(),
+    load: async () => {
+      loads += 1;
+      const row = { ...info(), body: zlib.gzipSync(JSON.stringify({ version })) };
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      if (broken) throw new Error("database busy");
+      return row;
+    },
+  };
+  t.mock.method(console, "error", () => {});
+  const server = createServer({ database: {}, auth: { resolveSession: async () => null }, snapshots });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => server.close());
+  const get = () => fetch(`http://127.0.0.1:${server.address().port}/api/schedule/ztm`);
+  broken = true;
+  assert.equal((await get()).status, 500);
+  broken = false;
+  loads = 0;
+  const many = await Promise.all(Array.from({ length: 8 }, get));
+  for (const res of many) assert.deepEqual(await res.json(), { version: 1 });
+  assert.equal(loads, 1);
+  await (await get()).json();
+  assert.equal(loads, 1, "still in memory");
+  version = 2;
+  const next = await get();
+  assert.equal(next.headers.get("etag"), '"v2"');
+  assert.deepEqual(await next.json(), { version: 2 });
+  assert.equal(loads, 2);
+});
+
+test("the snapshot cache stays within its size and drops what was used longest ago", async () => {
+  const { createSnapshotCache } = require("../src/snapshots");
+  const loads = [];
+  const current = { etag: '"v1"', type: "x", fetchedAt: new Date() };
+  const cache = createSnapshotCache({ load: async (key) => { loads.push(key); return { ...current, body: Buffer.alloc(key === "huge" ? 11 : 4) }; } }, { maxBytes: 10 });
+  for (const key of ["a", "b", "a", "c", "a", "b", "huge", "huge"]) await cache.read(key, current);
+  assert.deepEqual(loads, ["a", "b", "c", "b", "huge", "huge"]);
+});
+
 test("live data is public, read from the database, and honest when it is missing or too old", async (t) => {
   const { createServer } = require("../src/server");
   const fetchedAt = { ztm: new Date(), pks: new Date(Date.now() - 6 * 60 * 1000) };
   const snapshots = {
     info: async (key) => { const name = key.split(":")[1]; return fetchedAt[name] ? { etag: '"v1"', type: "application/octet-stream", fetchedAt: fetchedAt[name] } : null; },
-    read: async () => zlib.gzipSync("feed"),
+    load: async (key) => ({ etag: '"v1"', type: "application/octet-stream", fetchedAt: fetchedAt[key.split(":")[1]], body: zlib.gzipSync("feed") }),
   };
   const server = createServer({ database: {}, auth: { resolveSession: async () => null }, snapshots });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));

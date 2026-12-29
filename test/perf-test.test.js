@@ -68,6 +68,26 @@ test("virtual users load a server, mark their own traffic, sign in where needed,
   }
 });
 
+test("answers are read whole but not unpacked, and a slow one is counted as a timeout", async (t) => {
+  // Not real gzip: unpacking it would fail, so only a reader that leaves it alone counts it as an answer.
+  const server = http.createServer((req, res) => {
+    if (req.url === "/api/schedule/ztm") return; // never answers
+    res.writeHead(200, { "content-type": "application/json", "content-encoding": "gzip" }).end("not gzip");
+  });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  t.after(() => { server.closeAllConnections(); server.close(); });
+  const timeout = AbortSignal.timeout.bind(AbortSignal);
+  t.mock.method(AbortSignal, "timeout", () => timeout(150));
+  const perf = createPerfTest();
+  perf.start({ target: "local", profile: "custom", users: 6, seconds: 2, rampSeconds: 0, thinkMs: 5 }, { base: `http://127.0.0.1:${server.address().port}`, by: "test" });
+  await perf.finished();
+  const { endpoints } = perf.status();
+  const schedule = endpoints.find((e) => e.name === "schedule");
+  assert.ok(schedule.count > 0);
+  assert.deepEqual(schedule.codes, { timeout: schedule.count });
+  for (const e of endpoints) if (e.name !== "schedule") assert.equal(e.errors, 0, e.name);
+});
+
 test("the server exposes it to admins only, exempts the test's traffic from the per-IP limits, and the admin panel has the tab", () => {
   const server = fs.readFileSync(path.join(__dirname, "..", "src/server.js"), "utf8");
   assert.match(server, /if \(segments\[1\] === "admin" && segments\[2\] === "perf" && segments\.length <= 4\)/);
