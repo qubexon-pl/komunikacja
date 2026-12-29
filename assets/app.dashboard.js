@@ -153,8 +153,38 @@
         ${actions?`<div class="dash-actions">${actions}</div>`:''}
       </div>${source?`<a class="dash-credit" href="${esc(source.url)}" target="_blank" rel="noopener">${esc(t('Zdjęcie: Wikipedia','Photo: Wikipedia'))}</a>`:''}</section>`;
   }
-  function stateMenuHtml(current, auto, t=PL){
-    return `<div class="dash-statemenu" role="menu" aria-label="${esc(t('Etap podróży','Trip stage'))}">${STATES.map(s=>`<button type="button" role="menuitemradio" aria-checked="${s===current}" class="${s===current?'on':''}" data-dash-set-state="${s}">${esc(t(STATE_LABEL[s][0],STATE_LABEL[s][1]))}${s===auto?` <small>${esc(t('(z dat)','(from dates)'))}</small>`:''}</button>`).join('')}</div>`;
+  /* Okno „Etap podróży”: skąd wziął się obecny etap, co znaczy każdy z nich, co zmienia w aplikacji i kiedy wypada według dat.
+     life: {state, auto, manual, booked, day, back}; fmt: data → „13 sty”. Wybór wiersza ustawia etap. */
+  const STAGE={
+    PLANNING:['map', 'Układasz podróż: lot, nocleg, miejsca do zobaczenia.','You are putting the trip together: flight, stay, places to see.', 'Nagłówek odlicza dni do wyjazdu.','The header counts down to departure.'],
+    PRE_DEPARTURE:['suitcase', 'Podróż jest zapisana. Czas na pakowanie i dokumenty.','The trip is saved. Time to pack and check documents.', 'Nagłówek odlicza dni do wyjazdu.','The header counts down to departure.'],
+    DEPARTURE_DAY:['plane-departure', 'Dziś ruszasz w drogę.','You set off today.', 'Na karcie podróży jest przycisk „Dzisiejsza podróż” z dojazdem i godzinami.','The trip card shows “Today’s journey” with the ride and times.'],
+    IN_PROGRESS:['person-hiking', 'Jesteś na miejscu.','You are there.', 'Na karcie podróży jest „Plan na dziś”, a minione punkty planu są oznaczone jako zakończone.','The trip card shows “Today’s plan”, and past items in the plan are marked as completed.'],
+    RETURN_DAY:['house', 'Dziś wracasz do domu.','You go home today.', 'Na karcie podróży jest przycisk „Powrót” z godzinami i dojazdem.','The trip card shows “Going home” with times and the ride.'],
+    COMPLETED:['box-archive', 'Podróż się skończyła.','The trip is over.', 'Podróż trafia do zakończonych i nie można jej edytować. Zostają zdjęcia, plan i koszty.','The trip moves to completed trips and can’t be edited. Photos, the plan and costs stay.']};
+  const dayAdd=(d,n)=>new Date(Date.parse(d+'T00:00:00Z')+n*DAY).toISOString().slice(0,10);
+  function stageWhen(s, day, back, fmt, t=PL){
+    if(!day) return ''; const end=back||day, n=daysBetween(day,end), span=(a,b)=>a===b?fmt(a):`${fmt(a)} - ${fmt(b)}`;
+    if(s==='PRE_DEPARTURE') return t(`do ${fmt(dayAdd(day,-1))}`,`until ${fmt(dayAdd(day,-1))}`);
+    if(s==='DEPARTURE_DAY') return fmt(day);
+    if(s==='IN_PROGRESS') return n>1?span(dayAdd(day,1), dayAdd(end,-1)):'';
+    if(s==='RETURN_DAY') return n>0?fmt(end):'';
+    if(s==='COMPLETED') return t(`od ${fmt(dayAdd(end,1))}`,`from ${fmt(dayAdd(end,1))}`);
+    return '';
+  }
+  function stageHtml(life, {fmt=String}={}, t=PL){
+    const {state, auto, manual, booked=true, day='', back=''}=life, name=s=>t(...STATE_LABEL[s]);
+    const why=manual?t(`Ustawiony ręcznie. Według dat byłoby: ${name(auto)}.`,`Set by hand. By the dates it would be: ${name(auto)}.`)
+      :!booked?t('Podróż nie jest jeszcze zapisana w Moich podróżach, dlatego jest w planowaniu.','The trip is not saved in My trips yet, so it is being planned.')
+      :day?t('Ustawiony automatycznie według dat podróży.','Set automatically from the trip dates.'):t('Podróż nie ma jeszcze dat.','The trip has no dates yet.');
+    const rows=STATES.map(s=>{ const [icon, pl, en, fxPl, fxEn]=STAGE[s], on=s===state, when=booked?stageWhen(s, day, back, fmt, t):'';
+      const fx=s==='COMPLETED'&&!booked?t('Podróż zostaje w Ulubionych.','The trip stays in Favourites.'):t(fxPl, fxEn);
+      return `<li><button type="button" class="tm-row tm-stage${on?' on':''}" aria-pressed="${on}" data-dash-set-state="${s}"><span class="tm-ic"><i class="fa-solid fa-${icon}" aria-hidden="true"></i></span>`
+        +`<span class="tm-tx"><b>${esc(name(s))}</b>${when||s===auto?`<span class="tm-tags">${when?`<span>${esc(when)}</span>`:''}${s===auto?`<span class="auto">${esc(t('według dat','by the dates'))}</span>`:''}</span>`:''}<small>${esc(t(pl, en))}</small><small>${esc(fx)}</small></span>`
+        +`<i class="${on?'fa-solid fa-circle-check':'fa-regular fa-circle'} tm-mark" aria-hidden="true"></i></button></li>`; }).join('');
+    return `<div class="tm-now"><small>${esc(t('Teraz','Now'))}</small><b>${esc(name(state))}</b><p>${esc(why)}</p>${manual?`<button type="button" class="btn-ghost" data-dash-set-state="${auto}"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i> ${esc(t('Wróć do etapu według dat','Go back to the stage by the dates'))}</button>`:''}</div>`
+      +`<p class="tm-help">${esc(t('Etap zmienia się sam. Ustaw go ręcznie, gdy coś się przesunęło, np. lot jest opóźniony. Wybór działa do następnej zmiany etapu według dat. Daty, loty i plan zostają bez zmian.','The stage changes by itself. Set it by hand when something has shifted, such as a delayed flight. Your choice lasts until the dates move the trip to the next stage. Dates, flights and the plan stay as they are.'))}</p>`
+      +`<ul class="tm-list" aria-label="${esc(t('Wybierz etap','Choose a stage'))}">${rows}</ul>`;
   }
 
   // „Co dalej?” - pierwsza akcja jako duża karta, kolejne (do trzech) jako wiersze.
@@ -293,5 +323,5 @@
   function artRead(){ try{ return JSON.parse(root.localStorage?.getItem(ART_KEY)||'{}')||{}; }catch(e){ return {}; } }
   function artGet(key){ const v=artRead()[key]; return v&&Date.now()-v.at<ART_TTL?v:null; }
   function artPut(key, v){ try{ const all=artRead(); all[key]={...v, at:Date.now()}; const keys=Object.keys(all); if(keys.length>120) keys.sort((a,b)=>all[a].at-all[b].at).slice(0,keys.length-120).forEach(k=>delete all[k]); root.localStorage?.setItem(ART_KEY, JSON.stringify(all)); }catch(e){} }
-  root.PVD=Object.assign(root.PVD||{}, {returnPlan, cityName, AIRPORT_CITY, km, legEstimate, stayLeg, flowTag, PAINT_FILTER, artKey, artGet, artPut, prepDefaults, prepMerge, prepCount, prepHtml, STATES, STATE_LABEL, tzOffset, todayAt, daysBetween, lifecycle, nextActions, artUrl, fallbackArt, sceneSvg, heroHtml, stateMenuHtml, nextHtml, journeyHtml, exploreHtml, secondaryHtml, supportHtml, order, esc});
+  root.PVD=Object.assign(root.PVD||{}, {returnPlan, cityName, AIRPORT_CITY, km, legEstimate, stayLeg, flowTag, PAINT_FILTER, artKey, artGet, artPut, prepDefaults, prepMerge, prepCount, prepHtml, STATES, STATE_LABEL, tzOffset, todayAt, daysBetween, lifecycle, nextActions, artUrl, fallbackArt, sceneSvg, heroHtml, stageHtml, stageWhen, nextHtml, journeyHtml, exploreHtml, secondaryHtml, supportHtml, order, esc});
 })(typeof window!=='undefined'?window:globalThis);

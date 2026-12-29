@@ -122,3 +122,22 @@ test("the whole journey flags a missing leg from the centre to the stay, and sto
   assert.ok(ids({ state: "PRE_DEPARTURE", hotel: true, stayNights: 3, xferNeeded: true, xfer: true, stayMissing: true, stayFrom: "Burgas", explore: { collected: 3 } }).includes("stay"));
   assert.ok(!ids({ state: "PRE_DEPARTURE", hotel: true, stayNights: 3, xferNeeded: true, xfer: true, explore: { collected: 3 } }).includes("stay"));
 });
+
+test("Etap podróży window: where the stage comes from, what each one means and changes, and its dates", () => {
+  const { PVD } = load();
+  const life = { state: "PRE_DEPARTURE", auto: "PRE_DEPARTURE", manual: false, booked: true, day: "2027-01-13", back: "2027-01-17" };
+  const html = PVD.stageHtml(life, { fmt: (d) => d.slice(5) }, t);
+  assert.match(html, /Teraz<\/small><b>Przed wyjazdem<\/b><p>Ustawiony automatycznie według dat podróży\./);
+  assert.equal((html.match(/class="tm-row tm-stage/g) || []).length, 6);
+  assert.equal((html.match(/aria-pressed="true"/g) || []).length, 1);
+  assert.equal((html.match(/według dat<\/span>/g) || []).length, 1, "one stage is the one from the dates");
+  for (const when of ["do 01-12", "01-13", "01-14 - 01-16", "01-17", "od 01-18"]) assert.ok(html.includes(`<span>${when}</span>`), when);
+  assert.match(html, /nie można jej edytować/);
+  assert.doesNotMatch(html, /Wróć do etapu według dat/);
+  const manual = PVD.stageHtml({ ...life, state: "COMPLETED", manual: true }, {}, t);
+  assert.match(manual, /Ustawiony ręcznie\. Według dat byłoby: Przed wyjazdem\./);
+  assert.match(manual, /class="btn-ghost" data-dash-set-state="PRE_DEPARTURE"/);
+  assert.equal(PVD.stageWhen("IN_PROGRESS", "2027-01-13", "2027-01-14", String, t), "", "a two-day trip has no days in between");
+  assert.equal(PVD.stageWhen("RETURN_DAY", "2027-01-13", "2027-01-13", String, t), "");
+  assert.match(PVD.stageHtml({ ...life, booked: false, state: "PLANNING", auto: "PLANNING" }, {}, t), /nie jest jeszcze zapisana/);
+});

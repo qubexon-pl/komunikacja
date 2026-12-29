@@ -54,17 +54,16 @@
 
   // ---------- nagłówek celu ----------
   /* Pełny nagłówek: malowany obraz celu jako tło (niższy niż dawny bohater), tekst na granatowym gradiencie, strzałka
-     wstecz zamiast przycisku „Moje podróże”, ikona udostępniania, menu „⋯” (nazwa, etap, edycja, ustawienia).
+     wstecz zamiast przycisku „Moje podróże”, ikona udostępniania, menu ⋮ (każda opcja otwiera swoje okno).
      h: {title, dest, country, dates, nights, people, stateLabel, countdown, art, back:{href, attrs, label}, share, menu,
-         menuOpen, stateMenu, renaming, locked, manual} */
+         menuOpen, locked, manual} */
   function headerHtml(h, t=PL){
     if(h.phone) return headerPhoneHtml(h, t);
     // Układ z wzoru: granatowe tło, obraz celu po prawej (z łukiem), strzałka wstecz obok nazwy, jedna linia
     // „daty · noce · osoby”, pigułka odliczania („za 23 dni”, w podróży „dzień 2 z 3”), Udostępnij i ⋮ jako białe koła.
     const pic=`<img class="tw-art" src="${esc(h.art)}" alt="" aria-hidden="true" decoding="async" referrerpolicy="no-referrer">`;
     const line=[h.dates||'', h.nights?nightsText(h.nights,t):'', h.people?peopleText(h.people,t):''].filter(Boolean).join(' · ');
-    const name=h.renaming?`<form class="dash-rename tw-rename" data-dash-rename-form><input name="title" maxlength="80" value="${esc(h.title)}" aria-label="${esc(t('Nazwa podróży','Trip name'))}" required><button type="submit" class="btn-grad">${esc(t('Zapisz','Save'))}</button><button type="button" class="btn-ghost" data-dash-rename-cancel>${esc(t('Anuluj','Cancel'))}</button></form>`
-      :`<h1 class="tw-title">${esc(h.title)}</h1>`;
+    const name=`<h1 class="tw-title">${esc(h.title)}</h1>`;
     const pill=h.pill||[h.stateLabel, h.countdown].filter(Boolean).join(' · ');
     const status=pill?`<span class="tw-status${h.manual?' manual':''}">${h.locked?ic('box-archive'):''}${esc(pill)}</span>`:'';
     return `<section class="tw-head" aria-label="${esc(t('Podróż','Trip'))}">${root.PVD?.PAINT_FILTER||''}<div class="tw-art-wrap">${pic}</div>
@@ -81,7 +80,6 @@
         </div>
       </div>
       ${h.menuOpen&&h.menu?menuHtml(h.menu, t):''}
-      ${h.stateMenu||''}
       ${h.source?`<a class="dash-credit" href="${esc(h.source.url)}" target="_blank" rel="noopener">${esc(t('Zdjęcie: Wikipedia','Photo: Wikipedia'))}</a>`:''}</section>`;
   }
   /* Telefon: niski nagłówek bez obrazu. Wstecz, nazwa w jednej linii i ⋮, pod spodem daty, noce, osoby i odliczanie.
@@ -97,10 +95,8 @@
         ${h.share&&!h.menu?`<button type="button" class="tw-icon tw-share light" ${h.share.attrs} aria-label="${esc(h.share.label)}" title="${esc(h.share.label)}">${ic('users')}</button>`:''}
         ${h.menu?`<button type="button" class="tw-icon" data-tw-menu aria-haspopup="menu" aria-expanded="${!!h.menuOpen}" aria-label="${esc(t('Więcej opcji podróży','More trip options'))}" title="${esc(t('Więcej opcji','More options'))}">${ic('ellipsis-vertical')}</button>`:''}
       </div>
-      ${h.renaming?`<form class="dash-rename tw-rename" data-dash-rename-form><input name="title" maxlength="80" value="${esc(h.title)}" aria-label="${esc(t('Nazwa podróży','Trip name'))}" required><button type="submit" class="btn-grad">${esc(t('Zapisz','Save'))}</button><button type="button" class="btn-ghost" data-dash-rename-cancel>${esc(t('Anuluj','Cancel'))}</button></form>`:''}
       <div class="tw-hline">${line?`<p class="tw-meta">${esc(line)}</p>`:''}${pill?`<span class="tw-status${h.manual?' manual':''}">${h.locked?ic('box-archive'):''}${esc(pill)}</span>`:''}${h.extra?`<span class="tw-wx">${h.extra}</span>`:''}</div>
-      ${h.menuOpen&&h.menu?menuHtml(h.menu, t, `<div class="tw-menu-name" role="presentation"><b>${esc(h.title)}</b>${place?`<small>${esc(place)}</small>`:''}</div>`):''}
-      ${h.stateMenu||''}</section>`;
+      ${h.menuOpen&&h.menu?menuHtml(h.menu, t, `<div class="tw-menu-name" role="presentation"><b>${esc(h.title)}</b>${place?`<small>${esc(place)}</small>`:''}</div>`):''}</section>`;
   }
   function menuHtml(items, t=PL, top=''){
     return `<div class="tw-menu" role="menu" aria-label="${esc(t('Opcje podróży','Trip options'))}">${top}${items.map(x=>`<button type="button" role="menuitem" class="${x.danger?'danger':''}" ${x.attrs}>${ic(x.icon)} ${esc(x.label)}</button>`).join('')}</div>`;

@@ -30,7 +30,7 @@ test("phone header: no picture, name in one row with back and ⋮, full name in 
   assert.doesNotMatch(out, /tw-art|x\.svg|tw-share/);
   assert.match(out, /role="menu"[^>]*><div class="tw-menu-name" role="presentation"><b>Delegacja &lt;Londyn&gt;<\/b>/);
   assert.match(headerHtml({ ...h, menu: null }, t), /tw-share/);
-  assert.match(headerHtml({ ...h, renaming: true }, t), /data-dash-rename-form[\s\S]*data-dash-rename-cancel/);
+  assert.doesNotMatch(out, /data-dash-rename-form|dash-statemenu/, "rename and stage are windows, nothing opens inside the header");
   assert.match(headerHtml({ ...h, phone: false }, t), /tw-art/, "desktop keeps the picture");
 });
 
@@ -114,16 +114,18 @@ test("top bar and bottom bar on phones; the wide layouts keep their labels", () 
 
 test("phones: the compact title follows the trip header, also inside Podavo's frame", () => {
   const src = app.slice(app.indexOf("function twHeadCheck(){"), app.indexOf("function twPhone(){ try"));
-  const run = (bottom, scrolled, offsetTop = 0) => {
+  const run = (bottom, scrolled, offsetTop = 0, safe = 0) => {
     let calls = 0;
     const head = { getBoundingClientRect: () => ({ bottom }) };
-    const tw = { querySelector: () => head, classList: { contains: () => scrolled } };
-    vm.runInNewContext(`${src}; twHeadCheck();`, { S: { sub: "trip" }, document: { querySelector: () => tw }, window: { visualViewport: { offsetTop } }, Math, twSticky: () => { calls++; } });
+    const tw = { querySelector: (s) => (s === "[data-tw-sticky]" ? { previousElementSibling: head } : head), classList: { contains: () => scrolled } };
+    vm.runInNewContext(`${src}; twHeadCheck();`, { S: { sub: "trip" }, document: { querySelector: (s) => (/topbar/.test(s) ? { safe: true } : tw) }, getComputedStyle: () => ({ paddingTop: safe + "px" }), window: { visualViewport: { offsetTop } }, Math, twSticky: () => { calls++; } });
     return calls;
   };
   assert.equal(run(145, true), 1, "header back on the screen: the second title goes away");
-  assert.equal(run(25, true), 1);
-  assert.equal(run(0, false), 1, "header gone: the compact title comes");
+  assert.equal(run(45, true), 1);
+  assert.equal(run(40, false), 1, "the tabs reach the place under the compact title: it comes");
+  assert.equal(run(80, false, 0, 40), 1, "the status bar of the Android app moves that place down");
+  assert.equal(run(85, false, 0, 40), 0);
   assert.equal(run(145, false), 0, "nothing changed, nothing recalculated");
   assert.equal(run(-60, true), 0);
   assert.doesNotMatch(app, /new IntersectionObserver\(\(\)=>\{ if\(S\.sub==='trip'\)/, "its margin is measured from Podavo's window, not from the frame");
