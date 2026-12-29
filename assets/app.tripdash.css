@@ -814,3 +814,64 @@ button.tw-sidecard:hover{border-color:var(--pv-accent)}
 .tw-head .tw-menu{z-index:40}
 .tw-head:has(.tw-menu),.tw-head:has(.dash-statemenu){z-index:1080}
 .tw-menu button.danger{color:#B42318; border-top:1px solid var(--line); border-radius:0 0 8px 8px; margin-top:4px}
+
+/* ================================================================
+   „Gdzie są uczestnicy” (app.where.js): karta w Przeglądzie i mapa na cały ekran
+   ================================================================ */
+.tw-peoplecard{display:flex; align-items:center; gap:12px; width:100%; margin:0 0 12px; text-align:left; font:inherit; color:var(--ink); cursor:pointer}
+.tw-peoplecard .tw-ess-tx{flex:1; min-width:0; display:flex; flex-direction:column}
+.tw-peoplecard:hover{background:var(--soft)}
+.pw-layer{position:fixed; inset:0; z-index:1100; background:var(--bg); color:var(--ink)}
+.pw-layer .pw-map{position:absolute; inset:0; z-index:0}
+.pw-head{position:absolute; z-index:2; top:calc(env(safe-area-inset-top,0px) + 10px); left:10px; right:10px; display:flex; align-items:center; gap:8px; padding:6px 14px 6px 6px; border-radius:16px; background:var(--bg-alt); box-shadow:0 6px 20px rgba(15,30,60,.18)}
+.pw-tx{flex:1; min-width:0; display:flex; flex-direction:column; line-height:1.3}
+.pw-tx b{overflow-wrap:anywhere} .pw-tx small{color:var(--ink-soft); font-size:.82rem; font-weight:400}
+.pw-ib{flex:none; display:grid; place-items:center; width:44px; height:44px; border:0; border-radius:12px; background:none; color:inherit; font-size:1.1rem}
+.pw-ib:hover{background:var(--soft)}
+.pw-panel{position:absolute; z-index:2; left:0; right:0; bottom:0; max-height:52dvh; display:flex; flex-direction:column; border-radius:20px 20px 0 0; background:var(--bg-alt); box-shadow:0 -8px 28px rgba(15,30,60,.2)}
+.pw-body{overflow:auto; overscroll-behavior:contain; padding:14px 14px calc(14px + env(safe-area-inset-bottom,0px))}
+.pw-empty{margin:4px 0 12px; color:var(--ink-soft); font-size:.92rem}
+.pw-list,.pw-rows{list-style:none; margin:0; padding:0}
+.pw-person,.pw-row{display:flex; align-items:center; gap:12px; width:100%; min-height:56px; padding:8px 6px; border:0; border-radius:12px; background:none; color:inherit; font:inherit; text-align:left}
+.pw-person:not(:disabled):hover,.pw-row:hover{background:var(--soft)}
+.pw-person:disabled{color:inherit} .pw-person .tp-avatar.off{opacity:.45}
+.pw-person .pw-tx span{font-size:.92rem} .pw-chev{color:var(--ink-soft); font-size:.85rem}
+.pw-choose{display:flex; align-items:center; justify-content:center; gap:8px; width:100%; min-height:44px; margin-top:10px}
+.pw-who{display:flex; align-items:center; gap:10px} .pw-who .pw-ib{margin-left:-8px}
+.pw-nav{display:inline-flex; align-items:center; gap:8px; min-height:44px; text-decoration:none; white-space:nowrap}
+.pw-now{display:grid; gap:8px; margin:12px 0 0; padding:12px; border-radius:14px; background:var(--soft)}
+.pw-now div{display:grid; grid-template-columns:104px minmax(0,1fr); gap:10px} .pw-now dt{color:var(--ink-soft); font-weight:400; font-size:.88rem} .pw-now dd{margin:0; font-size:.92rem; overflow-wrap:anywhere}
+.pw-h{margin:16px 0 4px; font-size:1rem; font-weight:700} .pw-day{margin:12px 0 2px; font-size:.88rem; font-weight:700; color:var(--ink-soft)} .pw-day small{font-weight:400}
+.pw-row{min-height:46px} .pw-row b{font-weight:600; font-size:.92rem} .pw-row.on{background:color-mix(in srgb,var(--onward-blue) 14%,transparent)}
+.pw-time{flex:none; width:104px; font-variant-numeric:tabular-nums; font-size:.86rem; color:var(--ink-soft)} .pw-wait{font-weight:400; color:var(--ink-soft)}
+.pw-pin span{width:42px; height:42px; font-size:.95rem} .pw-pin.on span{outline:4px solid color-mix(in srgb,var(--onward-blue) 35%,transparent)}
+.tp-pin-more{margin-top:6px; padding:6px 0; border:0; background:none; color:var(--onward-blue); font:inherit; font-weight:700}
+.pw-person:focus-visible,.pw-row:focus-visible,.pw-ib:focus-visible,.tw-peoplecard:focus-visible{outline:3px solid #7FB2E8; outline-offset:-2px}
+@media (max-width:767px){ .pw-layer .leaflet-control-container .leaflet-bottom{bottom:52dvh} }
+@media (min-width:768px){
+  .pw-head{right:auto; width:380px; left:16px; top:16px}
+  .pw-panel{top:92px; left:16px; right:auto; bottom:auto; width:380px; max-height:calc(100dvh - 108px); border-radius:18px}
+}
+/* Okno „Uczestnicy podróży”: osoba, × w rogu, stan i przełącznik lokalizacji w równych wierszach */
+#peopleBody .tp-person{padding:8px; gap:8px}
+#peopleBody .tp-person-open{flex:1 1 0; padding:4px}
+#peopleBody .tp-person-x{display:grid; place-items:center; width:36px; height:36px; padding:0; font-size:.95rem; line-height:1}
+#peopleBody .tp-person-x i{display:block; line-height:1}
+#peopleBody .tp-person .tp-status-chip{margin:0 4px}
+@media (max-width:575.98px){
+  /* Nazwa i × w pierwszym wierszu, status pod nazwą: obok siebie nazwa łamała się co kilka liter. */
+  #peopleBody .tp-person-open{flex-basis:calc(100% - 52px)}
+  #peopleBody .tp-person .tp-status-chip{margin:-4px 0 2px 48px}
+}
+#peopleBody .tp-loc-to{flex:1 1 100%; margin:0; min-height:44px; padding:6px 12px; border-radius:12px; font-size:.88rem; white-space:normal}
+#peopleBody .tp-loc-to span{flex:1} #peopleBody .tp-loc-to small{display:block; font-weight:400; color:var(--ink-soft)}
+:root[data-theme="dark"] #peopleBody .tp-loc-to{background:var(--soft); color:var(--ink)}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) #peopleBody .tp-loc-to{background:var(--soft); color:var(--ink)} }
+#peopleBody .tp-link-btns{padding:0}
+#peopleBody .tp-invite-btns button{flex:1 1 100%}
+.tp-where-btn{display:flex; align-items:center; justify-content:center; gap:8px; width:100%; min-height:44px; margin-bottom:10px}
+.tp-prefs{display:grid; gap:4px; margin-top:12px; padding:4px 12px; border-radius:14px; background:var(--soft)}
+.tp-pref{display:flex; align-items:center; gap:12px; padding:8px 0; cursor:pointer} .tp-pref span{flex:1; display:flex; flex-direction:column; gap:2px} .tp-pref b{font-size:.9rem} .tp-pref small,.tp-pref-note{font-size:.8rem; color:var(--ink-soft)} .tp-pref-note{margin:4px 0 8px}
+.tp-pref input{appearance:none; -webkit-appearance:none; flex:none; width:40px; height:24px; margin:0; border-radius:999px; background:#C9D5E3; position:relative; cursor:pointer; transition:background .15s}
+.tp-pref input::after{content:""; position:absolute; top:3px; left:3px; width:18px; height:18px; border-radius:50%; background:#fff; box-shadow:0 1px 3px rgba(0,0,0,.25); transition:transform .15s}
+.tp-pref input:checked{background:var(--onward-teal)} .tp-pref input:checked::after{transform:translateX(16px)} .tp-pref input:focus-visible{outline:2px solid var(--onward-blue); outline-offset:2px}

@@ -74,6 +74,7 @@ const { createTimetableStore } = require("./timetable");
 const { createAdminUsers, createSharedSettings } = require("./admin");
 const { brandedEmail } = require("./email-template");
 const { createInviteRepo, createTripInvites, invitePage } = require("./trip-invites");
+const { createTrailRepo, createTripTrail } = require("./trip-trail");
 const { AuthError, SESSION_TTL_SECONDS, createAuthService, emailStatus, isEmailConfigured, safeReturnTo } = require("./auth");
 
 const ROOT = path.resolve(__dirname, "..");
@@ -1685,7 +1686,24 @@ async function forwardToApi(req, res, url, fetchSource = fetch, maxBody = 64 * 1
 async function emailSharedTrip(req, tid, forwarded, auth, tripInvites) {
   const { member } = JSON.parse(forwarded.answer.toString("utf8"));
   const user = await auth.resolveSession(readCookie(req, SESSION_COOKIE));
-  if (user) await tripInvites.notifyShared(user, tid, member, JSON.parse(forwarded.sent.toString("utf8")).lang, publicBaseUrl(req));
+  const sent = JSON.parse(forwarded.sent.toString("utf8"));
+  if (sent.quiet === true) return; // only the location choice of a waiting invitation was changed
+  if (user) await tripInvites.notifyShared(user, tid, member, sent.lang, publicBaseUrl(req));
+}
+
+/** After FastAPI accepted something about a person's location: keep or delete its history (src/trip-trail.js).
+ *  segments: api, trips, owner, trip, location | location-sharing | members, [person]. */
+async function followLocation(req, segments, forwarded, auth, tripTrail) {
+  const [, , ownerId, tid, what, personId] = segments;
+  const body = (bytes) => { try { return JSON.parse(bytes.toString("utf8")); } catch { return null; } };
+  const position = req.method === "PUT" && what === "location" && segments.length === 5;
+  const switched = req.method === "PUT" && what === "location-sharing" && segments.length === 5;
+  if (req.method === "DELETE" && what === "members" && segments.length === 6) { await tripTrail.forget(personId, ownerId, tid); return; }
+  if (!(position && body(forwarded.sent)?.history === true) && !(switched && body(forwarded.answer)?.sharing === false)) return;
+  const user = await auth.resolveSession(readCookie(req, SESSION_COOKIE));
+  if (!user) return;
+  if (position) await tripTrail.record(user.id, ownerId, tid, body(forwarded.sent));
+  else await tripTrail.forget(user.id, ownerId, tid);
 }
 
 // /api/admin/email: whether the server can send e-mail (GET) and a test message to the signed-in administrator (POST …/test).
@@ -1737,7 +1755,24 @@ async function serveTripInvites(req, res, url, segments, tripInvites) {
     if (req.method === "GET" && segments.length === 2) { json(res, 200, await tripInvites.list(req.user, url.searchParams.get("tid"), publicBaseUrl(req))); return; }
     requireSameOrigin(req);
     if (req.method === "POST" && segments.length === 2) { json(res, 201, await tripInvites.create(req.user, await readJson(req, 4 * 1024), publicBaseUrl(req))); return; }
+    if (req.method === "PUT" && segments.length === 3) { json(res, 200, await tripInvites.setLocation(req.user, segments[2], (await readJson(req, 1024)).withLocation === true)); return; }
     if (req.method === "DELETE" && segments.length === 3) { json(res, 200, await tripInvites.cancel(req.user, segments[2])); return; }
+    json(res, 405, { error: "Method not allowed." });
+  } catch (error) {
+    if (!error.statusCode) throw error;
+    json(res, error.statusCode, { error: error.message, ...(error.code ? { code: error.code } : {}) });
+  }
+}
+
+// /api/trip-trail?owner=&tid=&user=: where a participant has been; /api/trip-trail/sharing: the trips on which I show my
+// location; DELETE: my whole history.
+async function serveTripTrail(req, res, url, segments, tripTrail) {
+  if (!tripTrail) { json(res, 503, { error: "Historia lokalizacji jest niedostępna na tym serwerze.", code: "trail-off" }); return; }
+  const q = url.searchParams;
+  try {
+    if (req.method === "GET" && segments.length === 3 && segments[2] === "sharing") { json(res, 200, await tripTrail.sharing(req.user)); return; }
+    if (req.method === "GET" && segments.length === 2) { json(res, 200, await tripTrail.read(req.user, q.get("owner"), q.get("tid"), q.get("user"))); return; }
+    if (req.method === "DELETE" && segments.length === 2) { requireSameOrigin(req); json(res, 200, await tripTrail.forgetAll(req.user)); return; }
     json(res, 405, { error: "Method not allowed." });
   } catch (error) {
     if (!error.statusCode) throw error;
@@ -1777,7 +1812,7 @@ function sharedModel(llm, aiAgents) {
   };
 }
 
-function createServer({ database, auth, fetchSource = fetch, geocode = createGeocoder({ fetchSource }), suggestStreets = createStreetSuggester({ fetchSource }), timetables = null, snapshots = null, plk = null, flights = null, collector = null, drive = createDrivingRouter({ fetchSource }), findPath = createPathRouter({ fetchSource }), tour = createTourRouter({ fetchSource }), walkDistances = createWalkTable({ fetchSource }), alerts = null, fareRates = createRates({ fetchSource }), wizz = null, pksFares = createPksFares({ fetchSource }), tripWeather = createTripWeather({ fetchSource, reverseName: typeof geocode?.reverse === "function" ? async (lat, lon) => (await geocode.reverse(lat, lon))?.locality || null : null }), transfers = null, cityTransit = null, ryanair = null, duffel = null, hotels = createHotels({ fetchSource }), aiPlanner = null, explorePlans = null, dayPlanner = null, placeCatalog = null, push = null, knowledge = createKnowledge({ fetchSource }), nearbyPlaces = createNearby({ fetchSource }), cityAttractions = createAttractions({ fetchSource }), cityAsk = null, pageAskOf = null, packingAi = null, transferAi = null, parkingAi = null, rideCostsAi = null, planAgent = null, sharedSettings = null, adminUsers = null, plans = null, payments = null, llmSettings = null, llm = null, infra = null, aiAgents = null, photos = null, perf = null, tripInvites = null, staticRoot = ROOT }) {
+function createServer({ database, auth, fetchSource = fetch, geocode = createGeocoder({ fetchSource }), suggestStreets = createStreetSuggester({ fetchSource }), timetables = null, snapshots = null, plk = null, flights = null, collector = null, drive = createDrivingRouter({ fetchSource }), findPath = createPathRouter({ fetchSource }), tour = createTourRouter({ fetchSource }), walkDistances = createWalkTable({ fetchSource }), alerts = null, fareRates = createRates({ fetchSource }), wizz = null, pksFares = createPksFares({ fetchSource }), tripWeather = createTripWeather({ fetchSource, reverseName: typeof geocode?.reverse === "function" ? async (lat, lon) => (await geocode.reverse(lat, lon))?.locality || null : null }), transfers = null, cityTransit = null, ryanair = null, duffel = null, hotels = createHotels({ fetchSource }), aiPlanner = null, explorePlans = null, dayPlanner = null, placeCatalog = null, push = null, knowledge = createKnowledge({ fetchSource }), nearbyPlaces = createNearby({ fetchSource }), cityAttractions = createAttractions({ fetchSource }), cityAsk = null, pageAskOf = null, packingAi = null, transferAi = null, parkingAi = null, rideCostsAi = null, planAgent = null, sharedSettings = null, adminUsers = null, plans = null, payments = null, llmSettings = null, llm = null, infra = null, aiAgents = null, photos = null, perf = null, tripInvites = null, tripTrail = null, staticRoot = ROOT }) {
   if (perf) isPerfTraffic = (header) => perf.isPerfRequest(header);
   // Database first: geocoding, driving routes, paths, walking times, weather, hotel and PKS prices are read from the
   // stored answers and only asked from the outside service when nothing fresh is stored.
@@ -1836,6 +1871,7 @@ function createServer({ database, auth, fetchSource = fetch, geocode = createGeo
         if (forwarded?.status === 201 && req.method === "POST" && segments.length === 4 && segments[3] === "members" && tripInvites) {
           emailSharedTrip(req, segments[2], forwarded, auth, tripInvites).catch((error) => console.error("Shared trip e-mail:", error.message));
         }
+        if (forwarded?.status === 200 && tripTrail) followLocation(req, segments, forwarded, auth, tripTrail).catch((error) => console.error("Trip location history:", error.message));
         return;
       }
       // Zdjęcia z podróży: Node answers them itself (src/photos.js); only Node is deployed to Azure. Without a photo API
@@ -2282,6 +2318,10 @@ function createServer({ database, auth, fetchSource = fetch, geocode = createGeo
           await serveTripInvites(req, res, url, segments, tripInvites);
           return;
         }
+        if (segments[1] === "trip-trail" && segments.length <= 3) {
+          await serveTripTrail(req, res, url, segments, tripTrail);
+          return;
+        }
         if (segments[1] === "preferences" && segments.length === 2) {
           await servePreferences(req, res, auth);
           return;
@@ -2612,6 +2652,8 @@ async function main() {
   const infra = createInfra();
   const auth = createAuthService(pool, { admitNewUser: (email) => plans.assertRoomForNewUser(email), onSignIn: (user) => tripInvites.claimForUser(user) });
   const tripInvites = createTripInvites({ repo: createInviteRepo(pool), getFavorites: (userId) => auth.getFavorites(userId), sendEmail: (message) => auth.sendNotice(message), emailEnabled: () => isEmailConfigured() });
+  const tripTrail = createTripTrail({ repo: createTrailRepo(pool) });
+  tripTrail.start();
   const timetables = createTimetableStore();
   timetables.start();
   const snapshots = createSnapshots(pool);
@@ -2690,6 +2732,7 @@ async function main() {
     }),
     push,
     tripInvites,
+    tripTrail,
     sharedSettings: createSharedSettings({ read: (key) => readSetting(pool, key), save: (key, value) => saveSetting(pool, key, value) }),
     adminUsers: createAdminUsers(pool),
     transfers,

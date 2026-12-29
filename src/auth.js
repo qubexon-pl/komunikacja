@@ -228,6 +228,7 @@ function createAuthService(pool, {
       IF OBJECT_ID(N'dbo.ExternalIdentity', N'U') IS NOT NULL DELETE FROM dbo.ExternalIdentity WHERE user_id = @userId;
       IF OBJECT_ID(N'dbo.LocalCredential', N'U') IS NOT NULL DELETE FROM dbo.LocalCredential WHERE user_id = @userId;
       IF OBJECT_ID(N'dbo.TripPhotoShare', N'U') IS NOT NULL DELETE FROM dbo.TripPhotoShare WHERE recipient_user_id = @userId;
+      IF OBJECT_ID(N'dbo.TripLocationPoint', N'U') IS NOT NULL DELETE FROM dbo.TripLocationPoint WHERE user_id = @userId;
       DELETE FROM dbo.AppUser WHERE user_id = @userId;
       COMMIT TRANSACTION;
     `);

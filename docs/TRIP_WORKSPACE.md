@@ -258,4 +258,15 @@ The "Uczestnicy podróży" window searches while typing (`GET /api/trip-invites/
 
 A whole address without an account offers "Zaproś" (`src/trip-invites.js`, `dbo.TripInvite`). The server e-mails the link when e-mail is configured (README: User sign-in); otherwise the organiser sends it with "Napisz e-mail", "Wyślij link" or "Kopiuj link". The link, `/invite/<token>`, works once and for 30 days. The trip appears in "Moje podróże" after signing in with the invited address, or after "Dodaj do moich podróży" on the link's page with any account.
 
+There is one "Udostępnij" button. Each person then has their own "Widzi moją lokalizację" switch, which can change at any time. For people who have not answered or signed in yet it is a choice for later (`PUT /api/trip-invites/{token}` for e-mail invitations, the usual member call with `quiet:true` for accounts) and starts working when they accept.
+
 The table comes from `database/schema.sql`: run Actions → Database migration (voyage) after the merge. Until then search works and inviting says that the migration is missing.
+
+## Where the participants are
+
+"Gdzie są uczestnicy" (`assets/app.where.js`) opens from the card on Przegląd, the ⋮ menu and the participants window: a full-screen map, a list of people, and for each person the address, distance left, accuracy and earlier places.
+
+- **Now**: a device sends its position about once a minute, and only while the trip is under way and at least one person may see it. FastAPI keeps only the last position.
+- **Earlier** (`src/trip-trail.js`, `dbo.TripLocationPoint`): Node adds a place at most every 15 minutes, and only 300 m or more from the last one (more when the reading is less accurate). Saving needs the traveller's own "Zapisuj historię moich miejsc" choice. A viewer sees places only from the time they were given access.
+- **Deleting**: places go when the traveller stops sharing with everyone, switches history off, leaves the trip or deletes the account, and on the day after the trip.
+- **App closed**: only the Android app can send then (see [MOBILE.md](./MOBILE.md)). A browser sends only while Voyage is open.

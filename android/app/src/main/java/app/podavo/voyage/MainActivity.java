@@ -8,6 +8,8 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         // Trip photos as links to the gallery (GalleryRefPlugin.java); registered before the bridge starts.
         registerPlugin(GalleryRefPlugin.class);
+        // Location for the trip's participants while the app is closed (TripTrackerPlugin.java).
+        registerPlugin(TripTrackerPlugin.class);
         super.onCreate(savedInstanceState);
     }
 }

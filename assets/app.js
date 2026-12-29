@@ -7022,6 +7022,7 @@ async function loadShared(){
     else { const b=await a.json().catch(()=>({})); SHARED.why=a.status===404||b.code==='api-offline'?'no-api':(b.error||'error'); }
     if(b.ok) SHARED.mine=(await b.json()).shares||{};
   }catch(e){ console.warn('Udostępnione podróże', e); SHARED.why='offline'; }
+  syncBackground();
   if(S.sub==='moje') renderMyTrips();
   if(S.sub==='trip') renderTripPage();
 }
@@ -7056,7 +7057,8 @@ function routeProgress(route, p){
     if(!best || off<best.off) best={off, along:before+len*t};
     before+=len;
   }
-  return {along:best.along, off:best.off, total:before, left:Math.max(0,before-best.along)};
+  // Za końcem trasy (np. na mieście, obok centrum) zostaje odległość w linii prostej do celu.
+  const left=before-best.along; return {along:best.along, off:best.off, total:before, left:left>.05?left:km(p,route.at(-1))};
 }
 const agoText=iso=>{ const m=Math.max(0,Math.round((Date.now()-Date.parse(iso))/60000)); return m<1?L2('przed chwilą','just now'):m<60?L2(`${m} min temu`,`${m} min ago`):L2(`${Math.round(m/60)} godz. temu`,`${Math.round(m/60)} h ago`); };
 
@@ -7093,35 +7095,44 @@ function peopleHtml(f, T){
   if(!d) return `<section class="tp-people" id="tripPeople">${head}<p class="text-soft"><span class="spin sm" aria-hidden="true"></span> ${L2('Wczytuję…','Loading…')}</p></section>`;
   const end=T?.ret?.day||T?.ground?.back?.day||T?.out?.day||T?.ground?.out?.day||T?.legs?.at(-1)?.arrDay||'', past=!!end && end<ymdOf(-1);
   const route=T?tripRoute(T):[], meLoc=PEOPLE.locs.find(x=>x.me), seen=d.members.filter(p=>p.seesMyLocation).length;
-  const rows=d.members.map(p=>`<li class="tp-person ${PEOPLE.focus===p.id?'focus':''}">
+  const x=(attrs,label)=>`<button type="button" class="tp-person-x" ${attrs} title="${label}" aria-label="${label}"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>`;
+  const rows=d.members.map(p=>`<li class="tp-person ${PEOPLE.focus===p.id?'focus':''}" data-person-row="${esc(p.id)}">
       <button type="button" class="tp-person-open" data-person="${esc(p.id)}" ${PEOPLE.locs.some(x=>x.userId===p.id&&x.lat!=null)?'':'disabled'} title="${L2('Pokaż na mapie','Show on the map')}">
         <span class="tp-avatar" style="background:${personColor(p.id)}">${esc(initials(p.name))}</span>
         <span class="tp-person-text"><b>${esc(p.name||'-')}${p.me?` <small>(${L2('Ty','you')})</small>`:''}${p.role==='owner'?` <small class="tp-owner">${L2('organizator','organiser')}</small>`:''}</b>
           <small>${p.me?esc(seen?L2(`Twoją lokalizację widzi: ${seen} ${seen===1?'osoba':'osoby'}`,`${seen} ${seen===1?'person sees':'people see'} your location`):L2('Nikt nie widzi Twojej lokalizacji','Nobody sees your location')):esc(personLine(p, meLoc, route))}${p.email?` · ${esc(p.email)}`:''}</small></span></button>
+      ${owner&&p.role!=='owner'?x(`data-person-remove="${esc(p.id)}" data-person-name="${esc(p.name||'')}"`, `${L2('Usuń z podróży','Remove from the trip')}: ${esc(p.name)}`):''}
       ${owner&&p.role==='member'?inviteStatusChip(p):''}
-      ${p.me||p.status&&p.status!=='accepted'?'':`<label class="tp-loc-to ${past?'disabled':''}" title="${L2('Czy ta osoba widzi Twoją lokalizację','Whether this person sees your location')}"><input type="checkbox" role="switch" data-loc-viewer="${esc(p.id)}" ${p.seesMyLocation?'checked':''} ${past?'disabled':''}><span>${L2('Widzi moją lokalizację','Sees my location')}</span></label>`}
-      ${owner&&p.role!=='owner'?`<button type="button" class="tp-person-x" data-person-remove="${esc(p.id)}" data-person-name="${esc(p.name||'')}" title="${L2('Usuń z podróży','Remove from the trip')}" aria-label="${L2('Usuń z podróży','Remove from the trip')}: ${esc(p.name)}">×</button>`:''}
-    </li>`).join('')+(owner&&!loading?PEOPLE.invites.map(i=>inviteRowHtml(i)).join(''):'')
+      ${p.me||p.status==='declined'?'':p.status==='pending'?locSwitch(`data-loc-pending="${esc(p.id)}"`, p.offersLocation, past, true):locSwitch(`data-loc-viewer="${esc(p.id)}"`, p.seesMyLocation, past)}
+    </li>`).join('')+(owner&&!loading?PEOPLE.invites.map(i=>inviteRowHtml(i, past)).join(''):'')
     +(loading?`<li class="tp-people-wait text-soft">${PEOPLE.failed?L2('Nie udało się wczytać listy osób. Sprawdź połączenie.','Could not load the people. Check your connection.'):`<span class="spin sm" aria-hidden="true"></span> ${L2('Wczytuję osoby…','Loading people…')}`}</li>`:'');
+  const others=d.members.some(p=>!p.me&&p.status==='accepted'), me=d.members.find(p=>p.me);
   return `<section class="tp-people" id="tripPeople">${head}
+    ${others&&!past?`<button type="button" class="btn-ghost tp-where-btn" data-where-open><i class="fa-solid fa-map-location-dot" aria-hidden="true"></i> ${L2('Gdzie są uczestnicy','Where everyone is')}</button>`:''}
     <ul class="tp-people-list">${rows}</ul>
     ${owner?`<form class="tp-invite" data-trip-invite><label class="tp-invite-label" for="tripInvite">${L2('Dodaj osobę','Add a person')}</label>
       <span class="tp-invite-field"><input id="tripInvite" type="text" required placeholder="${L2('Imię lub adres e-mail','Name or e-mail address')}" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="tripInviteHint" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="tripInviteList"><ul class="tp-suggest" id="tripInviteList" role="listbox" aria-label="${L2('Znalezione osoby','People found')}" hidden></ul></span>
-      <small class="tp-invite-hint" id="tripInviteHint">${L2('Kto nie ma jeszcze konta, dostanie zaproszenie z linkiem do tej podróży.','Anyone without an account gets an invitation with a link to this trip.')}</small>
-      <span class="tp-invite-btns"><button type="submit" class="btn-grad" data-with-location="1" ${past?'disabled':''}><i class="fa-solid fa-location-crosshairs" aria-hidden="true"></i> ${L2('Udostępnij z moją lokalizacją','Share with my location')}</button>
-      <button type="submit" class="btn-ghost" data-with-location="0"><i class="fa-solid fa-user-plus" aria-hidden="true"></i> ${L2('Udostępnij bez lokalizacji','Share without location')}</button></span></form><p class="tp-invite-msg" role="status"></p>`:''}
-    <p class="tp-loc-note"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> ${past?L2('Podróż się skończyła - lokalizacji nie można już udostępniać.','The trip has ended - location can no longer be shared.'):L2('Każdy sam wybiera, komu pokazuje swoją lokalizację. Działa tylko w tej podróży, do dnia po jej końcu; wysyłamy ją co minutę, gdy aplikacja jest otwarta.','Everyone chooses who sees their own location. Only for this trip, until the day after it ends; sent every minute while the app is open.')}</p>
+      <small class="tp-invite-hint" id="tripInviteHint">${L2('Kto nie ma jeszcze konta, dostanie zaproszenie z linkiem do tej podróży.','Anyone without an account gets an invitation with a link to this trip.')} ${L2('Lokalizację włączysz potem przy każdej osobie.','You turn your location on for each person afterwards.')}</small>
+      <span class="tp-invite-btns"><button type="submit" class="btn-grad"><i class="fa-solid fa-user-plus" aria-hidden="true"></i> ${L2('Udostępnij','Share')}</button></span></form><p class="tp-invite-msg" role="status"></p>`:''}
+    <p class="tp-loc-note"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> ${past?L2('Podróż się skończyła - lokalizacji nie można już udostępniać.','The trip has ended - location can no longer be shared.'):L2('Każdy sam wybiera, komu pokazuje swoją lokalizację. Sprawdzamy ją tylko wtedy, gdy ktoś może ją zobaczyć, i najdłużej do dnia po końcu podróży.','Everyone chooses who sees their own location. We check it only while somebody can see it, and no longer than the day after the trip ends.')}</p>
+    ${me?.sharingLocation&&!past?locPrefsHtml():''}
     ${!owner?`<div class="tp-people-foot"><button type="button" class="btn-ghost" data-trip-leave><i class="fa-solid fa-arrow-right-from-bracket" aria-hidden="true"></i> ${L2('Opuść podróż','Leave the trip')}</button></div>`:''}
   </section>`;
 }
+// Przełącznik „ta osoba widzi moją lokalizację”; przy zaproszeniu (wait) działa od chwili jego przyjęcia.
+function locSwitch(attrs, on, past, wait=false){
+  const label=wait?L2('Zobaczy moją lokalizację','Will see my location'):L2('Widzi moją lokalizację','Sees my location');
+  return `<label class="tp-loc-to ${past?'disabled':''}"><i class="fa-solid fa-location-crosshairs" aria-hidden="true"></i><span>${label}${wait?` <small>${L2('po przyjęciu zaproszenia','once they accept')}</small>`:''}</span><input type="checkbox" role="switch" ${attrs} ${on?'checked':''} ${past?'disabled':''}></label>`;
+}
 // Osoba bez konta: wiersz zaproszenia z linkiem, który organizator może wysłać sam (e-mail serwera bywa wyłączony).
-function inviteRowHtml(i){
+function inviteRowHtml(i, past=false){
   return `<li class="tp-person tp-person-invited" data-invite-row="${esc(i.token)}">
       <span class="tp-person-open"><span class="tp-avatar tp-avatar-mail"><i class="fa-regular fa-envelope" aria-hidden="true"></i></span>
         <span class="tp-person-text"><b>${esc(i.email)}</b><small>${i.emailed?L2('Wysłaliśmy zaproszenie e-mailem','Invitation sent by e-mail'):L2('Zaproszenie gotowe - wyślij link','Invitation ready - send the link')}</small></span></span>
+      <button type="button" class="tp-person-x" data-invite-cancel="${esc(i.token)}" title="${L2('Wycofaj zaproszenie','Withdraw the invitation')}" aria-label="${L2('Wycofaj zaproszenie','Withdraw the invitation')}: ${esc(i.email)}"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
       <span class="tp-status-chip pending"><i class="fa-regular fa-clock" aria-hidden="true"></i> ${L2('Czeka na zalogowanie','Waiting for sign-in')}</span>
+      ${locSwitch(`data-loc-invite="${esc(i.token)}"`, i.offersLocation, past, true)}
       ${inviteLinkBtns(i)}
-      <button type="button" class="tp-person-x" data-invite-cancel="${esc(i.token)}" title="${L2('Wycofaj zaproszenie','Withdraw the invitation')}" aria-label="${L2('Wycofaj zaproszenie','Withdraw the invitation')}: ${esc(i.email)}">×</button>
     </li>`;
 }
 function inviteText(){
@@ -7224,7 +7235,7 @@ function drawPeople(T){
     const loc=PEOPLE.locs.find(x=>x.userId===p.id); if(!loc || loc.lat==null) continue;
     const mk=L.marker([loc.lat,loc.lon],{zIndexOffset:3000, icon:L.divIcon({className:'tp-person-pin', iconSize:[34,34], iconAnchor:[17,17],
       html:`<span style="background:${personColor(p.id)}">${esc(initials(p.name))}</span>`})})
-      .bindPopup(`<b>${esc(p.name)}${p.me?' ('+L2('Ty','you')+')':''}</b><br><small>${esc(personLine(p, meLoc, route))}</small>`).addTo(PEOPLE.layer);
+      .bindPopup(`<b>${esc(p.name)}${p.me?' ('+L2('Ty','you')+')':''}</b><br><small>${esc(personLine(p, meLoc, route))}</small><br><button type="button" class="tp-pin-more" data-where-open="${esc(p.id)}">${esc(L2('Szczegóły i historia','Details and history'))}</button>`).addTo(PEOPLE.layer);
     if(loc.accuracy && loc.accuracy<5000) L.circle([loc.lat,loc.lon],{radius:loc.accuracy, color:personColor(p.id), weight:1, fillOpacity:.08, interactive:false}).addTo(PEOPLE.layer);
     if(PEOPLE.focus===p.id){ m.setView([loc.lat,loc.lon], Math.max(m.getZoom(),11)); mk.openPopup(); }
   }
@@ -7269,20 +7280,97 @@ function watchPeople(f, T){
   PEOPLE.timer=setInterval(()=>{ if(S.sub!=='trip'){ clearInterval(PEOPLE.timer); return; } if(!document.hidden) refreshPeople(f, T); }, 60000);
 }
 
-/* Wysyłanie MOJEJ lokalizacji: tylko dla podróży, w których sam to włączyłem (lista w tej przeglądarce/aplikacji),
-   co minutę, gdy aplikacja jest otwarta, i do końca udostępniania podanego przez serwer. */
-const SENDING={timer:null};
+/* Wysyłanie MOJEJ lokalizacji: tylko dla podróży, w których ktoś może ją zobaczyć (bez nich nie pytamy o położenie wcale),
+   co minutę i do końca udostępniania podanego przez serwer. Telefon wysyła dla każdej takiej podróży, także włączonej
+   na innym urządzeniu; komputer tylko dla włączonych na nim i tylko, gdy nie robi tego już telefon.
+   Aplikacja na Androida (ONW.track) wysyła też, gdy jest zamknięta - od dnia przed wyjazdem, po osobnej zgodzie.
+   „onward.trail”: zgoda na historię miejsc, „onward.bg”: na wysyłanie w tle ('on' | 'off' | brak odpowiedzi). */
+const SENDING={timer:null, sent:0, skip:new Set(), bg:new Set(), bgSig:'', asking:false};
+const shareKey=x=>x.owner+'|'+x.tid;
 const sharingList=()=>(store('onward.sharing')||[]).filter(x=>x && Date.parse(x.until)>Date.now());
+const isPhoneDevice=()=>!!ONW.native || matchMedia('(pointer:coarse)').matches;
+// Lista z serwera jest ważniejsza niż ta w urządzeniu: udostępnianie można było włączyć albo wyłączyć gdzie indziej.
+async function syncSharing(){
+  try{
+    const r=await fetch('/api/trip-trail/sharing'); if(!r.ok) return;
+    const {trips}=await r.json(), here=new Set(sharingList().map(shareKey)), phone=isPhoneDevice(), now=Date.parse(r.headers.get('date')||'')||Date.now();
+    store('onward.sharing', trips.filter(x=>phone||here.has(shareKey(x))).map(({owner,tid,until})=>({owner,tid,until})));
+    // Świeże położenie, którego nie wysłał ten komputer, przyszło z telefonu.
+    SENDING.skip=new Set(phone?[]:trips.filter(x=>{ const at=Date.parse(x.at||''); return now-at<600000 && Math.abs(at-SENDING.sent)>5000; }).map(shareKey));
+  }catch(e){}
+}
 function sendMyLocation(){
-  const list=sharingList(); store('onward.sharing', list);
+  const list=sharingList().filter(x=>!SENDING.skip.has(shareKey(x)) && !SENDING.bg.has(shareKey(x)));
   if(!list.length || document.hidden || !navigator.geolocation || !FAV.user) return;
   navigator.geolocation.getCurrentPosition(pos=>{
-    const body=JSON.stringify({lat:pos.coords.latitude, lon:pos.coords.longitude, accuracy:pos.coords.accuracy});
+    const body=JSON.stringify({lat:pos.coords.latitude, lon:pos.coords.longitude, accuracy:pos.coords.accuracy, history:store('onward.trail')==='on'});
     for(const x of list) fetch(`/api/trips/${encodeURIComponent(x.owner)}/${encodeURIComponent(x.tid)}/location`,{method:'PUT', headers:{'Content-Type':'application/json'}, body})
-      .then(r=>{ if(r.status===409||r.status===404) store('onward.sharing', sharingList().filter(y=>!(y.owner===x.owner&&y.tid===x.tid))); }).catch(()=>{});
+      .then(r=>{ if(r.ok) SENDING.sent=Date.parse(r.headers.get('date')||'')||Date.now(); if(r.status===409||r.status===404) store('onward.sharing', sharingList().filter(y=>shareKey(y)!==shareKey(x))); }).catch(()=>{});
   }, err=>console.warn('Lokalizacja', err.message), {enableHighAccuracy:true, timeout:20000, maximumAge:30000});
 }
-function startSending(){ clearInterval(SENDING.timer); if(!sharingList().length) return; sendMyLocation(); SENDING.timer=setInterval(sendMyLocation, 60000); }
+async function sendingTick(){ if(document.hidden) return; if(!isPhoneDevice()&&sharingList().length) await syncSharing(); await syncBackground(); sendMyLocation(); }
+async function startSending(){
+  clearInterval(SENDING.timer); await syncSharing(); clearInterval(SENDING.timer);
+  if(!sharingList().length){ syncBackground(); return; }
+  sendMyLocation(); SENDING.timer=setInterval(sendingTick, 60000);
+  await askLocPrefs(); syncBackground(true);
+}
+// Raz na urządzeniu, gdy ktoś już może zobaczyć lokalizację: czy zapisywać historię i czy wysyłać przy zamkniętej aplikacji.
+async function askLocPrefs(){
+  if(SENDING.asking || document.hidden) return; SENDING.asking=true;
+  try{
+    if(!store('onward.trail')) store('onward.trail', await askConfirm(L2('Zapisywać historię Twoich miejsc?','Save the history of your places?'),
+      {detail:L2('Osoby, które widzą Twoją lokalizację, zobaczą też Twoje wcześniejsze miejsca z tej podróży. Zapisujemy miejsce najwyżej co 15 minut i usuwamy wszystko dzień po podróży. Możesz to wyłączyć w „Uczestnicy podróży”.','People who see your location will also see where you were earlier on this trip. We save a place at most every 15 minutes and delete everything the day after the trip. You can turn it off in “Trip participants”.'), ok:L2('Zapisuj','Save'), cancel:L2('Nie zapisuj','Do not save')})?'on':'off');
+    if(ONW.track && !store('onward.bg')) await setBackground(await askConfirm(L2('Wysyłać lokalizację, gdy aplikacja jest zamknięta?','Send your location while the app is closed?'),
+      {detail:L2('podavo.voyage zbiera położenie telefonu także w tle, żeby wybrane przez Ciebie osoby widziały, gdzie jesteś. Działa od dnia przed wyjazdem do dnia po powrocie, a telefon cały czas pokazuje powiadomienie z przyciskiem „Zatrzymaj”.','podavo.voyage collects the phone’s location in the background too, so the people you chose can see where you are. It runs from the day before departure until the day after you return, and the phone shows a notification with a “Stop” button all the time.'), ok:L2('Wysyłaj','Send'), cancel:L2('Tylko gdy otwarta','Only while open')}));
+  } finally { SENDING.asking=false; redrawLocPrefs(); }
+}
+async function setBackground(on){
+  if(on && !(await ONW.track.allow())){ toast(L2('Bez zgody na lokalizację telefon nie wyśle jej w tle.','Without location permission the phone cannot send it in the background.')); on=false; }
+  store('onward.bg', on?'on':'off');
+}
+const sharingTrip=x=>x.owner===FAV.user?.id?FAV.items.find(i=>i.type==='trip'&&i.tid===x.tid):sharedTrip(x.tid);
+// Podróże, w których wolno wysyłać w tle: od dnia przed wyjazdem. Bez wczytanej podróży nie znamy dat, więc czekamy.
+function backgroundTrips(){
+  if(store('onward.bg')!=='on' || !FAV.user) return [];
+  return sharingList().filter(x=>{ const f=sharingTrip(x); if(!f) return false;
+    const day=(savedFlight(f)||groundDates(f))?.day; return !validDay(day) || day<=ymdOf(1); });
+}
+async function syncBackground(force=false){
+  if(!ONW.track) return;
+  if((await ONW.track.status()).stopped){ store('onward.bg','off'); redrawLocPrefs(); } // „Zatrzymaj” w powiadomieniu
+  if(store('onward.bg')==='on' && FAV.user && sharingList().some(x=>!sharingTrip(x))) return; // podróże jeszcze się wczytują: działającej usługi nie zatrzymujemy
+  const trips=backgroundTrips(), history=store('onward.trail')==='on', sig=JSON.stringify([trips, history]);
+  if(sig===SENDING.bgSig && !force) return;
+  SENDING.bgSig=sig;
+  const running=trips.length?await ONW.track.start({trips, history, title:L2('Udostępniasz lokalizację','You are sharing your location'), text:L2('Widzą ją osoby wybrane w podróży.','The people you chose on the trip can see it.'), stopLabel:L2('Zatrzymaj','Stop')}):(await ONW.track.stop(), false);
+  SENDING.bg=new Set(running?trips.map(shareKey):[]); if(!running) SENDING.bgSig='';
+}
+// Przełączniki przy udostępnianiu: historia miejsc i (aplikacja na Androida) wysyłanie w tle.
+function locPrefsHtml(){
+  const sw=(k, on, title, text)=>`<label class="tp-pref"><span><b>${title}</b><small>${text}</small></span><input type="checkbox" role="switch" data-loc-pref="${k}" ${on?'checked':''}></label>`;
+  return `<div class="tp-prefs">${sw('trail', store('onward.trail')==='on', L2('Zapisuj historię moich miejsc','Save the history of my places'), L2('Najwyżej co 15 minut i 300 m dalej. Widzą ją te same osoby co lokalizację. Wyłączenie usuwa zapisane miejsca.','At most every 15 minutes and 300 m apart. The people who see your location see it too. Turning it off deletes the saved places.'))}
+    ${ONW.track?sw('bg', store('onward.bg')==='on', L2('Wysyłaj, gdy aplikacja jest zamknięta','Send while the app is closed'), L2('Od dnia przed wyjazdem do dnia po powrocie.','From the day before departure until the day after you return.'))
+      :`<p class="tp-pref-note">${ONW.native?L2('Wysyłamy lokalizację, gdy aplikacja jest otwarta.','Your location is sent while the app is open.'):L2('W przeglądarce wysyłamy lokalizację tylko, gdy Voyage jest otwarte. Aplikacja na Androida wysyła ją też po zamknięciu.','In a browser your location is sent only while Voyage is open. The Android app also sends it when closed.')}</p>`}</div>`;
+}
+function redrawLocPrefs(){ const box=document.querySelector('#peopleBody .tp-prefs'); if(box) box.outerHTML=locPrefsHtml(); window.PVWhere?.refresh(); }
+document.addEventListener('change', async e=>{
+  const sw=e.target.closest?.('[data-loc-pref]'); if(!sw) return; const on=sw.checked; sw.disabled=true;
+  if(sw.dataset.locPref==='bg') await setBackground(on);
+  else {
+    store('onward.trail', on?'on':'off');
+    if(!on) await fetch('/api/trip-trail',{method:'DELETE'}).then(r=>{ if(!r.ok) throw 0; toast(L2('Historia Twoich miejsc została usunięta.','The history of your places was deleted.')); }).catch(()=>toast(L2('Historii nie udało się usunąć. Wyłącz ją jeszcze raz, gdy wróci połączenie.','Could not delete the history. Turn it off again once you are back online.')));
+  }
+  await syncBackground(true); redrawLocPrefs(); if(sw.isConnected) sw.disabled=false;
+});
+document.addEventListener('click', e=>{
+  const w=e.target.closest?.('[data-where-open]'); if(!w) return; const f=findTrip(TRIPV.id); if(!f) return;
+  if(TW.menu){ TW.menu=false; renderTripPage(); }
+  if(PEOPLE_EL.contains(w)){ whereAfterPeople(f, w.dataset.whereOpen); return; }
+  PVWhere.open(f, w.dataset.whereOpen);
+});
+// Z okna uczestników: najpierw je zamykamy (z jego wpisem w historii), potem mapa.
+function whereAfterPeople(f, id){ PEOPLE_EL.addEventListener('hidden.bs.modal', ()=>setTimeout(()=>PVWhere.open(f, id), 80), {once:true}); peopleModal?.hide(); }
 // Lokalizacja tylko za zgodą urządzenia: bez niej nic nie wysyłamy.
 async function locationAllowed(){
   if(!navigator.geolocation) return false;
@@ -7292,7 +7380,7 @@ async function locationAllowed(){
 function rememberSending(f, body){
   const others=sharingList().filter(x=>!(x.owner===tripOwner(f)&&x.tid===f.tid));
   store('onward.sharing', body?.sharing?[...others, {owner:tripOwner(f), tid:f.tid, until:body.until}]:others);
-  if(body?.sharing) startSending(); else if(!others.length) clearInterval(SENDING.timer);
+  startSending();
 }
 // Pokaż albo ukryj MOJĄ lokalizację jednej osobie z podróży.
 async function setLocationViewer(f, viewerId, on, input){
@@ -7308,7 +7396,23 @@ async function setLocationViewer(f, viewerId, on, input){
     setTimeout(()=>refreshPeople(f, f.trip), on?1200:0);
   } finally { input.disabled=false; }
 }
-document.addEventListener('visibilitychange', ()=>{ if(!document.hidden) sendMyLocation(); });
+// Zmiana przy zaproszeniu, na które nikt jeszcze nie odpowiedział: nic nie wysyłamy, zapamiętujemy tylko wybór.
+async function setInviteLocation(f, input){
+  const on=input.checked, token=input.dataset.locInvite, id=input.dataset.locPending; input.disabled=true;
+  try{
+    if(on && !(await locationAllowed())){ toast(L2('Bez zgody na lokalizację w przeglądarce lub telefonie nie możemy jej udostępniać.','Without location permission on this device it cannot be shared.')); input.checked=false; return; }
+    const r=token?await fetch('/api/trip-invites/'+encodeURIComponent(token),{method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify({withLocation:on})})
+      :await fetch('/api/trips/'+encodeURIComponent(f.tid)+'/members',{method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({userId:id, withLocation:on, quiet:true})});
+    const body=await r.json().catch(()=>({}));
+    // Zaproszenie przyjęto w międzyczasie: od razu zmieniamy samą widoczność.
+    if(r.ok && body.member?.status==='accepted'){ const s2=await fetch(tripApi(f)+'/location-sharing',{method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify({viewerId:id, enabled:on})}).then(x=>x.ok?x.json():null).catch(()=>null); if(s2) rememberSending(f, s2); }
+    if(!r.ok){ toast(body.error||L2('Nie udało się zmienić udostępniania.','Could not change sharing.')); input.checked=!on; if(r.status===404) refreshPeople(f, f.trip); return; }
+    toast(on?L2('Po przyjęciu zaproszenia ta osoba zobaczy Twoją lokalizację.','Once they accept, this person will see your location.'):L2('Ta osoba nie zobaczy Twojej lokalizacji.','This person will not see your location.'));
+    refreshPeople(f, f.trip);
+  }catch(e){ toast(L2('Brak połączenia.','No connection.')); input.checked=!on; }
+  finally{ input.disabled=false; }
+}
+document.addEventListener('visibilitychange', async()=>{ if(document.hidden || !FAV.user) return; if(isPhoneDevice()||sharingList().length) await syncSharing(); await syncBackground(true); sendMyLocation(); });
 // Odświeżenie strony w tle nie kasuje tego, co ktoś właśnie wpisuje: zmienione pola i kursor wracają na miejsce,
 // o ile zapisany stan pola (wartość domyślna) się nie zmienił.
 function fieldKey(el, i){ return el.id?'#'+el.id:el.name?`${el.closest('form')?.className||''}|${el.name}|${i}`:''; }
@@ -7721,6 +7825,13 @@ function twJourneyItems(f, T, ex){
 /* Przegląd: najważniejsze punkty podróży w kolejności (PVW.essentialsHtml) - dom, lot albo przejazd, cel, noclegi, powrót,
    dom. Tylko fakty z zapisu; godziny wyjścia z domu i powrotu do domu to szacunki („ok.”). Punkt otwiera okno etapu. */
 // Przegląd: Budżet, Plan i Dokumenty w skrócie. Cudza podróż pokazuje dokumenty tylko, gdy jej lista jest zapisana.
+// Podróż z innymi osobami, która się jeszcze nie skończyła: przycisk mapy uczestników na górze Przeglądu i w menu ⋮.
+const whereOn=f=>!!(f.tid && FAV.user && SHARED.ok && !f.archived && !tripIsPast(f) && (f.shared || SHARED.mine[f.tid]?.length));
+function whereCardHtml(f){
+  if(!whereOn(f)) return '';
+  const names=f.shared?[f.shared.ownerName]:SHARED.mine[f.tid];
+  return `<button type="button" class="tw-card tw-peoplecard" data-where-open><span class="tw-ess-ic"><i class="fa-solid fa-map-location-dot" aria-hidden="true"></i></span><span class="tw-ess-tx"><b>${esc(L2('Gdzie są uczestnicy','Where everyone is'))}</b><small>${esc(names.slice(0,3).join(', '))}${names.length>3?` +${names.length-3}`:''}</small></span><i class="fa-solid fa-chevron-right tw-chev" aria-hidden="true"></i></button>`;
+}
 function twSummary(f, T, {costs, ex, nights=0, cityBox}={}){
   const prep=f.shared&&!T.prep?null:prepOf(f,T);
   return PVW.overviewSummaryHtml({costs, fmt:x=>Number(x).toLocaleString(isEn()?'en-GB':'pl-PL'), plan:cityBox||ex?.collected?ex:null, days:nights?nights+1:0, docs:prep?.docs||(prep?[]:null), pack:prep?.pack||[]}, L2);
@@ -7783,6 +7894,7 @@ function twWorkspace(v){
   const menu=f.shared?null:[
     ...(locked?[]:[{icon:'pen-to-square', label:L2('Edytuj w planerze','Edit in the planner'), attrs:'data-tp-plan'}, {icon:'pen', label:L2('Zmień nazwę','Rename'), attrs:'data-dash-rename'}]),
     ...(canShare?[{icon:'share-nodes', label:L2('Udostępnij','Share'), attrs:'data-tp-share'}]:[]),
+    ...(whereOn(f)?[{icon:'map-location-dot', label:L2('Gdzie są uczestnicy','Where everyone is'), attrs:'data-where-open'}]:[]),
     ...(memOk&&(phone||!started)?[{icon:'images', label:L2('Zdjęcia i wspomnienia','Photos and memories'), attrs:'data-dash-tab="memories"'}]:[]),
     ...(alertOk&&!locked?[{icon:'bell', label:alertSet?L2('Zmień alert cenowy','Change the price alert'):L2('Włącz alert cenowy','Turn on a price alert'), attrs:facts.alertAttrs}]:[]),
     ...(locked?[]:[{icon:'flag', label:L2('Zmień etap podróży','Change the trip stage'), attrs:'data-dash-state'}]),
@@ -7807,7 +7919,7 @@ function twWorkspace(v){
   let body='';
   if(tab==='overview'){
     // Tylko najważniejsze: dom, lot, cel, nocleg, lot powrotny, dom - z ikoną i datą. Reszta ma swoje zakładki i menu ⋮.
-    body=PVW.essentialsHtml(twEssentials(f, T, {nights, locked}), L2)+twSummary(f, T, {costs, ex, nights, cityBox});
+    body=whereCardHtml(f)+PVW.essentialsHtml(twEssentials(f, T, {nights, locked}), L2)+twSummary(f, T, {costs, ex, nights, cityBox});
   } else if(tab==='plan'){
     const c2=dashCity(f,T), plan=c2&&window.PVP&&!f.shared?expPlan(f, localKey(c2)):null;
     const sw=phone?'':planSw; // na telefonie przełącznik jest w przyklejonym pasku
@@ -11052,14 +11164,14 @@ function showOnTripMap(key, scroll=true, open=false){
   setTimeout(()=>{ if(marks.length===1){ m.setView(marks[0].getLatLng(), 14); marks[0].openPopup(); } else m.fitBounds(L.latLngBounds(marks.map(x=>x.getLatLng())),{padding:[40,40], maxZoom:15}); }, 350);
 }
 PEOPLE_EL.addEventListener('change', e=>{
+  const inv=e.target.closest('[data-loc-pending],[data-loc-invite]'); if(inv){ const t=findTrip(TRIPV.id); if(t) setInviteLocation(t, inv); return; }
   const sw=e.target.closest('[data-loc-viewer]'); if(!sw) return;
   const f=findTrip(TRIPV.id); if(f) setLocationViewer(f, sw.dataset.locViewer, sw.checked, sw);
 });
 PEOPLE_EL.addEventListener('click', e=>{
   const f=findTrip(TRIPV.id); if(!f) return;
   const person=e.target.closest('[data-person]'); if(person){
-    const show=()=>{ PEOPLE.focus=person.dataset.person; showTripPageMap(); setTimeout(()=>drawPeople(f.trip), 250); };
-    peopleModal?.hide(); if(S.sub==='trip') show(); else { openTrip(f.tid); setTimeout(show, 80); } // z listy podróży: najpierw strona podróży z mapą
+    whereAfterPeople(f, person.dataset.person);
     return; }
   const link=e.target.closest('[data-invite-copy],[data-invite-share]'); if(link){
     const i=PEOPLE.invites.find(x=>x.token===(link.dataset.inviteCopy||link.dataset.inviteShare)); if(!i) return;
@@ -11102,7 +11214,7 @@ function renderInviteList(note=''){
 }
 function pickInvite(i){
   const p=INV.items[i], input=document.getElementById('tripInvite'); if(!p||!input||p.onTrip) return;
-  if(p.invite){ closeInviteList(); sendInvite(p.invite, false); return; }
+  if(p.invite){ closeInviteList(); sendInvite(p.invite); return; }
   input.value=p.email?(p.contact?p.email:`${p.name} (${p.email})`):p.name; input.dataset.userId=p.id; input.dataset.label=input.value;
   closeInviteList(); input.focus();
 }
@@ -11121,12 +11233,12 @@ async function suggestPeople(q){
     :L2('Nikogo nie znaleźliśmy. Wpisz cały adres e-mail, aby wysłać zaproszenie.','Nobody found. Type the whole e-mail address to send an invitation.'));
 }
 // Zaproszenie osoby bez konta: serwer wysyła e-mail, a gdy nie może - organizator wysyła link sam.
-async function sendInvite(email, withLocation){
+async function sendInvite(email){
   const f=findTrip(TRIPV.id), form=PEOPLE_EL.querySelector('[data-trip-invite]'), input=document.getElementById('tripInvite'); if(!f||!form||!input) return;
   const say=(text, ok)=>{ const m=PEOPLE_EL.querySelector('.tp-invite-msg'); if(m){ m.className='tp-invite-msg '+(ok?'ok':'err'); m.textContent=text; m.scrollIntoView({block:'nearest'}); } };
   const btns=[...form.querySelectorAll('button')]; btns.forEach(b=>b.disabled=true);
   try{
-    const r=await fetch('/api/trip-invites',{method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({tid:f.tid, email, withLocation, lang:xpLang()})});
+    const r=await fetch('/api/trip-invites',{method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({tid:f.tid, email, lang:xpLang()})});
     const body=await r.json().catch(()=>({}));
     if(!r.ok){ say(body.error||L2('Nie udało się wysłać zaproszenia.','Could not send the invitation.'), false); return; }
     input.value=''; delete input.dataset.userId; delete input.dataset.label; closeInviteList();
@@ -11158,9 +11270,7 @@ PEOPLE_EL.addEventListener('submit', async e=>{
   e.preventDefault();
   const f=findTrip(TRIPV.id), input=form.querySelector('input'), msg=form.parentElement.querySelector('.tp-invite-msg'), btns=[...form.querySelectorAll('button')];
   if(!f) return;
-  const withLocation=e.submitter?.dataset.withLocation==='1';
   msg.textContent=''; msg.className='tp-invite-msg';
-  if(withLocation && !(await locationAllowed())){ msg.textContent=L2('Bez zgody na lokalizację na tym urządzeniu możesz udostępnić podróż tylko bez lokalizacji.','Without location permission on this device you can only share without location.'); msg.className='tp-invite-msg err'; return; }
   const btn={set disabled(v){ btns.forEach(b=>b.disabled=v); }};
   btn.disabled=true;
   const picked=input.dataset.userId&&input.value===input.dataset.label?{userId:input.dataset.userId}:{email:input.value.trim()};
@@ -11168,16 +11278,15 @@ PEOPLE_EL.addEventListener('submit', async e=>{
   if(picked.email!=null){
     if(!isEmail(picked.email)){ msg.textContent=L2('Wybierz osobę z listy albo wpisz cały adres e-mail.','Pick a person from the list or type the whole e-mail address.'); msg.className='tp-invite-msg err'; btn.disabled=false; return; }
     const known=await findPeople(picked.email).catch(()=>null);
-    if(known && !known.registered){ await sendInvite(known.email||picked.email, withLocation); return; }
+    if(known && !known.registered){ await sendInvite(known.email||picked.email); return; }
   }
-  fetch('/api/trips/'+encodeURIComponent(f.tid)+'/members',{method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({...picked, withLocation, lang:xpLang()})})
+  fetch('/api/trips/'+encodeURIComponent(f.tid)+'/members',{method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({...picked, lang:xpLang()})})
     .then(async r=>{ const body=await r.json().catch(()=>({})); if(!r.ok){ msg.textContent=body.error||L2('Nie udało się udostępnić podróży.','Could not share the trip.'); msg.className='tp-invite-msg err'; return; }
       input.value=''; delete input.dataset.userId; delete input.dataset.label; closeInviteList();
       const done=body.member.status==='accepted'?L2(`${body.member.name} już jest w tej podróży.`,`${body.member.name} is already on this trip.`)
-        :withLocation?L2(`Wysłano zaproszenie do: ${body.member.name}. Po akceptacji zobaczy podróż i Twoją lokalizację.`,`Invitation sent to ${body.member.name}. Once accepted, they will see the trip and your location.`)
-        :L2(`Wysłano zaproszenie do: ${body.member.name}. Po akceptacji zobaczy podróż (bez Twojej lokalizacji).`,`Invitation sent to ${body.member.name}. Once accepted, they will see the trip (without your location).`);
-      if(body.member.seesMyLocation){ const s2=await fetch(tripApi(f)+'/location-sharing',{method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify({viewerId:body.member.id, enabled:true})}).then(x=>x.ok?x.json():null).catch(()=>null); rememberSending(f, s2); }
+        :L2(`Wysłano zaproszenie do: ${body.member.name}. Przełącznik przy tej osobie decyduje, czy zobaczy Twoją lokalizację.`,`Invitation sent to ${body.member.name}. The switch next to them decides whether they see your location.`);
       PEOPLE.adding=false; await loadShared(); await refreshPeople(f, f.trip);
+      PEOPLE_EL.querySelector(`[data-person-row="${CSS.escape(body.member.id)}"]`)?.classList.add('focus');
       const m2=document.querySelector('#tripPeople .tp-invite-msg'); if(m2){ m2.className='tp-invite-msg ok'; m2.textContent=done; } })
     .catch(()=>{ msg.textContent=L2('Brak połączenia.','No connection.'); msg.className='tp-invite-msg err'; })
     .finally(()=>{ btn.disabled=false; });

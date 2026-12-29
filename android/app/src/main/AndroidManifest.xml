@@ -25,6 +25,14 @@
 
         </activity>
 
+        <!-- Sends the person's location to the people they chose, also while the app is closed. Started only from the open
+             app, after a separate question, and always with a visible notification (TripTrackerService.java). -->
+        <service
+            android:name=".TripTrackerService"
+            android:exported="false"
+            android:stopWithTask="false"
+            android:foregroundServiceType="location" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
@@ -42,6 +50,11 @@
     <!-- GPS: nearest stop and "Skąd?" from the current position (asked only when used) -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <!-- Location for the trip's participants while the app is closed: a foreground service with a notification. No
+         ACCESS_BACKGROUND_LOCATION: the service is always started while the app is open. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Trip photos from the gallery on Android 12 and older (13+ uses the system photo picker without a permission) -->
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />

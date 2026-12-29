@@ -697,6 +697,28 @@ BEGIN
 END;
 GO
 
+-- Where a participant has been while sharing (src/trip-trail.js): a new row at most every 15 minutes and at least 300 m
+-- away; seen_at moves on while they stay there. Deleted when the person stops sharing or switches history off, and the
+-- day after the trip. No foreign key on user_id, as in TripLocation: deleting an account removes its rows (src/auth.js).
+IF OBJECT_ID(N'dbo.TripLocationPoint', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.TripLocationPoint (
+        point_id BIGINT IDENTITY(1, 1) NOT NULL CONSTRAINT PK_TripLocationPoint PRIMARY KEY,
+        owner_user_id UNIQUEIDENTIFIER NOT NULL,
+        trip_id VARCHAR(24) NOT NULL,
+        user_id UNIQUEIDENTIFIER NOT NULL,
+        lat DECIMAL(9, 6) NOT NULL,
+        lon DECIMAL(9, 6) NOT NULL,
+        accuracy_m INT NULL,
+        arrived_at DATETIME2(0) NOT NULL,
+        seen_at DATETIME2(0) NOT NULL,
+        CONSTRAINT FK_TripLocationPoint_Owner FOREIGN KEY (owner_user_id) REFERENCES dbo.AppUser (user_id) ON DELETE CASCADE
+    );
+    CREATE INDEX IX_TripLocationPoint_Person ON dbo.TripLocationPoint (owner_user_id, trip_id, user_id, arrived_at);
+    CREATE INDEX IX_TripLocationPoint_User ON dbo.TripLocationPoint (user_id);
+END;
+GO
+
 -- AI sightseeing plans: the last plan Claude proposed for one city of a saved trip (the favourite's tid), with the
 -- preferences it was made for. Proposing again replaces it.
 IF OBJECT_ID(N'dbo.TripAiPlan', N'U') IS NULL
