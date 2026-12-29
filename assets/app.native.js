@@ -284,7 +284,10 @@
       const bar = document.querySelector('.topbar');
       let top = 0;
       if(bar){ const pos = getComputedStyle(bar).position; if(pos === 'sticky' || pos === 'fixed') top = Math.max(0, bar.getBoundingClientRect().bottom); }
-      const box = el.closest('.modal-body, .modal');
+      // the trip page: its own bar (name and tabs) sticks at the top instead
+      const trip = document.body.classList.contains('pv-trip-dash') && el.closest('#tripPage .tw-panel') ? document.querySelector('#tripPage [data-tw-sticky]') : null;
+      if(trip) top = Math.max(top, trip.offsetHeight);
+      const box = el.closest('.modal-body, .modal, .tp-sheet-body, .pv-sheet-body');
       if(box) top = Math.max(top, box.getBoundingClientRect().top);
       // our own sheets (.xp-modal) cover the top bar; the field goes under the sheet's own (sticky) header
       const sheet = el.closest('.xp-modal-box');
@@ -315,7 +318,8 @@
         p.scrollTop = before + delta;
         delta -= p.scrollTop - before;
       }
-      if(Math.abs(delta) > 1) window.scrollBy(0, delta);
+      // a window over the page: the page behind it stays where it is
+      if(Math.abs(delta) > 1 && !el.closest('.tp-sheet-layer, .pv-sheet-layer')) window.scrollBy(0, delta);
     }
 
     function reveal(){

@@ -215,8 +215,10 @@ their markup and styles. Styles are at the end of `assets/app.ref.css`.
 - **Header:** no picture. Back, the name on one line and ⋮; below, short dates, nights, people, countdown and weather.
   The full name is at the top of the ⋮ menu.
 - **Sticky area (up to 150 px):** four equal tabs, and in Plan a second row with Miejsca | Dni and the map button. When the
-  header leaves the screen (IntersectionObserver), a navy bar with the name and dates appears and covers the app bar.
-- **Memories** are opened from ⋮ also during and after the trip, because a fifth tab does not fit at 360 px.
+  tabs reach the top, a navy bar with the name and dates appears above them. The app bar scrolls away with the page (only
+  a navy strip stays behind the status bar), so the tabs never slide over it.
+- **Memories** are a window opened from ⋮, also during and after the trip, because a fifth tab does not fit at 360 px. On a computer
+  they are a window before the trip and a tab from the departure day.
 - **Tab in the address, on every screen size:** `#plan`, `#places`, `#budget`, `#documents`, `#memories`; no hash is Przegląd.
   Back returns to the previous tab.
 - **Days fold.** Open by default: today during the trip, otherwise the first two. The choice is kept per trip on the device
@@ -225,6 +227,14 @@ their markup and styles. Styles are at the end of `assets/app.ref.css`.
 - **"Rozpocznij zwiedzanie"** as the main action in Przegląd shows only on today's day, during the trip, after arrival (`PVW.canStartDay`).
 - **Bottom bar:** "Alerty" instead of "Ulubione"; the Podróże badge counts trips leaving within 30 days that are not ready.
 - **PL/EN and Moje zdjęcia** are at the top of the account page; the top bar has the logo, bell and account.
+
+## Windows of the ⋮ menu
+
+Every option opens its own window: Edytuj podróż (`edit`: flight, stay, rides, and the planner for route and dates), Zmień nazwę
+(`rename`), Etap podróży (`stage`), Zdjęcia i wspomnienia (`memories`) are trip sheets (`TP_SHEETS`); sharing, the people map, the price
+alert, saving and deleting have their own. `PVD.stageHtml` says where the current stage comes from, what each stage means and changes,
+and its dates. A stage set by hand lasts until the dates move the trip to the next one. A trip finished by hand keeps the stage option,
+so it can be undone.
 
 ## Frozen prices, own prices and other costs in Budżet
 

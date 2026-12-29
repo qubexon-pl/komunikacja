@@ -39,3 +39,12 @@ test("trip windows have the Alert cenowy style banner, the prep window its own b
   assert.match(css, /\.tw-tabs button\.on\{background:var\(--navy\); color:#fff/);
   assert.match(read("assets/app.sw.js"), /const VERSION = 'onward-v1[3-9]\d';/);
 });
+
+test("every option of the ⋮ menu opens its own window", () => {
+  const app = read("assets/app.js"), ws = app.slice(app.indexOf("function twWorkspace(")), menu = ws.slice(ws.indexOf("const menu="), ws.indexOf("const art="));
+  for (const a of ['data-tm-open="edit"', "data-dash-rename", "data-tp-share", "data-where-open", 'data-tm-open="memories"', "facts.alertAttrs", "data-dash-state", 'data-tp-book="ask"', "data-tp-remove"]) assert.ok(menu.includes(a), a);
+  assert.doesNotMatch(menu, /data-dash-tab|data-tp-plan/, "nothing leaves the page without a window first");
+  for (const k of ["edit", "rename", "stage", "memories"]) assert.match(app, new RegExp(`if\\(k==='${k}'\\) return`));
+  assert.match(menu, /locked&&\(f\.archived\|\|!v\.life\.manual\)\?\[\]/, "a trip finished by hand can go back to its stage");
+  assert.match(app, /t==='memories'&&!twMemTab\(f\)\?'overview':t/, "on phones memories are a window, never a page without a tab");
+});

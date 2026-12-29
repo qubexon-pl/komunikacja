@@ -465,7 +465,6 @@ a.tw-bact{background:var(--rf-blue); border-color:var(--rf-blue); color:#fff} a.
   .is-phone .tw-wx .wx-chip :is(b,small,i){color:#fff}
   .tw-head.is-phone .tw-meta{font-size:.875rem; line-height:1.4}
   .tw-head.is-phone .tw-status{padding:2px 10px; font-size:.8rem}
-  .tw-head.is-phone .tw-rename{padding:4px 10px 8px}
   .tw-head.is-phone .tw-menu{top:50px; right:8px; max-width:calc(100% - 16px)}
   .tw-menu-name{display:grid; gap:1px; padding:8px 12px 10px; border-bottom:1px solid var(--line); overflow-wrap:anywhere}
   .tw-menu-name small{color:var(--ink-soft)}
@@ -477,8 +476,9 @@ a.tw-bact{background:var(--rf-blue); border-color:var(--rf-blue); color:#fff} a.
   .is-phone .tw-mini .tw-icon.sm{width:44px; height:44px; color:#fff}
   .is-phone .tw-mini b{flex:1; min-width:0; font-size:1rem; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
   .is-phone .tw-mini small{flex:none; font-size:.82rem; color:#fff; opacity:.9}
-  /* pasek z nazwą dochodzi nad zakładkami, więc nagłówek (już poza ekranem) oddaje tę wysokość - treść nie skacze */
-  .tw.tw-scrolled .tw-head.is-phone{margin-bottom:calc(-48px - env(safe-area-inset-top,0px))}
+  /* pasek z nazwą (48 px i miejsce pod zegarem) dochodzi nad zakładkami, więc o tyle podnosi się cały pasek - treść nie skacze */
+  .tw.tw-scrolled .tw-sticky.is-phone{margin-top:calc(-40px - env(safe-area-inset-top,0px))}
+  .tw .dash-shared-row{margin-bottom:0}
   .tw .is-phone .tw-bar{padding:0}
   .tw .is-phone .tw-tabs{display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:2px; padding:1px; border-radius:13px; overflow:visible}
   .tw .is-phone .tw-tabs button{min-width:0; min-height:44px; padding:0; border-radius:12px; margin:0; border:0}

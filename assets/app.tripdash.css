@@ -27,13 +27,10 @@
 .tw-meta{font-weight:500; color:rgba(255,255,255,.92)}
 .tw-status{justify-self:start; margin-top:6px; display:inline-flex; align-items:center; gap:6px; padding:3px 10px; border-radius:999px; background:var(--pv-gold); color:var(--pv-navy); font-size:.8rem; font-weight:800}
 .tw-status.manual{box-shadow:inset 0 0 0 2px #fff}
-.tw-head .tw-rename{display:flex; gap:6px; flex-wrap:wrap}
-.tw-head .tw-rename input{flex:1 1 180px; min-height:44px; border-radius:10px; border:0; padding:0 10px}
 .tw-menu{position:absolute; right:10px; top:58px; z-index:5; min-width:230px; background:var(--bg-alt); color:var(--ink); border:1px solid var(--line); border-radius:12px; box-shadow:0 14px 34px -12px rgba(15,35,65,.45); padding:6px; display:grid}
 .tw-menu button{display:flex; align-items:center; gap:10px; min-height:44px; padding:0 12px; border:0; background:none; border-radius:8px; text-align:left; color:var(--ink); font-weight:600; font-size:.92rem; cursor:pointer}
 .tw-menu button:hover,.tw-menu button:focus-visible{background:var(--soft)}
 .tw-menu i{width:18px; color:var(--pv-accent)}
-.tw-head .dash-statemenu{position:absolute; left:12px; right:12px; top:58px; z-index:5}
 
 /* ---------- przyklejony pasek: zwarty nagłówek + zakładki ---------- */
 .tw-sticky{position:sticky; top:var(--tw-top,56px); z-index:30; margin:10px 0 12px; background:var(--bg); box-shadow:-16px 0 0 var(--bg), 16px 0 0 var(--bg)}
@@ -357,8 +354,11 @@ button.ds-m{cursor:pointer}
   :root:not([data-theme="light"]) :is(.ps-edit,.ps-unas .xa-linkbtn,.ft-card .xa-linkbtn,.ap-open){color:#8EC2FF}
 }
 
-/* Telefon: przyklejony pasek podróży przy samej górze strony, nad paskiem aplikacji (z-index 1065 w app.mobile.css) */
+/* Telefon: pasek aplikacji odjeżdża razem ze stroną, a pasek podróży przykleja się u samej góry. Wcześniej zakładki
+   wjeżdżały na nieruchomy pasek aplikacji i zostawał pod nimi niebieski skrawek. Pod zegarem zostaje granatowy pasek. */
 @media (max-width:767px){
+  body.pv-trip-dash > .topbar{position:relative !important}
+  body.pv-trip-dash::before{content:""; position:fixed; z-index:1066; top:0; left:0; right:0; height:env(safe-area-inset-top,0px); background:linear-gradient(90deg,#132F5C 0%,#173B70 45%,#1F56A0 100%); pointer-events:none}
   .tw-sticky{z-index:1070; padding-top:env(safe-area-inset-top,0px)}
   .tw.tw-scrolled .tw-sticky{box-shadow:-16px 0 0 var(--bg), 16px 0 0 var(--bg), 0 6px 14px -10px rgba(10,20,40,.35)}
 }
@@ -803,7 +803,7 @@ button.tw-sidecard:hover{border-color:var(--pv-accent)}
 .tw-head{overflow:visible}
 .tw-head .tw-art-wrap{border-radius:inherit; overflow:hidden}
 .tw-head .tw-menu{z-index:40}
-.tw-head:has(.tw-menu),.tw-head:has(.dash-statemenu){z-index:1080}
+.tw-head:has(.tw-menu){z-index:1080}
 .tw-menu button.danger{color:#B42318; border-top:1px solid var(--line); border-radius:0 0 8px 8px; margin-top:4px}
 
 /* ================================================================
@@ -866,3 +866,29 @@ button.tw-sidecard:hover{border-color:var(--pv-accent)}
 .tp-pref input{appearance:none; -webkit-appearance:none; flex:none; width:40px; height:24px; margin:0; border-radius:999px; background:#C9D5E3; position:relative; cursor:pointer; transition:background .15s}
 .tp-pref input::after{content:""; position:absolute; top:3px; left:3px; width:18px; height:18px; border-radius:50%; background:#fff; box-shadow:0 1px 3px rgba(0,0,0,.25); transition:transform .15s}
 .tp-pref input:checked{background:var(--onward-teal)} .tp-pref input:checked::after{transform:translateX(16px)} .tp-pref input:focus-visible{outline:2px solid var(--onward-blue); outline-offset:2px}
+
+/* ================================================================
+   Okna z menu ⋮: Edytuj podróż, Zmień nazwę, Etap podróży, Zdjęcia i wspomnienia
+   ================================================================ */
+.tm-list{list-style:none; margin:0; padding:0; display:grid; gap:8px}
+.tm-row{display:flex; align-items:center; gap:12px; width:100%; min-height:60px; padding:10px 12px; border:1px solid var(--line); border-radius:14px; background:var(--bg-alt); color:var(--ink); font:inherit; text-align:left; cursor:pointer}
+@media (hover:hover){ .tm-row:hover{background:var(--soft)} }
+.tm-row:focus-visible{outline:3px solid var(--gold); outline-offset:2px}
+.tm-ic{flex:none; display:grid; place-items:center; width:40px; height:40px; border-radius:12px; background:var(--soft); color:var(--pv-accent)}
+.tm-tx{flex:1 1 auto; min-width:0; display:grid; gap:2px} .tm-tx b{font-size:1rem; line-height:1.3}
+.tm-tx small{color:var(--ink-soft); font-size:.86rem; line-height:1.4; overflow-wrap:anywhere}
+.tm-chev{flex:none; color:var(--ink-soft); font-size:.8rem}
+.tm-stage{align-items:flex-start} .tm-mark{flex:none; margin-top:9px; font-size:1.25rem; color:var(--ink-soft)}
+.tm-stage.on{border-color:var(--pv-accent); box-shadow:inset 0 0 0 1px var(--pv-accent)} .tm-stage.on .tm-mark{color:var(--pv-accent)}
+.tm-tags{display:flex; flex-wrap:wrap; gap:4px 6px} .tm-tags span{padding:1px 8px; border-radius:999px; background:var(--soft); color:var(--ink); font-size:.78rem; font-weight:600}
+.tm-tags .auto{background:var(--pv-gold); color:#14284a}
+.tm-now{display:grid; gap:2px; padding:12px 14px; border-radius:14px; background:var(--soft)} .tm-now small{color:var(--ink-soft); font-size:.82rem} .tm-now b{font-size:1.15rem} .tm-now p{margin:0; font-size:.92rem; line-height:1.4}
+.tm-now .btn-ghost{justify-self:start; min-height:44px; margin-top:8px}
+.tm-help{margin:10px 2px 14px; color:var(--ink-soft); font-size:.9rem; line-height:1.45}
+.tm-form{display:grid; gap:6px} .tm-form label{font-weight:700} .tm-form small{color:var(--ink-soft); font-size:.86rem; line-height:1.4}
+.tm-form input{width:100%; min-height:48px; padding:8px 12px; border:1px solid var(--line); border-radius:12px; background:var(--bg-alt); color:var(--ink); font-size:1rem}
+.tm-acts{display:flex; gap:10px; margin-top:10px} .tm-acts button{flex:1 1 0; min-height:48px; justify-content:center}
+.tm-box{margin-top:12px; padding:14px; border-radius:14px; background:var(--soft)} .tm-box p{margin:2px 0 10px; color:var(--ink-soft); font-size:.9rem; line-height:1.4} .tm-box .btn-grad{width:100%; min-height:48px; justify-content:center}
+.tm-mem .tw-photos{padding:0 !important; border:0 !important; background:none !important} .tm-mem .tw-photos>.tw-cardhead{display:none} /* tytuł jest już w oknie */
+.tm-mem .tw-ov2{flex-direction:column; align-items:stretch} .tm-mem .tw-col{width:100%}
+@media (max-width:599.98px){ .tm-mem .tw-card{padding:14px} }

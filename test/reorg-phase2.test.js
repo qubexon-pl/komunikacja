@@ -72,13 +72,13 @@ test("Przegląd: the other blocks live in the tabs and in the menu; the price al
   assert.match(read("assets/app.sw.js"), /'\/assets\/app\.ref\.css'/);
 });
 
-test("menu ⋮: planner, rename, share, photos before the trip, delete last and red (with confirmation)", () => {
+test("menu ⋮: edit, rename, share, photos before the trip, delete last and red (with confirmation)", () => {
   const menu = ws.slice(ws.indexOf("const menu="), ws.indexOf("const art="));
-  const order = ["Edytuj w planerze", "Zmień nazwę", "Udostępnij", "Zdjęcia i wspomnienia", "Usuń podróż"].map((l) => menu.indexOf(`'${l}'`));
+  const order = ["Edytuj podróż", "Zmień nazwę", "Udostępnij", "Zdjęcia i wspomnienia", "Usuń podróż"].map((l) => menu.indexOf(`'${l}'`));
   assert.ok(order.every((i) => i > 0), JSON.stringify(order));
   assert.deepEqual([...order].sort((a, b) => a - b), order);
   assert.match(menu, /\{icon:'trash-can', label:L2\('Usuń podróż','Delete the trip'\), attrs:'data-tp-remove', danger:true\}\];$/m);
-  assert.match(app, /if\(e\.target\.closest\('\[data-tp-remove\]'\)\)\{ askConfirm\(/);
+  assert.match(app, /if\(e\.target\.closest\('\[data-tp-remove\]'\)\)\{ twCloseMenu\(\); askConfirm\(/);
 });
 
 test("Plan: Miejsca first, then Dni; each day a band with 'dzień N z M', + Dodaj miejsce on days on site, empty day one line; map card with links", () => {
@@ -120,7 +120,7 @@ test("Budżet: split by group from the saved costs; Dokumenty i pakowanie: two c
   assert.match(d, /Lista pakowania[\s\S]*1 z 2[\s\S]*Opcjonalna, nie wpływa na gotowość podróży\./);
   assert.match(d, /data-prep-add="p:0"/); assert.match(d, /data-prep-add="docs"/); assert.match(d, /data-prep-suggest/);
   assert.match(ws, /PVW\.docsPackHtml\(prepOf\(f,T\), \{edit:!f\.shared&&!locked\}, L2\)/);
-  assert.match(ws, /<section class="tp-photos" id="tripPhotos" aria-live="polite"><\/section>/);
-  assert.match(ws, /data-tw-photobook>\$\{esc\(L2\('Wybierz zdjęcia','Choose photos'\)\)\}/);
+  assert.match(app, /<section class="tp-photos" id="tripPhotos" aria-live="polite"><\/section>/);
+  assert.match(app, /data-tw-photobook>\$\{esc\(L2\('Wybierz zdjęcia','Choose photos'\)\)\}/);
   assert.match(ws, /const started=locked \|\| \['DEPARTURE_DAY','IN_PROGRESS','RETURN_DAY','COMPLETED'\]\.includes\(st\)/);
 });
