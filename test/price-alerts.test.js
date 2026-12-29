@@ -52,6 +52,8 @@ test("a due alert asks the tracker about its days, and the user is emailed once 
   assert.deepEqual([second.notified, second.scanned], [1, 0]); // checked again within 12 hours: no new scan
   assert.match(sent[0].subject, /^Cena na celu: KRK → BGY 219 zł/);
   assert.match(sent[0].text, /Twój limit: 250 zł/);
+  assert.match(sent[0].html, />219 zł</);
+  assert.match(sent[0].html, /href="[^"]+\/favourites"/);
   assert.equal((await alerts.tick()).notified, 0); // the same price is not sent twice
   prices["KRK|BGY|2026-12-01"] = 80;
   assert.equal((await alerts.tick()).notified, 1); // a lower one is
