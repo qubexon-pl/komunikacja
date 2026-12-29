@@ -311,7 +311,7 @@ test("an AI day never runs past the day's hours: the last places come off, booki
   assert.ok(r.fits && r.spare >= 0);
   assert.equal(p.places.find((x) => x.id === "d").day, "", "a dropped place stays chosen, without a day");
   const app = read("assets/app.js");
-  assert.match(app, /agentApply\(pl,P\); fit=P\.days\.map\(d=>\(\{day:d\.day, \.\.\.PVP\.fitDay\(pl, d\.day, \{start\}\)\}\)\)/);
+  assert.match(app, /agentApply\(pl,P\); fit=P\.days\.map\(d=>\(\{day:d\.day, \.\.\.PVP\.fitDay\(pl, d\.day, xpEnds\(f,c,d\.day\)\)\}\)\)/);
   assert.match(app, /if\(g\('\[data-xp-fill\]'\) && !c\.dayTrip\)\{ EXP\.mp\.sheet=\{kind:'add', tab:'mine'\}/, "free time offers only chosen places");
   assert.match(app, /class="ag-status" role="status"/, "the planning status is at the top of the window");
   assert.match(app, /data-aim-form[\s\S]*Co lubisz\?[\s\S]*Jak się poruszasz\?[\s\S]*Tempo[\s\S]*Budżet/, "Zapytaj has the same filters");

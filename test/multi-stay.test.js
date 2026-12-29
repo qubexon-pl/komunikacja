@@ -35,7 +35,8 @@ test("wiring: add/remove a stay, restore, journey, the day starts from that day'
   assert.match(app, /data-stay-unsplit="\$\{esc\(s\.checkin\)\}"/);
   assert.match(app, /const cuts=\(ed\?\.stopHotels\|\|\[\]\)\.filter\(h=>\/\^dest\\d\+\$\/\.test\(h\.key\|\|''\)&&h\.checkin\)\.map\(h=>h\.checkin\); if\(cuts\.length\) P\.staySplits=cuts;/);
   assert.match(app, /title:L2\('Zmiana noclegu','Change of stay'\)/);
-  assert.match(app, /return \{home:dp\?\{lat:dp\.lat, lon:dp\.lon, label:dh\.name/);
+  // The day the hotel changes starts at last night's hotel and ends at the new one.
+  assert.match(app, /return \{home:\(day&&stay\(addDays\(day,-1\)\)\)\|\|night\|\|xpStart\(c\), homeEnd:night\|\|xpStart\(c\)/);
 });
 
 test("saved trip: a second hotel splits the stay, both prices count, and removing the first keeps the dates", () => {

@@ -105,17 +105,17 @@
     }
     return [...best, ...rest];
   }
-  // Trasa piesza w Google Maps przez punkty planu (Google przyjmuje do 9 punktów pośrednich).
+  const ll=p=>`${(+p.lat).toFixed(5)},${(+p.lon).toFixed(5)}`;
+  // Trasa piesza w Google Maps od startu przez punkty planu do końca dnia (Google przyjmuje do 9 punktów pośrednich).
   function mapsUrl(items, c){
     const pts=items.filter(has).map(x=>`${(+x.lat).toFixed(5)},${(+x.lon).toFixed(5)}`), start=items.length?originOf(items,0,c):null;
-    const all=has(start)?[`${(+start.lat).toFixed(5)},${(+start.lon).toFixed(5)}`, ...pts]:pts;
+    const end=pts.length?ctxOf(c)?.last:null, all=[...(has(start)?[ll(start)]:[]), ...pts, ...(has(end)?[ll(end)]:[])];
     if(all.length<2) return '';
     const mid=all.slice(1,-1).slice(0,9);
     return 'https://www.google.com/maps/dir/?'+new URLSearchParams({api:'1', origin:all[0], destination:all[all.length-1], ...(mid.length?{waypoints:mid.join('|')}:{}), travelmode:modeOf(c)==='car'?'driving':'walking'}).toString();
   }
 
   // Wskazówki Google Maps od punktu do punktu (pieszo, autem albo komunikacją - np. łódź na wyspę).
-  const ll=p=>`${(+p.lat).toFixed(5)},${(+p.lon).toFixed(5)}`;
   function gmapsDir(a, b, mode='walk'){ return has(a)&&has(b)?'https://www.google.com/maps/dir/?'+new URLSearchParams({api:'1', origin:ll(a), destination:ll(b), travelmode:mode==='car'?'driving':mode==='transit'?'transit':'walking'}).toString():''; }
   const KIND=[['','Wszystkie','All','star'],['area','Dzielnice i okolice','Areas','map-location-dot'],['museum','Muzea','Museums','building-columns'],['sacral','Kościoły i świątynie','Churches','church'],['castle','Zamki i pałace','Castles and palaces','chess-rook'],['monument','Pomniki','Monuments','monument'],['park','Parki i natura','Parks and nature','tree'],['square','Place i stare miasto','Squares','map'],['building','Budowle','Buildings','archway'],['heritage','Zabytki','Heritage','landmark'],['sight','Inne','Other','location-dot']];
   const KIND_ICON=Object.fromEntries(KIND.map(([k,,,i])=>[k,i]));

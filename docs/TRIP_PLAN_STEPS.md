@@ -58,3 +58,11 @@ sightseeing mode, before the trip it only opens that day's plan. It is off until
 
 Every place has an ⓘ (`openPlaceAbout`): category, visit time, description and picture from the attractions list, or
 the Wikipedia article of that name near the place (`/api/places/about`).
+
+**Start and end of the day.** Step 1 shows *Skąd zaczynasz* and *Dokąd po zwiedzaniu*, step 3 has both as its first and
+last row (with the way back). Each opens a window (`PVP.endPickHtml`, `data-dp-end`): the stay (default), the trip's
+airport, the centre, another place, and for the end also *W ostatnim miejscu* (no way back, stored as before in
+`returnHome: false`). Saved in the day's settings: `startFrom`/`startLat…` and `endAt`/`endLat…`. `xpEnds(f, c, day)`
+gives both points; on the day the hotel changes the start is last night's hotel and the end is the new one. They are
+used in the timeline, the route with the way back (`legs[items.length]`), Google Maps, the shortest order, the day's
+fit and the Pod.AI requests (`to` for the order, `ends` for the plan agent). Tests: `test/day-ends.test.js`.

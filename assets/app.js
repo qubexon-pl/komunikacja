@@ -7825,13 +7825,13 @@ function xpOpenPlan(f, {sheet=null, mode='plan'}={}){
   twSetTab(f,'plan','days'); EXP.mp.sheet=sheet; TRIPV.sheet='dayplan'; renderTripPage();
 }
 function xpOpenPlaces(f, tab='attr'){
-  XP.tab=tab; XP.tabAuto=false; TRIPV.city=false; TRIPV.sheet=''; TRIPV.back=''; EXP.settings=''; xpRunFullOff();
+  XP.tab=tab; XP.tabAuto=false; TRIPV.city=false; TRIPV.sheet=''; TRIPV.back=''; EXP.settings=''; EXP.end=null; xpRunFullOff();
   twSetTab(f,'plan','places'); renderTripPage(); twScrollTop();
 }
 function xpRunFullOff(){ XP.runFull=false; document.body.classList.remove('pv-run-full'); XP.mapFull=false; document.body.classList.remove('xa-map-full'); }
 // Okno w oknie planera: Escape i Wstecz zamykają najpierw to wewnętrzne.
 function xpCloseInner(){
-  if(EXP.mp.sheet) EXP.mp.sheet=null; else if(XP.doneAsk) XP.doneAsk=null; else if(EXP.settings) EXP.settings=''; else if(AGENT.open){ if(!AGENT.busy) agentReadForm(); AGENT.open=false; }
+  if(EXP.mp.sheet) EXP.mp.sheet=null; else if(XP.doneAsk) XP.doneAsk=null; else if(EXP.end) EXP.end=null; else if(EXP.settings) EXP.settings=''; else if(AGENT.open){ if(!AGENT.busy) agentReadForm(); AGENT.open=false; }
   else if(XP.startModal||XP.startEdit){ XP.startModal=false; XP.startEdit=false; XP.focus=''; } else if(XP.mapFull||XP.runFull) xpRunFullOff();
   else if(EDIT.sub) EDIT.sub=null; else if(EDIT.seg!=null) EDIT.seg=null; else if(EDIT.menu) EDIT.menu=''; else return false;
   return true;
@@ -8492,7 +8492,7 @@ function closeTripSheet(why=''){
     if((why==='escape'||why==='back') && xpCloseInner()){ stay(); renderTripPage(); return; }
     const asked=document.querySelector('.ask-layer.show [data-ask="0"]'); if(asked){ stay(); asked.click(); return; }
     if(EDIT.open && EDIT.d?.dirty){ stay(); askDropEdit(()=>{ if(TRIPV.sheet==='dayplan') closeTripSheet(); }); return; }
-    EXP.mp.sheet=null; EXP.settings=''; XP.doneAsk=null; xpRunFullOff();
+    EXP.mp.sheet=null; EXP.settings=''; EXP.end=null; XP.doneAsk=null; xpRunFullOff();
   }
   EDIT.open=false; EDIT.d=null; EDIT.seg=null; XP.mapFull=false; document.body.classList.remove('xa-map-full');
   const layer=document.querySelector('#tripPage [data-tp-sheet-layer]');
@@ -8699,10 +8699,10 @@ function xpOtherDays(T, key){ const day=xpActiveDay(T,key), days=xpDaysFor(T); r
 function xpSave(f, key, items, extra){
   const day=xpActiveDay(f.trip,key), days=xpTripDays(f), was=xpGroupOf(f.trip,key)||{}, meta={};
   // Ustawienia planu: godzina startu, czas na zwiedzanie, sposób poruszania się, czy plan jest etapem podróży, dzień i nazwa miasta.
-  for(const k of ['start','budget','mode','startFrom','startLat','startLon','startName','inTrip','day','name','trip','lat','lon','wiki']){ const v=extra&&k in extra?extra[k]:was[k]; if(v!=null && v!=='' && v!==false) meta[k]=v; }
+  for(const k of ['start','budget','mode','startFrom','startLat','startLon','startName','endAt','endLat','endLon','endName','inTrip','day','name','trip','lat','lon','wiki']){ const v=extra&&k in extra?extra[k]:was[k]; if(v!=null && v!=='' && v!==false) meta[k]=v; }
   if(day) meta.day=day;
   const groups=xpGroups(f.trip).filter(x=>!(x.city===key && (!day || xpDayOf(x,days)===day)));
-  if(items.length||meta.trip||meta.start||meta.budget||meta.mode||meta.startFrom) groups.push({city:key, items:items.slice(0,XP_MAX), ...meta});
+  if(items.length||meta.trip||meta.start||meta.budget||meta.mode||meta.startFrom||meta.endAt) groups.push({city:key, items:items.slice(0,XP_MAX), ...meta});
   f.trip={...f.trip, explore:groups}; saveFavorites().catch(e=>console.warn('Nie zapisano trasy zwiedzania', e));
   // Plan zwiedzania (dokument): ten dzień ma teraz te miejsca w tej kolejności; zdjęte z dnia wracają do „Moich miejsc”.
   if(day && !meta.trip && window.PVP && !f.shared){ const plan=expPlan(f,key); PVP.syncDay(plan, day, items.slice(0,XP_MAX), extra||{}); expTouch(f, plan, false); }
@@ -8781,14 +8781,21 @@ function expChange(f, c, fn){ const plan=expPlan(f, localKey(c)); fn(plan); expT
 // Ustawienia dnia (albo domyślne dla całej podróży) z okna „Ustawienia dnia”.
 function expSettingsSave(f, c, form, scope){
   const day=xpActiveDay(f.trip,localKey(c)), v={};
-  const fd=new FormData(form); for(const k of ['title','start','end','budget','startFrom','mode','pace','maxWalkKm']) v[k]=String(fd.get(k)??'').trim();
-  for(const k of ['returnHome','meal','stepFree']) v[k]=!!form.elements[k]?.checked;
+  const fd=new FormData(form); for(const k of ['title','start','end','budget','startFrom','endAt','mode','pace','maxWalkKm']) v[k]=String(fd.get(k)??'').trim();
+  for(const k of ['meal','stepFree']) v[k]=!!form.elements[k]?.checked;
   const clean={}; for(const [k,x] of Object.entries(v)){ if(x==='' ) continue; clean[k]=['budget','maxWalkKm'].includes(k)?+x:x; }
-  if(clean.startFrom==='custom' && !(expPlan(f,localKey(c)).days[day]?.startLat)){ XP.startEdit=true; XP.focus='xpStartName'; }
+  // Start i koniec dnia: lotnisko i zapamiętane „inne miejsce” mają położenie; nowe miejsce dopytuje okno wyboru.
+  const now=PVP.settingsFor(expPlan(f,localKey(c)),day), ends={}; EXP.end=null;
+  for(const which of ['start','end']){ const at=which==='end'?'endAt':'startFrom'; let kind=clean[at]||'home', pt=null; delete clean[at];
+    if(kind==='airport'){ pt=xpAirport(f,which); kind=pt?'custom':'home'; }
+    else if(kind==='custom'){ if(now[which+'Lat']!=null) pt={lat:now[which+'Lat'], lon:now[which+'Lon'], label:now[which+'Name']};
+      else { EXP.end=EXP.end||{which, ask:'custom'}; XP.focus='xpStartName'; kind=which==='end'?PVP.endKind(now):PVP.startKind(now); } }
+    ends[which]={kind, pt}; }
+  const put=s=>{ for(const [which,e] of Object.entries(ends)) PVP.setEnds(s, which, e.kind, e.pt); return s; };
   EXP.settings='';
   expChange(f,c,pl=>{
-    if(scope==='trip'){ const {title, ...rest}=clean; pl.defaults={...rest}; if(title) pl.days[day]={...(pl.days[day]||{}), title}; }
-    else { const keep=['startLat','startLon','startName'].reduce((o,k)=>{ if(pl.days[day]?.[k]!=null) o[k]=pl.days[day][k]; return o; },{}); pl.days[day]={...keep, ...clean}; if(clean.startFrom==='home') delete pl.days[day].startFrom; }
+    if(scope==='trip'){ const {title, ...rest}=clean; pl.defaults=put({...rest}); for(const k of ['startFrom','startLat','startLon','startName','endAt','endLat','endLon','endName','returnHome']) if(pl.days[day]) delete pl.days[day][k]; if(title) pl.days[day]={...(pl.days[day]||{}), title}; }
+    else pl.days[day]=put({...clean});
   });
   toast(scope==='trip'?L2('Ustawienia zapisane dla wszystkich dni (dni z własnymi ustawieniami je zachowują).','Settings saved for all days (days with their own settings keep them).'):L2('Ustawienia dnia zapisane.','Day settings saved.'));
 }
@@ -8807,7 +8814,7 @@ function expClearDay(f, c){
    kolejność, startując od najkrótszej (src/day-planner.js, scope „order”). Gdy AI nie odpowie, proponujemy najkrótszą trasę
    i mówimy o tym. Propozycja nic nie zmienia przed „Zastosuj kolejność”, a potem jest „Cofnij”. */
 function dpOrderProposal(f, c, day, ids, {ai=false, why='', reasons=[]}={}){
-  const key=localKey(c), plan=expPlan(f,key), list=PVP.dayPlaces(plan,day), P=xpPlanCtx(f,c), start=P.items.length?PVX.originOf(P.items,0,P.ctx):P.ctx.home||P.ctx.centre;
+  const key=localKey(c), plan=expPlan(f,key), list=PVP.dayPlaces(plan,day), P=xpPlanCtx(f,c), {start, end}=xpEnds(f,c,day);
   const seq=ids.map(id=>list.find(p=>p.id===id)).filter(Boolean), said=new Map(reasons.map(x=>[x.id,x.why]));
   const apply=pl=>{ ids.forEach((id,i)=>{ const p=pl.places.find(x=>x.id===id); if(p){ p.order=i; delete p.from; delete p.fromName; delete p.fromLat; delete p.fromLon; } }); };
   // Godziny propozycji: ta sama oś dnia, dojścia szacowane w linii prostej (dokładną trasę liczymy po zastosowaniu).
@@ -8816,22 +8823,22 @@ function dpOrderProposal(f, c, day, ids, {ai=false, why='', reasons=[]}={}){
   const at=new Map(PVP.buildTimeline(copy, day, {legs, startLabel:start?.label||'', mode:P.mode}).filter(e=>e.type==='visit').map(e=>[e.id,e.arrive]));
   const late=PVP.dayStats(copy, day, {mins:legs.map(l=>l.min||0)}).conflicts.filter(x=>x.kind==='late');
   return {kind:'order', day, ids:list.map(p=>p.id).join(), ai, why, late, apply, done:L2('Zmieniono kolejność dnia.','Day order changed.'),
-    rows:seq.map(p=>({name:p.name, was:list.indexOf(p)+1, arrive:at.get(p.id)||'', why:said.get(p.id)||''})), now:PVP.routeLen(list,start), next:PVP.routeLen(seq,start)};
+    rows:seq.map(p=>({name:p.name, was:list.indexOf(p)+1, arrive:at.get(p.id)||'', why:said.get(p.id)||''})), now:PVP.routeLen(list,start,end), next:PVP.routeLen(seq,start,end), from:start?.label||'', to:end?.label||''};
 }
 // Przewija samo okno planera (scrollIntoView przesuwałoby też jego nagłówek) tak, by element był pod paskiem dni.
 function dpScrollTo(el){ const box=el?.closest('.tp-sheet-body'); if(!box) return false; box.scrollTo({top:Math.max(0, box.scrollTop+el.getBoundingClientRect().top-box.getBoundingClientRect().top-110), behavior:'smooth'}); return true; }
 async function dpOrder(f, c, kind){
   if(EXP.orderBusy) return;
   const key=localKey(c), day=xpActiveDay(f.trip,key), list=PVP.dayPlaces(expPlan(f,key),day); if(list.length<2) return;
-  const P=xpPlanCtx(f,c), start=P.items.length?PVX.originOf(P.items,0,P.ctx):P.ctx.home||P.ctx.centre, cur=list.map(p=>p.id).join(), s=PVP.settingsFor(expPlan(f,key),day);
+  const {start, end}=xpEnds(f,c,day), cur=list.map(p=>p.id).join(), s=PVP.settingsFor(expPlan(f,key),day);
   // Odwiedzone zostają na początku dnia; resztę układamy.
-  const seen=list.filter(p=>p.visited).map(p=>p.id), short=[...seen, ...PVP.optimise(list.filter(p=>!p.visited), start)];
+  const seen=list.filter(p=>p.visited).map(p=>p.id), short=[...seen, ...PVP.optimise(list.filter(p=>!p.visited), start, end)];
   let prop=null;
   if(kind==='ai'){
     EXP.orderBusy=true; renderTripPage();
     try{
       const r=await fetch('/api/ai/day-plan', {method:'POST', credentials:'same-origin', headers:{'Content-Type':'application/json'}, body:JSON.stringify({city:xpCityName(c), scope:'order', lang:xpLang(),
-        days:[{day, start:s.start, minutes:s.end?Math.max(30,PVP.toMin(s.end)-PVP.toMin(s.start)):s.budget, mode:s.mode, pace:s.pace}], from:start?{name:start.label||'', lat:start.lat, lon:start.lon}:null, shortest:short,
+        days:[{day, start:s.start, minutes:s.end?Math.max(30,PVP.toMin(s.end)-PVP.toMin(s.start)):s.budget, mode:s.mode, pace:s.pace}], from:start?{name:start.label||'', lat:start.lat, lon:start.lon}:null, to:end?{name:end.label||'', lat:end.lat, lon:end.lon}:null, shortest:short,
         places:list.map(p=>({id:p.id, name:p.name, kind:p.kind, priority:p.priority, min:p.min, lat:p.lat, lon:p.lon, day:p.day, fixed:p.fixed?.day===day?p.fixed:undefined, visited:p.visited, note:p.note}))})});
       const d=await r.json().catch(()=>({})); if(!r.ok) throw new Error(d.error||L2('Pod.AI jest chwilowo niedostępne.','Pod.AI is unavailable right now.'));
       prop={ids:d.plan.order, ai:true, why:d.plan.why, reasons:d.plan.reasons};
@@ -8868,8 +8875,8 @@ async function openPlaceAbout(f, p){
 function expPropose(f, c, kind){
   const key=localKey(c), plan=expPlan(f,key), days=xpTripDays(f);
   if(kind==='order'){
-    const day=xpActiveDay(f.trip,key), list=PVP.dayPlaces(plan,day), P=xpPlanCtx(f,c), start=P.items.length?PVX.originOf(P.items,0,P.ctx):P.ctx.home||P.ctx.centre;
-    const ids=PVP.optimise(list, start), now=PVP.routeLen(list,start), next=PVP.routeLen(ids.map(id=>list.find(p=>p.id===id)),start);
+    const day=xpActiveDay(f.trip,key), list=PVP.dayPlaces(plan,day), {start, end}=xpEnds(f,c,day);
+    const ids=PVP.optimise(list, start, end), now=PVP.routeLen(list,start,end), next=PVP.routeLen(ids.map(id=>list.find(p=>p.id===id)),start,end);
     if(ids.join()===list.map(p=>p.id).join()){ toast(L2('Ta kolejność jest już najkrótsza.','This order is already the shortest.')); return; }
     EXP.proposal={title:L2('Proponowana kolejność','Proposed order'), lines:ids.map((id,i)=>`${i+1}. ${list.find(p=>p.id===id)?.name}`), note:L2(`W linii prostej ok. ${PVX.fmtKm(now,L2)} → ${PVX.fmtKm(next,L2)}. Rezerwacje zostają o swoich godzinach.`,`Straight-line about ${PVX.fmtKm(now,L2)} → ${PVX.fmtKm(next,L2)}. Bookings keep their times.`),
       apply:pl=>{ ids.forEach((id,i)=>{ const p=pl.places.find(x=>x.id===id); if(p){ p.order=i; delete p.from; delete p.fromName; delete p.fromLat; delete p.fromLon; } }); }};
@@ -8894,14 +8901,14 @@ function runReplan(f, c){
 }
 // Oś dnia z planu: odcinki z trasy (OSRM, z łodzią/promem), czas od teraz w trybie zwiedzania, linki Google.
 function expTimeline(f, c, plan, day, P, T, back){
-  const items=P.items, ctx=P.ctx, home=ctx.home||ctx.centre, route=ctx.route?.legs||[];
+  const items=P.items, ctx=P.ctx, end=ctx.last, route=ctx.route?.legs||[];
   const legs=items.map((x,i)=>T.legs[i]==null?{}:{km:T.legs[i], min:T.mins[i], routed:!!route[i], ferry:route[i]?.ferry||null});
-  const last=[...items].reverse().find(x=>x.lat!=null), backKm=last&&home?PVX.km(last,home):null;
+  const last=[...items].reverse().find(x=>x.lat!=null), way=xpWayBack(P);
   const run=plan.days?.[day]?.run, live=run?.started && !run.done && day===ymdOf(0);
   const d=new Date(), now=live?d.getHours()*60+d.getMinutes():null;
-  const start=items.length?PVX.originOf(items,0,ctx):home;
-  const entries=PVP.buildTimeline(plan, day, {legs, startLabel:start?.label||L2('start','start'), back, backKm, mode:P.mode, now});
-  const gdir=e=>{ if(e.back) return PVX.gmapsDir(last, home, P.mode); const x=items[e.i], o=x?PVX.originOf(items,e.i,ctx):null; return o&&x?PVX.gmapsDir(o, x, e.mode==='ferry'?'transit':P.mode):''; };
+  const start=items.length?PVX.originOf(items,0,ctx):ctx.first;
+  const entries=PVP.buildTimeline(plan, day, {legs, startLabel:start?.label||L2('start','start'), endLabel:end?.label||'', endKind:end?.kind||'none', back, backKm:way.km, backRouted:way.routed, backFerry:way.ferry, mode:P.mode, now});
+  const gdir=e=>{ if(e.back) return PVX.gmapsDir(last, end, P.mode); const x=items[e.i], o=x?PVX.originOf(items,e.i,ctx):null; return o&&x?PVX.gmapsDir(o, x, e.mode==='ferry'?'transit':P.mode):''; };
   return {entries, gdir};
 }
 // Oś dowolnego dnia (zakładka Dni pokazuje wszystkie naraz): przejścia i godziny liczą się dla wybranego dnia, więc na chwilę go wybieramy.
@@ -8918,7 +8925,7 @@ const EDIT={open:false, day:'', d:null, menu:'', sub:null, seg:null};
 function edBegin(f, c){
   const key=localKey(c), plan=expPlan(f,key), day=xpActiveDay(f.trip,key), list=PVP.dayPlaces(plan,day), s=PVP.settingsFor(plan,day);
   EDIT.open=true; EDIT.day=day; EDIT.menu=''; EDIT.sub=null; EDIT.seg=null;
-  EDIT.d={order:list.map(p=>p.id), base:list.map(p=>p.id), min:{}, fixed:{}, legMode:{}, from:{}, moved:{}, start:s.start, startFrom:s.startFrom||'home', startPt:null, dirty:false};
+  EDIT.d={order:list.map(p=>p.id), base:list.map(p=>p.id), min:{}, fixed:{}, legMode:{}, from:{}, moved:{}, start:s.start, startFrom:PVP.startKind(s), startPt:null, endAt:PVP.endKind(s), endPt:null, dirty:false};
 }
 // Plan ze szkicem (kopia - oryginał zmienia dopiero „Zapisz zmiany”).
 function edApplied(plan){
@@ -8932,31 +8939,34 @@ function edApplied(plan){
     if(p.id in d.from){ const v=d.from[p.id]; if(!v||v==='prev'){ delete p.from; delete p.fromName; delete p.fromLat; delete p.fromLon; } else p.from=v; }
   }
   const ds={...(copy.days[day]||{}), start:d.start};
-  if(d.startPt){ Object.assign(ds, {startFrom:'custom', startLat:d.startPt.lat, startLon:d.startPt.lon, startName:d.startPt.label}); }
-  else if(d.startFrom==='home'){ delete ds.startFrom; } else ds.startFrom=d.startFrom;
+  const now=PVP.settingsFor(plan,day);
+  for(const [which,kind,pt] of [['start',d.startFrom,d.startPt],['end',d.endAt,d.endPt]]){
+    if(pt) PVP.setEnds(ds, which, 'custom', pt);
+    else if(kind!=='custom') PVP.setEnds(ds, which, kind);
+    else if(now[which+'Lat']!=null) PVP.setEnds(ds, which, 'custom', {lat:now[which+'Lat'], lon:now[which+'Lon'], label:now[which+'Name']}); }
   copy.days[day]=ds;
   return copy;
 }
 function edEntries(f, c, plan){
-  const P=xpPlanCtx(f,c), T=PVX.totals(P.items, P.ctx), route=P.ctx.route?.legs||[], same=JSON.stringify(EDIT.d.order)===JSON.stringify(EDIT.d.base)&&!EDIT.d.startPt&&EDIT.d.startFrom===(PVP.settingsFor(plan,EDIT.day).startFrom||'home');
-  const draft=edApplied(plan), list=PVP.dayPlaces(draft, EDIT.day), x=xpCtx(c);
-  const st=EDIT.d.startPt||(EDIT.d.startFrom==='centre'?x.centre:EDIT.d.startFrom==='custom'&&draft.days[EDIT.day]?.startLat!=null?{lat:draft.days[EDIT.day].startLat, lon:draft.days[EDIT.day].startLon, label:draft.days[EDIT.day].startName}:x.home||x.centre);
+  const P=xpPlanCtx(f,c), T=PVX.totals(P.items, P.ctx), route=P.ctx.route?.legs||[], same=JSON.stringify(EDIT.d.order)===JSON.stringify(EDIT.d.base)&&!EDIT.d.startPt&&EDIT.d.startFrom===PVP.startKind(PVP.settingsFor(plan,EDIT.day));
+  const draft=edApplied(plan), list=PVP.dayPlaces(draft, EDIT.day), {start:st, end}=xpEnds(f, c, EDIT.day, PVP.settingsFor(draft,EDIT.day));
   const mode=P.mode, legs=list.map((p,i)=>{
     if(same){ const j=P.items.findIndex(it=>it.id===p.id); if(j>=0 && T.legs[j]!=null) return {km:T.legs[j], min:T.mins[j], routed:!!route[j], ferry:route[j]?.ferry||null}; }
     const prev=i?list[i-1]:st; if(!(prev&&p.lat!=null&&prev.lat!=null)) return {};
     const km=PVX.km(prev,p); return {km, min:PVX.moveMin(km, mode), routed:false};
   });
-  const last=[...list].reverse().find(p=>p.lat!=null), home=x.home||x.centre, back=last&&home?PVX.moveMin(PVX.km(last,home), mode):null;
-  return {draft, list, entries:PVP.buildTimeline(draft, EDIT.day, {legs, startLabel:st?.label||'', back, backKm:last&&home?PVX.km(last,home):null, mode}), st};
+  const last=[...list].reverse().find(p=>p.lat!=null), backKm=last&&end?PVX.km(last,end):null, back=backKm!=null?PVX.moveMin(backKm, mode):null;
+  return {draft, list, entries:PVP.buildTimeline(draft, EDIT.day, {legs, startLabel:st?.label||'', endLabel:end?.label||'', endKind:end?.kind||'none', back, backKm, mode}), st};
 }
 function edEditorHtml(f, c, plan){
-  const {draft, list, entries}=edEntries(f, c, plan), days=xpTripDays(f), i=days.findIndex(d=>d.value===EDIT.day), x=xpCtx(c);
+  const {draft, list, entries}=edEntries(f, c, plan), days=xpTripDays(f), i=days.findIndex(d=>d.value===EDIT.day), x=xpCtx(c, EDIT.day), now=PVP.settingsFor(draft,EDIT.day);
   const starts=[{value:'home', label:x.home?L2(`Nocleg: ${x.home.label||''}`,`Stay: ${x.home.label||''}`):L2('Nocleg','Stay')}, {value:'centre', label:L2('Centrum miasta','City centre')}, {value:'me', label:L2('Moja lokalizacja','My location')},
-    ...(EDIT.d.startPt?[{value:'pt', label:EDIT.d.startPt.label}]:[]), ...plan.places.filter(p=>p.lat!=null).slice(0,30).map(p=>({value:`p:${p.id}`, label:L2(`Z miejsca: ${p.name}`,`From: ${p.name}`)})), {value:'custom', label:draft.days[EDIT.day]?.startName||L2('Inne miejsce (adres)…','Another place (address)…')}];
+    ...(EDIT.d.startPt?[{value:'pt', label:EDIT.d.startPt.label}]:[]), ...plan.places.filter(p=>p.lat!=null).slice(0,30).map(p=>({value:`p:${p.id}`, label:L2(`Z miejsca: ${p.name}`,`From: ${p.name}`)})), {value:'custom', label:(!EDIT.d.startPt&&now.startName)||L2('Inne miejsce (adres)…','Another place (address)…')}], air=xpAirport(f,'end');
+  const ends=[{value:'home', label:x.homeEnd?L2(`Nocleg: ${x.homeEnd.label||''}`,`Stay: ${x.homeEnd.label||''}`):L2('Nocleg','Stay')}, {value:'centre', label:L2('Centrum miasta','City centre')}, ...(air?[{value:'airport', label:air.label}]:[]), {value:'none', label:L2('W ostatnim miejscu','At the last place')}, ...(EDIT.d.endPt?[{value:'pt', label:EDIT.d.endPt.label}]:[]), {value:'custom', label:(!EDIT.d.endPt&&now.endName)||L2('Inne miejsce (adres)…','Another place (address)…')}];
   const sub=EDIT.sub?{id:EDIT.sub.id, html:edSubHtml(f, draft, EDIT.sub)}:null;
   const stats=PVP.dayStats(draft, EDIT.day, {mins:entries.filter(e=>e.type==='move'&&!e.back).map(e=>e.min)});
   const warn=stats.conflicts.map(c2=>c2.kind==='time'?L2(`Za dużo na ten dzień o ${PVX.fmtMin(c2.over,L2)}.`,`Too much for this day by ${PVX.fmtMin(c2.over,L2)}.`):c2.kind==='late'?L2(`${c2.name}: spóźnienie ${c2.late} min względem ustalonej godziny.`,`${c2.name}: ${c2.late} min late for the set time.`):'').filter(Boolean);
-  return PVP.editorHtml({dayLabel:i>=0?L2(`Dzień ${i+1} · ${days[i].label}`,`Day ${i+1} · ${days[i].label}`):EDIT.day, start:EDIT.d.start, startFrom:EDIT.d.startPt?'pt':EDIT.d.startFrom, starts, places:list, entries, menu:EDIT.menu, days, day:EDIT.day, dirty:EDIT.d.dirty, warn, sub, t:L2})
+  return PVP.editorHtml({dayLabel:i>=0?L2(`Dzień ${i+1} · ${days[i].label}`,`Day ${i+1} · ${days[i].label}`):EDIT.day, start:EDIT.d.start, startFrom:EDIT.d.startPt?'pt':EDIT.d.startFrom, starts, endAt:EDIT.d.endPt?'pt':EDIT.d.endAt, ends, places:list, entries, menu:EDIT.menu, days, day:EDIT.day, dirty:EDIT.d.dirty, warn, sub, t:L2})
     +(EDIT.seg!=null?edSegSheet(f,c,entries,list):'');
 }
 function edSubHtml(f, draft, sub){
@@ -8970,7 +8980,7 @@ function edSubHtml(f, draft, sub){
 }
 function edSegSheet(f, c, entries, list){
   const e=entries.find(x=>x.type==='move'&&x.i===EDIT.seg); if(!e) return '';
-  const x=xpCtx(c), to=list[e.i], from=e.i?list[e.i-1]:(EDIT.d.startPt||x.home||x.centre), ok=from&&to&&from.lat!=null&&to.lat!=null;
+  const to=list[e.i], from=e.i?list[e.i-1]:edEntries(f,c,expPlan(f,localKey(c))).st, ok=from&&to&&from.lat!=null&&to.lat!=null;
   const links=ok?{go:PVX.gmapsDir(from,to,e.mode==='car'?'car':e.mode==='walk'?'walk':'transit'), walk:PVX.gmapsDir(from,to,'walk'), car:PVX.gmapsDir(from,to,'car'), transit:PVX.gmapsDir(from,to,'transit'), komunikacja:true}:{};
   return PVP.segmentSheetHtml(e, {links, t:L2});
 }
@@ -9040,13 +9050,12 @@ async function expAiPlan(f, c, scope, src='mix'){
   setTimeout(()=>{ const el=document.querySelector('#tripPage .xp-proposal'); if(!dpScrollTo(el)) el?.scrollIntoView({behavior:'smooth', block:'nearest'}); },60);
 }
 function expAiProposal(f, c, ai, cand, scope){
-  const key=localKey(c), plan=expPlan(f,key), all=xpTripDays(f), byId=new Map(plan.places.map(p=>[p.id,p])), ctx=xpCtx(c), start=ctx.home||ctx.centre;
-  const label=d=>{ const i=all.findIndex(x=>x.value===d); return i<0?d:L2(`Dzień ${i+1} · ${all[i].label}`,`Day ${i+1} · ${all[i].label}`); };
+  const key=localKey(c), plan=expPlan(f,key), all=xpTripDays(f), byId=new Map(plan.places.map(p=>[p.id,p])), label=d=>{ const i=all.findIndex(x=>x.value===d); return i<0?d:L2(`Dzień ${i+1} · ${all[i].label}`,`Day ${i+1} · ${all[i].label}`); };
   const days=(ai.days||[]).map(d=>{
     const added=(d.add||[]).map(a=>({id:xpId(), wiki:a.id, name:a.name, kind:a.kind, lat:a.lat, lon:a.lon, min:PVX.visitMin(cand.find(x=>x.id===a.id)||a), priority:'opt', day:d.day, added:Date.now(), desc:a.about}));
     const keep=scope==='rest'?plan.places.filter(p=>p.day===d.day&&(p.visited||p.skipped)):[];
     const list=[...d.ids.map(id=>byId.get(id)).filter(Boolean).filter(p=>!keep.includes(p)), ...added];
-    const order=PVP.optimise(list, start).map(id=>list.find(p=>p.id===id));
+    const {start, end}=xpEnds(f,c,d.day), order=PVP.optimise(list, start, end).map(id=>list.find(p=>p.id===id));
     return {day:d.day, title:d.title, why:d.why, keep, order, added};
   });
   const dur=new Map((ai.durations||[]).map(x=>[x.id,x]));
@@ -9137,7 +9146,7 @@ function agentPropHtml(f){
   const P=AGENT.prop; if(!P) return '';
   const all=xpTripDays(f), label=d=>{ const i=all.findIndex(x=>x.value===d); return i<0?d:L2(`Dzień ${i+1} · ${all[i].label}`,`Day ${i+1} · ${all[i].label}`); };
   const days=P.days.map((d,di)=>`<li class="ag-day"><b>${esc(label(d.day))}${d.title?` - ${esc(d.title)}`:''}</b>${d.why?`<small>${esc(d.why)}</small>`:''}
-    <ol>${d.stops.map((s,si)=>`<li><span class="ag-t">${esc(s.time||'')}</span> ${esc(s.name)} ${PVP.infoBtn(`data-ag-info="${di}:${si}"`, s.name, L2)} <small>· ${esc(PVX.fmtMin?PVX.fmtMin(s.minutes,L2):s.minutes+' min')}${s.walkMin?` · ${esc(L2(`${s.walkMin} min dojścia`,`${s.walkMin} min walk`))}`:''}${s.source==='plan'?` · ${esc(L2('z Twoich miejsc','from your places'))}`:''}</small>${s.note?`<small class="ag-note">${esc(s.note)}</small>`:''}${s.warn?`<small class="ai-warn ag-note"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> ${esc(L2(...AG_WARN[s.warn]||['sprawdź godziny','check the hours']))}</small>`:''}</li>`).join('')}</ol>
+    <ol>${d.stops.map((s,si)=>`<li><span class="ag-t">${esc(s.time||'')}</span> ${esc(s.name)} ${PVP.infoBtn(`data-ag-info="${di}:${si}"`, s.name, L2)} <small>· ${esc(PVX.fmtMin?PVX.fmtMin(s.minutes,L2):s.minutes+' min')}${s.walkMin?` · ${esc(L2(`${s.walkMin} min dojścia`,`${s.walkMin} min walk`))}`:s.rideMin?` · ${esc(L2(`${s.rideMin} min dojazdu`,`${s.rideMin} min ride`))}`:''}${s.source==='plan'?` · ${esc(L2('z Twoich miejsc','from your places'))}`:''}</small>${s.note?`<small class="ag-note">${esc(s.note)}</small>`:''}${s.warn?`<small class="ai-warn ag-note"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> ${esc(L2(...AG_WARN[s.warn]||['sprawdź godziny','check the hours']))}</small>`:''}</li>`).join('')}</ol>
     <small>${esc(L2(`Pieszo ok. ${d.walkKm} km · koniec ok. ${d.ends}`,`About ${d.walkKm} km on foot · ends about ${d.ends}`))}${d.fits?'':` · <b>${esc(L2('dłuższy niż Twój dzień','longer than your day'))}</b>`}</small>
     ${d.fits&&d.spare>=15?`<small class="ag-fit"><i class="fa-solid fa-circle-check" aria-hidden="true"></i> ${esc(L2(`Plan optymalny na Twoje godziny - zostaje ok. ${PVX.fmtMin(d.spare,L2)} wolnego.`,`Optimal for your hours - about ${PVX.fmtMin(d.spare,L2)} free.`))}</small>`:''}
     ${d.dropped?.length?`<small class="ag-fit ag-cut"><i class="fa-solid fa-scissors" aria-hidden="true"></i> ${esc(L2(`Nie zmieściło się w godzinach: ${d.dropped.map(x=>x.name).join(', ')}.`,`Did not fit your hours: ${d.dropped.map(x=>x.name).join(', ')}.`))}</small>`:''}</li>`).join('');
@@ -9158,7 +9167,7 @@ async function agentGenerate(f, c){
   AGENT.busy=true; renderTripPage(); document.querySelector('#tripPage .ag-modal .xp-modal-box')?.scrollTo({top:0});
   try{
     const r=await fetch('/api/ai/plan-agent', {method:'POST', credentials:'same-origin', headers:{'Content-Type':'application/json'}, body:JSON.stringify({city:xpCityName(c), lang:xpLang(), centre:{lat:ctx.centre.lat, lon:ctx.centre.lon},
-      home:ctx.home?{lat:ctx.home.lat, lon:ctx.home.lon}:null, homeLabel:f.trip?.hotel?.name||'', days:F.days, form:{...F, onlyMine}, attractions:attr,
+      home:ctx.home?{lat:ctx.home.lat, lon:ctx.home.lon}:null, homeLabel:f.trip?.hotel?.name||'', ends:F.days.map(day=>{ const e=xpEnds(f,c,day), p=x=>x?{name:x.label||'', lat:x.lat, lon:x.lon}:null; return {day, start:p(e.start), end:p(e.end)}; }), days:F.days, form:{...F, onlyMine}, attractions:attr,
       keep:plan.places.filter(p=>!busy.includes(p)).map(p=>({id:p.id, name:p.name, lat:p.lat, lon:p.lon, kind:p.kind, min:p.min, priority:p.priority, day:p.day, fixed:p.fixed, visited:p.visited, note:p.note}))})});
     const d=await r.json().catch(()=>({}));
     if(!r.ok) throw new Error(d.error||L2('Agent AI jest chwilowo niedostępny.','The AI agent is unavailable right now.'));
@@ -9191,16 +9200,23 @@ function agentApply(pl, P){
   for(const s of P.ideas||[]) if(!pl.places.some(x=>same(x,s))){ const p=take({...s, priority:'opt'}, '', 0); p.day=''; delete p.order; }
 }
 function expDayCtx(f, c, day){
-  const P=xpPlanCtx(f,c), T=PVX.totals(P.items, P.ctx), last=[...P.items].reverse().find(x=>x.lat!=null), home=P.ctx.home||P.ctx.centre;
-  const back=last&&home?PVX.moveMin(PVX.km(last,home), P.mode):null;
-  return {P, T, back};
+  const P=xpPlanCtx(f,c), T=PVX.totals(P.items, P.ctx);
+  return {P, T, back:xpWayBack(P).min};
+}
+// Droga z ostatniego miejsca na koniec dnia: z trasy po drogach (odcinek za ostatnim punktem), a bez niej szacunek.
+function xpWayBack(P){
+  const last=[...P.items].reverse().find(x=>x.lat!=null), end=P.ctx.last; if(!last || !end) return {min:null, km:null, routed:false, ferry:false};
+  const r=P.ctx.route?.legs?.[P.items.length], km=r?+r.km:PVX.km(last,end), ok=r&&(r.ferry||P.mode==='car'||!PVX.tooFar(km));
+  return {km, min:ok?Math.round(+r.minutes):PVX.moveMin(km,P.mode), routed:!!ok, ferry:!!r?.ferry};
 }
 const xpStart=c=>c.home?.lat!=null?{lat:c.home.lat, lon:c.home.lon, label:c.home.label||L2('nocleg','your stay')}:null;
 // Kontekst trasy: nocleg i centrum miasta (współrzędne artykułu z Wikipedii, a nie lotniska, od którego liczy się podróż).
-function xpCtx(c){
+// home: skąd wychodzisz rano (w dniu zmiany hotelu poprzedni hotel), homeEnd: gdzie śpisz po tym dniu.
+function xpCtx(c, on=''){
   const d=XP.data.get(xpKey(c))?.centre, centre=d?.lat!=null?{lat:+d.lat, lon:+d.lon}:{lat:+c.centre.lat, lon:+c.centre.lon};
-  const tf=TRIPV.id?findTrip(TRIPV.id):null, day=XP.days.get(`${TRIPV.id}|${localKey(c)}`), dh=tf?.trip&&day&&(tf.trip.stopHotels||[]).some(x=>/^dest\d+$/.test(x.key||''))?hotelOn(tf.trip,day):null, dp=dh?hotelPoint(tf.trip,day):null;
-  return {home:dp?{lat:dp.lat, lon:dp.lon, label:dh.name||L2('nocleg','your stay')}:xpStart(c), centre:{...centre, label:L2(`centrum: ${xpCityName(c)}`,`${xpCityName(c)} centre`)}};
+  const T=TRIPV.id?findTrip(TRIPV.id)?.trip:null, later=(T?.stopHotels||[]).some(x=>/^dest\d+$/.test(x.key||'')), day=later?on||xpActiveDay(T,localKey(c)):'';
+  const stay=d=>{ const h=d?hotelOn(T,d):null, p=h?hotelPoint(T,d):null; return p?{lat:p.lat, lon:p.lon, label:h.name||L2('nocleg','your stay')}:null; }, night=day?stay(day):null;
+  return {home:(day&&stay(addDays(day,-1)))||night||xpStart(c), homeEnd:night||xpStart(c), centre:{...centre, label:L2(`centrum: ${xpCityName(c)}`,`${xpCityName(c)} centre`)}};
 }
 // Dni podróży do wyboru dnia zwiedzania (od przyjazdu do powrotu, najwyżej 21).
 function xpTripDays(f){
@@ -9220,7 +9236,7 @@ const xpMode=(f,c)=>xpGroupOf(f.trip,localKey(c))?.mode==='car'?'car':'walk';
 // Propozycja trasy na wybrany czas z atrakcji Wikipedii - bez tych, które już są w planie tego dnia i w planach innych dni.
 function xpSuggest(f, c, budget){
   const key=localKey(c), items=xpItems(f.trip,key), have=[...items, ...xpOtherDays(f.trip,key).flatMap(d=>d.items)].map(x=>x.wiki).filter(Boolean);
-  XP.sugg={budget, list:PVX.suggest(XP.data.get(xpKey(c))?.attractions||[], {ctx:{...xpCtx(c), mode:xpMode(f,c), first:xpFirst(f,c)}, budget, max:XP_MAX, have})};
+  XP.sugg={budget, list:PVX.suggest(XP.data.get(xpKey(c))?.attractions||[], {ctx:{...xpCtx(c), mode:xpMode(f,c), first:xpEnds(f,c).start}, budget, max:XP_MAX, have})};
 }
 const xpId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,5);
 // Dane do „Planu dnia”: dni pobytu z liczbą zaplanowanych miejsc, wybrany dzień, czas i sposób poruszania się.
@@ -9241,6 +9257,8 @@ function xpChains(items, ctx){
     if(o.kind==='prev' && cur){ cur.pts.push(x); cur.idx.push(i); }
     else { cur={pts:[o,x], idx:[i], origin:o}; chains.push(cur); }
   });
+  // Droga z ostatniego miejsca na koniec dnia: odcinek za ostatnim punktem (legs[items.length]).
+  if(cur && ctx.last){ cur.pts.push(ctx.last); cur.idx.push(items.length); }
   return chains;
 }
 const xpTourKey=(mode, pts)=>mode+'|'+pts.map(p=>`${(+p.lat).toFixed(5)},${(+p.lon).toFixed(5)}`).join('|');
@@ -9267,20 +9285,49 @@ function xpTourRoute(items, ctx, mode){
 }
 // Widok „Google Maps” planu dnia: osadzona trasa Google przez wszystkie punkty (pieszo albo autem).
 function xpGoogle(P){
-  const pts=P.items.filter(x=>x.lat!=null), st=P.items.length?PVX.originOf(P.items,0,P.ctx):null, all=[...(st?[st]:[]), ...pts];
+  const pts=P.items.filter(x=>x.lat!=null), st=P.items.length?PVX.originOf(P.items,0,P.ctx):null, all=[...(st?[st]:[]), ...pts, ...(pts.length&&P.ctx.last?[P.ctx.last]:[])];
   const mode=P.mode==='car'?'driving':'walking', src=all.length>=2?gmEmbedDir(all[0], all[all.length-1], mode, all.slice(1,-1)):'';
   return {view:XP.gview||'podavo', toggle:gmToggle(XP.gview), frame:XP.gview==='google'?gmFrame(src, L2('Plan dnia w Google Maps','Day plan in Google Maps'), ''):'', boat:P.ctx.route.legs.some(l=>l?.ferry)};
 }
 // Wszystko, czego potrzebują plan i mapa: kontekst (nocleg, centrum, sposób, trasa), punkty i plany innych dni.
-// Start dnia z „Planu dnia”: centrum albo własne miejsce (nocleg jest domyślny).
-function xpFirst(f, c){
-  const g=xpGroupOf(f.trip,localKey(c))||{}, x=xpCtx(c);
-  if(g.startFrom==='centre') return {...x.centre, kind:'centre'};
-  if(g.startFrom==='custom' && g.startLat!=null) return {lat:+g.startLat, lon:+g.startLon, label:g.startName||L2('start','start'), kind:'custom'};
-  return null;
+/* Skąd zaczyna się dzień i dokąd idziesz po zwiedzaniu: {start, end} z położeniem, nazwą i rodzajem. Domyślnie nocleg
+   (w dniu zmiany hotelu: start w poprzednim, koniec w nowym), a gdy go nie znamy - centrum. end: null, gdy dzień kończy
+   się w ostatnim miejscu (także wycieczka jednodniowa). Udostępniona podróż nie ma dokumentu planu: czyta grupę dnia. */
+function xpEnds(f, c, on='', set=null){
+  const key=localKey(c), day=on||xpActiveDay(f.trip,key), x=xpCtx(c,day), days=xpDaysFor(f.trip);
+  let s=set; if(!s){ if(!f.shared && !c.dayTrip) s=PVP.settingsFor(expPlan(f,key),day);
+    else { const g=(day?xpGroups(f.trip).find(y=>y.city===key && xpDayOf(y,days)===day):xpGroupOf(f.trip,key))||{}; s={...g, returnHome:!c.dayTrip&&g.endAt!=='none'}; } }
+  const at=(which,kind,home)=>kind==='custom'?{lat:+s[which+'Lat'], lon:+s[which+'Lon'], label:s[which+'Name']||(which==='end'?L2('koniec','end'):L2('start','start')), kind}
+    :kind==='centre'||!home?{...x.centre, kind:'centre'}:{...home, kind:'home'};
+  const ek=PVP.endKind(s);
+  return {start:at('start',PVP.startKind(s),x.home), end:ek==='none'?null:at('end',ek,x.homeEnd)};
+}
+const up1=s=>{ const v=String(s||''); return v.charAt(0).toUpperCase()+v.slice(1); };
+// Lotnisko podróży lotem jako gotowy start (przylot) albo koniec dnia (powrót z tego samego lotniska).
+function xpAirport(f, which){
+  const T=f.trip||{}, a=T.airport; if(!T.out || a?.lat==null || (which==='end' && (!T.ret || (T.ret.from&&a.iata&&T.ret.from!==a.iata)))) return null;
+  const n=String(T.out.toLabel||a.city||a.label||'').split(',')[0].replace(/\s*\([A-Z]{3}\)$/,'').trim();
+  return {lat:+a.lat, lon:+a.lon, label:/lotnisko|airport/i.test(n)?n:L2(`Lotnisko ${n}`,`${n} airport`).trim()};
+}
+// „Planuj dni”: wybór startu albo końca dnia zapisuje się od razu (okno PVP.endPickHtml).
+function dpSetEnd(f, c, which, kind, pt=null){
+  const day=xpActiveDay(f.trip,localKey(c)); EXP.end=null; XP.startErr=''; if(EXP.proposal?.kind==='order') EXP.proposal=null;
+  if(EDIT.open && EDIT.day===day && EDIT.d){ const d=EDIT.d; d.dirty=true; d[which+'Pt']=kind==='custom'?pt:null; if(kind!=='custom') d[which==='end'?'endAt':'startFrom']=kind; renderTripPage(); return; }
+  expChange(f,c,pl=>{ pl.days[day]=PVP.setEnds({...(pl.days[day]||{})}, which, kind, pt); });
+}
+function dpEndModal(f, c){
+  const E=EXP.end; if(!E) return '';
+  const day=xpActiveDay(f.trip,localKey(c)), s=PVP.settingsFor(expPlan(f,localKey(c)),day), end=E.which==='end', x=xpCtx(c,day), home=end?x.homeEnd:x.home, air=xpAirport(f,E.which);
+  const kind=end?PVP.endKind(s):PVP.startKind(s), name=s[E.which+'Name']||'', atAir=kind==='custom'&&air&&(+s[E.which+'Lat']).toFixed(3)===air.lat.toFixed(3)&&(+s[E.which+'Lon']).toFixed(3)===air.lon.toFixed(3);
+  const opts=[{kind:'home', label:home?.label||f.trip.hotel?.name||L2('Nocleg','Your stay'), sub:home?L2('Twój nocleg','Your stay'):L2('Podaj adres, żeby liczyć drogę','Give the address so we can count the way')},
+    ...(air?[{kind:'airport', label:air.label, sub:end?L2('np. w dniu powrotu','e.g. on the day you fly back'):L2('np. w dniu przylotu','e.g. on the day you arrive')}]:[]),
+    {kind:'centre', label:L2(`Centrum: ${xpCityName(c)}`,`${xpCityName(c)} centre`)}, ...(end?[{kind:'none', label:L2('W ostatnim miejscu','At the last place'), sub:L2('Bez drogi powrotnej','No way back')}]:[]),
+    {kind:'custom', label:kind==='custom'&&!atAir&&name?name:L2('Inne miejsce…','Another place…'), sub:kind==='custom'&&!atAir&&name?L2('Dotknij, aby zmienić','Tap to change'):''}];
+  const title=end?L2('Dokąd po zwiedzaniu?','Where to after sightseeing?'):L2('Skąd zaczynasz dzień?','Where do you start the day?');
+  return `<div class="xp-modal xp-set-modal dp-endmodal" role="dialog" aria-modal="true" aria-label="${esc(title)}"><div class="xp-modal-box"><div class="xp-set-head"><h4>${esc(title)}</h4><button type="button" class="xp-set-x" data-dp-end-close aria-label="${esc(L2('Zamknij','Close'))}"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>${PVP.endPickHtml({which:E.which, opts, cur:E.ask||(atAir?'airport':kind), ask:E.ask||'', busy:!!XP.startBusy, err:XP.startErr||'', value:E.ask==='home'?f.trip.hotel?.address||'':''}, L2)}</div></div>`;
 }
 function xpPlanCtx(f, c){
-  const key=localKey(c), items=xpItems(f.trip,key), mode=xpMode(f,c), base={...xpCtx(c), mode, first:xpFirst(f,c)}, route=xpTourRoute(items, base, mode);
+  const key=localKey(c), items=xpItems(f.trip,key), mode=xpMode(f,c), ends=xpEnds(f,c), base={...xpCtx(c), mode, first:ends.start, last:ends.end}, route=xpTourRoute(items, base, mode);
   const all=xpTripDays(f), others=xpOtherDays(f.trip,key).map((o,idx)=>{ const i=all.findIndex(d=>d.value===o.day); return {idx, day:o.day, items:o.items, label:L2(`Dzień ${i+1} · ${all[i]?.label||o.day}`,`Day ${i+1} · ${all[i]?.label||o.day}`)}; });
   return {key, items, mode, ctx:{...base, route:{legs:route.legs}}, lines:route.lines, others};
 }
@@ -9328,7 +9375,7 @@ function exploreBox(f, c, more){
     timeline=EDIT.open&&EDIT.day===day&&edit?edEditorHtml(f,c,plan,day):PVP.timelineHtml(tl.entries, {sel:XP.sel??-1, t:L2, edit, gdir:tl.gdir, run:running, photos:xpPhotosOn(f)});
     const di=days.findIndex(d=>d.value===day), runTitle=st.title||(di>=0?L2(`Dzień ${di+1} · ${days[di].label}`,`Day ${di+1} · ${days[di].label}`):'');
     head=save+(picking?'':running?PVP.activeHtml(plan, day, tl.entries, {t:L2, title:runTitle, gdir:tl.gdir, ai:!!AIP.ask, aiBusy:!!EXP.aiBusy, proposal:EXP.proposal, photos:xpPhotosOn(f), live:day===ymdOf(0), full:!!XP.runFull}):PVP.dayPanelHtml(plan, day, stats, {run:true, days, edit, t:L2, proposal:EXP.proposal, ai:!!(AIP.agent||AIP.ask), aiBusy:!!(EXP.aiBusy||AGENT.busy), next:days[days.findIndex(d=>d.value===day)+1]?.value||''}))
-      +(EXP.settings?`<div class="xp-modal xp-set-modal" role="dialog" aria-modal="true" aria-label="${esc(L2('Ustawienia dnia','Day settings'))}"><div class="xp-modal-box"><div class="xp-set-head"><h4>${esc(L2('Ustawienia dnia','Day settings'))}</h4><button type="button" class="xp-set-x" data-xp-settings-close aria-label="${esc(L2('Zamknij bez zapisywania','Close without saving'))}"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>${PVP.settingsHtml(st, {scope:'day', t:L2, hotel:f.trip.hotel?.name||'', count:edit?stats.count:0})}</div></div>`:'');
+      +(EXP.settings?`<div class="xp-modal xp-set-modal" role="dialog" aria-modal="true" aria-label="${esc(L2('Ustawienia dnia','Day settings'))}"><div class="xp-modal-box"><div class="xp-set-head"><h4>${esc(L2('Ustawienia dnia','Day settings'))}</h4><button type="button" class="xp-set-x" data-xp-settings-close aria-label="${esc(L2('Zamknij bez zapisywania','Close without saving'))}"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>${PVP.settingsHtml(st, {scope:'day', t:L2, hotel:f.trip.hotel?.name||'', airport:xpAirport(f,'start')?.label||'', airportEnd:xpAirport(f,'end')?.label||'', count:edit?stats.count:0})}</div></div>`:'')+(edit?dpEndModal(f,c):'');
     // „Dokąd dalej?”: z ostatniego miejsca dnia (albo ze startu), tylko miejsca jeszcze bez dnia.
     if(running){ const rest=PVP.dayPlaces(plan, day).filter(p=>!p.visited&&!p.skipped), here=rest[0]||null, st0=P.ctx.first||P.ctx.home||P.ctx.centre; XP.addCtx={from:here?.lat!=null?here:st0, fromLabel:here?.name||st0?.label||'', mode:st.mode, day}; }
     if(!running && !(EDIT.open&&EDIT.day===day)){
@@ -9339,7 +9386,7 @@ function exploreBox(f, c, more){
       XP.addCtx={from:last||st0, fromLabel:list.length?(list[list.length-1].name):startLabel, mode:st.mode, day};
       // Propozycja kolejności dotyczy listy miejsc, dla której powstała; propozycja dnia od AI stoi w kroku 2.
       const pr=EXP.proposal, order=pr?.kind==='order'&&pr.day===day&&pr.ids===list.map(p=>p.id).join()?pr:null, agentHere=!!(FAV.user&&AIP.agent&&AGENT.prop?.tid===f.tid&&AGENT.prop?.key===localKey(c));
-      if(picking) pick=PVP.dayPickHtml(plan, day, {startLabel, order, orderAi:!!(FAV.user&&AIP.ask), orderBusy:!!EXP.orderBusy, sorting:!!EXP.dpSort, all:!!EXP.dpAll, others:!!EXP.dpOthers, aiProp:agentHere?agentPropHtml(f):pr&&pr.kind!=='order'?PVP.proposalHtml(pr, L2):'',
+      if(picking) pick=PVP.dayPickHtml(plan, day, {startLabel, ends:{start:{label:up1(startLabel), kind:P.ctx.first?.kind}, end:P.ctx.last?{label:up1(P.ctx.last.label), kind:P.ctx.last.kind}:{label:L2('Koniec w ostatnim miejscu','Ends at the last place'), kind:'none'}}, order, orderAi:!!(FAV.user&&AIP.ask), orderBusy:!!EXP.orderBusy, sorting:!!EXP.dpSort, all:!!EXP.dpAll, others:!!EXP.dpOthers, aiProp:agentHere?agentPropHtml(f):pr&&pr.kind!=='order'?PVP.proposalHtml(pr, L2):'',
         entries:tl.entries, stats, days, from:last||st0, fromLabel:XP.addCtx.fromLabel, mode:st.mode, ai:!!(FAV.user&&(AIP.agent||AIP.ask)), aiBusy:!!(EXP.aiBusy||AGENT.busy), t:L2});
     }
   }
@@ -9705,6 +9752,8 @@ function xpPlanMap(){
     else if(ln.pts.length>1) PVMap.drawRoute(XPMAP.layer, [{mode:P.mode==='car'?'car':'walk', points:ln.pts}], {verified:ln.ok});
     const o=ln.origin; if(o && o.kind!=='prev'){ const m=L.marker([o.lat,o.lon],{icon:PVMap.startIcon(o.kind), title:o.label||'', keyboard:false}).bindTooltip(`${o.kind==='home'?L2('Start (nocleg)','Start (your stay)'):L2('Start','Start')}: ${o.label||''}`).addTo(XPMAP.layer); if(!XPMAP.marks.has('start')) XPMAP.marks.set('start', m); pts.push([o.lat,o.lon]); }
   });
+  // Koniec dnia w innym miejscu niż start: osobny znacznik (ten sam punkt ma już znacznik startu).
+  const z=items.length?ctx.last:null; if(z && !(XPMAP.marks.has('start') && PVX.km(z, {lat:XPMAP.marks.get('start').getLatLng().lat, lon:XPMAP.marks.get('start').getLatLng().lng})<0.03)){ L.marker([z.lat,z.lon],{icon:PVMap.startIcon(z.kind), title:z.label||'', keyboard:false}).bindTooltip(`${L2('Koniec dnia','End of the day')}: ${z.label||''}`).addTo(XPMAP.layer); pts.push([z.lat,z.lon]); }
   const visited=new Set((expPlan(f,P.key)?.places||[]).filter(p=>p.visited).map(p=>p.id));
   items.forEach((x,i)=>{ if(x.lat==null) return; const m=L.marker([x.lat,x.lon],{icon:PVMap.numberIcon(i+1, {sel:XP.sel===i, done:visited.has(x.id)}), title:x.name, keyboard:false, _pvN:i+1, _pvDone:visited.has(x.id)}).bindPopup(`<b>${esc(x.name)}</b>${x.note?`<br><small>${esc(x.note)}</small>`:''}`).addTo(XPMAP.layer); XPMAP.marks.set(`p${i}`, m); m.on('click', ()=>xpTlSelect(i, true)); pts.push([x.lat,x.lon]); });
   XPMAP.fit=()=>PVMap.fitSmart(XPMAP.map, pts, {maxZoom:16, fallback:[ctx.centre.lat, ctx.centre.lon]});
@@ -9737,7 +9786,7 @@ function xpMount(){
   xpPlanMap();
   const el=XP.focus&&document.getElementById(XP.focus); if(el && document.activeElement!==el){ el.focus({preventScroll:true}); try{ el.setSelectionRange(el.value.length, el.value.length); }catch(e){} }
 }
-document.addEventListener('keydown', e=>{ if(e.key==='Escape' && AGENT.open && !AGENT.busy && document.querySelector('#tripPage .ag-modal')){ e.stopPropagation(); agentReadForm(); AGENT.open=false; renderTripPage(); return; } if(e.key==='Escape' && (EXP.settings||EXP.proposal) && !document.querySelector('.pv-sheet-layer') && document.querySelector('#tripPage .xp-modal, #tripPage .xp-proposal, #tripPage .dp-prop')){ e.stopPropagation(); EXP.settings=''; EXP.proposal=null; renderTripPage(); } }, true);
+document.addEventListener('keydown', e=>{ if(e.key==='Escape' && AGENT.open && !AGENT.busy && document.querySelector('#tripPage .ag-modal')){ e.stopPropagation(); agentReadForm(); AGENT.open=false; renderTripPage(); return; } if(e.key==='Escape' && (EXP.settings||EXP.end||EXP.proposal) && !document.querySelector('.pv-sheet-layer') && document.querySelector('#tripPage .xp-modal, #tripPage .xp-proposal, #tripPage .dp-prop')){ e.stopPropagation(); if(EXP.end) EXP.end=null; else { EXP.settings=''; EXP.proposal=null; } renderTripPage(); } }, true);
 document.addEventListener('keydown', e=>{ if(e.key==='Escape' && XP.mapFull && document.querySelector('[data-xa-mapwrap].full')){ e.stopPropagation(); XP.mapFull=false; document.body.classList.remove('xa-map-full'); renderTripPage(); } }, true);
 document.addEventListener('input', e=>{ if(e.target.id==='xpAskQ') XP.draft=e.target.value; if(e.target.id==='xpAddName'){ XP.addDraft=e.target.value; XP.pick=null; } });
 document.addEventListener('focusin', e=>{ XP.focus=['xpAskQ','xpAddName','xpFromName','xpTripName','xpStartName'].includes(e.target.id)?e.target.id:''; });
@@ -9813,7 +9862,7 @@ function xpSetFrom(f, id, from, extra={}){
   xpSave(f, key, items);
 }
 // „Start dnia z”: adres hotelu (zapisany w hotelu podróży, z położeniem) albo inne miejsce na ten dzień.
-async function xpDayStart(f, kind, form){
+async function xpDayStart(f, kind, form, which='start'){
   const c=aiCity(f), name=form.name.value.trim(); if(!c || !name) return;
   if(XP.startBusy) return;
   // Przycisk pokazuje, że szukamy; błąd jest w oknie (komunikat na dole ekranu chował się pod oknem na cały ekran).
@@ -9822,13 +9871,15 @@ async function xpDayStart(f, kind, form){
   XP.startBusy=false;
   if(!at){ XP.startErr=L2(`Nie znaleźliśmy na mapie: ${name}. Wpisz samą miejscowość albo wybierz adres z podpowiedzi.`,`Not found on the map: ${name}. Type just the town or pick the address from the suggestions.`); renderTripPage(); return; }
   XP.startEdit=false; XP.startModal=false; XP.startErr=''; XP.focus='';
-  const lat=+(+at[0]).toFixed(5), lon=+(+at[1]).toFixed(5), key=localKey(c);
+  const lat=+(+at[0]).toFixed(5), lon=+(+at[1]).toFixed(5), key=localKey(c), doc=!f.shared && !c.dayTrip;
   if(kind==='home'){
     const h=f.trip.hotel||{id:'manual', manual:true, name:name.split(',')[0].slice(0,80), currency:'PLN'};
     f.trip={...f.trip, hotel:{...h, address:h.address&&!pick?h.address:name.slice(0,160), lat, lon}}; HOTEL_GEO.clear(); TRIPMAP.key='';
-    xpSave(f, key, xpItems(f.trip,key), {startFrom:''});
-    toast(L2('Hotel jest teraz na mapie - dzień zaczyna się w hotelu.','The hotel is on the map now - the day starts there.'));
-  } else xpSave(f, key, xpItems(f.trip,key), {startFrom:'custom', startLat:lat, startLon:lon, startName:name.slice(0,120)});
+    if(doc) dpSetEnd(f,c,which,'home'); else xpSave(f, key, xpItems(f.trip,key), {startFrom:''});
+    if(doc) saveFavorites().catch(e=>console.warn('Nie zapisano hotelu', e));
+    toast(which==='end'?L2('Hotel jest teraz na mapie - dzień kończy się w hotelu.','The hotel is on the map now - the day ends there.'):L2('Hotel jest teraz na mapie - dzień zaczyna się w hotelu.','The hotel is on the map now - the day starts there.'));
+  } else if(doc) dpSetEnd(f,c,which,'custom',{lat, lon, label:name.slice(0,120)});
+  else xpSave(f, key, xpItems(f.trip,key), {startFrom:'custom', startLat:lat, startLon:lon, startName:name.slice(0,120)});
 }
 async function xpFromCustom(f, id, form){
   const c=aiCity(f), name=form.name.value.trim(); if(!c || !name) return;
@@ -10218,7 +10269,7 @@ function xpClick(e, f){
   if((b=g('[data-gm-view]')) && b.closest('.xa-gmbar, .xa-gm')){ XP.gview=b.dataset.gmView==='google'?'google':'podavo'; renderTripPage(); return true; }
   if(g('[data-xp-hotel-fix]')){ XP.startEdit=true; XP.focus='xpStartName'; renderTripPage(); return true; }
   // Start dnia w oknie: otwórz (pole adresu od razu aktywne) / zamknij bez zmian.
-  if(g('[data-xp-start-open]')){ XP.startModal=true; XP.focus='xpStartName'; renderTripPage(); return true; }
+  if(g('[data-xp-start-open]')){ if(!f.shared && !c.dayTrip){ EXP.end={which:'start', ask:'home'}; XP.startErr=''; XP.focus='xpStartName'; renderTripPage(); return true; } XP.startModal=true; XP.focus='xpStartName'; renderTripPage(); return true; }
   if(g('[data-xp-start-close]')){ XP.startModal=false; XP.startEdit=false; XP.focus=''; renderTripPage(); return true; }
   if(g('[data-xp-mapfit]')){ XPMAP.fit?.(); return true; }
   if(g('[data-xp-mapfull]')){ const opener=XP.mapFull?null:e.target.closest('[data-xp-mapfull]'); XP.mapFull=!XP.mapFull; document.body.classList.toggle('xa-map-full', XP.mapFull); renderTripPage(); if(XP.mapFull){ XP.mapOpener=opener?.closest('.act-nav')?'act':'tools'; document.querySelector('[data-xa-mapwrap].full .xa-mapx')?.focus({preventScroll:true}); } else document.querySelector(XP.mapOpener==='act'?'#tripPage .act-nav [data-xp-mapfull]':'#tripPage [data-xp-mapfull]')?.focus({preventScroll:true}); setTimeout(()=>{ XPMAP.map?.invalidateSize(); XPMAP.fit?.(); },60); return true; }
@@ -10290,6 +10341,12 @@ function xpClick(e, f){
       if(at>=0){ const left=document.querySelectorAll(off?'#tripPage [data-dp-off]':'#tripPage [data-dp-add]'); left[Math.min(at, left.length-1)]?.focus({preventScroll:true}); }
       return true; }
     if((b=g('[data-xp-assign-here]'))){ const day=xpActiveDay(f.trip,localKey(c)); expChange(f,c,pl=>PVP.assign(pl, b.dataset.xpAssignHere, day)); return true; }
+    if((b=g('[data-dp-end]'))){ EXP.end={which:b.dataset.dpEnd==='end'?'end':'start', ask:''}; XP.startErr=''; renderTripPage(); setTimeout(()=>document.querySelector('#tripPage .dp-endopts .on, #tripPage .dp-endopts button')?.focus({preventScroll:true}),60); return true; }
+    if(g('[data-dp-end-close]')){ const w=EXP.end?.which; EXP.end=null; XP.startErr=''; XP.focus=''; renderTripPage(); document.querySelector(`#tripPage [data-dp-end="${w}"]`)?.focus({preventScroll:true}); return true; }
+    if((b=g('[data-dp-end-set]')) && EXP.end){ const w=EXP.end.which, k=b.dataset.dpEndSet, x=xpCtx(c), known=w==='end'?x.homeEnd:x.home;
+      if(k==='custom'||(k==='home'&&!known)){ EXP.end={which:w, ask:k}; XP.startErr=''; XP.focus='xpStartName'; renderTripPage(); return true; }
+      if(k==='airport') dpSetEnd(f,c,w,'custom',xpAirport(f,w)); else dpSetEnd(f,c,w,k);
+      document.querySelector(`#tripPage [data-dp-end="${w}"]`)?.focus({preventScroll:true}); return true; }
     if(g('[data-xp-settings]')){ EXP.settings='day'; renderTripPage(); return true; }
     if(g('[data-xp-settings-close]')){ EXP.settings=''; renderTripPage(); return true; }
     if(g('[data-xp-day-clear]')){ const b=g('[data-xp-day-clear]'); if(!b.dataset.armed){ b.dataset.armed='1'; b.classList.add('armed'); const sure=L2(`Na pewno? Wyczyść ${mpN(+b.dataset.xpDayClear)}`,`Sure? Clear ${mpN(+b.dataset.xpDayClear)}`);
@@ -10305,8 +10362,8 @@ function xpClick(e, f){
     if(g('[data-agent-discard]')){ AGENT.prop=null; renderTripPage(); return true; }
     if(g('[data-agent-apply]')){ const P=AGENT.prop; AGENT.prop=null; if(P){
       // Po zastosowaniu każdy dzień mieści się w swoich godzinach (oś dnia z posiłkiem i dojazdami): co się nie mieści, schodzi z dnia.
-      const ctx=xpCtx(c), start=ctx.home||ctx.centre, snap=expSnap(expPlan(f,localKey(c))); let fit=[];
-      expChange(f,c,pl=>{ agentApply(pl,P); fit=P.days.map(d=>({day:d.day, ...PVP.fitDay(pl, d.day, {start})})); });
+      const snap=expSnap(expPlan(f,localKey(c))); let fit=[];
+      expChange(f,c,pl=>{ agentApply(pl,P); fit=P.days.map(d=>({day:d.day, ...PVP.fitDay(pl, d.day, xpEnds(f,c,d.day))})); });
       if(P.days[0]) XP.days.set(`${TRIPV.id}|${localKey(c)}`, P.days[0].day); xpOpenPlan(f);
       const off=fit.flatMap(x=>x.dropped.map(p=>p.name)), spare=fit.length===1?fit[0].spare:0;
       toast(off.length?L2(`Plan z AI zapisany i mieści się w godzinach dnia. Nie zmieściło się: ${off.join(', ')} (zostaje wybrane, bez dnia).${spare>=15?` Wolnego czasu: ok. ${PVX.fmtMin(spare,L2)}.`:''}`,`AI plan saved and fits the day's hours. Did not fit: ${off.join(', ')} (still chosen, no day).${spare>=15?` Free time: about ${PVX.fmtMin(spare,L2)}.`:''}`)
@@ -11662,13 +11719,15 @@ document.getElementById('tripPage').addEventListener('click', e=>{
 document.addEventListener('change', e=>{
   if(e.target.matches?.('[data-tp-stay-day]')){ HOTEDIT.day=e.target.value; renderTripPage(); return; } // kolejny nocleg: od innego dnia
   // Edytuj plan dnia: pola szkicu
-  if(EDIT.open && e.target.closest('[data-ed-start],[data-ed-startfrom],[data-ed-min],[data-ed-fixtime],[data-ed-from],[data-ed-moveday]')){
+  if(EDIT.open && e.target.closest('[data-ed-start],[data-ed-startfrom],[data-ed-endat],[data-ed-min],[data-ed-fixtime],[data-ed-from],[data-ed-moveday]')){
     const el=e.target, d=EDIT.d, f=findTrip(TRIPV.id), c=f&&aiCity(f); if(!c) return;
     if(el.matches('[data-ed-start]')) d.start=el.value||d.start;
     else if(el.matches('[data-ed-startfrom]')){ const v=el.value;
       if(v==='me'){ navigator.geolocation?.getCurrentPosition(pos=>{ d.startPt={lat:pos.coords.latitude, lon:pos.coords.longitude, label:L2('Moja lokalizacja','My location')}; d.dirty=true; renderTripPage(); }, ()=>toast(L2('Bez zgody na lokalizację wybierz inny start.','Without location access pick another start.')), {timeout:10000}); return; }
       if(v.startsWith('p:')){ const p=expPlan(f,localKey(c)).places.find(x=>x.id===v.slice(2)); if(p) d.startPt={lat:p.lat, lon:p.lon, label:p.name}; }
-      else if(v!=='pt'){ d.startPt=null; d.startFrom=v; if(v==='custom'){ XP.startEdit=true; XP.focus='xpStartName'; } } }
+      else if(v!=='pt'){ d.startPt=null; if(v==='custom') EXP.end={which:'start', ask:'custom'}; else d.startFrom=v; } }
+    else if(el.matches('[data-ed-endat]')){ const v=el.value;
+      if(v==='airport') d.endPt=xpAirport(f,'end'); else if(v!=='pt'){ d.endPt=null; if(v==='custom') EXP.end={which:'end', ask:'custom'}; else d.endAt=v; } }
     else if(el.matches('[data-ed-min]')) d.min[el.dataset.edMin]=+el.value;
     else if(el.matches('[data-ed-fixtime]')) d.fixed[el.dataset.edFixtime]=el.value||'';
     else if(el.matches('[data-ed-from]')) d.from[el.dataset.edFrom]=el.value;
@@ -11719,6 +11778,7 @@ document.addEventListener('change', e=>{
 document.getElementById('tripPage').addEventListener('submit', async e=>{
   if(e.target.closest('[data-xp-daytrip-form]')){ e.preventDefault(); const f=findTrip(TRIPV.id); if(f) xpDayTripByName(f, e.target.closest('form')); return; }
   if(e.target.closest('[data-xp-settings-form]')){ e.preventDefault(); const f=findTrip(TRIPV.id), c=f&&aiCity(f); if(c && !f.shared) expSettingsSave(f,c,e.target.closest('form'),'day'); return; }
+  if(e.target.closest('[data-dp-end-form]')){ e.preventDefault(); const f=findTrip(TRIPV.id), form=e.target.closest('form'); if(f && EXP.end) xpDayStart(f, form.dataset.dpEndForm, form, EXP.end.which); return; }
   if(e.target.closest('[data-xp-daystart-form]')){ e.preventDefault(); const f=findTrip(TRIPV.id), form=e.target.closest('form'); if(f) xpDayStart(f, form.dataset.xpDaystartForm, form); return; }
   if(e.target.closest('[data-xp-from-form]')){ e.preventDefault(); const f=findTrip(TRIPV.id), form=e.target.closest('form'); if(f) xpFromCustom(f, form.dataset.xpFromForm, form); return; }
   if(e.target.closest('[data-xp-add-form]')){ e.preventDefault(); const f=findTrip(TRIPV.id); if(f) xpAddManual(f, e.target.closest('form')); return; }

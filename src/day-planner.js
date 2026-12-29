@@ -58,10 +58,11 @@ const SCHEMA = {
 
 // "Kolejność z Pod.AI" (scope "order"): the places of one day stay the same, only their sequence is proposed.
 const ORDER_SYSTEM = `You propose a logical visiting order for ONE sightseeing day in the Podavo Voyage app.
-You receive the day's places (ids, kind, minutes, approximate coordinates, any booking), the start point, start time and
+You receive the day's places (ids, kind, minutes, approximate coordinates, any booking), the start point (from), the place the
+traveller goes to after sightseeing (to, usually the hotel; absent when the day ends at the last place), start time and
 travel mode, the current order, and "shortest": the order with the shortest route computed by the app.
 Start from "shortest" and change it only when that makes the day more sensible: a place to eat near midday, a viewpoint
-or evening place late in the day, quiet or outdoor places when it suits, no needless going back and forth.
+or evening place late in the day, quiet or outdoor places when it suits, the last place on the way to the end point, no needless going back and forth.
 Rules:
 - Return every id exactly once in "order". Never add or drop a place.
 - Places with a booking must be reached around their booked time and in the order of those times.
@@ -112,8 +113,9 @@ function cleanInput(body = {}) {
   })).filter((a) => a.id && a.name && !places.some((p) => p.id === a.id));
   const wanted = (Array.isArray(body.shortest) ? body.shortest : []).filter((id, i, all) => places.some((p) => p.id === id) && all.indexOf(id) === i);
   const shortest = [...wanted, ...places.map((p) => p.id).filter((id) => !wanted.includes(id))];
-  const from = { name: text(body.from?.name, 120) || undefined, lat: num(body.from?.lat, -90, 90) ?? undefined, lon: num(body.from?.lon, -180, 180) ?? undefined };
-  return { city, scope, days, places, shortest, from, candidates, wishes: text(body.wishes, 400), lang: body.lang === "en" ? "en" : "pl" };
+  const spot = (p) => ({ name: text(p?.name, 120) || undefined, lat: num(p?.lat, -90, 90) ?? undefined, lon: num(p?.lon, -180, 180) ?? undefined });
+  const from = spot(body.from), to = body.to ? spot(body.to) : undefined;
+  return { city, scope, days, places, shortest, from, to, candidates, wishes: text(body.wishes, 400), lang: body.lang === "en" ? "en" : "pl" };
 }
 
 // The model's answer → a safe proposal. Ids are checked, bookings and visited places are pinned, nothing is lost.
@@ -151,7 +153,7 @@ function createDayPlanner({ llm, now = Date.now } = {}) {
     if (!allow(userId)) throw bad("Plan z AI był już układany wiele razy w tej godzinie. Spróbuj później.", 429);
     let raw;
     try {
-      if (ordering) raw = await llm.askJson({ name: "day_order", system: ORDER_SYSTEM, user: JSON.stringify({ city: input.city, language: input.lang, day: input.days[0], from: input.from, current: input.places.map((p) => p.id), shortest: input.shortest, places: input.places }), schema: ORDER_SCHEMA, maxTokens: 1500, effort: "low", timeoutMs: 60000 });
+      if (ordering) raw = await llm.askJson({ name: "day_order", system: ORDER_SYSTEM, user: JSON.stringify({ city: input.city, language: input.lang, day: input.days[0], from: input.from, to: input.to, current: input.places.map((p) => p.id), shortest: input.shortest, places: input.places }), schema: ORDER_SCHEMA, maxTokens: 1500, effort: "low", timeoutMs: 60000 });
       else raw = await llm.askJson({ name: "day_plan", system: SYSTEM, user: JSON.stringify({ city: input.city, scope: input.scope, language: input.lang, wishes: input.wishes, days: input.days, places: input.places, candidates: input.candidates }), schema: SCHEMA, maxTokens: 4000, effort: "low", timeoutMs: 90000 });
     } catch (error) {
       if (error.refusal) throw bad("AI nie ułoży tego planu. Zmień miejsca albo życzenia.", 422);
