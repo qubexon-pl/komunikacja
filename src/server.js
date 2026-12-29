@@ -103,7 +103,7 @@ const SESSION_COOKIE = "rzbus_session";
 const OAUTH_COOKIE = "rzbus_oauth_state";
 const APP_PAGES = new Set(["/", "/buses", "/suburban", "/trains", "/plan", "/destinations", "/favourites", "/my-trips", "/trip"]);
 // Polish addresses used before the pages got English names: saved links and bookmarks still work.
-const OLD_PAGES = { "/podroz": "/plan", "/autobusy": "/buses", "/pks": "/suburban", "/pociagi": "/trains", "/kierunki": "/destinations", "/ulubione": "/favourites", "/moje-podroze": "/my-trips", "/podroz-szczegoly": "/trip", "/koncowe": "/plan" };
+const OLD_PAGES = { "/podroz": "/plan", "/autobusy": "/buses", "/pks": "/suburban", "/pociagi": "/trains", "/kierunki": "/destinations", "/ulubione": "/favourites", "/moje-podroze": "/my-trips", "/podroz-szczegoly": "/trip", "/koncowe": "/plan", "/prywatnosc": "/privacy" };
 const ADMIN_USER_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_FAVORITES_BYTES = 512 * 1024; // saved trips carry what they looked like (up to 12 kB each)
 const ANDROID_APK_PATH = "/download/voyage.apk";
@@ -946,6 +946,7 @@ function serveStatic(res, pathname, root, search = "") {
   const isLoginPage = pathname === "/login" || pathname === "/sso"; // /sso: a sign-in ticket from the Podavo group page
   // Welcome page for visitors who are not signed in (also at "/" for them, see the request handler).
   const isWelcomePage = pathname === "/welcome";
+  const isPrivacyPage = pathname === "/privacy"; // privacy and cookies, open to everyone
   const isAdminPage = pathname === "/admin"; // only reached through the admin check in the request handler
   const isAppPage = APP_PAGES.has(pathname);
   const isLoginAsset = pathname === "/assets/login.css" || pathname === "/assets/login.js" || pathname === "/assets/i18n.js";
@@ -959,7 +960,7 @@ function serveStatic(res, pathname, root, search = "") {
   const isServiceWorker = pathname === "/sw.js";
   // The Android app (built and signed by CI, copied into download/ at deploy time) for the "Install app" button.
   const isAndroidApp = pathname === ANDROID_APK_PATH;
-  if (!isAppPage && !isLoginPage && !isWelcomePage && !isAdminPage && !isServiceWorker && !isAndroidApp && !pathname.startsWith("/assets/")) {
+  if (!isAppPage && !isLoginPage && !isWelcomePage && !isPrivacyPage && !isAdminPage && !isServiceWorker && !isAndroidApp && !pathname.startsWith("/assets/")) {
     json(res, 404, { error: "Not found." });
     return;
   }
@@ -967,13 +968,13 @@ function serveStatic(res, pathname, root, search = "") {
     json(res, 404, { error: "Not found." });
     return;
   }
-  const requestedPath = isAppPage ? "/index.html" : isLoginPage ? "/login.html" : isWelcomePage ? "/welcome.html" : isAdminPage ? "/admin.html" : isServiceWorker ? "/assets/app.sw.js" : pathname;
+  const requestedPath = isAppPage ? "/index.html" : isLoginPage ? "/login.html" : isWelcomePage ? "/welcome.html" : isPrivacyPage ? "/privacy.html" : isAdminPage ? "/admin.html" : isServiceWorker ? "/assets/app.sw.js" : pathname;
   const filePath = path.resolve(root, `.${requestedPath}`);
   if (!filePath.startsWith(`${root}${path.sep}`)) {
     json(res, 403, { error: "Forbidden." });
     return;
   }
-  if (!isLoginPage && !isAppPage && !isWelcomePage && !isAdminPage && !isAndroidApp && !filePath.startsWith(`${path.resolve(root, "assets")}${path.sep}`)) {
+  if (!isLoginPage && !isAppPage && !isWelcomePage && !isPrivacyPage && !isAdminPage && !isAndroidApp && !filePath.startsWith(`${path.resolve(root, "assets")}${path.sep}`)) {
     json(res, 404, { error: "Not found." });
     return;
   }
@@ -1169,7 +1170,7 @@ async function googleProfile(state, code) {
 
 // Sign-in, the Podavo family way (accounts in podavo-mdm): an e-mail code first, an optional password, Google.
 // The Android / iOS app gets the session as a token in the body (X-Auth-Mode: token) and sends it back as a bearer token.
-async function handleAuth(req, res, url, auth) {
+async function handleAuth(req, res, url, auth, photos = null) {
   const route = url.pathname;
   const attempt = () => {
     if (takeAuthAttempt(req)) return true;
@@ -1254,7 +1255,10 @@ async function handleAuth(req, res, url, auth) {
     const user = await me();
     if (!user) { json(res, 401, { error: "Zaloguj się, aby kontynuować." }); return true; }
     const { code } = await readJson(req, MAX_AUTH_BODY_BYTES);
+    // The rows go with the account, so the photo files are listed first and deleted once the code was right.
+    const files = photos ? await photos.filesOf(user.id) : [];
     await auth.confirmAccountDeletion(user, code);
+    if (files.length) await photos.deleteFiles(files);
     clearSessionCookie(res);
     json(res, 200, { deleted: true });
     return true;
@@ -1919,7 +1923,7 @@ function createServer({ database, auth, fetchSource = fetch, geocode = createGeo
       if (nativeApiAccess(req, res, url.pathname)) return;
 
       if (url.pathname.startsWith("/api/auth/")) {
-        if (await handleAuth(req, res, url, auth)) return;
+        if (await handleAuth(req, res, url, auth, photos)) return;
         json(res, 404, { error: "Authentication endpoint not found." });
         return;
       }

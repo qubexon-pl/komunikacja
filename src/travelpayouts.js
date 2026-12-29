@@ -5,8 +5,9 @@
 // index.html, so the Android/iOS apps, which ship that file, stay without it: Drive is for websites only.
 const PROJECT_ID = "627364";
 
-// The code from the Travelpayouts account (Drive > Manual installation), unchanged.
-const DRIVE_CODE = `<script nowprocket data-noptimize="1" data-cfasync="false" data-wpfc-render="false" seraph-accel-crit="1" data-no-defer="1" data-cmp-ab="2">
+// The code from the Travelpayouts account (Drive > Manual installation). Only type and data-consent are ours: the browser
+// does not run text/plain, and assets/app.consent.js runs it after the visitor agrees (cookies need consent first).
+const DRIVE_CODE = `<script type="text/plain" data-consent="partner" nowprocket data-noptimize="1" data-cfasync="false" data-wpfc-render="false" seraph-accel-crit="1" data-no-defer="1" data-cmp-ab="2">
   (function () {
       var script = document.createElement("script");
       script.async = 1;

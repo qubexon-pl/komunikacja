@@ -91,6 +91,7 @@
     const help=[];
     if(shown($('tourBtn'))) help.push(row({icon:'fa-regular fa-compass',label:L('Przewodnik po aplikacji','App tour'),hint:L('Co możesz zrobić w podavo.voyage','What you can do in podavo.voyage'),act:'tourBtn'}));
     if(shown($('aboutBtn'))) help.push(row({icon:'fa-solid fa-circle-info',label:L('O aplikacji','About the app'),hint:L('Źródła danych i wersja','Data sources and version'),act:'aboutBtn'}));
+    help.push(row({icon:'fa-solid fa-user-shield',label:L('Prywatność i cookies','Privacy and cookies'),hint:L('Twoje dane, prawa i zgody','Your data, rights and consent'),act:'privacy'}));
     // With the shortcut above, this row stays only for what it adds: the Android app (Google Play or the APK file).
     if(shown($('installBtn'))&&(!web||$('installBtn').dataset.file)) help.push(row({icon:'fa-solid fa-download',label:$('installBtn').textContent.trim()||L('Pobierz aplikację','Download the app'),hint:L('Na ekranie początkowym, z powiadomieniami','On your home screen, with notifications'),act:'installBtn'}));
     if(help.length) c.push({key:'help',label:L('Pomoc i informacje','Help and information'),icon:'fa-regular fa-life-ring',html:section('help',L('Pomoc i informacje','Help and information'),help)});
@@ -159,6 +160,7 @@
     const act=a.dataset.act;
     if(a.classList.contains('is-disabled')) return;
     if(act==='themeBtn'){ $('themeBtn').click(); render(); panel.querySelector('[data-act="themeBtn"]')?.focus({preventScroll:true}); return; }
+    if(act==='privacy'){ location.href=window.ONWARD?.native?'/privacy.html':'/privacy'; return; }
     if(act==='myphotos'){ close(false); window.PVPHOTOS?.(); return; }
     const target=act==='login'?$('loginLink'):act==='admin'?src.querySelector('.admin-link a'):$(act);
     close(false);

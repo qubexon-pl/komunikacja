@@ -37,7 +37,7 @@ test("trip windows have the Alert cenowy style banner, the prep window its own b
   assert.match(css, /\.tp-sheet:not\(\.tp-sheet-step\) \.tp-sheet-bar\{[^}]*background:linear-gradient\(140deg,var\(--navy\),var\(--navy-3\)\); border-bottom:3px solid var\(--tp-accent\)/);
   assert.match(css, /\.tp-sheet-prep\{--tp-accent:#F2A43A; --tp-sheet-bg:#F2F4F7\}/);
   assert.match(css, /\.tw-tabs button\.on\{background:var\(--navy\); color:#fff/);
-  assert.match(read("assets/app.sw.js"), /const VERSION = 'onward-v1[3-9]\d';/);
+  assert.match(read("assets/app.sw.js"), /const VERSION = 'onward-v(?:1[3-9]|[2-9]\d)\d';/);
 });
 
 test("every option of the ⋮ menu opens its own window", () => {
