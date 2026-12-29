@@ -77,6 +77,8 @@ html.pg-viewing{overflow:hidden}
 @media (max-width: 640px){
   .pg-tabs{flex:1 1 auto; min-width:0}
   .pg-tab{flex:1 1 0; justify-content:center; padding:6px 8px; font-size:.82rem; min-width:0}
+  .pg-owner-tabs .pg-tabs{display:flex; width:100%}
+  .pg-owner-tabs .pg-tab{flex:1 1 auto}
   .pg-select-btn{padding:6px 10px}
   .pg-grid{grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px}
   .pg-grid .tp-photo{border-radius:8px}
@@ -201,3 +203,33 @@ html.pg-open{overflow:hidden}
   .pg-work{grid-template-columns:300px minmax(0,1fr); max-width:2200px}
   .pg-days .pg-grid .tp-photo, .pg-place .pg-grid .tp-photo{width:190px; height:190px}
 }
+
+/* Photos shown to other people: the mark on my tile, „Moje / Udostępnione mi” below 1024 px and the window (app.photoshare.js). */
+.pg-shared{position:absolute; right:6px; bottom:6px; display:grid; place-items:center; width:24px; height:24px; border-radius:50%; background:rgba(10,26,52,.72); color:#fff; font-size:.66rem; pointer-events:none}
+.pg-owner-tabs{margin:0 0 12px; padding:0 8px}
+@media (min-width: 1024px){ .pg-owner-tabs{display:none} }
+.tp-photo-mine{display:flex; gap:8px; align-items:baseline; margin:0; color:var(--ink-soft); font-size:.84rem}
+.dash-shared-row{display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; margin:8px 0}
+/* Over the gallery (1500) and the open photo (1900), under a confirmation (2000). */
+html body .pv-sheet-layer[data-pv-layer="photo-share"]{z-index:1950 !important; top:0 !important; bottom:var(--kb-overlap,0px) !important}
+.ps-label{display:block; margin:0 0 6px; font-weight:700}
+.ps-find{width:100%; min-height:46px; padding:0 14px; border:1px solid var(--line); border-radius:12px; background:var(--bg-alt,#fff); color:var(--ink); font:inherit; font-size:16px}
+.ps-find:focus-visible{outline:3px solid var(--focus,#2563eb); outline-offset:1px}
+.ps-hint{display:block; margin:6px 0 0; color:var(--ink-soft); font-size:.82rem}
+.ps-h{margin:16px 0 6px; font-size:.84rem; font-weight:800; color:var(--ink-soft)}
+.ps-list{display:grid; gap:4px; margin:0; padding:0; list-style:none}
+.ps-person,.ps-has{display:flex; align-items:center; gap:10px; width:100%; min-height:52px; padding:6px 10px; border:1px solid var(--line); border-radius:12px; background:none; color:var(--ink); font:inherit; text-align:left}
+.ps-person.on{border-color:var(--btn,#0F2A55); box-shadow:inset 0 0 0 1px var(--btn,#0F2A55)}
+.ps-person:disabled{opacity:.6}
+.ps-person:focus-visible,.ps-off:focus-visible{outline:3px solid var(--focus,#2563eb); outline-offset:1px}
+.ps-tx{flex:1 1 auto; min-width:0; display:grid}
+.ps-tx b,.ps-tx small{overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.ps-tx small{color:var(--ink-soft); font-size:.78rem}
+.ps-tick{flex:none; display:grid; place-items:center; width:24px; height:24px; border:2px solid var(--line); border-radius:50%; color:transparent; font-size:.7rem}
+.ps-person.on .ps-tick{border-color:var(--btn,#0F2A55); background:var(--btn,#0F2A55); color:#fff}
+.ps-off{flex:none; min-height:40px; padding:4px 12px; border:0; border-radius:10px; background:var(--soft,#EEF2F7); color:var(--ink); font-weight:700; font-size:.84rem}
+.ps-note{margin:12px 0 0; color:var(--ink-soft); font-size:.9rem}
+[data-pv-layer="photo-share"] .pv-sheet-foot{align-items:center}
+.ps-msg{flex:1 1 auto; margin:0; color:#A3292B; font-size:.86rem}
+.ps-msg.ok{color:#12704F}
+:root[data-theme="dark"] .ps-msg{color:#FFB4B4} :root[data-theme="dark"] .ps-msg.ok{color:#7FD8B4}

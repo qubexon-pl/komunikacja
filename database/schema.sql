@@ -595,6 +595,22 @@ IF COL_LENGTH(N'dbo.TripPhoto', N'place_id') IS NULL
     ALTER TABLE dbo.TripPhoto ADD place_id VARCHAR(40) NULL, place_name NVARCHAR(160) NULL;
 GO
 
+-- A trip photo its owner shows to another registered user. The photo stays on the owner's account; the other person may
+-- only look at it and save a copy. Deleting the photo deletes these rows. No foreign key on recipient_user_id (see
+-- TripShare): queries join AppUser, and deleting an account removes its rows (src/auth.js).
+IF OBJECT_ID(N'dbo.TripPhotoShare', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.TripPhotoShare (
+        photo_id UNIQUEIDENTIFIER NOT NULL,
+        recipient_user_id UNIQUEIDENTIFIER NOT NULL,
+        created_at DATETIME2(0) NOT NULL CONSTRAINT DF_TripPhotoShare_CreatedAt DEFAULT (SYSUTCDATETIME()),
+        CONSTRAINT PK_TripPhotoShare PRIMARY KEY (photo_id, recipient_user_id),
+        CONSTRAINT FK_TripPhotoShare_Photo FOREIGN KEY (photo_id) REFERENCES dbo.TripPhoto (photo_id) ON DELETE CASCADE
+    );
+    CREATE INDEX IX_TripPhotoShare_Recipient ON dbo.TripPhotoShare (recipient_user_id);
+END;
+GO
+
 -- A saved trip (the owner's favourite with this tid) shared with other registered users. Members see it read-only.
 -- No foreign key on member_user_id: deleting a member's account must not be blocked; queries join AppUser instead.
 IF OBJECT_ID(N'dbo.TripShare', N'U') IS NULL

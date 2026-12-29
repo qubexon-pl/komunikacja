@@ -18,7 +18,7 @@ and inside native Android/iOS apps built with Capacitor. All three call the same
 |---|---|
 | Sign-in | `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me`, `GET /api/auth/config`, `GET /api/auth/google` + `/callback` (web), `POST /api/auth/google/native` (apps) |
 | User data | `GET/PUT /api/favorites` (incl. saved trips and itineraries), `GET/PUT /api/preferences` |
-| Photos | `POST /api/photos`, `GET /api/photos?tripId=`, `GET /api/photos/{id}`, `PUT /api/photos/{id}/content`, `GET /api/photos/{id}/file`, `DELETE /api/photos/{id}` |
+| Photos | `POST /api/photos`, `GET /api/photos?tripId=`, `GET /api/photos/{id}`, `PUT /api/photos/{id}/content`, `GET /api/photos/{id}/file`, `DELETE /api/photos/{id}`; sharing: `GET /api/photos/shared`, `GET /api/photos/people?trips=`, `POST /api/photos/share`, `DELETE /api/photos/{id}/shares/{me\|userId}` |
 | Health | `GET /api/health` |
 
 Every other request (pages, timetables, live buses, trains, flights, weather, transfers, e-mail-code sign-up/reset/delete)
@@ -33,11 +33,15 @@ origin). The apps get the same token in the response body, keep it in the Keycha
 (`capacitor-secure-storage-plugin`) and send `Authorization: Bearer …`. Requests from the apps' web views
 (`capacitor://localhost`, `https://localhost`) are the only cross-origin calls CORS allows.
 
-**Photos.** `POST /api/photos` checks that the trip is one of the caller's own saved trips, then the app sends 4 MB
+**Photos.** `POST /api/photos` checks that the trip is one of the caller's own saved trips or a trip shared with
+them that they accepted, then the app sends 4 MB
 chunks with `Upload-Offset`. A chunk at the wrong offset gets `409` with the offset the server has; after a dropped
 connection the app asks `GET /api/photos/{id}` and continues. The first bytes must match the declared image type
 (JPEG, PNG, WebP, HEIC). Files are stored at `<userId>/<tripId>/<photoId>.<ext>`, become readable only after the
-last chunk, and are served only to their owner (`Cache-Control: private`). Metadata is in `dbo.TripPhoto`.
+last chunk, and are served only to their owner (`Cache-Control: private`) and to the people the owner shared the photo with
+(`private, no-store`). A photo always belongs to the account of the person who added it, also on a trip shared by
+someone else. Only people with an account can receive photos. Metadata is in `dbo.TripPhoto`, shares are in
+`dbo.TripPhotoShare`.
 
 **Offline.**
 - Web/PWA: `/sw.js` caches the app shell and libraries and keeps the signed-in user's own data (account, favourites
@@ -74,7 +78,7 @@ Android back button (closes a dialog or menu, then goes back, then exits), statu
 
 ## One-time setup
 
-1. **Database** – create the photo table (adds `dbo.TripPhoto`, changes nothing else): `npm run db:migrate`.
+1. **Database** – create the photo tables (adds `dbo.TripPhoto` and `dbo.TripPhotoShare`): `npm run db:migrate`.
    Then, as an Entra admin of the database, run `database/fastapi-permissions.sql` for the identity that runs FastAPI
    (only the table rights FastAPI uses - no roles, no DDL).
 2. **Photo storage** – the deployed Node server answers `/api/photos` itself (`src/photos.js`); without

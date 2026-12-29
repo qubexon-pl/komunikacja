@@ -73,13 +73,13 @@ test("a photo on the trip page opens the same full-screen viewer, walking throug
 // Desktop modernization, Phase 5a: Wspomnienia on a computer - a column with views, trip albums and the free cloud space.
 test("from 1024 px the gallery has a column with all photos, places in photos, trip albums and the cloud space", () => {
   assert.match(gallery, /const wide = \(\) => !!\(window\.matchMedia && window\.matchMedia\('\(min-width:1024px\)'\)\.matches\);/);
-  assert.match(gallery, /const curView = \(\) => \(wide\(\) \? G\.view : 'all'\);/, "phones always show every photo");
+  assert.match(gallery, /: wide\(\) \? G\.view : 'all'\);/, "phones always show every photo of mine");
   assert.match(gallery, /data-pg-view="\$\{esc\(key\)\}" aria-pressed="\$\{v === key\}"/);
   assert.match(gallery, /item\('places', 'solid fa-location-dot', t\('Miejsca na zdjęciach', 'Places in photos'\)/);
   assert.match(gallery, /t\('Albumy podróży', 'Trip albums'\)/);
   assert.match(gallery, /t\('Miejsce w chmurze', 'Cloud space'\)/);
   assert.match(gallery, /const \{ space, bar, tone, aria \} = storage\(\);/, "the tile and the column share one space calculation");
-  assert.match(gallery, /function ordered\(\)\{ return curView\(\) === 'places'/, "the viewer walks through what the view shows");
+  assert.match(gallery, /function ordered\(\)\{ return curView\(\) === 'shared' \? [^:]+ : curView\(\) === 'places'/, "the viewer walks through what the view shows");
   const css = read("assets/app.gallery.css");
   assert.match(css, /\.pg-rail\{display:none\}\n@media \(min-width: 1024px\)\{\n  \.pg-work\{display:grid; grid-template-columns:260px minmax\(0,1fr\)/);
 });
@@ -92,4 +92,21 @@ test("places in photos group by the saved place name, most photos first, unnamed
   const g = places(ps);
   assert.deepEqual(g.map(x => [x.name, x.list.length]), [["Koloseum", 2], ["Arena", 1], ["Panteon", 1], ["", 1]]);
   assert.equal(g[0].list[0].takenAt, "2027-04-09", "newest first inside a place");
+});
+
+test("photos others show to me are a view of their own, by person, and only leave my list when removed", () => {
+  const src = gallery.match(/  function byOwner\(list\)\{[\s\S]*?\n  \}\n/)[0];
+  const byOwner = new Function(`${src}; return byOwner;`)();
+  const ania = { id: "a", name: "Ania" }, piotr = { id: "p", name: "Piotr" };
+  const g = byOwner([{ from: ania, takenAt: "2027-04-07" }, { from: piotr, takenAt: "2027-04-08" }, { from: ania, takenAt: "2027-04-09" }]);
+  assert.deepEqual(g.map(x => [x.name, x.list.map(p => p.takenAt)]), [["Ania", ["2027-04-09", "2027-04-07"]], ["Piotr", ["2027-04-08"]]]);
+  assert.match(photos, /if\(item\.from\)\{[\s\S]{0,120}\/shares\/me`, \{ method: 'DELETE' \}/);
+  assert.match(gallery, /!p\.from && canShare\(\)/, "somebody else's photo cannot be passed on");
+});
+
+test("on a trip shared with me my photos go to my own account, also with the cloud option off", () => {
+  assert.match(app, /TripPhotos\?\.setAccountTrips\(SHARED\.items/);
+  assert.match(photos, /const account = onAccount\(tripId\), cloud = \(cloudOn\(\) \|\| account\) && stored;/);
+  assert.match(photos, /if\(q\.account\) continue;/, "turning the option off does not stop them");
+  assert.match(app, /const xpPhotosOn=f=>!!\(f\?\.tid && window\.TripPhotos\?\.takeFor\);/);
 });

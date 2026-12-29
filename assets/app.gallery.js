@@ -6,7 +6,9 @@
    or after „Zaznacz” several at once can be saved to the phone or computer, or deleted. Deleting removes the photo
    everywhere it is (this device, the upload queue, the cloud copy), with the same progress bar on the tile as on the
    trip page. The data and the removal come from TripPhotos (app.photos.js); grids show only small previews, the whole
-   photo is fetched for the viewer and for saving. */
+   photo is fetched for the viewer and for saving.
+   My photos can be shown to other people with an account („Udostępnij”, app.photoshare.js). What others show to me is
+   a view of its own, „Udostępnione mi”, grouped by person: never mixed with my photos, my trips or my cloud space. */
 (function(){
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const en = () => document.documentElement.lang === 'en';
@@ -26,13 +28,14 @@
   const trip = (tid) => (G.ctx && G.ctx.trips.find(x => x.tid === tid)) || null;
   const tripLabel = (tid) => { const x = trip(tid); return x ? x.name : t('Podróż, której już nie ma', 'A trip that is gone'); };
   const all = () => (G.data && G.data.photos) || [];
-  const byKey = (k) => all().find(x => x.key === k);
+  const byKey = (k) => all().find(x => x.key === k) || shared().find(x => x.key === k);
   /* Wspomnienia on a computer (from 1024 px): a column beside the photos picks what they show - all photos, one trip's
      album or the places the photos were taken at - with the free cloud space under it. Phones keep the one list. */
   const wide = () => !!(window.matchMedia && window.matchMedia('(min-width:1024px)').matches);
-  const curView = () => (wide() ? G.view : 'all');
+  const shared = () => (G.data && G.data.shared) || [];
+  const curView = () => (G.view === 'shared' ? (shared().length ? 'shared' : 'all') : wide() ? G.view : 'all');
   // The photos the current view shows: all of them, or one trip's (an album of a trip that has no photos left shows all).
-  function shown(){ const v = curView(); if(v.startsWith('trip:')){ const l = all().filter(p => p.tripId === v.slice(5)); if(l.length) return l; } return all(); }
+  function shown(){ const v = curView(); if(v === 'shared') return shared(); if(v.startsWith('trip:')){ const l = all().filter(p => p.tripId === v.slice(5)); if(l.length) return l; } return all(); }
   // Photos by the place they were taken at (the name saved with the photo), most photos first; photos without a place last.
   function places(list){
     const m = new Map(); for(const p of list){ const k = String(p.placeName || '').trim(); if(!m.has(k)) m.set(k, []); m.get(k).push(p); }
@@ -40,7 +43,13 @@
       .sort((a, b) => (!a.name - !b.name) || (b.list.length - a.list.length) || a.name.localeCompare(b.name));
   }
   // The order the viewer walks through: what the current view shows, top to bottom.
-  function ordered(){ return curView() === 'places' ? places(all()).flatMap(g => g.list) : groups(shown()).flatMap(g => g.days.flatMap(d => d.list)); }
+  // Photos others show to me, by person; the person with the newest photo first.
+  function byOwner(list){
+    const m = new Map(); for(const p of list){ if(!m.has(p.from.id)) m.set(p.from.id, { name: p.from.name, list: [] }); m.get(p.from.id).list.push(p); }
+    const at = (p) => String(p.takenAt); for(const g of m.values()) g.list.sort((a, b) => at(b).localeCompare(at(a)));
+    return [...m.values()].sort((a, b) => at(b.list[0]).localeCompare(at(a.list[0])));
+  }
+  function ordered(){ return curView() === 'shared' ? byOwner(shared()).flatMap(g => g.list) : curView() === 'places' ? places(all()).flatMap(g => g.list) : groups(shown()).flatMap(g => g.days.flatMap(d => d.list)); }
   // Trips, newest trip first; photos of a trip in the order they were taken. Trips no longer saved come last.
   function groups(list){
     const m = new Map();
@@ -60,7 +69,7 @@
     catch(e){ console.warn('gallery', e); if(!G.data) G.data = { photos: [], usage: null, error: true }; }
     finally{ G.loading = false; }
     // Photos gone meanwhile (deleted on another device) leave the selection.
-    const keys = new Set(all().map(x => x.key)); for(const k of [...G.sel]) if(!keys.has(k)) G.sel.delete(k);
+    const keys = new Set([...all(), ...shared()].map(x => x.key)); for(const k of [...G.sel]) if(!keys.has(k)) G.sel.delete(k);
     paint();
   }
   let reloadTimer = null;
@@ -73,9 +82,10 @@
       + `<figcaption class="tp-photo-busy"><span class="tp-photo-bar"><i style="width:${G.removing.get(p.key)}%"></i></span>${t('Usuwanie…', 'Removing…')}</figcaption></figure>`;
     const on = G.sel.has(p.key);
     const badge = p.risk ? `<span class="tp-photo-risk" title="${t('Tylko w tej przeglądarce', 'Only in this browser')}"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i></span>`
-      : p.cloud ? `<span class="tp-photo-cloud" title="${p.local ? t('Kopia jest w chmurze', 'Copied to the cloud') : t('Tylko w chmurze', 'Only in the cloud')}"><i class="fa-solid fa-cloud" aria-hidden="true"></i></span>`
+      : p.from ? '' : p.cloud ? `<span class="tp-photo-cloud" title="${p.local ? t('Kopia jest w chmurze', 'Copied to the cloud') : t('Tylko w chmurze', 'Only in the cloud')}"><i class="fa-solid fa-cloud" aria-hidden="true"></i></span>`
       : p.gone && !p.full ? `<figcaption class="tp-photo-gone"><i class="fa-solid fa-link-slash" aria-hidden="true"></i> ${t('Usunięte z galerii', 'Deleted from gallery')}</figcaption>` : '';
     return `<figure class="pg-tile tp-photo${on ? ' is-sel' : ''}${p.gone && !p.full && !p.cloud ? ' src-gone' : ''}" data-pg-key="${esc(p.key)}"><img data-pg-img="${esc(p.key)}" alt="" decoding="async">${badge}`
+      + (p.sharedWith && p.sharedWith.length ? `<span class="pg-shared" title="${esc(t('Widzą też: ', 'Also seen by: ') + p.sharedWith.map(x => x.name).join(', '))}"><i class="fa-solid fa-user-group" aria-hidden="true"></i></span>` : '')
       + `<button type="button" class="pg-hit" data-pg-tile="${esc(p.key)}" ${G.select ? `aria-pressed="${on}"` : ''} aria-label="${esc(G.select ? `${t('Zaznacz', 'Select')}: ${label}` : `${t('Otwórz zdjęcie', 'Open photo')}: ${label}`)}"></button>`
       + (G.select ? `<span class="pg-check" aria-hidden="true"><i class="fa-solid fa-check"></i></span>` : '') + `</figure>`;
   }
@@ -83,6 +93,8 @@
     return `<button type="button" class="pg-link" data-pg-group="${esc(list.map(p => p.key).join(' '))}">${every ? t('Odznacz', 'Deselect') : t('Zaznacz', 'Select')}</button>`; };
   // Trips newest first, each by day (newest first), as Google Photos shows dates.
   function galleryHtml(){
+    if(curView() === 'shared') return byOwner(shared()).map(g => `<section class="pg-trip pg-place"><header class="pg-trip-head"><span class="pg-trip-name"><strong>${esc(g.name || t('Użytkownik Podavo', 'Podavo user'))}</strong><small>${esc(nPhotos(g.list.length))}</small></span>`
+      + (G.select ? selGroupBtn(g.list) : '') + `</header><div class="pg-grid">${g.list.map(tileHtml).join('')}</div></section>`).join('');
     if(curView() === 'places') return places(all()).map(g => `<section class="pg-trip pg-place"><header class="pg-trip-head"><span class="pg-trip-name"><strong>${esc(g.name || t('Bez nazwy miejsca', 'No place name'))}</strong><small>${esc(nPhotos(g.list.length))}</small></span>`
       + (G.select ? selGroupBtn(g.list) : '') + `</header><div class="pg-grid">${g.list.map(tileHtml).join('')}</div></section>`).join('');
     return groups(shown()).map(g => {
@@ -95,6 +107,13 @@
         }).join('') + `</div></section>`;
     }).join('');
   }
+  const canShare = () => !!(window.PVPhotoShare && G.data && G.data.signedIn && TP().cloudAllowed());
+  // Below 1024 px there is no column: two tabs, only when somebody shows me photos.
+  function tabsHtml(){
+    if(!shared().length) return '';
+    const v = curView(), tab = (key, label, n) => `<button type="button" class="pg-tab${(v === 'shared') === (key === 'shared') ? ' on' : ''}" data-pg-view="${key}" aria-pressed="${(v === 'shared') === (key === 'shared')}">${esc(label)} <small>${n}</small></button>`;
+    return `<div class="pg-owner-tabs"><div class="pg-tabs">${tab('all', t('Moje', 'Mine'), all().length)}${tab('shared', t('Udostępnione mi', 'Shared with me'), shared().length)}</div></div>`;
+  }
   function barHtml(){
     if(!G.select) return '';
     const n = G.sel.size, can = TP() && TP().canSave && TP().canSave();
@@ -103,6 +122,7 @@
       + `<span class="pg-selbar-n" aria-live="polite">${n ? (en() ? `${n} selected` : `Zaznaczono: ${n}`) : t('Wybierz zdjęcia', 'Pick photos')}</span>`
       + (L => `<button type="button" class="pg-selbar-btn" data-pg-all aria-label="${L}"><i class="fa-solid fa-check-double" aria-hidden="true"></i><span>${L}</span></button>`)(n && shown().every(p => G.sel.has(p.key)) ? t('Odznacz wszystkie', 'Select none') : t('Zaznacz wszystkie', 'Select all'))
       + (can ? `<button type="button" class="pg-selbar-btn" data-pg-save aria-label="${t('Pobierz zaznaczone', 'Save selected')}" ${n && !G.busy ? '' : 'disabled'}><i class="fa-solid fa-download" aria-hidden="true"></i><span>${t('Pobierz', 'Save')}</span></button>` : '')
+      + (canShare() && curView() !== 'shared' ? `<button type="button" class="pg-selbar-btn" data-pg-share aria-label="${t('Udostępnij zaznaczone', 'Share selected')}" ${n && !G.busy ? '' : 'disabled'}><i class="fa-solid fa-user-plus" aria-hidden="true"></i><span>${t('Udostępnij', 'Share')}</span></button>` : '')
       + `<button type="button" class="pg-selbar-btn danger" data-pg-del aria-label="${t('Usuń zaznaczone', 'Delete selected')}" ${n && !G.busy ? '' : 'disabled'}><i class="fa-regular fa-trash-can" aria-hidden="true"></i><span>${t('Usuń', 'Delete')}</span></button></div>`;
   }
   // Section 01 on the Podróże page: one tile, „Wszystkie zdjęcia” on one line, under it a bar of the free cloud space
@@ -134,14 +154,15 @@
     const st = storage();
     return `<nav class="pg-rail" aria-label="${t('Wspomnienia', 'Memories')}">`
       + `<div class="pg-rail-sec">${item('all', 'regular fa-images', t('Wszystkie zdjęcia', 'All photos'), list.length)}`
-      + (named ? item('places', 'solid fa-location-dot', t('Miejsca na zdjęciach', 'Places in photos'), named) : '') + `</div>`
+      + (named ? item('places', 'solid fa-location-dot', t('Miejsca na zdjęciach', 'Places in photos'), named) : '')
+      + (shared().length ? item('shared', 'solid fa-user-group', t('Udostępnione mi', 'Shared with me'), shared().length) : '') + `</div>`
       + (gs.length ? `<div class="pg-rail-sec"><h3 class="pg-rail-h">${t('Albumy podróży', 'Trip albums')}</h3>${gs.map(g => item('trip:' + g.tid, 'solid fa-suitcase-rolling', tripLabel(g.tid), g.list.length, g.trip && g.trip.dates)).join('')}</div>` : '')
       + (st.space ? `<div class="pg-rail-sec pg-rail-space${st.tone ? ' is-' + st.tone : ''}"><h3 class="pg-rail-h">${t('Miejsce w chmurze', 'Cloud space')}</h3>${st.bar}<p>${esc(st.space)}</p></div>` : '')
       + `</nav>`;
   }
   function sectionHtml(){
     const list = all(), trips = new Set(list.map(p => p.tripId)).size;
-    const counts = !G.data ? t('Wczytywanie…', 'Loading…') : `${nPhotos(list.length)} · ${trips} ${en() ? (trips === 1 ? 'trip' : 'trips') : pl3(trips, 'podróż', 'podróże', 'podróży')}`;
+    const counts = !G.data ? t('Wczytywanie…', 'Loading…') : `${nPhotos(list.length)} · ${trips} ${en() ? (trips === 1 ? 'trip' : 'trips') : pl3(trips, 'podróż', 'podróże', 'podróży')}${shared().length ? ` · ${t('udostępnione mi', 'shared with me')}: ${shared().length}` : ''}`;
     const { space, bar, tone, aria } = storage();
     return `<button type="button" class="mp-card mp-all${tone ? ' is-' + tone : ''}" data-mp-open aria-label="${esc(t('Wszystkie zdjęcia', 'All photos') + aria + ', ' + counts)}">`
       + `<span class="mp-icon" aria-hidden="true"><i class="fa-regular fa-images"></i></span>`
@@ -152,7 +173,7 @@
   function paint(){
     if(G.section && G.section.isConnected) G.section.innerHTML = sectionHtml();
     const host = G.host; if(!host || !host.isConnected) return;
-    const list = all();
+    const list = curView() === 'shared' ? shared() : all(), any = all().length || shared().length;
     let body;
     if(!G.data) body = `<p class="pg-note"><i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> ${t('Wczytywanie zdjęć…', 'Loading photos…')}</p>`;
     else if(!list.length) body = `<div class="empty-note pg-empty"><i class="fa-regular fa-images" aria-hidden="true"></i><p>${t('Nie masz jeszcze zdjęć z podróży. Dodasz je na stronie podróży, w „Zdjęcia z podróży”.', 'No trip photos yet. Add them on a trip’s page, under “Trip photos”.')}</p></div>`;
@@ -163,7 +184,7 @@
       + `<button type="button" class="pg-back" data-pg-close aria-label="${t('Wróć do podróży', 'Back to trips')}"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i></button>`
       + `<h2 class="pg-title">${t('Moje zdjęcia', 'My photos')}${G.data ? ` <small>${esc(nPhotos(list.length))}</small>` : ''}</h2>`
       + (list.length ? `<button type="button" class="btn-ghost pg-select-btn" data-pg-select aria-pressed="${G.select}"><i class="fa-regular fa-${G.select ? 'square-check' : 'square'}" aria-hidden="true"></i> ${G.select ? t('Gotowe', 'Done') : t('Zaznacz', 'Select')}</button>` : '')
-      + `</header><div class="pg-scroll"><div class="pg-work">${G.data && list.length ? railHtml() : ''}<div class="pg-main">${err}<div class="pg-body">${body}</div></div></div></div>${barHtml()}</div>`;
+      + `</header><div class="pg-scroll"><div class="pg-work">${G.data && any ? railHtml() : ''}<div class="pg-main">${tabsHtml()}${err}<div class="pg-body">${body}</div></div></div></div>${barHtml()}</div>`;
     host.querySelector('.pg-scroll').scrollTop = top;
     hydrate(host, 'gal');
   }
@@ -237,10 +258,12 @@
   async function deleteList(list){
     if(!list.length || G.busy) return false;
     const cloud = list.some(p => p.cloud), local = list.some(p => p.local);
-    const ok = await ask(list.length === 1 ? t('Usunąć to zdjęcie?', 'Delete this photo?') : t(`Usunąć ${nPhotos(list.length)}?`, `Delete ${nPhotos(list.length)}?`), {
+    const ok = list.every(p => p.from) ? await ask(t(`Usunąć ${nPhotos(list.length)} z udostępnionych Ci?`, `Remove ${nPhotos(list.length)} from photos shared with you?`), {
+      ok: t('Usuń', 'Remove'), danger: true, detail: t('Znikną tylko z Twojej listy. Zostaną na koncie osoby, która je udostępniła.', 'They only leave your list. They stay on the account of the person who shared them.') }) : await ask(list.length === 1 ? t('Usunąć to zdjęcie?', 'Delete this photo?') : t(`Usunąć ${nPhotos(list.length)}?`, `Delete ${nPhotos(list.length)}?`), {
       ok: t('Usuń', 'Delete'), danger: true,
       detail: [local ? t('Znikną z tej aplikacji na tym urządzeniu.', 'They are removed from the app on this device.') : '',
         cloud ? t('Kopie w chmurze też usuniemy i zwolni się miejsce na koncie.', 'Cloud copies are deleted too, which frees space on your account.') : '',
+        list.some(p => p.sharedWith && p.sharedWith.length) ? t('Przestaną je widzieć także osoby, którym je udostępniasz.', 'People you share them with stop seeing them too.') : '',
         t('Zdjęcia w galerii telefonu zostają.', 'Photos in your phone gallery stay.')].filter(Boolean).join(' ') });
     if(!ok) return false;
     G.busy = 'delete';
@@ -295,8 +318,8 @@
     // Only a small preview is left on this device: no cloud copy, and the whole photo is neither kept here nor in the
     // phone's gallery (deleted there, or a browser photo whose whole file stays in the gallery or files it came from).
     const previewOnly = p.local && !p.cloud && !p.full && (!p.ref || p.gone);
-    const x = V.fromTrip ? null : trip(p.tripId), can = TP().canSave && TP().canSave() && !previewOnly;
-    const head = V.title || (V.fromTrip ? t('Zdjęcia z podróży', 'Trip photos') : tripLabel(p.tripId));
+    const x = V.fromTrip || p.from ? null : trip(p.tripId), can = TP().canSave && TP().canSave() && !previewOnly;
+    const head = p.from ? t(`Od: ${p.from.name}`, `From: ${p.from.name}`) : V.title || (V.fromTrip ? t('Zdjęcia z podróży', 'Trip photos') : tripLabel(p.tripId));
     const info = [p.placeName || p.caption, when(p.takenAt, { day: 'numeric', month: 'long', year: 'numeric' })].filter(Boolean).join(' · ');
     V.el.setAttribute('aria-label', t('Zdjęcie z podróży', 'Trip photo'));
     V.el.innerHTML = `<div class="pv-top"><button type="button" class="pv-btn" data-pv-close aria-label="${t('Zamknij', 'Close')}"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>`
@@ -305,6 +328,7 @@
       + (V.i > 0 ? `<button type="button" class="pv-nav prev" data-pv-go="-1" aria-label="${t('Poprzednie zdjęcie', 'Previous photo')}"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i></button>` : '')
       + (V.i < V.list.length - 1 ? `<button type="button" class="pv-nav next" data-pv-go="1" aria-label="${t('Następne zdjęcie', 'Next photo')}"><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>` : '') + `</div>`
       + `<div class="pv-bottom">${can ? `<button type="button" class="pv-act" data-pv-save><i class="fa-solid fa-download" aria-hidden="true"></i><span>${t('Pobierz', 'Save')}</span></button>` : ''}`
+      + (!p.from && canShare() ? `<button type="button" class="pv-act" data-pv-share><i class="fa-solid fa-user-plus" aria-hidden="true"></i><span>${t('Udostępnij', 'Share')}${p.sharedWith && p.sharedWith.length ? ` (${p.sharedWith.length})` : ''}</span></button>` : '')
       + (x ? `<button type="button" class="pv-act" data-pv-trip><i class="fa-solid fa-suitcase" aria-hidden="true"></i><span>${t('Podróż', 'Trip')}</span></button>` : '')
       + `<button type="button" class="pv-act danger" data-pv-del><i class="fa-regular fa-trash-can" aria-hidden="true"></i><span>${t('Usuń', 'Delete')}</span></button></div>`;
     const img = V.el.querySelector('.pv-img'), spin = V.el.querySelector('.pv-load');
@@ -344,8 +368,17 @@
       const pick = (d) => d ? keys.map(k => d.photos.find(p => p.key === k)).filter(Boolean) : [];
       let list = pick(await TP().library().catch(() => null));
       if(!list.some(p => p.key === key)) list = pick(await TP().library({ fresh: true }).catch(() => null));
+      if(!G.data) G.data = await TP().library().catch(() => null); // „Udostępnij” needs to know who is signed in
       if(list.some(p => p.key === key)) openViewer(key, list, opts);
     } finally { V.opening = false; }
+  }
+  /* ---------- showing photos to other people ---------- */
+  function openShare(list){
+    window.PVPhotoShare.open(list, { t, onDone: async () => {
+      // Fresh data for the tiles and, when a photo is open, for the viewer (its list holds the items as they were).
+      G.loading = false; await load(true);
+      if(V.el && V.el.isConnected){ V.list = V.list.map(p => byKey(p.key) || p); showPhoto(); }
+    } });
   }
   function go(d){ const i = V.i + d; if(i < 0 || i >= V.list.length) return; V.i = i; showPhoto(); }
   async function viewerClick(e){
@@ -354,6 +387,7 @@
     const nav = b('[data-pv-go]'); if(nav){ go(+nav.dataset.pvGo); return; }
     const p = V.list[V.i]; if(!p) return;
     if(b('[data-pv-save]')){ await saveList([p]); return; }
+    if(b('[data-pv-share]')){ openShare([p]); return; }
     if(b('[data-pv-trip]')){ closeViewer(); G.ctx && G.ctx.open(p.tripId); return; }
     if(b('[data-pv-del]')){
       const btn = b('[data-pv-del]'); btn.disabled = true;
@@ -388,11 +422,12 @@
     if(b('[data-pg-select]')){ G.select = !G.select; if(!G.select) G.sel.clear(); paint(); return; }
     if(b('[data-pg-done]')){ G.select = false; G.sel.clear(); paint(); return; }
     if(b('[data-pg-all]')){ const list = shown(); if(list.every(p => G.sel.has(p.key))) list.forEach(p => G.sel.delete(p.key)); else list.forEach(p => G.sel.add(p.key)); paint(); return; }
-    if((x = b('[data-pg-view]'))){ G.view = x.dataset.pgView; paint(); const sc = G.host && G.host.querySelector('.pg-scroll'); if(sc) sc.scrollTop = 0; return; }
+    if((x = b('[data-pg-view]'))){ if((curView() === 'shared') !== (x.dataset.pgView === 'shared')) G.sel.clear(); G.view = x.dataset.pgView; paint(); const sc = G.host && G.host.querySelector('.pg-scroll'); if(sc) sc.scrollTop = 0; return; }
     if((x = b('[data-pg-group]'))){ const keys = x.dataset.pgGroup.split(' '), every = keys.every(k => G.sel.has(k)); keys.forEach(k => every ? G.sel.delete(k) : G.sel.add(k)); paint(); return; }
     if((x = b('[data-pg-trip]'))){ G.ctx && G.ctx.open(x.dataset.pgTrip); return; }
-    if(b('[data-pg-save]')){ saveList(all().filter(p => G.sel.has(p.key))).then(ok => { if(ok){ G.select = false; G.sel.clear(); paint(); } }); return; }
-    if(b('[data-pg-del]')){ deleteList(all().filter(p => G.sel.has(p.key))); return; }
+    if(b('[data-pg-share]')){ openShare(shown().filter(p => G.sel.has(p.key))); return; }
+    if(b('[data-pg-save]')){ saveList([...all(), ...shared()].filter(p => G.sel.has(p.key))).then(ok => { if(ok){ G.select = false; G.sel.clear(); paint(); } }); return; }
+    if(b('[data-pg-del]')){ deleteList([...all(), ...shared()].filter(p => G.sel.has(p.key))); return; }
     if((x = b('[data-pg-tile]'))){
       const k = x.dataset.pgTile;
       if(G.removing.has(k)) return;

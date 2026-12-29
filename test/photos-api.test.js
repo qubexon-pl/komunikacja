@@ -8,12 +8,27 @@ const { createServer } = require("../src/server");
 const { createPhotoApi, createLocalStorage, createAdlsStorage, photoStorageFromEnv } = require("../src/photos");
 
 const USER = { id: "0b0e7f3a-9a1c-4d7e-9f00-1234567890ab", email: "a@example.com" };
+const PIOTR = { id: "1c1e7f3a-9a1c-4d7e-9f00-1234567890ab", email: "p@example.com" };
+const EWA = { id: "2d2e7f3a-9a1c-4d7e-9f00-1234567890ab", email: "e@example.com" };
+const NAMES = { [USER.id]: "Ania", [PIOTR.id]: "Piotr", [EWA.id]: "Ewa" };
 const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(300, 7)]);
 
-function memoryRepo() {
-  const rows = new Map();
+// members: "trip id|user id" of accepted shares.
+function memoryRepo({ members = [] } = {}) {
+  const rows = new Map(), shares = new Set();
   return {
-    rows,
+    rows, shares,
+    async isTripMember(userId, tripId) { return members.includes(`${tripId}|${userId}`); },
+    async share(userId, photoIds, userIds) {
+      const p = photoIds.filter((id) => rows.get(id)?.userId === userId && rows.get(id).status === "ready"), u = userIds.filter((id) => NAMES[id] && id !== userId);
+      for (const a of p) for (const b of u) shares.add(`${a}|${b}`);
+      return { photos: p.length, people: u.length };
+    },
+    async unshare(ownerId, id, to) { if (rows.get(id)?.userId === ownerId) shares.delete(`${id}|${to}`); },
+    async hideShared(userId, id) { shares.delete(`${id}|${userId}`); },
+    async getShared(userId, id) { return shares.has(`${id}|${userId}`) ? { ...rows.get(id) } : null; },
+    async sharedWithMe(userId) { return [...shares].filter((s) => s.endsWith(`|${userId}`)).map((s) => rows.get(s.split("|")[0])).map((r) => ({ ...r, ownerName: NAMES[r.userId] })); },
+    async sharedByMe(userId) { return [...shares].map((s) => s.split("|")).filter(([id]) => rows.get(id).userId === userId).map(([photoId, id]) => ({ photoId, id, name: NAMES[id] })); },
     async create(p) { rows.set(p.id, { ...p, received: 0, status: "uploading", takenAt: p.takenAt ? p.takenAt.toISOString() : null, createdAt: new Date().toISOString() }); },
     async get(userId, id) { const r = rows.get(id); return r && r.userId === userId ? { ...r } : null; },
     async progress(id, n) { rows.get(id).received = n; },
@@ -29,15 +44,16 @@ async function start(t, { storage, repo = memoryRepo() } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "photos-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const readBody = async (req, max) => { const chunks = []; let n = 0; for await (const c of req) { n += c.length; if (n > max) { const e = new Error("big"); e.statusCode = 413; throw e; } chunks.push(c); } return Buffer.concat(chunks); };
-  const photos = createPhotoApi({ repo, storage: storage === undefined ? createLocalStorage(dir) : storage, getFavorites: async () => [{ type: "trip", tid: "trip0001" }], readBody, log: { error() {}, warn() {} } });
-  const server = createServer({ database: {}, auth: { resolveSession: async (token) => (token === "tok" ? USER : null) }, photos,
+  const photos = createPhotoApi({ repo, storage: storage === undefined ? createLocalStorage(dir) : storage, getFavorites: async (id) => (id === USER.id ? [{ type: "trip", tid: "trip0001" }] : []), readBody, log: { error() {}, warn() {} } });
+  const server = createServer({ database: {}, auth: { resolveSession: async (token) => ({ tok: USER, piotr: PIOTR, ewa: EWA })[token] || null }, photos,
     fetchSource: async () => { throw new Error("FastAPI must not be asked"); } });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   t.after(() => server.close());
   const base = `http://127.0.0.1:${server.address().port}`;
   // As the Android app sends it: its own origin and the session as a bearer token.
   const call = (p, init = {}) => fetch(base + p, { ...init, headers: { Origin: "https://localhost", Authorization: "Bearer tok", ...(init.headers || {}) } });
-  return { base, call, repo, dir };
+  const as = (token) => (p, init = {}) => call(p, { ...init, headers: { ...(init.headers || {}), Authorization: `Bearer ${token}` } });
+  return { base, call, as, repo, dir };
 }
 
 test("Node takes a photo from the app in chunks, keeps it and its preview, and lists it (no FastAPI needed)", async (t) => {
@@ -160,4 +176,78 @@ test("with storage off a cloud photo listed from the database can still be delet
   assert.equal((await call(`/api/photos/${id}/file`)).status, 503);
   assert.equal((await call(`/api/photos/${id}`, { method: "DELETE" })).status, 200);
   assert.equal((await (await call("/api/photos/library")).json()).photos.length, 0);
+});
+
+const asJson = (method, body) => ({ method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+async function addPhoto(call, tripId = "trip0001") {
+  const started = await call("/api/photos", asJson("POST", { tripId, contentType: "image/jpeg", size: JPEG.length }));
+  if (started.status !== 201) return { status: started.status };
+  const { photo } = await started.json();
+  await call(`/api/photos/${photo.id}/content`, { method: "PUT", headers: { "Upload-Offset": "0" }, body: JPEG });
+  await call(`/api/photos/${photo.id}/thumb`, { method: "PUT", body: JPEG });
+  return { status: 201, id: photo.id };
+}
+
+test("a person a trip is shared with keeps their own photos of it on their own account; the organiser does not see them", async (t) => {
+  const { as, dir } = await start(t, { repo: memoryRepo({ members: [`trip0001|${PIOTR.id}`] }) });
+  assert.equal((await addPhoto(as("ewa"))).status, 404, "not on the trip");
+  const mine = await addPhoto(as("piotr"));
+  assert.equal(mine.status, 201);
+  assert.ok(fs.existsSync(path.join(dir, `u-${PIOTR.id}`, "trip0001", "no-place", `${mine.id}.jpg`)));
+  assert.deepEqual((await (await as("tok")("/api/photos?tripId=trip0001")).json()).photos, []);
+  assert.equal((await as("tok")(`/api/photos/${mine.id}/file`)).status, 404);
+  assert.equal((await as("tok")(`/api/photos/${mine.id}/thumb`)).status, 404);
+  assert.equal((await (await as("piotr")("/api/photos/library")).json()).usage.used, JPEG.length);
+});
+
+test("a photo is shown only to the chosen people with an account, who can look but not change, until the owner stops it", async (t) => {
+  const { as, repo } = await start(t);
+  const ania = as("tok"), piotr = as("piotr"), ewa = as("ewa");
+  const { id } = await addPhoto(ania);
+  const share = (call, photoIds, userIds) => call("/api/photos/share", asJson("POST", { photoIds, userIds }));
+
+  const stranger = await share(ania, [id], ["99999999-9a1c-4d7e-9f00-1234567890ab"]);
+  assert.equal(stranger.status, 404);
+  assert.equal((await stranger.json()).code, "no-account");
+  assert.equal((await share(ania, [id], ["p@example.com"])).status, 400);
+  assert.equal((await share(ania, [], [PIOTR.id])).status, 400);
+  assert.equal((await share(piotr, [id], [EWA.id])).status, 404, "somebody else's photo cannot be shared");
+  assert.deepEqual(await (await share(ania, [id], [PIOTR.id])).json(), { photos: 1, people: 1 });
+
+  const seen = await (await piotr("/api/photos/shared")).json();
+  assert.deepEqual(seen.photos.map((p) => [p.id, p.ownerName]), [[id, "Ania"]]);
+  assert.equal(seen.photos[0].path, undefined);
+  assert.deepEqual((await (await ania("/api/photos/shared")).json()).mine, { [id]: [{ id: PIOTR.id, name: "Piotr" }] });
+  const file = await piotr(`/api/photos/${id}/file`);
+  assert.equal(file.status, 200);
+  assert.equal(file.headers.get("cache-control"), "private, no-store");
+  assert.equal((await piotr(`/api/photos/${id}/thumb`)).status, 200);
+  assert.equal((await ewa(`/api/photos/${id}/file`)).status, 404);
+  assert.equal((await share(piotr, [id], [EWA.id])).status, 404, "nor passed on");
+  assert.equal((await piotr(`/api/photos/${id}`, { method: "DELETE" })).status, 404);
+  assert.equal((await piotr(`/api/photos/${id}/thumb`, { method: "PUT", body: JPEG })).status, 404);
+  assert.deepEqual((await (await piotr("/api/photos/library")).json()).usage.used, 0, "it takes no space of theirs");
+
+  await ewa(`/api/photos/${id}/shares/${PIOTR.id}`, { method: "DELETE" });
+  assert.equal(repo.shares.size, 1, "only the owner stops it");
+  assert.equal((await ania(`/api/photos/${id}/shares/${PIOTR.id}`, { method: "DELETE" })).status, 200);
+  assert.equal((await piotr(`/api/photos/${id}/file`)).status, 404);
+
+  await share(ania, [id], [PIOTR.id]);
+  assert.equal((await piotr(`/api/photos/${id}/shares/me`, { method: "DELETE" })).status, 200);
+  assert.deepEqual((await (await piotr("/api/photos/shared")).json()).photos, []);
+  assert.equal((await ania(`/api/photos/${id}/file`)).status, 200, "the owner keeps it");
+});
+
+test("before the migration nothing is shared, own photos still work and sharing says what is missing", async (t) => {
+  const repo = memoryRepo(), missing = async () => { throw new Error("Invalid object name 'dbo.TripPhotoShare'."); };
+  Object.assign(repo, { share: missing, getShared: missing, sharedWithMe: missing, sharedByMe: missing });
+  const { as } = await start(t, { repo });
+  const { id } = await addPhoto(as("tok"));
+  assert.equal((await as("tok")(`/api/photos/${id}/file`)).status, 200);
+  assert.equal((await as("piotr")(`/api/photos/${id}/file`)).status, 404);
+  assert.deepEqual(await (await as("tok")("/api/photos/shared")).json(), { photos: [], mine: {} });
+  const r = await as("tok")("/api/photos/share", asJson("POST", { photoIds: [id], userIds: [PIOTR.id] }));
+  assert.equal(r.status, 503);
+  assert.equal((await r.json()).code, "photo-share-db-missing");
 });
