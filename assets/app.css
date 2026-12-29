@@ -2652,6 +2652,17 @@ body:has(.edit-badge:not([hidden])) .ground-next{margin-bottom:76px}
 .ask-ico.danger{background:#FDECEC; color:#DC5555}
 .ask-box h4{font-size:1.08rem; color:var(--onward-navy); margin:0 0 6px}
 .ask-box p{color:var(--ink-soft); font-size:.9rem; margin:0 0 4px}
+:root[data-theme="dark"] .ask-box{background:var(--bg-alt); border:1px solid var(--line)}
+:root[data-theme="dark"] .ask-box :is(h4,.ask-list){color:var(--ink)}
+:root[data-theme="dark"] .ask-ico{background:rgba(120,170,255,.16); color:#8FBDFF}
+:root[data-theme="dark"] .ask-ico.danger{background:rgba(220,85,85,.2); color:#FF9C9C}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]) .ask-box{background:var(--bg-alt); border:1px solid var(--line)}
+  :root:not([data-theme="light"]) .ask-box :is(h4,.ask-list){color:var(--ink)}
+  :root:not([data-theme="light"]) .ask-ico{background:rgba(120,170,255,.16); color:#8FBDFF}
+  :root:not([data-theme="light"]) .ask-ico.danger{background:rgba(220,85,85,.2); color:#FF9C9C}
+}
+.ask-list{max-height:40vh; overflow:auto; margin:10px 0 0; padding-left:1.6em; text-align:left; font-size:.92rem}
 .ask-btns{display:flex; gap:10px; justify-content:center; margin-top:16px}
 .ask-btns button{min-width:120px; justify-content:center}
 .btn-danger-soft{display:inline-flex; align-items:center; gap:8px; border:0; border-radius:12px; padding:10px 18px; background:#DC5555; color:#fff; font-weight:700}

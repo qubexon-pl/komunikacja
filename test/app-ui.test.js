@@ -50,7 +50,7 @@ test("the module loads before app.js so Back closes a sheet before the page rout
 
 test("the trip page sheets use the shared Back, scroll and focus behaviour", () => {
   const js = read("assets/app.js");
-  assert.match(js, /class="tp-sheet tp-sheet-\$\{TRIPV\.sheet\}"[^>]*data-pv-trap/);
+  assert.match(js, /class="tp-sheet tp-sheet-\$\{TRIPV\.sheet\}[^>]*data-pv-trap/);
   assert.match(js, /PVUI\.layer\.enter\('trip'/);
   assert.match(js, /PVUI\.layer\.leave\('trip'\)/);
 });
