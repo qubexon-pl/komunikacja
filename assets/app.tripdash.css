@@ -508,6 +508,7 @@ button.ds-m{cursor:pointer}
 /* Telefon, strona podróży: położenie i wysokość okien - patrz app.ref.css („okno wysuwa się z dołu”) */
 @media (max-width:767px){
   body.pv-trip-dash .tp-sheet-map .tp-map{height:calc(100dvh - var(--sheet-gap) - env(safe-area-inset-bottom,0px) - 130px)}
+  body.pv-trip-dash .tp-sheet-places .tp-map-box:has(.places-hotel) .tp-map{height:calc(100dvh - var(--sheet-gap) - env(safe-area-inset-bottom,0px) - 156px)}
   .tp-sheet-bar{padding-bottom:8px; border-bottom:1px solid var(--line)}
 }
 

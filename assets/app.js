@@ -11369,17 +11369,24 @@ function mountTripMap(f, T){
   if(pts.length) TRIPMAP.map.fitBounds(L.latLngBounds(pts),{padding:[30,30], maxZoom:13}); else TRIPMAP.map.setView([50,15],4);
   setTimeout(()=>{ if(TRIPMAP.el?.isConnected && pts.length){ TRIPMAP.map.invalidateSize(); TRIPMAP.map.fitBounds(L.latLngBounds(pts),{padding:[30,30], maxZoom:13}); } }, 260);
 }
-/* Mapa w „Miejsca do zobaczenia” i „Zwiedzanie”: tylko wybrane miejsca, bez trasy podróży, lotnisk i domu.
+/* Mapa w „Miejsca do zobaczenia” i „Zwiedzanie”: tylko wybrane miejsca i nocleg w tym mieście, bez trasy podróży, lotnisk i domu.
    Zbieranie miejsc pokazuje oglądane miasto, strona planu - miasto, którego dni są na liście. */
 const PLMAP={el:null, map:null, layer:null, sig:'', base:[], baseKey:null};
 function placesOnMap(f){
   const c=twSubOf(f)==='places'?aiCity(f):dashCity(f, f.trip), all=c&&window.PVP&&!f.shared?expPlan(f, localKey(c)).places:[];
-  return {all, at:all.filter(p=>p.lat!=null&&p.lon!=null)};
+  return {all, at:all.filter(p=>p.lat!=null&&p.lon!=null), hotels:c&&!f.shared?cityHotels(f.trip, c.centre):[]};
+}
+// Noclegi w oglądanym mieście (do 60 km, jak cityStay), każdy raz, z datami, gdy jest ich kilka.
+function cityHotels(T, centre){
+  const later=/^dest\d+$/, out=[], add=(h, p, from, to)=>{ if(!p || p.lat==null || (centre&&window.PVX&&PVX.km(centre,p)>60) || out.some(x=>x.lat===+p.lat&&x.lon===+p.lon)) return; out.push({name:h.name||L2('Nocleg','Your stay'), lat:+p.lat, lon:+p.lon, from:from||'', to:to||''}); };
+  for(const x of tripStays(T)) add(x.h, x.key==='dest'?hotelPoint(T):hotelPoint(T, x.from), x.from, x.to);
+  for(const h of T?.stopHotels||[]) if(!later.test(h.key||'')) add(h, stayAt(h), h.checkin, h.checkout);
+  return out;
 }
 function placesMapHtml(f, cls='tp-map-sheet'){
-  const {all, at}=placesOnMap(f), off=all.length-at.length;
-  if(!at.length) return `<div class="empty-note">${esc(all.length?L2('Wybrane miejsca nie mają jeszcze położenia na mapie.','The selected places have no location on the map yet.'):L2('Nie masz jeszcze wybranych miejsc. Dodaj je w „Miejsca do zobaczenia”.','No places selected yet. Add them in “Places to see”.'))}</div>`;
-  return `<section class="tp-map-box ${cls}"><div class="places-slot"></div><small class="text-soft places-note">${esc(L2(`Na mapie: ${mpN(at.length)}.`,`On the map: ${mpN(at.length)}.`)+(off?' '+L2(`Bez położenia: ${off}.`,`Without a location: ${off}.`):''))}</small></section>`;
+  const {all, at, hotels}=placesOnMap(f), off=all.length-at.length;
+  if(!at.length && !hotels.length) return `<div class="empty-note">${esc(all.length?L2('Wybrane miejsca nie mają jeszcze położenia na mapie.','The selected places have no location on the map yet.'):L2('Nie masz jeszcze wybranych miejsc. Dodaj je w „Miejsca do zobaczenia”.','No places selected yet. Add them in “Places to see”.'))}</div>`;
+  return `<section class="tp-map-box ${cls}"><div class="places-slot" data-hotels="${esc(hotels.map(h=>`${h.lat},${h.lon}`).join(' '))}"></div>${hotels.length?`<small class="text-soft places-note places-hotel"><i class="fa-solid fa-bed" aria-hidden="true"></i> ${esc(`${hotels.length>1?L2('Noclegi','Stays'):L2('Nocleg','Your stay')}: ${hotels.map(h=>h.name).join(', ')}`)}</small>`:''}<small class="text-soft places-note">${esc(L2(`Na mapie: ${mpN(at.length)}.`,`On the map: ${mpN(at.length)}.`)+(off?' '+L2(`Bez położenia: ${off}.`,`Without a location: ${off}.`):''))}</small></section>`;
 }
 // Znacznik miejsca w stylu Podavo (złota pinezka z logo, w środku rodzaj miejsca).
 const placePin=(p, small=false)=>PVMap.placeIcon(window.PVP?PVP.catInfo(PVP.catOf(p), L2).icon:'location-dot', {done:!!p.visited, small});
@@ -11387,10 +11394,10 @@ function mountPlacesMap(f){
   const slot=document.querySelector('#tripPage .tp-sheet .places-slot')||document.querySelector('#tripPage .places-slot'); if(!slot || !window.L) return;
   // Jedna mapa przenoszona między odświeżeniami strony: nie miga i zostaje tam, gdzie ją przesunięto.
   if(!PLMAP.el){ PLMAP.el=document.createElement('div'); PLMAP.el.className='tp-map'; PLMAP.el.id='placesMap'; }
-  const {at}=placesOnMap(f), pts=at.map(p=>[+p.lat,+p.lon]), inSheet=!!slot.closest('.tp-sheet');
+  const {at, hotels}=placesOnMap(f), pts=[...at, ...hotels].map(p=>[+p.lat,+p.lon]), inSheet=!!slot.closest('.tp-sheet');
   slot.appendChild(PLMAP.el);
   if(!PLMAP.map){ PLMAP.map=PVMap.create(PLMAP.el, {name:'places', maxZoom:18, persist:true}); PLMAP.layer=L.layerGroup().addTo(PLMAP.map); }
-  const m=PLMAP.map, sig=JSON.stringify([tidOf(f), inSheet, isEn(), at.map(p=>[p.id,p.name,p.lat,p.lon,p.day,!!p.visited])]);
+  const m=PLMAP.map, sig=JSON.stringify([tidOf(f), inSheet, isEn(), at.map(p=>[p.id,p.name,p.lat,p.lon,p.day,!!p.visited]), hotels]);
   m.scrollWheelZoom[inSheet?'enable':'disable']();
   // Widok od razu (Leaflet go wymaga przed znacznikami), a po wysunięciu okna jeszcze raz - mapa ma wtedy swój rozmiar.
   const fit=()=>{ if(!PLMAP.el.isConnected || PLMAP.sig!==sig) return; m.invalidateSize(); PVMap.fitSmart(m, pts, {maxZoom:16}); };
@@ -11398,6 +11405,9 @@ function mountPlacesMap(f){
   PLMAP.sig=sig; PLMAP.layer.clearLayers(); fit(); pickBaseLayer(m, PLMAP);
   for(const p of at) L.marker([+p.lat,+p.lon],{title:p.name, icon:placePin(p)})
     .bindPopup(`<b>${esc(p.name)}</b><br><small>${esc(p.day?xpDayLabel(p.day):L2('Bez dnia','No day yet'))}</small>`, {maxWidth:220}).addTo(PLMAP.layer);
+  const dm=d=>longDay(d,{day:'numeric', month:'short'});
+  for(const h of hotels) L.marker([h.lat,h.lon],{title:h.name, zIndexOffset:500, icon:PVMap.placeIcon('bed', {hotel:true})})
+    .bindPopup(`<b>${esc(h.name)}</b><br><small>${esc(L2('Nocleg','Your stay')+(h.from&&h.to?`: ${dm(h.from)} – ${dm(h.to)}`:''))}</small>`, {maxWidth:220}).addTo(PLMAP.layer);
   setTimeout(fit, 240);
 }
 // Mapa podróży wczytuje kafelki dopiero, gdy ktoś o nią poprosi (przycisk, „na mapie” przy kroku albo osoba).

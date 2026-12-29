@@ -1789,6 +1789,16 @@ body.explore-mode #exploreMap{height:clamp(420px,calc(100vh - 340px),760px)}
 .pv-place-drop{position:absolute; left:0; top:0; width:var(--d); height:var(--d); box-sizing:border-box; border:1.5px solid #173B70; border-radius:50% 50% 50% 0; background:linear-gradient(45deg,#D9A441,#F8DE9C); transform:rotate(-45deg); box-shadow:-2px 2px 6px rgba(15,30,60,.4)}
 .pv-place-core{position:absolute; left:calc(var(--d)*.15); top:calc(var(--d)*.15); display:grid; place-items:center; width:calc(var(--d)*.7); height:calc(var(--d)*.7); border-radius:50%; background:#173B70; color:#fff; font-size:calc(var(--d)*.36)}
 .pv-place.done .pv-place-core{background:#14796B}
+.pv-place.hotel{--d:40px}
+.pv-place.hotel .pv-place-drop{border:2px solid #fff; background:#1E8E4E}
+.pv-place.hotel .pv-place-core{background:none; font-size:calc(var(--d)*.44)}
+.places-note{display:block}
+.tp-sheet .places-hotel{white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.tw-planaside .places-hotel{margin-bottom:-6px}
+.places-hotel i{color:#1E8E4E}
+:root[data-theme="dark"] .places-hotel i{color:#5CD08A}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) .places-hotel i{color:#5CD08A} }
+.tw-planaside .places-hotel{padding-bottom:0}
 .tw-planaside .places-note{display:block; padding:8px 14px 12px}
 .tw-planaside .empty-note{margin:14px}
 .hotel-list{display:grid; grid-template-columns:repeat(auto-fill,minmax(330px,1fr)); gap:10px}
