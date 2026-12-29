@@ -7823,7 +7823,7 @@ function twJourneyItems(f, T, ex){
   return items.map((x,i)=>({...x, i})).sort((a,b)=>(a.day||'').localeCompare(b.day||'')||a.i-b.i);
 }
 /* Przegląd: najważniejsze punkty podróży w kolejności (PVW.essentialsHtml) - dom, lot albo przejazd, cel, noclegi, powrót,
-   dom. Tylko fakty z zapisu; godziny wyjścia z domu i powrotu do domu to szacunki („ok.”). Punkt otwiera okno etapu. */
+   dom - w kategoriach (cat): Dojazd, Nocleg, Powrót. Tylko fakty z zapisu; godziny wyjścia z domu i powrotu do domu to szacunki („ok.”). Punkt otwiera okno etapu. */
 // Przegląd: Budżet, Plan i Dokumenty w skrócie. Cudza podróż pokazuje dokumenty tylko, gdy jej lista jest zapisana.
 // Podróż z innymi osobami, która się jeszcze nie skończyła: przycisk mapy uczestników na górze Przeglądu i w menu ⋮.
 const whereOn=f=>!!(f.tid && FAV.user && SHARED.ok && !f.archived && !tripIsPast(f) && (f.shared || SHARED.mine[f.tid]?.length));
@@ -7834,7 +7834,7 @@ function whereCardHtml(f){
 }
 function twSummary(f, T, {costs, ex, nights=0, cityBox}={}){
   const prep=f.shared&&!T.prep?null:prepOf(f,T);
-  return PVW.overviewSummaryHtml({costs, fmt:x=>Number(x).toLocaleString(isEn()?'en-GB':'pl-PL'), plan:cityBox||ex?.collected?ex:null, days:nights?nights+1:0, docs:prep?.docs||(prep?[]:null), pack:prep?.pack||[]}, L2);
+  return PVW.overviewSummaryHtml({costs, fmt:x=>Number(x).toLocaleString(isEn()?'en-GB':'pl-PL'), plan:cityBox||ex?.collected?ex:null, days:nights?nights+1:0, docs:prep?.docs||(prep?[]:null), pack:prep?.pack||[], done:tripIsPast(f)||!!f.archived}, L2);
 }
 function twEssentials(f, T, {nights=0, locked=false}={}){
   const rows=[], step=k=>locked?'':`data-tp-step="${k}" aria-haspopup="dialog"`, hotel=locked?'':'data-tp-sheet="hotel" aria-haspopup="dialog"';
@@ -7842,7 +7842,7 @@ function twEssentials(f, T, {nights=0, locked=false}={}){
   const add=(day, icon, label, value, x={})=>{ if(value) rows.push({day:validDay(day), icon, label, value, date:when(day), ...x}); };
   const port=x=>String(x||'').replace(/\s*\([A-Z]{3}\)$/,''), city=PVW.placeCity, home=city(T.home?.label||f.from), dest=tripDestName(city(T.dest?.label||f.to));
   const isTs=v=>typeof v==='number'||/^\d{9,}$/.test(String(v??'')), lv=T.access?.leave;
-  const flight=(o, label, value, attrs)=>add(o.day, 'plane-departure', label, value, {time:o.dep||'', sub:o.airlineName||o.airline||'', attrs});
+  const flight=(o, label, value, attrs, cat='go')=>add(o.day, 'plane-departure', label, value, {cat, time:o.dep||'', sub:o.airlineName||o.airline||'', attrs});
   const homeTx=L2('Dom','Home'), backTx=L2('Powrót do domu','Going home'), destTx=L2('Cel','Destination'), V=!T.out&&(T.ground||T.multi)?groundView(T):null;
   let landed='';
   if(T.out){
@@ -7864,17 +7864,17 @@ function twEssentials(f, T, {nights=0, locked=false}={}){
   const road=(T.stopHotels||[]).filter(h=>!/^dest\d+$/.test(h.key||'')).map(h=>({h, from:h.checkin||'', to:h.checkout||'', city:city(h.place)}));
   for(const x of [...road, ...tripStays(T).map(y=>({...y, city:dest}))]){
     const from=validDay(x.from)||landed, to=validDay(x.to), n=from&&to>from?PVD.daysBetween(from,to):0;
-    add(from, 'bed', [L2('Nocleg','Stay'), x.city].filter(Boolean).join(' · '), x.h.name||L2('Zapisany nocleg','Saved stay'), {date:to?PVW.dateShort(from, to, isEn()?'en':'pl'):when(from), time:n?PVW.nightsText(n, L2):'', attrs:hotel});
+    add(from, 'bed', x.city||L2('Nocleg','Stay'), x.h.name||L2('Zapisany nocleg','Saved stay'), {cat:'stay', date:to?PVW.dateShort(from, to, isEn()?'en':'pl'):when(from), time:n?PVW.nightsText(n, L2):'', attrs:hotel});
   }
-  if(!T.hotel && !T.multi && nights>0 && landed && !locked && !f.shared) add(landed, 'bed', [L2('Nocleg','Stay'), dest].filter(Boolean).join(' · '), L2('Dodaj nocleg','Add a stay'), {date:'', gap:true, attrs:hotel});
+  if(!T.hotel && !T.multi && nights>0 && landed && !locked && !f.shared) add(landed, 'bed', dest||L2('Nocleg','Stay'), L2('Dodaj nocleg','Add a stay'), {cat:'stay', date:'', gap:true, attrs:hotel});
   if(T.out && T.ret){
     const RP=tripReturnPlan(T);
-    flight(T.ret, L2('Lot powrotny','Return flight'), `${port(T.ret.fromLabel||T.ret.from)} → ${port(T.ret.toLabel||T.ret.to)}`, step('ret'));
-    add(RP?.home?.day||landDayOf(T.ret), 'house', backTx, home, {time:about(RP?.home?.clock), attrs:step('home')});
+    flight(T.ret, L2('Lot powrotny','Return flight'), `${port(T.ret.fromLabel||T.ret.from)} → ${port(T.ret.toLabel||T.ret.to)}`, step('ret'), 'back');
+    add(RP?.home?.day||landDayOf(T.ret), 'house', backTx, home, {cat:'back', time:about(RP?.home?.clock), attrs:step('home')});
   } else if(V?.back){
-    add(V.back.day, V.back.icon||'rotate-left', L2('Powrót','Return'), [city(T.dest?.label||f.to), home].filter(Boolean).join(' → '), {time:V.back.leave, sub:V.backG?.title||'', attrs:step('ret')});
-    add(V.back.arrDay||V.back.day, 'house', backTx, home, {time:V.back.arrive, attrs:step('home')});
-  } else if(V?.roundBack) add(V.roundBack, 'rotate-left', L2('Powrót','Return'), L2('Nie wybrano połączenia','No connection chosen'), {gap:true, attrs:step('ret')});
+    add(V.back.day, V.back.icon||'rotate-left', L2('Powrót','Return'), [city(T.dest?.label||f.to), home].filter(Boolean).join(' → '), {cat:'back', time:V.back.leave, sub:V.backG?.title||'', attrs:step('ret')});
+    add(V.back.arrDay||V.back.day, 'house', backTx, home, {cat:'back', time:V.back.arrive, attrs:step('home')});
+  } else if(V?.roundBack) add(V.roundBack, 'rotate-left', L2('Powrót','Return'), L2('Nie wybrano połączenia','No connection chosen'), {cat:'back', gap:true, attrs:step('ret')});
   return rows.map((x,i)=>({...x, i})).sort((a,b)=>(a.day||'9999').localeCompare(b.day||'9999')||a.i-b.i);
 }
 // Okno otwarte z menu ⋮ nie zostawia pod sobą rozwiniętego menu.

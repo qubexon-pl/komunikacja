@@ -34,11 +34,17 @@ test("Przegląd: home, flight, destination, stay, return flight and home, in ord
   const { rows, PVW } = essentials(london, { nights: 2 });
   assert.deepEqual(rows.map((r) => [r.icon, r.label, r.value, r.date, r.time]), [
     ["house", "Dom", "Rzeszów", "2027-01-13", "ok. 11:44"], ["plane-departure", "Lot z", "Kraków", "2027-01-13", "16:05"],
-    ["location-dot", "Cel", "Londyn Stansted", "2027-01-13", "17:35"], ["bed", "Nocleg · Londyn", "Hilton London Metropole", "13-15 sty", "2 noce"],
+    ["location-dot", "Cel", "Londyn Stansted", "2027-01-13", "17:35"], ["bed", "Londyn", "Hilton London Metropole", "13-15 sty", "2 noce"],
     ["plane-departure", "Lot powrotny", "Londyn Stansted → Kraków", "2027-01-15", "18:00"], ["house", "Powrót do domu", "Rzeszów", "2027-01-16", "ok. 00:16"]]);
   const html = PVW.essentialsHtml(rows, t);
   assert.equal((html.match(/<li>/g) || []).length, 6);
   assert.match(html, /data-tp-step="out"[\s\S]*data-tp-sheet="hotel"[\s\S]*data-tp-step="ret"/, "a row opens its window");
+  assert.deepEqual([...html.matchAll(/<h2 class="tw-ch tw-ess-h">([^<]+)<\/h2><ol>(.*?)<\/ol>/g)].map((m) => [m[1], (m[2].match(/<li>/g) || []).length]), [["Dojazd", 3], ["Nocleg", 1], ["Powrót", 2]], "categories with their rows");
+  const noStay = PVW.essentialsHtml(rows.filter((r) => r.cat !== "stay"), t);
+  assert.doesNotMatch(noStay, /Nocleg/, "no empty category");
+  assert.match(PVW.essentialsHtml([...rows, rows[3]], t), />Noclegi</, "several stays");
+  assert.match(PVW.overviewSummaryHtml({}, t), />Przygotowania</);
+  assert.match(PVW.overviewSummaryHtml({ done: true }, t), />Podsumowanie</, "a finished trip has nothing left to prepare");
   assert.match(PVW.essentialsHtml([], t), /Edytuj w planerze/, "empty state");
 });
 
