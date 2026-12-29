@@ -1560,7 +1560,8 @@ function toggleCityPicker(open=!TCITY.open){
   // pełna lista stacji w Polsce przychodzi przy pierwszym otwarciu (na stronie autobusów nie jest jeszcze potrzebna)
   if(open && !RAIL_NAMES.size){ if(!railStationsLoading) railStationsLoading=loadRailStations(); railStationsLoading.then(()=>{ TCITY.list=null; if(TCITY.open) renderTransitTabs(TRANSIT.includes(S.agency)?S.agency:'ztm'); }); }
   renderTransitTabs(TRANSIT.includes(S.agency)?S.agency:'ztm');
-  if(open) setTimeout(()=>document.getElementById('cityQuery')?.focus(),20);
+  // Bez przewijania strony; na telefonie bez kursora, bo klawiatura zasłoniłaby listę miast.
+  if(open && !matchMedia('(pointer:coarse)').matches) setTimeout(()=>document.getElementById('cityQuery')?.focus({preventScroll:true}),20);
 }
 // Stacje wybranego miasta (nazwa miasta albo „Miasto Coś”), główna pierwsza, np. Warszawa Centralna, Wschodnia, Zachodnia…
 function cityStations(name){
@@ -1595,7 +1596,8 @@ function applyCity(name){
   return true;
 }
 function applySavedCity(){ if(!TCITY.applied && RAIL_NAMES.size) TCITY.applied=applyCity(TCITY.name); }
-function selectCity(name, auto=false){
+function selectCity(name, auto=false){ stayInPlace(()=>showCity(name, auto)); }
+function showCity(name, auto){
   TCITY.name=name; TCITY.open=false; store('onward.city', name); store('onward.cityAuto', auto);
   const ok=applyCity(name); TCITY.applied=ok;
   const local=LOCAL_TRANSIT.has(name), tx=txCity(name), sub=['','rozklad','linie'].includes(S.sub)?S.sub:'';
@@ -1624,7 +1626,7 @@ document.getElementById('transitTabs')?.addEventListener('input', e=>{
   if(e.target.id!=='cityQuery') return;
   TCITY.q=e.target.value; const pos=e.target.selectionStart;
   renderTransitTabs(TRANSIT.includes(S.agency)?S.agency:'ztm');
-  const q=document.getElementById('cityQuery'); q?.focus(); q?.setSelectionRange(pos,pos);
+  const q=document.getElementById('cityQuery'); q?.focus({preventScroll:true}); q?.setSelectionRange(pos,pos);
 });
 document.getElementById('transitTabs')?.addEventListener('keydown', e=>{
   if(e.key==='Escape' && TCITY.open){ toggleCityPicker(false); document.querySelector('[data-city-open]')?.focus(); }
@@ -1659,9 +1661,9 @@ document.getElementById('transitTabs')?.addEventListener('click', e=>{
   if(e.target.closest('[data-city-close]')){ toggleCityPicker(false); return; }
   if(e.target.closest('[data-city-open]')){ toggleCityPicker(); return; }
   const pick=e.target.closest('[data-city-pick]'); if(pick){ selectCity(pick.dataset.cityPick); return; }
-  if(m){ if(m.getAttribute('aria-disabled')==='true'){ toast(txCity()?L2(`${TCITY.name}: autobusy podmiejskie dodamy wkrótce. Komunikacja miejska i pociągi już działają.`,`${TCITY.name}: suburban buses are coming soon. City transport and trains work now.`):L2(`${TCITY.name}: autobusy miejskie i podmiejskie dodamy wkrótce. Na razie pociągi.`,`${TCITY.name}: city and suburban buses are coming soon. Trains for now.`)); return; } const next=S.sub==='ulubione'?'ulubione':S.sub; const go=m.classList.contains('tx-mode')&&m.dataset.transitGo==='ztm'&&cur==='pks'?'pks':m.dataset.transitGo; goPage(go, next, next==='ulubione'?go:'all'); return; }
+  if(m){ if(m.getAttribute('aria-disabled')==='true'){ toast(txCity()?L2(`${TCITY.name}: autobusy podmiejskie dodamy wkrótce. Komunikacja miejska i pociągi już działają.`,`${TCITY.name}: suburban buses are coming soon. City transport and trains work now.`):L2(`${TCITY.name}: autobusy miejskie i podmiejskie dodamy wkrótce. Na razie pociągi.`,`${TCITY.name}: city and suburban buses are coming soon. Trains for now.`)); return; } const next=S.sub==='ulubione'?'ulubione':S.sub; const go=m.classList.contains('tx-mode')&&m.dataset.transitGo==='ztm'&&cur==='pks'?'pks':m.dataset.transitGo; if(go===cur) return; stayInPlace(()=>goPage(go, next, next==='ulubione'?go:'all')); return; }
   // „Szukaj połączenia” to zawsze planer miasta (w Rzeszowie obejmuje też autobusy podmiejskie).
-  if(sub){ const v=sub.dataset.transitSub, to=v===''&&cur==='pks'?'ztm':cur; goPage(TRANSIT.includes(to)?to:'ztm', v, v==='ulubione'?(TRANSIT.includes(to)?to:'ztm'):'all'); }
+  if(sub){ const v=sub.dataset.transitSub; if(v===S.sub) return; const to=v===''&&cur==='pks'?'ztm':cur; stayInPlace(()=>goPage(TRANSIT.includes(to)?to:'ztm', v, v==='ulubione'?(TRANSIT.includes(to)?to:'ztm'):'all')); }
 });
 function syncNav(){
   const fav=S.sub==='ulubione', current=fav?(FAVF.kind==='all'?'':FAVF.kind):S.agency, tab=S.sub==='kierunki'?'kierunki':TRANSIT.includes(current)?'transit':current;
@@ -1696,6 +1698,7 @@ function setSubpage(sub){
   if((sub==='moje'||sub==='trip') && S.agency!=='podroz') sub='';
   if(S.sub==='trip' && sub!=='trip'){ document.getElementById('tripPage').innerHTML=''; window.PVUI?.layer.leave('ask'); window.PVUI?.layer.leave('trip'); TRIPV.city=false; TRIPV.sheet=''; TRIPV.map=false; stopVehicles(); }
   S.sub=sub;
+  document.querySelector?.('main.shell')?.style.removeProperty('min-height'); // zapas wysokości ze stayInPlace
   if(sub!=='moje') globalThis.PVGallery?.close();
   const V=VIEWS[S.agency];
   document.body.classList.toggle('tt-mode', sub==='rozklad' && !(S.agency==='ztm' && txCity())); // odjazdy innych miast mają własną stronę
@@ -1740,7 +1743,22 @@ function goPage(view, sub='', kind='all'){
     setSubpage(sub);
   }
   window.scrollTo({top:0, behavior:'instant'});
-  if(sub==='rozklad') setTimeout(()=>document.getElementById(S.agency==='kolej'?'trSearch':'ttStop').focus(), 50);
+}
+// Zakładki, miasto i linie w Komunikacji zmieniają treść w miejscu: pasek zakładek zostaje tam, gdzie był na ekranie,
+// zamiast skoku na górę strony. Gdy był już przewinięty poza ekran, ustawia się tuż pod górnym paskiem.
+function stayInPlace(change){
+  const nav=document.getElementById('transitTabs'), was=nav&&!nav.hidden?nav.getBoundingClientRect():null;
+  change();
+  if(!was || nav.hidden) return;
+  const bar=document.querySelector('.topbar')?.getBoundingClientRect().bottom||0;
+  const y=Math.max(0, window.scrollY+nav.getBoundingClientRect().top-(was.bottom>bar?was.top:bar+12));
+  // Nowa treść bywa krótsza (albo dopiero się wczytuje): strona zachowuje wysokość, żeby przeglądarka nie cofnęła przewinięcia.
+  const shell=document.querySelector('main.shell'), need=y+innerHeight, height=()=>document.documentElement.scrollHeight;
+  if(height()<need){
+    const tall=shell.offsetHeight+need; shell.style.minHeight=tall+'px'; // na pewno za dużo, potem dokładnie tyle, ile trzeba
+    shell.style.minHeight=Math.ceil(tall-(height()-need))+'px';
+  }
+  window.scrollTo({top:y, behavior:'instant'});
 }
 // Dolny pasek: „Podróże” i „Ulubione” działają jak te same przyciski w górnym pasku.
 document.querySelectorAll('[data-proxy]').forEach(a=>a.addEventListener('click', e=>{ e.preventDefault(); document.getElementById(a.dataset.proxy)?.click(); }));
@@ -1841,9 +1859,7 @@ function enterMultiForm({addStep=false, from='', steps=null}={}){
   if(steps){ mfSteps.innerHTML=''; steps.forEach(x=>mfAddStep({...x})); }
   if(!mfSteps.children.length) mfAddStep({to:plTo.value, date:plDate.value, modes:[...document.querySelectorAll('#plModes input:checked')].map(x=>x.value)});
   if(addStep) mfAddStep();
-  mfRenumber();
-  const empty=[mfFrom, ...mfSteps.querySelectorAll('.mf-to')].find(i=>!i.value.trim());
-  setTimeout(()=>(empty||mfFrom).focus(), 50);
+  mfRenumber(); // bez kursora w polu: samo przełączenie nie otwiera klawiatury ani nie przewija strony
 }
 function setPlanModes(modes){ document.querySelectorAll('#plModes input').forEach(x=>{ x.checked=modes.includes(x.value) || (x.value==='bus' && modes.includes('pks')); }); }
 document.getElementById('mfAdd')?.addEventListener('click', ()=>{ const li=mfAddStep(); li?.querySelector('.mf-to').focus(); });
@@ -4664,7 +4680,9 @@ document.getElementById('cityTxPage')?.addEventListener('click', e=>{
   if(b){ const st=CTX.stops.find(x=>x.id===b.dataset.ctxStop); if(!st) return; CTX.stop=st; store('onward.citystop.'+CTX.city, st); renderCtxStops(); loadCtxBoard(); return; }
   if(e.target.closest('[data-ctx-refresh]')) loadCtxBoard();
   const ln=e.target.closest('[data-ctx-line]');
-  if(ln){ CITY.lineFilter=ln.dataset.ctxLine; CITY.lastBox=''; CITY.txMapOpen=true; goPage('ztm',''); return; }
+  if(ln){ CITY.lineFilter=ln.dataset.ctxLine; CITY.lastBox=''; CITY.txMapOpen=true; stayInPlace(()=>goPage('ztm',''));
+    if(CITY.listScroll!=null) CITY.listScroll=window.scrollY; // po zamknięciu pełnoekranowej mapy: planer, a nie miejsce z listy linii
+    return; }
   if(e.target.closest('[data-ctx-unfilter]')){ CITY.lineFilter=''; CITY.lastBox=''; renderCtxFilter(); loadVehicles(true); }
 });
 document.getElementById('cityTxPage')?.addEventListener('change', e=>{
@@ -13032,7 +13050,7 @@ function renderTrainLines(){
 document.getElementById('trLines')?.addEventListener('click', e=>{
   const b=e.target.closest('[data-trl-to]'); if(!b) return;
   document.getElementById('trFrom').value=TCITY.name; document.getElementById('trTo').value=b.dataset.trlTo;
-  goPage('kolej','');
+  stayInPlace(()=>goPage('kolej',''));
   setTimeout(()=>document.getElementById('trRouteForm').requestSubmit(),30);
 });
 /* ---------- Połączenie skąd–dokąd i podpowiedzi stacji oraz miast ---------- */
