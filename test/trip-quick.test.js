@@ -22,10 +22,9 @@ test("Edytuj w planerze: the saved trip's prices, no automatic request to the ai
   assert.match(fnText("savedTripFares"), /F\.outbound\.unshift\(o\)/);
 });
 
-test("quick actions: Zmień lot / nocleg / transfer / dojazd next to the steps of the journey", () => {
-  assert.match(app, /q\('arrows-rotate', L2\('Zmień lot','Change flight'\), 'data-tp-sheet="flight" aria-haspopup="dialog"'\)/);
-  assert.match(app, /q\('arrows-rotate', L2\('Zmień nocleg','Change stay'\), `data-tp-sheet="hotel" data-tp-hotel-change="\$\{x\.stayKey\|\|'dest'\}" aria-haspopup="dialog"`\)/);
-  assert.match(app, /if\(!locked && !f\.shared && st!=='COMPLETED'\) for\(const x of items\)/, "not in the archive or in a shared trip");
+test("quick actions: the journey rows open the stage windows, and the flight window has Zmień lot on every screen", () => {
+  assert.match(app, /const swap=T\.out&&!f\.shared\?/, "not in a shared trip; an archived trip does not open stage windows");
+  assert.match(app, /const look=r=>locked\?\{\.\.\.r, attrs:''\}:r;/, "not in the archive");
   const dash = read("assets/app.tripdash.js");
   assert.match(dash, /const quick=x\.quick\?`<button type="button" class="tw-tl-quick" \$\{x\.quick\.attrs\}>/, "its own button, not nested in the row button");
   assert.match(app, /get flight\(\)\{ return \['plane',L2\('Zmień lot','Change flight'\)\]; \}/);

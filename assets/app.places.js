@@ -737,12 +737,6 @@
   // Kategoria z rodzaju miejsca, a gdy go brak - z nazwy (katedra → kościół, mury/wieża → zamek, ulica → zabytek…).
   const catOf=p=>{ if(PCAT[p.kind]) return p.kind; const n=String(p.name||''); const hit=NAME_CAT.find(([re])=>re.test(n)); return hit?hit[1]:'other'; };
   const catInfo=(k,t)=>{ const c=PCAT[k]; return c?{icon:c[0], col:c[1], label:t(c[2],c[3])}:{icon:'location-dot', col:'#5C7FA8', label:t('Inne','Other')}; };
-  // Miejsca dnia pogrupowane po rodzaju zwiedzania (muzea, parki, jedzenie…); n - numer miejsca w kolejności dnia.
-  function byActivity(list, t=PL){
-    const out=new Map();
-    list.forEach((p,i)=>{ const k=PCAT[catOf(p)]?catOf(p):'other'; if(!out.has(k)){ const c=catInfo(k,t); out.set(k, {key:k, icon:c.icon, label:c.label, places:[]}); } out.get(k).places.push({p, n:i+1}); });
-    return [...out.values()];
-  }
   const DUR=[['short',t=>t('do 30 min','up to 30 min'),m=>m<=30],['mid',t=>t('30–90 min','30–90 min'),m=>m>30&&m<=90],['long',t=>t('ponad 1,5 h','over 1.5 h'),m=>m>90]];
   const SORTS=[['day','Wg dni','By day'],['name','Nazwa','Name'],['dur','Czas zwiedzania','Visit time'],['added','Data dodania','Date added']];
   const MP_DEFAULT={day:'', cat:'', dur:'', sort:'day'};
@@ -858,5 +852,5 @@
     return `<aside class="xa-ws-side" aria-label="${esc(t('Miejsca do zwiedzania','Places to visit'))}">${free}<section class="ws-sec ws-attr" aria-labelledby="wsAttrH"><h5 id="wsAttrH"><i class="fa-solid fa-landmark" aria-hidden="true"></i> ${esc(t('Okolica','Nearby'))}</h5>${attr}</section></aside>`;
   }
 
-  root.PVP={PICK_FIRST, dayRows, daySum, dayPickHtml, orderProposalHtml, placeAboutHtml, infoBtn, proposalHtml, byActivity, fitDay, wsSideHtml, subPlanSheetHtml, subTotal, activeHtml, runStatus, runDelay, trimPlan, progressHtml, dayPanelHtml, freeTimeHtml, addRowHtml, addPlaceSheetHtml, planPlaceSheetHtml, journeyHeadHtml, nextStopHtml, stepsHtml, editorHtml, segmentSheetHtml, DISC_ICON:CAT_IC, discoverHtml, parseMapLink, DISC_CATS, buildTimeline, timelineHtml, runHtml, current, summary, DEFAULTS, MAX_DAY, newPlan, fromGroups, toGroups, syncDay, assign, move, dayPlaces, unassigned, settingsFor, dayStats, optimise, distribute, routeLen, tabsHtml, collectionHtml, filtersSheetHtml, placeSheetHtml, daySheetHtml, minSheetHtml, confirmSheetHtml, chosenSheetHtml, placeInfoHtml, assignMany, mpList, mpGroups, MP_DEFAULT, PCAT, dayHeadHtml, settingsHtml, saveHtml, clock, toMin, id};
+  root.PVP={PICK_FIRST, dayRows, daySum, dayPickHtml, orderProposalHtml, placeAboutHtml, infoBtn, proposalHtml, fitDay, wsSideHtml, subPlanSheetHtml, subTotal, activeHtml, runStatus, runDelay, trimPlan, progressHtml, dayPanelHtml, freeTimeHtml, addRowHtml, addPlaceSheetHtml, planPlaceSheetHtml, journeyHeadHtml, nextStopHtml, stepsHtml, editorHtml, segmentSheetHtml, DISC_ICON:CAT_IC, discoverHtml, parseMapLink, DISC_CATS, buildTimeline, timelineHtml, runHtml, current, summary, DEFAULTS, MAX_DAY, newPlan, fromGroups, toGroups, syncDay, assign, move, dayPlaces, unassigned, settingsFor, dayStats, optimise, distribute, routeLen, tabsHtml, collectionHtml, filtersSheetHtml, placeSheetHtml, daySheetHtml, minSheetHtml, confirmSheetHtml, chosenSheetHtml, placeInfoHtml, assignMany, mpList, mpGroups, MP_DEFAULT, PCAT, dayHeadHtml, settingsHtml, saveHtml, clock, toMin, id};
 })(typeof window!=='undefined'?window:globalThis);

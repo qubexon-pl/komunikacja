@@ -82,7 +82,7 @@ test("archive: a finished or archived trip offers only photos and delete (and re
   const app = read("assets/app.js");
   assert.match(app, /function tripLocked\(f, st\)/);
   assert.match(app, /const rows=locked\?/);
-  assert.match(app, /\['photos','map','cost','memories','stage'\]\.includes\(TRIPV\.sheet\)/, "an archived trip opens only the windows to look at and the stage");
+  assert.match(app, /\['photos','map','cost','memories','stage','moves'\]\.includes\(TRIPV\.sheet\)/, "an archived trip opens only the windows to look at and the stage");
 });
 
 test("price alerts: each alert has a Kup bilet link to the airline for its route and days", () => {
