@@ -1,5 +1,5 @@
 "use strict";
-// „Wesprzyj Voyage”: dobrowolna wpłata na rozwój aplikacji, otwierana z Konta. PayPal.Me otwiera stronę PayPala; BLIK jest
+// „Wesprzyj Voyage”: dobrowolna wpłata na rozwój aplikacji, otwierana z Konta i serduszkiem na górnym pasku. PayPal.Me otwiera stronę PayPala; BLIK jest
 // wyłączony, dopóki nie działają płatności PayU. Administrator wybiera w /admin → Plany i płatności: wsparcie
 // albo abonament (src/plans.js, promoFree), i ustawia tam nazwę PayPal.Me. Wpłata niczego nie odblokowuje. W aplikacji na iOS okna nie ma (zasady App Store dla wpłat poza zakupami w aplikacji).
 (function(){
@@ -39,6 +39,12 @@
     document.addEventListener('keydown', onKey);
     document.body.append(box);
     box.querySelector('a').focus();
+  }
+  // Serduszko na górnym pasku: ukryte, dopóki nie wiadomo, że wsparcie jest włączone.
+  const heart = document.getElementById('supportBtn');
+  if(heart){
+    heart.addEventListener('click', () => open(heart));
+    ready.then(() => { heart.title = L('Wesprzyj Voyage', 'Support Voyage'); heart.setAttribute('aria-label', heart.title); heart.hidden = !available(); });
   }
   window.VoyageSupport = { available, open, close, ready };
 })();

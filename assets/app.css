@@ -2285,6 +2285,10 @@ body.explore-mode #exploreMap{height:clamp(520px,calc(100vh - 330px),780px); bor
 .nav-sep{width:1px; height:28px; background:rgba(255,255,255,.22); margin:0 4px; flex:none}
 #alertsBtn .txt{position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap}
 #alertsBtn{position:relative; padding:6px}
+#supportBtn{padding:6px; font-size:1.2rem; line-height:1}
+#supportBtn[hidden]{display:none !important}
+#supportBtn::before{content:none !important}
+#supportBtn .fa-heart{color:#FF8A7A}
 #alertsBtn .oi{width:22px; height:22px}
 #alertsBtn .badge-num{position:absolute; top:-2px; right:-6px; min-width:18px; height:18px; padding:0 4px; font-size:.68rem; line-height:18px; box-shadow:0 0 0 2px var(--onward-navy)}
 #userMenu .fa-user{margin-right:4px}
