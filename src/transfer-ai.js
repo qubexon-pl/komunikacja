@@ -5,6 +5,8 @@
 // as a well-informed local would explain it. The model answers from its own knowledge (no agent, no tools): it is the
 // same model the trip planner uses (src/llm.js, Admin → AI). Stops get coordinates so the app can draw them on the map:
 // the model's own when they are plausible (near the airport or the destination), otherwise looked up by name.
+// With direction "to-airport" the same question is asked the other way round: from the hotel to the airport of the flight
+// home (it can be another airport than the one the traveller landed at), in time for the flight.
 // Answers are kept for 14 days per airport, destination and wish, so the same question does not cost twice.
 
 const PER_USER_PER_HOUR = 12;
@@ -21,7 +23,7 @@ const SCHEMA = {
     summary: { type: "string", description: "One sentence: the recommended way and why." },
     options: {
       type: "array",
-      description: "1 to 3 ways, best first. Each is a full door-to-door route from the airport to the destination.",
+      description: "1 to 3 ways, best first. Each is a full door-to-door route from the start to the destination.",
       items: {
         type: "object",
         additionalProperties: false,
@@ -33,7 +35,7 @@ const SCHEMA = {
           cost: { type: "string", description: "Approximate price per person with currency, e.g. 'od £9.90 + £2.80'; empty if unknown" },
           steps: {
             type: "array",
-            description: "In order, 1 to 6 steps. The first starts at the airport, the last ends at the destination.",
+            description: "In order, 1 to 6 steps. The first starts where the journey starts, the last ends at the destination.",
             items: {
               type: "object",
               additionalProperties: false,
@@ -64,6 +66,16 @@ Plan the best ways from the airport to the destination, door to door, as a well-
 - Consider the arrival time: if it is late at night, say which services still run and offer a night option or a taxi.
 - Give 1 to 3 options, best first; a second option should really differ (another line or a cheaper/faster way).
 - Each step: the mode, where it starts and ends, the line and direction, minutes, and how to do it in one or two sentences.
+- Give coordinates of each step's start and end only when you know them reliably; otherwise null.
+- Tickets: approximate prices with currency, how to pay (contactless, apps) and what does NOT work.
+- Write in Polish unless "lang" is "en". Keep it short and practical. If you are unsure about a detail, say "około" / "about".`;
+const SYSTEM_BACK = `You are a local transport expert helping a traveller using podavo.voyage, a Polish travel planner.
+The user message is JSON: the start (a hotel with its address, or the city centre, with coordinates), the airport of the flight home (code, name, city, coordinates), the departure time of the flight, the number of people and an optional wish (e.g. "cheapest").
+Plan the best ways from the start to that airport, door to door, as a well-informed local would explain them:
+- Use real services, lines, stations and directions as they normally run. Follow the wish when it is reasonable.
+- The traveller should be at the airport about 2 hours before the flight. If that means leaving at night or very early, say which services already run and offer a night option or a taxi.
+- Give 1 to 3 options, best first; a second option should really differ (another line or a cheaper/faster way).
+- Each step: the mode, where it starts and ends, the line and direction, minutes, and how to do it in one or two sentences. The first step starts at the start, the last ends at the airport terminal.
 - Give coordinates of each step's start and end only when you know them reliably; otherwise null.
 - Tickets: approximate prices with currency, how to pay (contactless, apps) and what does NOT work.
 - Write in Polish unless "lang" is "en". Keep it short and practical. If you are unsure about a detail, say "około" / "about".`;
@@ -100,27 +112,31 @@ function createTransferAi({ llm, locate = null, now = Date.now } = {}) {
   }
   async function plan(userId, body = {}) {
     if (!llm?.enabled()) throw bad("Plan AI nie jest włączony na tym serwerze.", 503);
-    const lang = body.lang === "en" ? "en" : "pl";
+    const lang = body.lang === "en" ? "en" : "pl", back = body.direction === "to-airport";
     const code = text(body.airport?.code, 3).toUpperCase(), air = pointOf(body.airport), dest = pointOf(body.target);
-    if (!IATA.test(code) || !air) throw bad("Brak lotniska przylotu.");
-    if (!dest) throw bad("Brak miejsca docelowego (hotelu albo centrum).");
+    if (!IATA.test(code) || !air) throw bad(back ? "Brak lotniska powrotu." : "Brak lotniska przylotu.");
+    if (!dest) throw bad(back ? "Brak miejsca startu (hotelu albo centrum)." : "Brak miejsca docelowego (hotelu albo centrum).");
     const target = { kind: body.target?.kind === "hotel" ? "hotel" : "centre", name: text(body.target?.name, 120), address: text(body.target?.address, 200), lat: dest[0], lon: dest[1] };
-    const arrival = TIME.test(body.arrival || "") ? body.arrival : "";
+    const arrival = !back && TIME.test(body.arrival || "") ? body.arrival : "", departure = back && TIME.test(body.departure || "") ? body.departure : "";
+    // Night: landing after 23, or leaving for an early flight (about 3 hours before it) while the day services do not run.
+    const hour = arrival ? +arrival.slice(11, 13) : departure ? (+departure.slice(11, 13) + 21) % 24 : null, night = hour != null && (hour >= 23 || hour < 5);
     const wish = text(body.wish, 160), people = Number.isInteger(body.people) && body.people > 0 && body.people < 20 ? body.people : 1;
     const city = text(body.airport?.city, 80) || text(body.target?.city, 80);
-    const key = [code, dest.map((v) => v.toFixed(3)).join(","), lang, wish.toLowerCase(), arrival.slice(11, 13) >= "23" || arrival.slice(11, 13) < "05" ? "night" : "day"].join("|");
+    const key = [code, dest.map((v) => v.toFixed(3)).join(","), lang, wish.toLowerCase(), night ? "night" : "day", ...(back ? ["back"] : [])].join("|");
     const hit = kept.get(key);
     if (hit && now() - hit.at < KEEP_MS) return { ...hit.value, cached: true };
     if (!allow(userId)) throw bad("Poproszono już o wiele planów dojazdu w tej godzinie. Spróbuj później.", 429);
-    const context = { lang, airport: { code, name: text(body.airport?.name, 120), city, lat: air[0], lon: air[1] }, destination: target, arrival: arrival || undefined, people, wish: wish || undefined };
+    const airport = { code, name: text(body.airport?.name, 120), city, lat: air[0], lon: air[1] };
+    const context = { lang, ...(back ? { start: target, airport, departure: departure || undefined } : { airport, destination: target, arrival: arrival || undefined }), people, wish: wish || undefined };
     let raw;
     try {
-      raw = await llm.askJson({ name: "airport_transfer", system: SYSTEM, user: JSON.stringify(context), schema: SCHEMA, maxTokens: 3000, effort: "low", timeoutMs: 90000 });
+      raw = await llm.askJson({ name: "airport_transfer", system: back ? SYSTEM_BACK : SYSTEM, user: JSON.stringify(context), schema: SCHEMA, maxTokens: 3000, effort: "low", timeoutMs: 90000 });
     } catch (error) {
       if (error.refusal) throw bad("AI nie przygotuje planu tego dojazdu.", 422);
       console.error("Airport transfer AI failed:", error.message);
       throw bad("AI jest chwilowo niedostępne. Spróbuj ponownie za chwilę.", 502);
     }
+    const start = back ? dest : air, end = back ? air : dest;
     const ctx = { air, dest, city, looked: 0, reach: Math.max(15000, metres(air, dest) * 0.8) };
     const options = [];
     for (const o of (Array.isArray(raw?.options) ? raw.options : []).slice(0, 3)) {
@@ -128,12 +144,12 @@ function createTransferAi({ llm, locate = null, now = Date.now } = {}) {
       const list = (Array.isArray(o?.steps) ? o.steps : []).slice(0, 6);
       for (const [k, s] of list.entries()) {
         const step = { mode: MODES.includes(s?.mode) ? s.mode : "bus", from: text(s?.from, 100), to: text(s?.to, 100), line: text(s?.line, 60), direction: text(s?.direction, 80), minutes: Number.isInteger(s?.minutes) && s.minutes >= 0 && s.minutes < 600 ? s.minutes : null, howto: text(s?.howto, 300) };
-        step.fromAt = steps.length ? steps.at(-1).toAt : air;
-        step.toAt = k === list.length - 1 ? dest : await place(step.to, s?.toLat, s?.toLon, ctx); // the last step ends at the destination
+        step.fromAt = steps.length ? steps.at(-1).toAt : start;
+        step.toAt = k === list.length - 1 ? end : await place(step.to, s?.toLat, s?.toLon, ctx); // the last step ends at the destination
         steps.push(step);
       }
       if (!steps.length) continue;
-      steps.at(-1).toAt = dest; // the last step ends where the traveller is going
+      steps.at(-1).toAt = end; // the last step ends where the traveller is going
       const lo = Number.isInteger(o.minMinutes) ? o.minMinutes : null, hi = Number.isInteger(o.maxMinutes) ? o.maxMinutes : lo;
       options.push({ title: text(o?.title, 100) || steps.map((s) => s.line || s.mode).join(" + "), minMinutes: lo, maxMinutes: hi && lo && hi < lo ? lo : hi, cost: text(o?.cost, 80), steps });
     }

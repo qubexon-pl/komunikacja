@@ -871,3 +871,10 @@ button.tw-sidecard:hover{border-color:var(--pv-accent)}
 .tm-mem .tw-photos{padding:0 !important; border:0 !important; background:none !important} .tm-mem .tw-photos>.tw-cardhead{display:none} /* tytuł jest już w oknie */
 .tm-mem .tw-ov2{flex-direction:column; align-items:stretch} .tm-mem .tw-col{width:100%}
 @media (max-width:599.98px){ .tm-mem .tw-card{padding:14px} }
+/* Dojazd na lotnisko powrotu (inne niż lotnisko przylotu): okno „Powrót” i krok 5 planera. */
+.rt-ride{margin-top:16px; padding-top:14px; border-top:1px solid var(--line)}
+.rt-ride h5{display:flex; align-items:center; gap:8px; margin:0 0 4px; font-size:1rem; font-weight:800}
+.rt-ride .rt-why{margin:0 0 10px; color:var(--ink-soft); font-size:.86rem}
+.rt-ride .tp-where{flex-wrap:nowrap; align-items:flex-start} .rt-ride .tp-where>i{margin-top:3px}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) .xai-line{color:var(--ink)} :root:not([data-theme="light"]) .xai-ask input{background:var(--bg-alt); color:var(--ink)} }
+:root[data-theme="dark"] .xai-line{color:var(--ink)} :root[data-theme="dark"] .xai-ask input{background:var(--bg-alt); color:var(--ink)}
