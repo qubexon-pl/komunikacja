@@ -42,12 +42,32 @@ test("the server exposes POST /api/ai/packing for signed-in users, using the 'as
   assert.match(s, /packingAi: createPackingAi\(\{ llm: aiAgents\.wrap\(llm, "ask"\), forecast:/);
 });
 
-test("Przygotowanie: AI suggestions under 'Dołóż propozycje', one by one or all, in their groups; grey window", () => {
+test("Packing has one way to ask the AI: the Zapytaj chat, which suggests packing for the weather and adds items to the list", () => {
   const app = read("assets/app.js");
-  assert.match(app, /return PVD\.prepHtml\(prepOf\(f,T\), \{tab:DASH\.prepTab\|\|'pack', edit:!f\.shared, t:L2\}\)\+prepAiHtml\(f\);/);
+  assert.doesNotMatch(app, /prepAiHtml|data-prepai/, "no separate AI card on the packing tab");
   assert.match(app, /fetch\('\/api\/ai\/packing'/);
-  assert.match(app, /if\(x\.group==='docs'\)/);
+  assert.match(app, /pack:edit&&f\.trip\?\{q:packQ\(\), first:twTabOf\(f\)==='docs'\}:null/);
+  assert.match(app, /x\.group==='docs'\?\(prep\.docs=/);
   assert.match(read("assets/app.tripdash.css"), /\.tp-sheet-prep\{--tp-accent:#F2A43A; --tp-sheet-bg:#F2F4F7\}/);
+});
+
+test("the chat offers packing first on the packing tab, last elsewhere, and lists the items with Add buttons", () => {
+  const ctx = {}; require("node:vm").runInNewContext(read("assets/app.explore.js"), ctx);
+  const ask = (o) => ctx.PVX.askHtml({ chat: true, t: (pl) => pl, ...o }), q = "Co jeszcze zabrać?";
+  assert.match(ask({ pack: { q, first: true } }), /<div class="xp-ex"><button[^>]*data-xp-ask-pack/);
+  assert.match(ask({ pack: { q } }), /data-xp-ask-ex[\s\S]*data-xp-ask-pack/);
+  assert.doesNotMatch(ask({}), /data-xp-ask-pack/);
+  const turn = { q, a: "Zimno.", pack: [{ text: "<b>Czapka", why: "mróz" }, { text: "Szalik", on: true }, { text: "Parasol" }] };
+  const got = ask({ pack: { q, first: true }, thread: [turn] });
+  assert.match(got, /&lt;b&gt;Czapka[\s\S]*data-xp-pack-add="0:0"[\s\S]*Na liście[\s\S]*data-xp-pack-add="0:2"[\s\S]*data-xp-pack-add="0:all"[^>]*>[\s\S]*Dodaj wszystkie \(2\)/);
+  assert.doesNotMatch(got, /data-xp-ask-pack/, "not offered again right under its own answer");
+  assert.match(ask({ pack: { q, first: true }, thread: [turn, { q: "a", a: "b" }] }), /data-xp-ask-pack/);
+  assert.doesNotMatch(ask({ edit: false, thread: [turn] }), /data-xp-pack-add/);
+});
+
+test("the weather badge in the trip header is white on dark; the top bar's chip style stays in the top bar", () => {
+  assert.match(read("assets/app.ref.css"), /\.tw-head \.tw-wx \.wx-chip :is\(b,small,i\)\{color:#fff\}/);
+  assert.doesNotMatch(read("assets/app.shell.css"), /^\s*\.wx-chip/m);
 });
 
 test("W okolicy: nothing before Szukaj, Zapytaj AI, and Google Maps / Ustaw jako cel at every place", () => {

@@ -359,7 +359,7 @@
   }
   /* Rozmowa z Pod.AI: pytanie, odpowiedź i przy polecanych miejscach sugestia (dzień, czas na miejscu, wskazówka) z „Dodaj
      na <dzień>” i „Do Moich miejsc”. planNames: nazwy miejsc już w planie (małymi literami); dayLabel: dzień → etykieta. */
-  function askHtml({thread=[], busy=false, pending='', err='', byId=new Map(), inPlan=new Set(), edit=true, t=PL, city='', planNames=new Set(), dayLabel=null, chat=false, top='', more=''}={}){
+  function askHtml({thread=[], busy=false, pending='', err='', byId=new Map(), inPlan=new Set(), edit=true, t=PL, city='', planNames=new Set(), dayLabel=null, chat=false, top='', more='', pack=null}={}){
     const ex=[['landmark',t('Czy jest tu muzeum z dinozaurami?','Is there a museum with dinosaurs?')], ['calendar-day',t('Co warto zobaczyć tu w jeden dzień?',`What to see in ${city||'the city'} in one day?`)], ['location-dot',t('Czy warto zobaczyć Notting Hill?','Is Notting Hill worth seeing?').replace('Notting Hill', city&&/lond/i.test(city)?'Notting Hill':t('stare miasto','the old town'))], ['utensils',t('Gdzie zjeść coś lokalnego blisko mojej trasy?','Where to eat local food near my route?')]];
     const fmtM=m=>m<60?`${m} min`:`${Math.floor(m/60)} ${t('godz.','h')}${m%60?` ${m%60} min`:''}`;
     const ic=(k,cls='solid')=>`<i class="fa-${cls} fa-${k}" aria-hidden="true"></i>`;
@@ -369,13 +369,20 @@
         :p.day&&dayLabel?`<span class="xp-sugg-acts"><button type="button" class="btn-grad" data-xp-ask-add="${hi}:${pi}:${esc(p.day)}">${ic('plus')} ${esc(t(`Dodaj na ${dayLabel(p.day)}`,`Add to ${dayLabel(p.day)}`))}</button><button type="button" class="btn-ghost" data-xp-ask-add="${hi}:${pi}:">${esc(t('Do Moich miejsc','To My places'))}</button></span>`
         :`<span class="xp-sugg-acts"><button type="button" class="btn-grad" data-xp-ask-add="${hi}:${pi}:">${ic('plus')} ${esc(t('Dodaj do planu','Add to the plan'))}</button></span>`;
       return `<li><span class="xp-sugg-tx"><b>${esc(name)}</b>${p.why?`<small>${esc(p.why)}</small>`:''}${meta?`<span class="xp-sugg-meta">${meta}</span>`:''}${p.tip?`<small class="xp-sugg-tip">${ic('lightbulb','regular')} ${esc(p.tip)}</small>`:''}</span>${acts}</li>`; };
+    // Rzeczy do spakowania z odpowiedzi „Co jeszcze zabrać”: każda z „Dodaj” do listy pakowania albo wszystkie naraz.
+    const packList=(h,hi)=>{ const left=h.pack.filter(x=>!x.on).length;
+      return `<ul class="xp-pack">${h.pack.map((x,i)=>`<li${x.on?' class="on"':''}><span class="xp-pack-tx"><b>${esc(x.text)}</b>${x.why?`<small>${esc(x.why)}</small>`:''}</span>${!edit?'':x.on?`<span class="xp-in">${ic('circle-check')} ${esc(t('Na liście','On the list'))}</span>`
+        :`<button type="button" class="btn-ghost" data-xp-pack-add="${hi}:${i}" aria-label="${esc(t(`Dodaj do listy: ${x.text}`,`Add to the list: ${x.text}`))}">${ic('plus')} ${esc(t('Dodaj','Add'))}</button>`}</li>`).join('')}</ul>
+        ${edit&&left>1?`<button type="button" class="btn-grad xp-pack-all" data-xp-pack-add="${hi}:all">${ic('check-double')} ${esc(t(`Dodaj wszystkie (${left})`,`Add all (${left})`))}</button>`:''}`; };
     const quest=q=>`<p class="xp-q"><span class="visually-hidden">${esc(t('Ty:','You:'))}</span> ${esc(q)}</p>`;
     const turns=thread.map((h,hi)=>`<div class="xp-turn">${quest(h.q)}<div class="xp-a">${String(h.a||'').split(/\n{2,}/).map(p=>`<p>${esc(p).replace(/\n/g,'<br>')}</p>`).join('')}</div>
-      ${(h.places||[]).length?`<ul class="xp-sugg">${h.places.map((p,pi)=>placeLi(p,hi,pi)).join('')}</ul>`:''}</div>`).join('');
+      ${(h.places||[]).length?`<ul class="xp-sugg">${h.places.map((p,pi)=>placeLi(p,hi,pi)).join('')}</ul>`:''}${(h.pack||[]).length?packList(h,hi):''}</div>`).join('');
     const wait=busy?`<div class="xp-turn">${pending?quest(pending):''}<div class="xp-a xp-typing" role="status"><span class="visually-hidden">${esc(t('Myślę nad odpowiedzią…','Thinking…'))}</span><i></i><i></i><i></i></div></div>`:'';
     const oops=err?`<div class="xp-err" role="alert">${ic('circle-exclamation')} <span>${esc(err)}</span></div>`:'';
     const empty=!thread.length&&!busy;
-    const starts=empty?`<div class="xp-ex">${ex.map(([k,q])=>`<button type="button" class="near-cat" data-xp-ask-ex="${esc(q)}">${ic(k)} <span>${esc(q)}</span></button>`).join('')}</div>`:'';
+    // Pakowanie na prognozę: w Dokumentach i pakowaniu pierwsze (także w trakcie rozmowy), na innych zakładkach ostatnie.
+    const packB=pack?`<button type="button" class="near-cat xp-pack-go" data-xp-ask-pack>${ic('suitcase-rolling')} <span>${esc(pack.q)}</span></button>`:'';
+    const starts=!empty?(pack?.first&&!busy&&!thread[thread.length-1]?.pack?`<div class="xp-ex">${packB}</div>`:''):`<div class="xp-ex">${pack?.first?packB:''}${ex.map(([k,q])=>`<button type="button" class="near-cat" data-xp-ask-ex="${esc(q)}">${ic(k)} <span>${esc(q)}</span></button>`).join('')}${pack&&!pack.first?packB:''}</div>`;
     const form=`<form class="xp-ask-form" data-xp-ask-form autocomplete="off"><label class="visually-hidden" for="xpAskQ">${esc(t('Twoje pytanie','Your question'))}</label><input id="xpAskQ" name="q" maxlength="500" required enterkeyhint="send" placeholder="${esc(chat?t('Napisz pytanie…','Type a question…'):t('Zapytaj o miasto, zabytki, jedzenie, dojazdy…','Ask about the city, sights, food, getting around…'))}" ${busy?'disabled':''}>
         <button type="submit" class="btn-grad${chat?' xc-send':''}" ${busy?'disabled':''}${chat?` aria-label="${esc(t('Wyślij pytanie','Send the question'))}"`:''}>${ic(chat?'arrow-up':'paper-plane')}${chat?'':` ${esc(t('Zapytaj','Ask'))}`}</button>${thread.length&&!chat?`<button type="button" class="btn-ghost" data-xp-ask-clear>${esc(t('Nowa rozmowa','New chat'))}</button>`:''}</form>`;
     const foot=`<small class="ai-foot">${esc(chat?t('AI może się mylić. Sprawdź godziny i ceny przed wyjściem.','AI can be wrong. Check hours and prices before you go.'):t('Odpowiada AI na podstawie Wikipedii i Twojej trasy. Godziny otwarcia i ceny sprawdź przed wyjściem.','Answered by AI from Wikipedia and your route. Check opening hours and prices before you go.'))}</small>`;
