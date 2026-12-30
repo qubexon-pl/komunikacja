@@ -24,7 +24,7 @@ function memoryDb(initial = []) {
 
 test("an alert needs real airports, a day within a year, a price and a known schedule", () => {
   assert.deepEqual(validateAlert({ from: "krk", to: "bgy", day: "2026-12-01", back: "2026-12-08", maxPrice: "199,50", everyHours: 12, airline: "wizz" }, TODAY),
-    { from: "KRK", to: "BGY", day: "2026-12-01", back: "2026-12-08", outTime: "", backTime: "", airline: "WIZZ", maxPrice: 199.5, everyHours: 12, label: "" });
+    { from: "KRK", to: "BGY", day: "2026-12-01", back: "2026-12-08", outTime: "", backTime: "", backFrom: "", backTo: "", backAirline: "", airline: "WIZZ", maxPrice: 199.5, everyHours: 12, label: "" });
   assert.throws(() => validateAlert({ from: "KRK", to: "BGY", day: "2027-12-01", maxPrice: 100, everyHours: 12 }, TODAY), /roku/);
   assert.throws(() => validateAlert({ from: "KRK", to: "BGY", day: "2026-12-01", maxPrice: 100, everyHours: 5 }, TODAY), /często/);
   assert.throws(() => validateAlert({ from: "KRK", to: "BGY", day: "2026-12-01", back: "2026-11-30", maxPrice: 100, everyHours: 12 }, TODAY), /powrotu/);

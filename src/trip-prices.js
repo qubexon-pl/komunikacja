@@ -27,7 +27,9 @@ function tripLegs(favorites, alerts, today) {
     if (!T?.out || fix?.frz || fix?.man) continue;
     const back = T.ret?.day || "";
     const watched = alerts.some((a) => a.from === T.out.from && a.to === T.out.to && a.day === T.out.day && (a.back || "") === back
-      && (!a.outTime || (a.outTime === T.out.dep && (a.backTime || "") === (T.ret?.dep || ""))));
+      && (!a.outTime || (a.outTime === T.out.dep && (a.backTime || "") === (T.ret?.dep || "")))
+      // An alert whose return is another route or airline does not ask about this trip's return.
+      && (!T.ret || ((a.backFrom || a.to) === T.ret.from && (a.backTo || a.from) === T.ret.to && (!(a.backAirline || a.airline) || !T.ret.airline || (a.backAirline || a.airline) === T.ret.airline))));
     if (watched) continue;
     for (const leg of [T.out, T.ret]) {
       if (leg && IATA.test(leg.from) && IATA.test(leg.to) && DAY.test(leg.day) && leg.day >= today && CLOCK.test(leg.dep) && leg.airline)
@@ -49,7 +51,8 @@ function createTripPriceDatabase(pool) {
       const result = await pool.request().input("today", sql.Date, today).query("SELECT * FROM dbo.PriceAlert WHERE depart_day >= @today;");
       const day = (v) => (v instanceof Date ? v.toISOString().slice(0, 10) : v ? String(v).slice(0, 10) : "");
       return result.recordset.map((r) => ({ userId: String(r.user_id).toLowerCase(), from: String(r.from_airport).trim(), to: String(r.to_airport).trim(),
-        day: day(r.depart_day), back: day(r.return_day), outTime: String(r.depart_time || "").trim(), backTime: String(r.return_time || "").trim() }));
+        day: day(r.depart_day), back: day(r.return_day), outTime: String(r.depart_time || "").trim(), backTime: String(r.return_time || "").trim(),
+        backFrom: String(r.return_from || "").trim(), backTo: String(r.return_to || "").trim(), airline: r.airline || "", backAirline: r.return_airline || "" }));
     },
   };
 }
