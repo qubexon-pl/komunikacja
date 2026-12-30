@@ -2,6 +2,7 @@
 
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
+const http = require("node:http");
 const path = require("node:path");
 const test = require("node:test");
 const { createServer } = require("../src/server");
@@ -159,4 +160,32 @@ test("the admin panel looks like Podavo Clean's: page head with count, clickable
   assert.match(css, /\.admin-page \.adm-card\{background:#fff; border:1px solid var\(--adm-border\); border-radius:18px; padding:24px; box-shadow:none\}/);
   assert.match(js, /document\.querySelectorAll\('\[data-go\]'\)/);
   assert.match(js, /meta\.textContent = `\$\{data\.total\}/);
+});
+
+test("an administrator starts in the panel and opens their own trips from there; everyone else gets the app", async (t) => {
+  const { base } = await start(t);
+  // A plain request: fetch() always sends its own Sec-Fetch-Mode.
+  const open = (who, url, { mode = "navigate", mark = false } = {}) => new Promise((resolve, reject) => {
+    http.get(`${base}${url}`, { headers: { "Sec-Fetch-Mode": mode, Cookie: `rzbus_session=${who}${mark ? "; voyage_traveller=1" : ""}` } }, (res) => {
+      res.resume();
+      resolve({ status: res.statusCode, headers: { get: (name) => String(res.headers[name] || "") } });
+    }).on("error", reject);
+  });
+  for (const who of ["admin", "listed"]) assert.equal((await open(who, "/plan")).headers.get("location"), "/admin");
+  assert.equal((await open("admin", "/")).headers.get("location"), "/admin");
+  assert.equal((await open("admin", "/my-trips?invites=1")).headers.get("location"), "/admin?dalej=%2Fmy-trips%3Finvites%3D1");
+  assert.equal((await open("rider", "/my-trips")).status, 200);
+  assert.equal((await open("nobody", "/plan")).status, 200);
+  // The service worker's own copy of the page is never the panel.
+  assert.equal((await open("admin", "/plan", { mode: "cors" })).status, 200);
+
+  const travel = await open("admin", "/admin/podroze?dalej=%2Ftrip%3Fid%3D1");
+  assert.equal(travel.headers.get("location"), "/trip?id=1");
+  assert.match(travel.headers.get("set-cookie"), /voyage_traveller=1/);
+  assert.equal((await open("admin", "/admin/podroze?dalej=https%3A%2F%2Fevil.example")).headers.get("location"), "/my-trips");
+  assert.equal((await open("admin", "/my-trips", { mark: true })).status, 200);
+  const back = await open("admin", "/admin", { mark: true });
+  assert.equal(back.status, 200);
+  assert.match(back.headers.get("set-cookie"), /voyage_traveller=; .*Max-Age=0/);
+  assert.equal((await open("rider", "/admin/podroze")).headers.get("location"), "/plan");
 });

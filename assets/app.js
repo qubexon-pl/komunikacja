@@ -1138,18 +1138,24 @@ function tripLead(t){
 // Wstęp pod wyszukiwarką, zanim ktoś cokolwiek wyszuka (tekst w atrybucie, bo pokazuje go CSS przy pustych wynikach).
 { const res=document.getElementById('planResults'); if(res) res.dataset.intro=L2('Porównaj połączenia: autobusy, pociągi, loty i samochód w jednym planie.','Compare connections: buses, trains, flights and the car in one plan.'); }
 // ALERTS powstaje dalej w pliku; przed jego utworzeniem nie ma osiągniętych alertów.
-function reachedAlerts(){ try{ return ALERTS.list.filter(a=>a.reached).length; }catch(e){ return 0; } }
+function reachedAlerts(){ try{ return ALERTS.list.filter(a=>a.reached&&!noteHidden(priceNoteKey(a))).length; }catch(e){ return 0; } }
 // INBOX powstaje dalej w pliku: zaproszenia do podróży i nieprzeczytane odpowiedzi na moje zaproszenia.
-function inboxCount(){ try{ return INBOX.invites.length+INBOX.responses.filter(r=>!inboxSeen().includes(responseKey(r))).length; }catch(e){ return 0; } }
+function inboxCount(){ try{ return INBOX.invites.length+INBOX.responses.filter(r=>!inboxSeen().includes(responseKey(r))&&!noteHidden(answerNoteKey(r))).length; }catch(e){ return 0; } }
 // Komunikaty ZTM ukryte przesunięciem palcem (pamiętane na tym urządzeniu; wracają, gdy przewoźnik zmieni treść).
 const HIDDEN_ALERTS_KEY='pv.hiddenAlerts';
 const alertKey=a=>String(a.id||'')+'|'+String(a.header||'').slice(0,80);
 function hiddenAlerts(){ const h=store(HIDDEN_ALERTS_KEY); return h&&typeof h==='object'&&!Array.isArray(h)?h:{}; }
 function setHiddenAlerts(h){ const cut=Date.now()-60*864e5; for(const k of Object.keys(h)) if(!(h[k]>cut)) delete h[k]; store(HIDDEN_ALERTS_KEY, h); }
 function visibleAlerts(){ const h=hiddenAlerts(); return S.alerts.filter(a=>!h[alertKey(a)]); }
+// Inne powiadomienia w dzwonku (odpowiedź na zaproszenie, osiągnięta cena, wskazówka o push) ukrywa się tak samo.
+// Cena, która zmieni się po ukryciu, to nowe powiadomienie. Zaproszenia czekają na odpowiedź, więc zostają.
+const noteHidden=key=>!!hiddenAlerts()[key];
+const answerNoteKey=r=>'answer|'+responseKey(r);
+const priceNoteKey=a=>`price|${a.id}|${Math.round(a.currentPrice)}`;
+const hideBtn=()=>`<button type="button" class="alert-hide" data-alert-hide aria-label="${esc(L2('Ukryj powiadomienie','Hide notification'))}" title="${esc(L2('Ukryj (albo przesuń w bok)','Hide (or swipe sideways)'))}"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>`;
 function hideAlert(key){
   const h=hiddenAlerts(); h[key]=Date.now(); setHiddenAlerts(h); renderAlertsBtn(); fillAlerts();
-  toast(L2('Komunikat ukryty.','Notice hidden.'), ()=>{ const g=hiddenAlerts(); delete g[key]; setHiddenAlerts(g); renderAlertsBtn(); fillAlerts(); });
+  toast(/^(answer|price|push)\|/.test(key)?L2('Powiadomienie ukryte.','Notification hidden.'):L2('Komunikat ukryty.','Notice hidden.'), ()=>{ const g=hiddenAlerts(); delete g[key]; setHiddenAlerts(g); renderAlertsBtn(); fillAlerts(); });
 }
 function renderAlertsBtn(){
   const b=document.getElementById('alertsBtn'), issues=dataIssues(), reached=reachedAlerts(), invites=inboxCount(), n=visibleAlerts().length+issues.length+reached+invites;
@@ -1312,11 +1318,13 @@ function pushBoxHtml(){
     blocked:ONW.native?L2('Powiadomienia są zablokowane w telefonie. Wejdź w Ustawienia → Aplikacje → podavo.voyage → Powiadomienia, zezwól na nie, a potem włącz je tutaj.','Notifications are blocked on this phone. Go to Settings → Apps → podavo.voyage → Notifications, allow them, then turn them on here.'):L2('Powiadomienia są zablokowane w ustawieniach przeglądarki dla tej strony. Zezwól na nie, a potem włącz je tutaj.','Notifications are blocked for this site in the browser settings. Allow them, then turn them on here.'),
   };
   const head=`<div class="push-head"><i class="fa-solid fa-mobile-screen" aria-hidden="true"></i><div><b>${L2('Powiadomienia na tym urządzeniu','Notifications on this device')}</b><small>${L2('Dzień przed wyjazdem i powrotem, gdy alert cenowy osiągnie Twoją cenę oraz gdy ktoś udostępni Ci podróż lub odpowie na zaproszenie.','The day before you leave and return, when a price alert reaches your price, and when someone shares a trip with you or answers your invitation.')}</small></div>${st==='on'?`<span class="push-on">${L2('Włączone','On')}</span>`:''}</div>`;
+  const tip=st!=='on'&&st!=='off', key='push|'+st; // sama wskazówka, bez przycisku: można ją ukryć
+  if(tip && noteHidden(key)) return '';
   const dis=PUSHUI.busy?' disabled':'';
   const acts=st==='on'?`<div class="push-acts"><button type="button" class="btn-ghost" data-push-test${dis}><i class="fa-solid fa-paper-plane" aria-hidden="true"></i> ${L2('Wyślij testowe','Send a test')}</button><button type="button" class="btn-ghost" data-push-off${dis}>${L2('Wyłącz','Turn off')}</button></div>`
     :st==='off'?`<div class="push-acts"><button type="button" class="btn-grad" data-push-on${dis}><i class="fa-solid fa-bell" aria-hidden="true"></i> ${L2('Włącz powiadomienia','Turn on notifications')}</button></div>`
     :`<p class="push-note">${esc(notes[st]||'')}</p>`;
-  return `<section class="push-box" aria-live="polite">${head}${acts}${PUSHUI.note?`<p class="push-note">${esc(PUSHUI.note)}</p>`:''}</section>`;
+  return `<section class="push-box ${tip?'alert-swipe':''}" ${tip?`data-alert-key="${esc(key)}"`:''} aria-live="polite">${tip?hideBtn():''}${head}${acts}${PUSHUI.note?`<p class="push-note">${esc(PUSHUI.note)}</p>`:''}</section>`;
 }
 async function pushAction(kind){
   if(PUSHUI.busy) return; PUSHUI.busy=true; PUSHUI.note=''; fillAlerts();
@@ -1337,14 +1345,14 @@ async function pushAction(kind){
 // Powiadomienie o osiągniętej cenie: jedna krótka wiadomość. Historia cen i wykres są na karcie alertu w Ulubionych.
 function alertNote(a){
   const line=a.airline||a.priceAirline||'', url=line&&a.day>=ymdOf(0)?alertTicketUrl(a,line):'';
-  return `<div class="al-note"><i class="fa-solid fa-circle-check" aria-hidden="true"></i><div class="al-note-tx"><b>${esc(L2(`Cena na celu: ${Math.round(a.currentPrice)} zł`,`Price on target: ${Math.round(a.currentPrice)} zł`))}</b>
+  return `<div class="al-note alert-swipe" data-alert-key="${esc(priceNoteKey(a))}">${hideBtn()}<i class="fa-solid fa-circle-check" aria-hidden="true"></i><div class="al-note-tx"><b>${esc(L2(`Cena na celu: ${Math.round(a.currentPrice)} zł`,`Price on target: ${Math.round(a.currentPrice)} zł`))}</b>
     <small>${esc(alertName(a))} · ${esc(alertWhen(a))} · ${esc(L2(`Twój limit ${Math.round(a.maxPrice)} zł`,`your limit ${Math.round(a.maxPrice)} zł`))}</small></div>
     <span class="al-note-act">${url?`<a class="btn-ghost" href="${esc(url)}" target="_blank" rel="noopener">${esc(L2('Kup bilet','Buy ticket'))}</a>`:''}<button type="button" class="btn-ghost" data-alert-edit="${esc(a.id)}">${esc(L2('Zmień alert','Edit alert'))}</button></span></div>`;
 }
 // Moje alerty cenowe w panelu komunikatów: tylko te, w których cena spadła do oczekiwanej (reszta jest w Ulubionych).
 function myAlertsHtml(){
   if(document.body.classList.contains('guest') || !ALERTS.loaded) return '';
-  const hit=ALERTS.list.filter(a=>a.reached).sort((a,b)=>String(a.day).localeCompare(String(b.day)));
+  const hit=ALERTS.list.filter(a=>a.reached&&!noteHidden(priceNoteKey(a))).sort((a,b)=>String(a.day).localeCompare(String(b.day)));
   if(!hit.length) return '';
   const title=`<h5 class="section-title mb-2"><i class="fa-solid fa-bell" aria-hidden="true"></i> ${L2('Cena osiągnięta','Price reached')} <small>${hit.length}</small></h5>`;
   const rest=ALERTS.list.length-hit.length;
@@ -1363,7 +1371,7 @@ document.getElementById('alertsBody').addEventListener('click', e=>{
   const hd=e.target.closest('[data-alert-hide]'); if(hd){ const c=hd.closest('[data-alert-key]'); if(c) hideAlert(c.dataset.alertKey); return; }
   if(e.target.closest('[data-alerts-unhide]')){ const h=hiddenAlerts(); for(const a of S.alerts) delete h[alertKey(a)]; setHiddenAlerts(h); renderAlertsBtn(); fillAlerts(); }
 });
-// Przesunięcie komunikatu ZTM w bok ukrywa go (pionowe przewijanie okna działa jak dotąd: touch-action:pan-y).
+// Przesunięcie komunikatu albo powiadomienia w bok ukrywa je (pionowe przewijanie okna działa jak dotąd: touch-action:pan-y).
 (function alertSwipe(){ const box=document.getElementById('alertsBody'); let el=null, id=null, sx=0, sy=0, dx=0, horiz=false;
   const reset=c=>{ c.classList.remove('dragging'); c.style.translate=''; c.style.opacity=''; };
   box.addEventListener('pointerdown', e=>{ const c=e.target.closest('.alert-swipe'); if(!c||e.target.closest('a,button')||(e.pointerType==='mouse'&&e.button!==0)) return; el=c; id=e.pointerId; sx=e.clientX; sy=e.clientY; dx=0; horiz=false; });
@@ -7261,7 +7269,8 @@ async function startOfferedSending(a){
   if(s) rememberSending(f, s);
 }
 function inboxHtml(){
-  if(document.body.classList.contains('guest') || !INBOX.loaded || !(INBOX.invites.length||INBOX.responses.length)) return '';
+  const answers=INBOX.responses.filter(a=>!noteHidden(answerNoteKey(a)));
+  if(document.body.classList.contains('guest') || !INBOX.loaded || !(INBOX.invites.length||answers.length)) return '';
   const seen=inboxSeen();
   const inv=INBOX.invites.map(i=>{
     const route=i.title||`${i.from} → ${i.to}`, key=esc(i.ownerId+'|'+i.tid);
@@ -7276,10 +7285,10 @@ function inboxHtml(){
           <button type="button" class="btn-ghost inbox-decline" data-invite-answer="${key}" data-accept="0"><i class="fa-solid fa-xmark" aria-hidden="true"></i> ${L2('Odrzuć','Decline')}</button>
         </div><p class="inbox-msg" role="status"></p></div></article>`;
   }).join('');
-  const res=INBOX.responses.slice(0,8).map(a=>{
+  const res=answers.slice(0,8).map(a=>{
     const ok=a.status==='accepted', isNew=!seen.includes(responseKey(a));
     const what=ok?(a.withLocation?L2('przyjął(a) zaproszenie - z lokalizacją','accepted - with location'):L2('przyjął(a) zaproszenie - bez lokalizacji','accepted - without location')):L2('odrzucił(a) zaproszenie','declined');
-    return `<article class="inbox-card ${ok?'accepted':'declined'} ${isNew?'new':''}">
+    return `<article class="inbox-card alert-swipe ${ok?'accepted':'declined'} ${isNew?'new':''}" data-alert-key="${esc(answerNoteKey(a))}">${hideBtn()}
       <span class="inbox-ico"><i class="fa-solid ${ok?'fa-check':'fa-xmark'}" aria-hidden="true"></i></span>
       <div class="inbox-text"><b>${esc(a.memberName)} ${what}</b><span class="inbox-route">${esc(a.title)} · ${esc(agoText(a.at))}</span></div>
       <button type="button" class="btn-ghost inbox-open" data-inbox-open="${esc(a.tid)}">${L2('Otwórz','Open')}</button></article>`;

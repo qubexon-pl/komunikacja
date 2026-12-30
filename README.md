@@ -83,7 +83,7 @@ The calendar is shared with Podavo Clean through `mdm.CalendarEvent` in podavo-m
 
 ## Admin page and shared settings
 
-Administrators open `/admin` (also from the Admin menu in the app). Everyone else is sent back to the app, and visitors who are not signed in to the login page. A person is an administrator when `dbo.AppUser.is_admin` is set or their e-mail is in `ADMIN_EMAILS`; the page lets an administrator grant or remove the first (not their own, and not for addresses in `ADMIN_EMAILS`).
+Administrators open `/admin`. As in Podavo Clean, an administrator who opens Voyage lands there, not on the traveller's pages; **Moje podróże** in the panel (`/admin/podroze`) opens their own trips until they go back to the panel or close the browser (cookie `voyage_traveller`). The Android/iOS apps carry their own pages, so this does not apply there. Everyone else is sent back to the app, and visitors who are not signed in to the login page. A person is an administrator when `dbo.AppUser.is_admin` is set or their e-mail is in `ADMIN_EMAILS`; the page lets an administrator grant or remove the first (not their own, and not for addresses in `ADMIN_EMAILS`).
 
 Settings that used to live in each browser (data sources, map tiles, thresholds, trains, weather, demo mode) are now set once on the admin page and apply to every user, on the web and in the apps. The server keeps only the values that differ from the defaults in [`assets/app.defaults.js`](./assets/app.defaults.js), as one row of `dbo.AppSetting` (`app_settings`), served by `GET /api/settings` and changed by `PUT /api/settings` (administrators only). Open tabs pick up a change within five minutes or when they come back into view. The PKP PLK key is replaced on the same page.
 

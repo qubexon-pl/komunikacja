@@ -569,6 +569,23 @@
     idleTimer = setInterval(() => { if (tooLong()) idleSignOut(); }, 30000);
   }
 
+  /* ---------- pasek u góry ---------- */
+  // Administrator zaczyna w panelu (server.js); „Moje podróże” otwiera jego podróże albo stronę, którą chciał otworzyć.
+  // Strzałka wraca do Konta, gdy panel otwarto stamtąd; po zalogowaniu nie ma dokąd wracać.
+  try {
+    const from = new URL(document.referrer);
+    $('admBack').hidden = from.origin !== location.origin || /^\/(admin|sso|login)(\/|$)/.test(from.pathname);
+  } catch (e) {}
+  const wanted = new URLSearchParams(location.search).get('dalej');
+  if (wanted) $('admTrips').href = '/admin/podroze?dalej=' + encodeURIComponent(wanted);
+  api('/api/auth/config').then((c) => { window.PVEMBED?.setParent(c.groupUrl); $('admGroup').hidden = !c.groupUrl; }).catch(() => {});
+  // W ramce Podavo wylogowuje cała aplikacja (Voyage razem z nią); gdy nie odpowie, wylogowujemy tutaj.
+  $('admLogout').addEventListener('click', (e) => {
+    if (!window.PVEMBED?.embedded || !window.PVEMBED.post({ type: 'podavo:logout' })) return;
+    e.preventDefault();
+    setTimeout(() => location.assign('/wyloguj'), 2500);
+  });
+
   /* ---------- start ---------- */
   (async function start() {
     try {
@@ -576,6 +593,7 @@
       if (!user) { location.assign('/login?returnTo=' + encodeURIComponent('/admin')); return; }
       if (!user.canAdminister) { location.assign('/plan'); return; }
       $('admWho').textContent = user.displayName || user.email;
+      window.PVEMBED?.ready(); // w ramce Podavo: panel jest gotowy, można schować ekran ładowania
     } catch (e) { message($('settingsMsg'), e.message, 'err'); }
     await loadSettings();
     startIdle(+f.sIdle.value);
