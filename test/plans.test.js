@@ -22,7 +22,7 @@ test("prices: free for now by default, 10 zł a month for 2 trips or 10 zł a tr
   assert.equal(DEFAULT_PRICING.monthlyTrips, 2);
   assert.equal(DEFAULT_PRICING.tripFee, 10);
   assert.deepEqual(normalizePricing({ promoFree: false, monthlyFee: "19.999", tripFee: 7, freeTrips: 0, monthlyTrips: 3, promoNote: "  x " }),
-    { promoFree: false, promoNote: "x", monthlyFee: 20, monthlyTrips: 3, tripFee: 7, freeTrips: 0 });
+    { promoFree: false, promoNote: "x", paypal: DEFAULT_PRICING.paypal, monthlyFee: 20, monthlyTrips: 3, tripFee: 7, freeTrips: 0 });
   assert.throws(() => normalizePricing({ monthlyFee: -1 }, true), /Abonament/);
   assert.throws(() => normalizePricing({ freeTrips: 1.5 }, true), /Darmowe/);
   assert.equal(normalizePricing({ monthlyFee: -1 }).monthlyFee, 10);

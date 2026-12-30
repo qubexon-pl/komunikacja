@@ -3314,6 +3314,8 @@ span.tp-person-open{cursor:default} span.tp-person-open:hover{background:none !i
 .pw-x{position:absolute; top:12px; right:12px; width:36px; height:36px; border:0; border-radius:50%; background:var(--soft); color:var(--ink)}
 .pw-options{display:grid; grid-template-columns:1fr 1fr; gap:12px}
 .pw-opt{display:flex; flex-direction:column; align-items:flex-start; gap:4px; text-align:left; border:1.5px solid var(--line); border-radius:16px; background:var(--bg-alt); color:var(--ink); padding:14px 16px}
+a.pw-opt{text-decoration:none}
+.pw-opt .pw-name i{margin-right:4px; color:var(--red)}
 .pw-opt:hover:not(:disabled){border-color:var(--red)}
 .pw-opt.best{border-color:var(--red); background:color-mix(in srgb,var(--red) 7%,var(--bg-alt))}
 .pw-opt b{font-size:1.4rem; font-weight:700}

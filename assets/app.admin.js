@@ -196,14 +196,22 @@
   /* ---------- plany i płatności ---------- */
   const STATUS = { NEW: 'Nowa', PENDING: 'W toku', WAITING_FOR_CONFIRMATION: 'Czeka na potwierdzenie', COMPLETED: 'Opłacona', CANCELED: 'Anulowana' };
   function fillPricing(p) {
-    $('prPromo').checked = !!p.promoFree; $('prNote').value = p.promoNote || '';
+    $('prPromo').checked = !!p.promoFree; $('prPaid').checked = !p.promoFree; $('prPaypal').value = p.paypal || ''; $('prNote').value = p.promoNote || '';
     $('prMonthly').value = p.monthlyFee; $('prMonthlyTrips').value = p.monthlyTrips; $('prTrip').value = p.tripFee; $('prFree').value = p.freeTrips;
     $('pricingMeta').textContent = p.updatedAt ? `Ostatnia zmiana: ${when(p.updatedAt)}${p.updatedBy ? `, ${p.updatedBy}` : ''}` : 'Obowiązują ceny domyślne.';
     syncPromo();
   }
-  function syncPromo() { $('prNote').hidden = !$('prPromo').checked; }
-  $('prPromo').addEventListener('change', syncPromo);
+  // Wsparcie albo abonament, nigdy oba naraz: jeden wybór (promoFree) włącza jedno i wyłącza drugie.
+  let payuReady = null;
+  function syncPromo() {
+    const support = $('prPromo').checked;
+    $('prSupportBox').hidden = !support;
+    $('prPayuWarn').hidden = support || payuReady !== false;
+    for (const id of ['prMonthly', 'prMonthlyTrips', 'prTrip', 'prFree']) $(id).disabled = support;
+  }
+  $('prPromo').addEventListener('change', syncPromo); $('prPaid').addEventListener('change', syncPromo);
   function fillPayu(st) {
+    payuReady = !!st.configured; syncPromo();
     $('puMode').value = st.mode || 'sandbox'; $('puPos').value = st.posId || ''; $('puClient').value = st.clientId || '';
     $('puSecret').value = ''; $('puSecond').value = '';
     $('puSecret').placeholder = st.hasClientSecret ? 'zapisany - wklej nowy, aby zastąpić' : 'wklej client_secret';
@@ -230,9 +238,9 @@
   }
   $('pricingForm').addEventListener('submit', async (e) => {
     e.preventDefault();
-    const pricing = { promoFree: $('prPromo').checked, promoNote: $('prNote').value.trim(), monthlyFee: Number($('prMonthly').value), monthlyTrips: Number($('prMonthlyTrips').value), tripFee: Number($('prTrip').value), freeTrips: Number($('prFree').value) };
+    const pricing = { promoFree: $('prPromo').checked, promoNote: $('prNote').value.trim(), paypal: $('prPaypal').value.trim(), monthlyFee: Number($('prMonthly').value), monthlyTrips: Number($('prMonthlyTrips').value), tripFee: Number($('prTrip').value), freeTrips: Number($('prFree').value) };
     $('pricingSave').disabled = true;
-    try { fillPricing((await api('/api/admin/pricing', { method: 'PUT', body: JSON.stringify({ pricing }) })).pricing); message($('plansMsg'), pricing.promoFree ? 'Zapisano. Teraz wszystko jest za darmo.' : 'Zapisano. Nowe podróże są teraz płatne według tych cen.', 'ok'); }
+    try { fillPricing((await api('/api/admin/pricing', { method: 'PUT', body: JSON.stringify({ pricing }) })).pricing); message($('plansMsg'), pricing.promoFree ? 'Zapisano. Wszystko jest za darmo, wsparcie włączone, abonament wyłączony.' : 'Zapisano. Nowe podróże są płatne według tych cen, wsparcie wyłączone.', 'ok'); }
     catch (err) { message($('plansMsg'), err.message, 'err'); }
     finally { $('pricingSave').disabled = false; }
   });

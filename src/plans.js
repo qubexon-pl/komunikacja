@@ -4,16 +4,18 @@
 //
 //   - "Limit użytkowników": how many accounts podavo.voyage takes (100, 1000, … or no limit). When it is reached, new
 //     people cannot start using Voyage; everyone who already has an account signs in as usual. Admins never count.
+//   - "Jak zarabia Voyage": either voluntary support or a subscription, never both. Support (promoFree, the default) means
+//     everything is free and Konto offers "Wesprzyj Voyage" with the PayPal.Me name set here; switching to the
+//     subscription turns the support button off.
 //   - Prices: a monthly subscription (default 10 zł, includes 2 trips a month) or one trip at a time (default 10 zł),
-//     a number of free trips for everyone (default 1), and the promotion switch "Za darmo teraz" (on by default, so
-//     nothing changes until an administrator switches it off).
+//     a number of free trips for everyone (default 1).
 //
 // What counts is a trip saved to the account (a "trip" favourite). Each new trip id takes one entitlement, kept in
 // dbo.TripEntitlement: removing a trip does not give it back, and saving the same trip again costs nothing. Trips the
 // account had before plans existed never need one. Settings live in dbo.AppSetting ('pricing', 'userLimit').
 const sql = require("mssql");
 
-const DEFAULT_PRICING = Object.freeze({ promoFree: true, promoNote: "", monthlyFee: 10, monthlyTrips: 2, tripFee: 10, freeTrips: 1 });
+const DEFAULT_PRICING = Object.freeze({ promoFree: true, promoNote: "", paypal: "miasikkuba", monthlyFee: 10, monthlyTrips: 2, tripFee: 10, freeTrips: 1 });
 const MAX_PRICE = 10000;
 const MAX_TRIPS = 50;
 const USER_LIMIT_MAX = 1000000;
@@ -22,6 +24,14 @@ const PAYWALL = "Wykorzystałeś podróże w swoim planie. Wybierz abonament alb
 
 class PlanError extends Error {
   constructor(message, statusCode = 400, extra = {}) { super(message); this.name = "PlanError"; this.statusCode = statusCode; Object.assign(this, extra); }
+}
+
+// The PayPal.Me name for voluntary support; a pasted link or @name is accepted too, empty = no support button.
+function paypalName(value, strict) {
+  const name = typeof value === "string" ? value.trim().replace(/^(https?:\/\/)?(www\.)?(paypal\.me|paypal\.com\/paypalme)\//i, "").replace(/^@|\/$/g, "") : "";
+  if (/^[A-Za-z0-9]{0,20}$/.test(name)) return name;
+  if (strict) throw new PlanError("Nazwa PayPal.Me ma do 20 liter i cyfr, np. z adresu paypal.me/nazwa.");
+  return "";
 }
 
 // Clean prices from any input; strict = throw a readable message instead of falling back.
@@ -43,6 +53,7 @@ function normalizePricing(v, strict = false) {
   return {
     promoFree: o.promoFree === undefined ? d.promoFree : o.promoFree === true,
     promoNote: typeof o.promoNote === "string" ? o.promoNote.trim().slice(0, 120) : "",
+    paypal: o.paypal === undefined ? d.paypal : paypalName(o.paypal, strict),
     monthlyFee: price(o.monthlyFee, d.monthlyFee, "Abonament miesięczny"),
     monthlyTrips: count(o.monthlyTrips, d.monthlyTrips, "Podróże w abonamencie"),
     tripFee: price(o.tripFee, d.tripFee, "Opłata za podróż"),
