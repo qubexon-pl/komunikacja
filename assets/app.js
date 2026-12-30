@@ -7592,48 +7592,40 @@ function prepFacts(f, T){
   return {plane:!!T.out, country:d?.about?.country||'', nights:day&&back?Math.max(0,PVD.daysBetween(day,back)):0, coast:/(morze|sea|coast|wybrzeż|adriat|plaż|beach|island|wysp)/i.test(`${d?.about?.title||''} ${f.to}`), car:T.access?.mode==='car'||/car/.test(String(T.ground?.out?.kind||'')), people:T.people||1};
 }
 function prepOf(f, T){ return T.prep&&Array.isArray(T.prep.pack)?T.prep:PVD.prepDefaults(prepFacts(f,T), L2); }
-/* Propozycje AI do listy pakowania (src/packing-ai.js): serwer czyta prognozę pogody na dni podróży i fakty o niej,
-   AI proponuje rzeczy, których jeszcze nie ma na liście. Każdą można dodać osobno albo wszystkie naraz. */
-const PREPAI={tid:'', busy:false, err:'', note:'', weather:'', from:'', items:[], added:new Set()};
+/* „Co jeszcze zabrać na tę pogodę?” w rozmowie Zapytaj (src/packing-ai.js): serwer czyta prognozę na dni podróży i fakty
+   o niej, a AI proponuje rzeczy, których nie ma jeszcze na liście. Odpowiedź to kolejna wypowiedź w rozmowie, z „Dodaj”
+   przy każdej rzeczy (pack: [{group, text, why, on}]). */
 const PREP_GROUP={clothes:0, tech:1, care:2, other:3};
-function prepAiHtml(f){
-  if(f.shared || !FAV.user || !AIP.ask) return '';
-  const A=PREPAI.tid===tidOf(f)?PREPAI:null, left=A?A.items.filter((_,i)=>!A.added.has(i)).length:0;
-  const gl={clothes:L2('Ubrania','Clothes'), tech:L2('Elektronika','Electronics'), care:L2('Higiena i zdrowie','Toiletries and health'), other:L2('Inne','Other'), docs:L2('Dokumenty','Documents')};
-  const rows=A?.items.length?`<ul class="pa-list">${A.items.map((x,i)=>`<li class="pa-item${A.added.has(i)?' on':''}"><span class="pa-tx"><b>${esc(x.text)}</b><small>${esc(gl[x.group]||'')}${x.why?` · ${esc(x.why)}`:''}</small></span>${A.added.has(i)?`<span class="pa-ok"><i class="fa-solid fa-check" aria-hidden="true"></i> ${L2('Dodane','Added')}</span>`:`<button type="button" class="btn-ghost pa-add" data-prepai-add="${i}" aria-label="${esc(L2(`Dodaj do listy: ${x.text}`,`Add to the list: ${x.text}`))}"><i class="fa-solid fa-plus" aria-hidden="true"></i> ${L2('Dodaj','Add')}</button>`}</li>`).join('')}</ul>`:'';
-  const head=A&&(A.weather||A.note||A.from)?`<div class="pa-wx">${A.weather?`<p class="pa-wxline"><i class="fa-solid fa-cloud-sun-rain" aria-hidden="true"></i> ${esc(L2('Prognoza na dni podróży: ','Forecast for the trip: '))}<b>${esc(A.weather)}</b></p>`:A.from?`<p class="pa-wxline"><i class="fa-solid fa-calendar-day" aria-hidden="true"></i> ${esc(L2(`Prognoza będzie dostępna od ${longDay(A.from,{day:'numeric', month:'long'})} - na razie propozycje według typowej pogody.`,`The forecast will be available from ${longDay(A.from,{day:'numeric', month:'long'})} - for now, suggestions follow typical weather.`))}</p>`:''}${A.note?`<p class="pa-note">${esc(A.note)}</p>`:''}</div>`:'';
-  return `<section class="pa" aria-label="${esc(L2('Propozycje AI','AI suggestions'))}"><div class="pa-top"><h5><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> ${L2('Propozycje AI','AI suggestions')}</h5><p>${L2('Na podstawie prognozy pogody na dni podróży, miejsca, sposobu podróży i planu zwiedzania.','Based on the forecast for your travel days, the place, how you travel and your sightseeing plan.')}</p></div>
-    ${head}${A?.busy&&!rows?`<ul class="xp-cards tr-skel" aria-busy="true">${'<li class="xp-card sk"><span></span><span></span></li>'.repeat(3)}</ul>`:''}${rows}
-    ${A?.err?`<p class="tr-msg err" role="alert"><i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i> ${esc(A.err)}</p>`:''}
-    <div class="pa-acts">${left>1?`<button type="button" class="btn-grad" data-prepai-all><i class="fa-solid fa-check-double" aria-hidden="true"></i> ${L2(`Dodaj wszystkie (${left})`,`Add all (${left})`)}</button>`:''}<button type="button" class="btn-ghost" data-prepai-go ${A?.busy?'disabled aria-busy="true"':''}><i class="fa-solid fa-${A?.busy?'spinner fa-spin':'wand-magic-sparkles'}" aria-hidden="true"></i> ${A?.busy?L2('AI sprawdza pogodę…','AI is checking the weather…'):A?.items.length?L2('Zaproponuj ponownie','Suggest again'):L2('Zapytaj, co jeszcze zabrać','Ask what else to take')}</button></div>
-    ${rows?`<small class="ai-foot">${L2('Propozycje AI - sprawdź je przed wyjazdem. Prognoza: Open-Meteo.','AI suggestions - check them before you go. Forecast: Open-Meteo.')}</small>`:''}</section>`;
-}
-async function prepAiAsk(f){
-  const T=f.trip; if(!T || PREPAI.busy) return;
-  const facts=prepFacts(f,T), c=dashCity(f,T), V=T.ground||T.multi?groundDates(f):null;
+const packQ=()=>L2('Co jeszcze zabrać na tę pogodę?','What else should I pack for the weather?');
+async function xpPackAsk(f){
+  const T=f.trip, c=chatCity(f); if(!T || !c || XP.asking || f.shared) return;
+  const ck=`${f.tid}|${localKey(c)}`, q=packQ(), facts=prepFacts(f,T), V=T.ground||T.multi?groundDates(f):null;
   const day=T.out?.day||V?.day||'', back=T.ret?.day||V?.back||'', prep=prepOf(f,T);
   const have=[...(prep.pack||[]).flatMap(g=>(g.i||[]).map(x=>x.t)), ...(prep.docs||[]).map(x=>x.t)];
-  const places=c&&window.PVP?expPlan(f,localKey(c)).places.map(p=>p.name).slice(0,25):[];
-  Object.assign(PREPAI, {tid:tidOf(f), busy:true, err:'', items:[], added:new Set(), note:'', weather:'', from:''}); renderTripPage();
-  setTimeout(()=>document.querySelector('.tp-sheet .pa')?.scrollIntoView({behavior:'smooth', block:'start'}),60);
+  const places=window.PVP?expPlan(f,localKey(c)).places.map(p=>p.name).slice(0,25):[];
+  XP.asking=ck; XP.askQ=q; XP.askErr=''; renderTripPage(); xpAskScroll();
   try{
-    const r=await fetch('/api/ai/packing',{method:'POST', credentials:'same-origin', headers:{'Content-Type':'application/json'}, body:JSON.stringify({city:xpCityName(c||{label:f.to}), country:facts.country, lat:c?.centre?.lat, lon:c?.centre?.lon, day, back, nights:facts.nights, plane:facts.plane, car:facts.car, coast:facts.coast, people:facts.people, places, have, lang:xpLang()})});
+    const r=await fetch('/api/ai/packing',{method:'POST', credentials:'same-origin', headers:{'Content-Type':'application/json'}, body:JSON.stringify({city:xpCityName(c), country:facts.country, lat:c.centre?.lat, lon:c.centre?.lon, day, back, nights:facts.nights, plane:facts.plane, car:facts.car, coast:facts.coast, people:facts.people, places, have, lang:xpLang()})});
     const b=await r.json().catch(()=>({})); if(!r.ok) throw new Error(b.error||L2('AI jest chwilowo niedostępne.','AI is unavailable right now.'));
-    Object.assign(PREPAI, {items:b.items||[], note:b.note||'', weather:b.weather||'', from:b.forecastFrom||''});
-    if(!PREPAI.items.length) PREPAI.err=L2('AI uważa, że lista jest kompletna - niczego nie dodało.','The AI thinks the list is complete - nothing to add.');
-  }catch(e){ PREPAI.err=e.message||L2('Brak połączenia.','No connection.'); }
-  PREPAI.busy=false; if(findTrip(TRIPV.id)===f) renderTripPage();
+    const from=b.forecastFrom?longDay(b.forecastFrom,{day:'numeric', month:'long'}):'';
+    const a=[b.weather?L2(`Prognoza na dni podróży: ${b.weather}.`,`Forecast for the trip: ${b.weather}.`):from?L2(`Prognoza będzie dostępna od ${from}. Na razie propozycje według typowej pogody.`,`The forecast will be available from ${from}. For now, these follow typical weather.`):'',
+      b.note||'', b.items?.length?'':L2('Twoja lista wygląda na kompletną, nic nie dokładam.','Your list looks complete, nothing to add.')].filter(Boolean).join('\n\n');
+    XP.chats.set(ck, [...(XP.chats.get(ck)||[]), {q, a, places:[], pack:b.items||[]}].slice(-6));
+  }catch(e){ XP.askErr=e.message||L2('Brak połączenia.','No connection.'); }
+  finally{ XP.asking=''; if(findTrip(TRIPV.id)===f){ renderTripPage(); xpAskScroll(); } }
 }
-// Dodanie propozycji do listy: rzecz do swojej grupy (Ubrania, Elektronika…), dokument do „Dokumentów”.
-function prepAiAdd(f, idxs){
-  if(PREPAI.tid!==tidOf(f)) return;
-  const prep=JSON.parse(JSON.stringify(prepOf(f,f.trip))); let n=0;
-  for(const i of idxs){ const x=PREPAI.items[i]; if(!x || PREPAI.added.has(i)) continue;
-    if(x.group==='docs'){ if(!(prep.docs||[]).some(y=>y.t.toLowerCase()===x.text.toLowerCase()) && (prep.docs||[]).length<20){ (prep.docs=prep.docs||[]).push({t:x.text, d:0}); n++; } }
-    else { const gi=Math.min(PREP_GROUP[x.group]??3, Math.max(0,(prep.pack||[]).length-1)), g=prep.pack[gi]; if(g && !(g.i||[]).some(y=>y.t.toLowerCase()===x.text.toLowerCase()) && (g.i||[]).length<20){ (g.i=g.i||[]).push({t:x.text, d:0}); n++; } }
-    PREPAI.added.add(i); }
-  if(n) prepSave(f, prep); else renderTripPage();
-  if(n) toast(L2(n===1?'Dodano do listy.':`Dodano do listy: ${n}.`, n===1?'Added to the list.':`Added to the list: ${n}.`));
+// Dodanie propozycji do listy: rzecz do swojej grupy (Ubrania, Elektronika…), dokument do „Dokumentów”. at: numer albo „all”.
+function xpPackAdd(f, hi, at){
+  const c=chatCity(f), items=c&&XP.chats.get(`${f.tid}|${localKey(c)}`)?.[hi]?.pack; if(!items || f.shared) return;
+  const prep=JSON.parse(JSON.stringify(prepOf(f,f.trip))); let full=false;
+  for(const x of at==='all'?items:[items[+at]]){ if(!x || x.on) continue;
+    const list=x.group==='docs'?(prep.docs=prep.docs||[]):(g=>g&&(g.i=g.i||[]))(prep.pack?.[Math.min(PREP_GROUP[x.group]??3, Math.max(0,(prep.pack||[]).length-1))]);
+    const has=list?.some(y=>y.t.toLowerCase()===x.text.toLowerCase());
+    if(!list || (!has && list.length>=20)){ full=true; continue; }
+    if(!has) list.push({t:x.text, d:0});
+    x.on=true; }
+  prepSave(f, prep);
+  if(full) toast(L2('W jednej grupie listy mieści się 20 rzeczy. Usuń coś z listy i spróbuj ponownie.','A group holds up to 20 items. Remove something from the list and try again.'));
 }
 function prepSave(f, prep){ f.trip={...f.trip, prep}; if(!f.shared) saveFavorites().catch(()=>{}); renderTripPage(); }
 function dashCity(f,T){ return tripCities(T,f).find(c=>!c.dayTrip)||null; }
@@ -8112,7 +8104,7 @@ function twWorkspace(v){
     body=`<div class="tw-ov2"><div class="tw-col tw-col-main"><div class="tw-o1">${main}</div></div><div class="tw-col tw-col-side"><div class="tw-o3">${side}</div></div></div>`;
   } else if(tab==='docs'){
     if(FAV.user && AIP.enabled===null) aiInit();
-    body=`<div class="tw-docs">${PVW.docsPackHtml(prepOf(f,T), {edit:!f.shared&&!locked}, L2)}${locked?'':prepAiHtml(f)}</div>`;
+    body=`<div class="tw-docs">${PVW.docsPackHtml(prepOf(f,T), {edit:!f.shared&&!locked}, L2)}</div>`;
   } else if(tab==='memories'){
     body=twMemories(f,T);
   }
@@ -8414,7 +8406,7 @@ function tripSheetBody(f, T, flow, stepPanel, costs, cityBox){
   if(k==='moves') return twMovesHtml(f, T);
   // Transport i okolica (z zakładki „Więcej”, z trybu zwiedzania i z planu dnia): ten sam panel co dawniej w Zwiedzaniu.
   if(k==='transit') return TRIPV.transitFn?`<div class="tp-transit">${TRIPV.transitFn(true)}</div>`:'';
-  if(k==='prep'){ if(FAV.user && AIP.enabled===null) aiInit(); return PVD.prepHtml(prepOf(f,T), {tab:DASH.prepTab||'pack', edit:!f.shared, t:L2})+prepAiHtml(f); }
+  if(k==='prep') return PVD.prepHtml(prepOf(f,T), {tab:DASH.prepTab||'pack', edit:!f.shared, t:L2});
   return '';
 }
 function paintTripPage(page, f, T, head, flow, stepPanel, costs, cityBox, day, back){
@@ -10135,7 +10127,7 @@ function xpChatHtml(f, c, plan, byId, inPlan, edit){
   const T=f.trip||{}, days=xpTripDays(f), when=days.length&&window.PVW?PVW.dateShort(T.out?.day||days[0].value, T.ret?.day||days[days.length-1].value, isEn()?'en':'pl'):'', thread=XP.chats.get(ck)||[], busy=XP.asking===ck;
   return `<div class="xp-modal ag-modal xa-chat" role="dialog" aria-modal="true" aria-labelledby="xpChatTitle" id="xpChat"><div class="xp-modal-box" data-pv-trap>
     <div class="ag-head"><span class="xc-av" aria-hidden="true"><img src="/assets/onward/icons/pod-ai-chat.webp" alt=""></span><h4 id="xpChatTitle"><b>Pod.AI</b><small>${esc([xpCityName(c), when].filter(Boolean).join(' · '))}</small></h4>${thread.length&&!busy?`<button type="button" class="btn-ghost ag-x" data-xp-ask-clear aria-label="${esc(L2('Nowa rozmowa','New chat'))}" title="${esc(L2('Nowa rozmowa','New chat'))}"><i class="fa-solid fa-pen-to-square" aria-hidden="true"></i></button>`:''}<button type="button" class="btn-ghost ag-x" data-xp-chat-close aria-label="${esc(L2('Zamknij','Close'))}"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>
-    ${PVX.askHtml({chat:true, thread, busy, pending:XP.askQ||'', err:XP.askErr, byId, inPlan, edit, t:L2, city:xpCityName(c), planNames, dayLabel:xpDayLabel, top:pick,
+    ${PVX.askHtml({chat:true, thread, busy, pending:XP.askQ||'', err:XP.askErr, byId, inPlan, edit, t:L2, city:xpCityName(c), planNames, dayLabel:xpDayLabel, top:pick, pack:edit&&f.trip?{q:packQ(), first:twTabOf(f)==='docs'}:null,
       more:`<button type="button" class="xa-chat-more" data-xp-ai-more><i class="fa-solid fa-sliders" aria-hidden="true"></i><span><b>${esc(L2('Szukaj według zainteresowań','Search by interests'))}</b><small>${esc(L2('Muzea, kuchnia, widoki i więcej','Museums, food, views and more'))}</small></span><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>`})}
   </div></div>`;
 }
@@ -10214,7 +10206,7 @@ async function xpAsk(f, question){
   try{
     const r=await fetch('/api/ai/ask',{method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({
       question:q, city:String(c.label).split(',')[0], about:XP.info.get(key)?.extract||'', day, back, trip:askTripFacts(f),
-      history:chat.slice(-4).map(h=>({q:h.q, a:h.a})),
+      history:chat.slice(-4).map(h=>({q:h.q, a:h.pack?.length?`${h.a} ${h.pack.map(x=>x.text).join(', ')}`:h.a})),
       attractions:(XP.data.get(key)?.attractions||[]).slice(0,60).map(a=>({id:a.id, name:a.title, kind:a.kind, about:a.description||'', km:a.km})),
       plan:items.map((x,i)=>({name:x.name, note:x.note||'', ...(tot.legs[i]!=null?{km:+tot.legs[i].toFixed(2)}:{})})), totalKm:+tot.km.toFixed(2),
       days:(()=>{ const pl=window.PVP&&!f.shared?expPlan(f,localKey(c)):null; return xpTripDays(f).map(d=>({date:d.value, planned:pl?PVP.dayPlaces(pl,d.value).map(p=>p.name):[]})); })()})});
@@ -10490,6 +10482,8 @@ function xpClick(e, f){
   if((b=g('[data-xp-open]'))){ const id=b.dataset.xpOpen; XP.open.has(id)?XP.open.delete(id):XP.open.add(id); renderTripPage(); return true; }
   if(g('[data-xp-retry]')){ XP.err.delete(xpKey(c)); renderTripPage(); return true; }
   if(g('[data-xp-about]')){ openAbout({name:String(c.label).split(',')[0], lat:c.centre.lat, lon:c.centre.lon}); return true; }
+  if(g('[data-xp-ask-pack]')){ xpPackAsk(f); return true; }
+  if((b=g('[data-xp-pack-add]'))){ const [hi,at]=b.dataset.xpPackAdd.split(':'); xpPackAdd(f, +hi, at); return true; }
   if((b=g('[data-xp-ask-ex]'))){ xpAsk(f, b.dataset.xpAskEx); return true; }
   if(g('[data-xp-ai-more]')){ XP.chatOpen=''; XP.aiMoreOpen=tidOf(f); if(!AIP.style) aiLoadStyle(); renderTripPage(); askFocus(); return true; }
   if(g('[data-xp-ai-more-back]')){ askBack(); return true; }
@@ -11641,9 +11635,6 @@ document.getElementById('tripPage').addEventListener('click', e=>{
   const pt=e.target.closest('[data-prep-tab]'); if(pt){ DASH.prepTab=pt.dataset.prepTab; renderTripPage(); return; }
   const pd=e.target.closest('[data-prep-del]'); if(pd && f.trip && !f.shared){ const prep=JSON.parse(JSON.stringify(prepOf(f,f.trip))), k=pd.dataset.prepDel.split(':');
     if(k[0]==='d') prep.docs.splice(+k[1],1); else prep.pack[+k[1]]?.i.splice(+k[2],1); prepSave(f, prep); return; }
-  if(e.target.closest('[data-prepai-go]') && f.trip && !f.shared){ prepAiAsk(f); return; }
-  const pai=e.target.closest('[data-prepai-add]'); if(pai && !f.shared){ prepAiAdd(f, [+pai.dataset.prepaiAdd]); return; }
-  if(e.target.closest('[data-prepai-all]') && !f.shared){ prepAiAdd(f, PREPAI.items.map((_,i)=>i)); return; }
   if(e.target.closest('[data-prep-suggest]') && f.trip && !f.shared){ prepSave(f, PVD.prepMerge(prepOf(f,f.trip), PVD.prepDefaults(prepFacts(f,f.trip), L2))); toast(L2('Dołożono brakujące propozycje.','Missing suggestions added.')); return; }
   // Pulpit podróży
   const dx=e.target.closest('[data-dash-explore]');

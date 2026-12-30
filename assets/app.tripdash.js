@@ -537,7 +537,7 @@
       <div class="tw-cardhead"><h2 class="tw-ch sm tw-sech">${secIc('suitcase-rolling','a')}${esc(t('Lista pakowania','Packing list'))}</h2><span class="tw-chs">${esc(t(`${all.filter(x=>x.d).length} z ${all.length}`,`${all.filter(x=>x.d).length} of ${all.length}`))}</span></div>
       <p class="tw-muted">${esc(t('Opcjonalna, nie wpływa na gotowość podróży.','Optional, does not affect trip readiness.'))}</p>
       ${pack.map((g,gi)=>`<div class="tw-pgroup"><h3 class="tw-psub">${secIc(...packIcon(g.n))}<span class="tw-psub-n">${esc(g.n)}</span><span class="tw-psub-c">${esc(t(`${(g.i||[]).filter(x=>x.d).length} z ${(g.i||[]).length}`,`${(g.i||[]).filter(x=>x.d).length} of ${(g.i||[]).length}`))}</span></h3><ul class="tw-checks">${(g.i||[]).map((x,j)=>box(x,`p:${gi}:${j}`)).join('')}</ul>${edit?`<form class="tw-addform inline" data-prep-add="p:${gi}"><input name="t" maxlength="120" required placeholder="${esc(t('Dodaj rzecz','Add an item'))}" aria-label="${esc(t(`Dodaj rzecz: ${g.n}`,`Add an item: ${g.n}`))}"><button type="submit" class="tw-btn" aria-label="${esc(t('Dodaj rzecz','Add an item'))}">${ic('plus')} ${esc(t('Dodaj rzecz','Add an item'))}</button></form>`:''}</div>`).join('')}
-      ${edit?`<button type="button" class="tw-btn ghost" data-prep-suggest>${ic('wand-magic-sparkles')} ${esc(t('Dołóż propozycje dla tej podróży','Add suggestions for this trip'))}</button>`:''}</section>`;
+      ${edit?`<button type="button" class="tw-btn ghost" data-prep-suggest>${ic('list-check')} ${esc(t('Dołóż propozycje dla tej podróży','Add suggestions for this trip'))}</button>`:''}</section>`;
     return `<div class="tw-2col">${docsCard}${packCard}</div>`;
   }
 
