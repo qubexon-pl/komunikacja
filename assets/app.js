@@ -1344,10 +1344,10 @@ async function pushAction(kind){
 }
 // Powiadomienie o osiągniętej cenie: jedna krótka wiadomość. Historia cen i wykres są na karcie alertu w Ulubionych.
 function alertNote(a){
-  const line=a.airline||a.priceAirline||'', url=line&&a.day>=ymdOf(0)?alertTicketUrl(a,line):'';
+  const line=a.airline||a.priceAirline||'', tickets=line&&a.day>=ymdOf(0)?alertTickets(a,line):[];
   return `<div class="al-note alert-swipe" data-alert-key="${esc(priceNoteKey(a))}">${hideBtn()}<i class="fa-solid fa-circle-check" aria-hidden="true"></i><div class="al-note-tx"><b>${esc(L2(`Cena na celu: ${Math.round(a.currentPrice)} zł`,`Price on target: ${Math.round(a.currentPrice)} zł`))}</b>
     <small>${esc(alertName(a))} · ${esc(alertWhen(a))} · ${esc(L2(`Twój limit ${Math.round(a.maxPrice)} zł`,`your limit ${Math.round(a.maxPrice)} zł`))}</small></div>
-    <span class="al-note-act">${url?`<a class="btn-ghost" href="${esc(url)}" target="_blank" rel="noopener">${esc(L2('Kup bilet','Buy ticket'))}</a>`:''}<button type="button" class="btn-ghost" data-alert-edit="${esc(a.id)}">${esc(L2('Zmień alert','Edit alert'))}</button></span></div>`;
+    <span class="al-note-act">${tickets.map(x=>`<a class="btn-ghost" href="${esc(x.url)}" target="_blank" rel="noopener">${esc(L2('Kup bilet','Buy ticket'))}${x.part?' '+esc(ticketRoute(a,x.part)):''}</a>`).join('')}<button type="button" class="btn-ghost" data-alert-edit="${esc(a.id)}">${esc(L2('Zmień alert','Edit alert'))}</button></span></div>`;
 }
 // Moje alerty cenowe w panelu komunikatów: tylko te, w których cena spadła do oczekiwanej (reszta jest w Ulubionych).
 function myAlertsHtml(){
@@ -3405,9 +3405,17 @@ function alertButton(f){
   if(!f.from||!f.to) return '';
   return `<button class="btn-ghost fl-update" type="button" data-alert-fare="${esc(fareKey(f))}"><i class="fa-solid fa-bell" aria-hidden="true"></i> Powiadom o cenie</button>`;
 }
+// Powrót inny niż droga powrotna tą samą trasą i linią (np. przylot LTN, powrót z STN): lotniska i linia lotu powrotnego.
+// Puste pola: powrót z lotniska przylotu na lotnisko wylotu tą samą linią.
+function returnRoute(out, ret){
+  if(!out||!ret?.from||!ret.to) return {backFrom:'', backTo:'', backAirline:''};
+  return {backFrom:ret.from!==out.to?ret.from:'', backTo:ret.to!==out.from?ret.to:'', backAirline:ret.airline&&ret.airline!==out.airline?ret.airline:''};
+}
+const returnLeg=a=>({from:a.backFrom||a.to, to:a.backTo||a.from, airline:a.backAirline||a.airline||''});
+const sameReturn=(a,b)=>!a.back||['backFrom','backTo','backAirline'].every(k=>(a[k]||'')===(b[k]||''));
 function alertFromFare(f){
   const read=[f.collectedAt, f.ret?.collectedAt].map(x=>Date.parse(x||'')).filter(Number.isFinite);
-  return {from:f.from, to:f.to, day:f.day, back:f.ret?.day||'', outTime:f.placeholder?'':clockOf(f.departure), backTime:f.placeholder||f.ret?.placeholder?'':clockOf(f.ret?.departure), airline:f.placeholder?'':f.airline, price:f.placeholder?null:fareTotal(f), checkedAt:!f.placeholder&&read.length?new Date(Math.min(...read)).toISOString():null, label:`${f.fromLabel||f.from} → ${f.toLabel||f.to}`};
+  return {from:f.from, to:f.to, day:f.day, back:f.ret?.day||'', outTime:f.placeholder?'':clockOf(f.departure), backTime:f.placeholder||f.ret?.placeholder?'':clockOf(f.ret?.departure), ...returnRoute(f, f.placeholder||f.ret?.placeholder?null:f.ret), airline:f.placeholder?'':f.airline, price:f.placeholder?null:fareTotal(f), checkedAt:!f.placeholder&&read.length?new Date(Math.min(...read)).toISOString():null, label:`${f.fromLabel||f.from} → ${f.toLabel||f.to}`};
 }
 /* ---------- Alerty cenowe ---------- */
 const ALERTS={list:[], loaded:false, draft:null};
@@ -3429,20 +3437,23 @@ async function loadAlerts(quiet=false){
 // (ustawiony, zanim je zapisywaliśmy) pasuje do każdego lotu tych dni.
 function alertFor(fl){
   const same=ALERTS.list.filter(x=>x.from===fl.from && x.to===fl.to && x.day===fl.day && (x.back||'')===(fl.back||''));
-  return same.find(x=>x.outTime && x.outTime===fl.outTime && (x.backTime||'')===(fl.backTime||'')) || same.find(x=>!x.outTime||!fl.outTime) || null;
+  const timed=same.filter(x=>x.outTime && x.outTime===fl.outTime && (x.backTime||'')===(fl.backTime||''));
+  return timed.find(x=>sameReturn(x,fl)) || timed[0] || same.find(x=>!x.outTime||!fl.outTime) || null;
 }
 // „13.01 17:35 – 15.01 13:30”: dni alertu z godzinami wybranych lotów.
-function alertWhen(a){ return `${fmtDay(a.day)}${a.outTime?' '+a.outTime:''}${a.back?` – ${fmtDay(a.back)}${a.backTime?' '+a.backTime:''}`:''}`; }
+function alertWhen(a){ return `${fmtDay(a.day)}${a.outTime?' '+a.outTime:''}${a.back?` – ${fmtDay(a.back)}${a.backTime?' '+a.backTime:''}${a.backFrom||a.backTo?` (${returnLeg(a).from} → ${returnLeg(a).to})`:''}`:''}`; }
 /* Alerty bez godzin sprawdzały najtańszy lot dnia zamiast wybranego. Jeśli jest zapisana podróż na tę trasę i te dni,
-   alert dostaje godziny jej lotów (raz na otwarcie aplikacji; bez aktualizacji bazy serwer zostawia go bez zmian). */
+   alert dostaje godziny jej lotów (raz na otwarcie aplikacji; bez aktualizacji bazy serwer zostawia go bez zmian).
+   Tak samo alert bez ceny, który szukał powrotu z lotniska przylotu, choć w podróży powrót jest z innego albo inną linią. */
 const ALERT_ALIGNED=new Set();
 async function alignAlerts(){
   let changed=false;
   for(const a of ALERTS.list){
-    if(a.outTime || ALERT_ALIGNED.has(a.id)) continue;
-    const t=alertTrip(a), fl=t&&savedFlight(t); if(!fl?.outTime || t.shared || (a.back||'')!==(fl.back||'')) continue;
+    if((a.outTime && (!a.back || a.currentPrice!=null)) || ALERT_ALIGNED.has(a.id)) continue;
+    const t=a.outTime?alertExactTrip(a):alertTrip(a), fl=t&&savedFlight(t); if((a.outTime && fl && sameReturn(a,fl)) || !fl?.outTime || t.shared || (a.back||'')!==(fl.back||'')) continue;
     ALERT_ALIGNED.add(a.id);
-    try{ const r=await fetch('/api/alerts/'+encodeURIComponent(a.id),{method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify({outTime:fl.outTime, backTime:fl.backTime, airline:fl.airline||a.airline})}); if(r.ok && (await r.json()).alert?.outTime) changed=true; }
+    try{ const r=await fetch('/api/alerts/'+encodeURIComponent(a.id),{method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify({outTime:fl.outTime, backTime:fl.backTime, airline:fl.airline||a.airline, backFrom:fl.backFrom, backTo:fl.backTo, backAirline:fl.backAirline})});
+      const now=r.ok?(await r.json()).alert:null; if(now?.outTime && (!a.outTime || sameReturn(now,fl))) changed=true; }
     catch(e){ console.warn('Alert cenowy', e); }
   }
   if(changed) await loadAlerts();
@@ -3453,6 +3464,15 @@ function alertTicketUrl(a, airline, adults=1){
   if(airline==='WIZZ') return `https://www.wizzair.com/pl-pl/booking/select-flight/${encodeURIComponent(a.from)}/${encodeURIComponent(a.to)}/${a.day}/${a.back||'null'}/${adults}/0/0/null`;
   return '';
 }
+// Bilety do alertu: jeden link na obie strony, a gdy powrót jest z innego lotniska albo inną linią - osobny na każdy lot.
+function alertTickets(a, airline=''){
+  const o=airline||a.airline||'', open=a.back&&(a.backFrom||a.backTo||a.backAirline);
+  const links=(leg, line, part)=>(line?[line]:['RYANAIR','WIZZ']).map(x=>({airline:x, part, site:x==='RYANAIR'?'ryanair.com':'wizzair.com', url:alertTicketUrl(leg,x)})).filter(x=>x.url);
+  if(!open) return links(a, o, '');
+  const r=returnLeg(a);
+  return [...links({from:a.from, to:a.to, day:a.day}, o, 'out'), ...links({from:r.from, to:r.to, day:a.back}, r.airline||a.airline, 'back')];
+}
+const ticketRoute=(a, part)=>{ const r=returnLeg(a); return part==='back'?`${r.from} → ${r.to}`:`${a.from} → ${a.to}`; };
 // Kiedy sprawdzono cenę: „dziś 18:55”, „wczoraj 07:10” albo data.
 function alertCheckedText(iso){
   const t=new Date(iso||''); if(!Number.isFinite(t.getTime())) return '';
@@ -3478,8 +3498,7 @@ function alertSpark(a){
 // Ramka w oknie alertu: dzisiejsza cena wybranego lotu (alert bez godzin: najtańszego tego dnia), kiedy ją sprawdziliśmy i link do biletów u przewoźnika.
 function renderAlertToday(a, price, checkedAt, airline){
   const box=document.getElementById('alertToday'); if(!box) return;
-  const lines=airline?[airline]:['RYANAIR','WIZZ'];
-  const links=lines.map(x=>{ const url=alertTicketUrl(a,x); return url?`<a class="btn-ghost alert-ticket" href="${esc(url)}" target="_blank" rel="noopener"><i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i> ${esc(L2('Zobacz bilety na ','See tickets on ')+(x==='RYANAIR'?'ryanair.com':'wizzair.com'))}</a>`:''; }).join('');
+  const links=alertTickets(a, airline).map(x=>`<a class="btn-ghost alert-ticket" href="${esc(x.url)}" target="_blank" rel="noopener"><i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i> ${esc(x.part?L2(`Bilet ${ticketRoute(a,x.part)} na `,`Ticket ${ticketRoute(a,x.part)} on `)+x.site:L2('Zobacz bilety na ','See tickets on ')+x.site)}</a>`).join('');
   const when=alertCheckedText(checkedAt);
   const sub=[a.outTime?L2('wybrany lot','your flight'):L2('najtańszy lot dnia','cheapest flight of the day'), a.back?L2('w obie strony, za 1 osobę','return, for 1 person'):L2('w jedną stronę, za 1 osobę','one way, for 1 person'), airline?(AIRLINES[airline]?.name||airline):'', when?L2('sprawdzono ','checked ')+when:''].filter(Boolean).join(' · ');
   const reached=price!=null && a.maxPrice!=null && price<=a.maxPrice;
@@ -3504,7 +3523,7 @@ function openAlertDialog(a){
 // flight: lot, z którego otwarto alert bez godzin - po zapisie alert pilnuje właśnie jego.
 function editAlert(id, flight=null){
   const saved=ALERTS.list.find(x=>x.id===id); if(!saved) return;
-  const a=flight?.outTime?{...saved, outTime:flight.outTime, backTime:flight.backTime||'', airline:flight.airline||saved.airline, retime:true}:saved;
+  const a=flight?.outTime?{...saved, outTime:flight.outTime, backTime:flight.backTime||'', airline:flight.airline||saved.airline, backFrom:flight.backFrom||'', backTo:flight.backTo||'', backAirline:flight.backAirline||'', retime:true}:saved;
   ALERTS.draft={...a}; alertDialogMode(true);
   document.getElementById('alertInfo').textContent=`${alertName(a)} · ${alertWhen(a)}${a.airline?' · '+(AIRLINES[a.airline]?.name||a.airline):''}`;
   document.getElementById('alertPrice').value=a.maxPrice??'';
@@ -3526,8 +3545,8 @@ document.getElementById('alertForm').addEventListener('submit', async e=>{
   try{
     const maxPrice=document.getElementById('alertPrice').value, everyHours=+document.getElementById('alertEvery').value;
     const r=a.id
-      ? await fetch('/api/alerts/'+encodeURIComponent(a.id),{method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify({maxPrice, everyHours, ...(a.retime?{outTime:a.outTime, backTime:a.backTime, airline:a.airline}:{})})})
-      : await fetch('/api/alerts',{method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({from:a.from, to:a.to, day:a.day, back:a.back, outTime:a.outTime||'', backTime:a.backTime||'', airline:a.airline, label:a.label, maxPrice, everyHours})});
+      ? await fetch('/api/alerts/'+encodeURIComponent(a.id),{method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify({maxPrice, everyHours, ...(a.retime?{outTime:a.outTime, backTime:a.backTime, airline:a.airline, backFrom:a.backFrom, backTo:a.backTo, backAirline:a.backAirline}:{})})})
+      : await fetch('/api/alerts',{method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({from:a.from, to:a.to, day:a.day, back:a.back, outTime:a.outTime||'', backTime:a.backTime||'', backFrom:a.backFrom||'', backTo:a.backTo||'', backAirline:a.backAirline||'', airline:a.airline, label:a.label, maxPrice, everyHours})});
     const body=await r.json().catch(()=>({}));
     if(!r.ok){ err.textContent=body.error||'Nie udało się zapisać alertu.'; return; }
     alertModal.hide(); await loadAlerts();
@@ -5832,7 +5851,7 @@ async function pageAskDo(hi, ci, act){
   await closePageAsk();
   if(act==='alert'){
     const o=c.outbound, r=c.ret, read=[o.collectedAt, r?.collectedAt].map(x=>Date.parse(x||'')).filter(Number.isFinite);
-    openAlertDialog({from:o.from, to:o.to, day:o.day, back:r?.day||'', outTime:clockOf(o.departure), backTime:clockOf(r?.departure), airline:o.airline, price:c.pricePln, checkedAt:read.length?new Date(Math.min(...read)).toISOString():null, label:`${o.fromLabel} → ${o.toLabel}`}); return;
+    openAlertDialog({from:o.from, to:o.to, day:o.day, back:r?.day||'', outTime:clockOf(o.departure), backTime:clockOf(r?.departure), ...returnRoute(o,r), airline:o.airline, price:c.pricePln, checkedAt:read.length?new Date(Math.min(...read)).toISOString():null, label:`${o.fromLabel} → ${o.toLabel}`}); return;
   }
   if(act==='show'){
     if(!(S.agency==='ztm' && S.sub==='')) goPage('ztm','');
@@ -6243,6 +6262,9 @@ function savedFlight(f){
   // Godziny wybranych lotów (z podróży albo z klucza planu): alert i cena podróży dotyczą tych lotów, nie najtańszego dnia.
   const hm=(leg,key)=>/^\d{2}:\d{2}/.exec(leg?.dep||'')?.[0]||clockOf(String(key||'').split('|')[5])||'';
   const times={outTime:hm(f.trip?.out,f.plan?.out), backTime:hm(f.trip?.ret,f.plan?.ret)};
+  // Klucz lotu w planie: linia|numer|z|do|dzień|odlot (fareKey).
+  const legOf=(leg,key)=>{ if(leg?.from) return leg; const [airline,,from,to]=String(key||'').split('|'); return from&&to?{airline,from,to}:null; };
+  Object.assign(times, returnRoute(legOf(f.trip?.out,f.plan?.out), legOf(f.trip?.ret,f.plan?.ret)));
   if(f.flight?.from) return {...f.flight, ...times};
   const m=/^f:([A-Z]+)\|[^|]*\|([A-Z]{3})\|([A-Z]{3})\|(\d{4}-\d{2}-\d{2})/.exec(f.id||''); if(!m) return null;
   const back=/powrót (\d{2})\.(\d{2})/.exec(f.detail||''), year=m[4].slice(0,4);
@@ -6253,8 +6275,8 @@ const FAVP=new Map();
 async function loadSavedPrice(key, fl){
   FAVP.set(key,{state:'loading'});
   try{
-    const price=async(from,to,day,time)=>{ const r=await fetch('/api/flights?'+new URLSearchParams({from,to,date:day})); if(!r.ok) return null; const list=(await r.json()).flights.filter(x=>(!fl.airline||x.airline===fl.airline)&&(!time||(clockOf(x.departure)===time&&!x.priceUnknown))); return list.length?Math.min(...list.map(x=>x.pricePln)):null; };
-    const out=await price(fl.from,fl.to,fl.day,fl.outTime), back=fl.back?await price(fl.to,fl.from,fl.back,fl.backTime):0;
+    const r=returnLeg(fl), price=async(from,to,day,time,line)=>{ const r=await fetch('/api/flights?'+new URLSearchParams({from,to,date:day})); if(!r.ok) return null; const list=(await r.json()).flights.filter(x=>(!line||x.airline===line)&&(!time||(clockOf(x.departure)===time&&!x.priceUnknown))); return list.length?Math.min(...list.map(x=>x.pricePln)):null; };
+    const out=await price(fl.from,fl.to,fl.day,fl.outTime,fl.airline), back=fl.back?await price(r.from,r.to,fl.back,fl.backTime,r.airline):0;
     FAVP.set(key,{state:'done', price:out!=null&&back!=null?Math.round(out+back):null});
   }catch(e){ console.warn('Cena zapisanej podróży', e); FAVP.set(key,{state:'done', price:null}); }
   if(S.sub==='ulubione') renderFavorites(); else if(S.sub==='trip') renderTripPage();
@@ -6262,12 +6284,12 @@ async function loadSavedPrice(key, fl){
 async function refreshSavedPrice(key, fl){
   FAVP.set(key,{state:'asking'}); renderFavorites();
   let state='done';
-  const own={RYANAIR:'ryanair-time', WIZZ:'wizz-time'}[fl.airline];
-  if(own && fl.outTime && (!fl.back || fl.backTime)){
+  const own={RYANAIR:'ryanair-time', WIZZ:'wizz-time'}, back=returnLeg(fl);
+  if(own[fl.airline] && (!fl.back || own[back.airline]) && fl.outTime && (!fl.back || fl.backTime)){
     // Znamy godziny: pytamy o cenę dokładnie tych lotów.
     try{
-      for(const [from,to,time] of [[fl.from,fl.to,`${fl.day}T${fl.outTime}`], ...(fl.back?[[fl.to,fl.from,`${fl.back}T${fl.backTime}`]]:[])]){
-        const r=await fetch('/api/flights/'+own,{method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({from,to,time})}); if(r.status===503) state='unavailable';
+      for(const [from,to,time,line] of [[fl.from,fl.to,`${fl.day}T${fl.outTime}`,fl.airline], ...(fl.back?[[back.from,back.to,`${fl.back}T${fl.backTime}`,back.airline]]:[])]){
+        const r=await fetch('/api/flights/'+own[line],{method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({from,to,time})}); if(r.status===503) state='unavailable';
       }
     }catch(e){ console.warn('Odświeżanie ceny', e); }
   } else try{
@@ -6292,6 +6314,10 @@ function tripName(f){ return f?.title || `${placeShort(f?.from)} → ${placeShor
 function alertTrip(a){
   const same=FAV.items.filter(f=>{ if(f.type!=='trip') return false; const fl=savedFlight(f); return fl && fl.from===a.from && fl.to===a.to && fl.day===a.day; });
   return (a.outTime&&same.find(f=>savedFlight(f).outTime===a.outTime))||same[0];
+}
+// Podróż z dokładnie tymi lotami (dni i godziny w obie strony).
+function alertExactTrip(a){
+  return FAV.items.find(f=>{ if(f.type!=='trip'||f.shared) return false; const fl=savedFlight(f); return fl && ['from','to','day','back','outTime','backTime'].every(k=>(fl[k]||'')===(a[k]||'')); });
 }
 function alertName(a){ const t=alertTrip(a); return t ? tripName(t) : String(a.label||a.from+' → '+a.to).split(' → ').map(placeShort).join(' → '); }
 // Karta alertu cenowego (Ulubione): trasa i dni, stan, cena teraz / poprzednio / limit / do limitu, wykres zmian ceny
@@ -6338,7 +6364,7 @@ function alertCard(a){
   const F=window.PVT?.alertFacts?.(a, {today:ymdOf(0)})||{status:a.currentPrice==null?'noprice':a.reached?'reached':'watching', current:a.currentPrice!=null?Math.round(a.currentPrice):null, target:a.maxPrice, previous:null, toTarget:null, sinceStart:null, checked:a.priceCheckedAt||a.lastCheckedAt, next:null, points:0};
   const zl=v=>`${Math.round(v)} zł`, signed=v=>`${v>0?'+':'−'}${Math.abs(Math.round(v))} zł`;
   const ST={reached:['ok','circle-check',L2('Cena osiągnięta','Price reached')], watching:['watch','eye',L2('Obserwujemy','Watching')], noprice:['none','circle-question',L2('Brak ceny','No price yet')], stale:['stale','triangle-exclamation',L2('Brak aktualnej ceny','No current price')], past:['past','calendar-xmark',L2('Termin minął','Date passed')]}[F.status];
-  const air=a.airline||a.priceAirline||'', line=[`${a.from} → ${a.to}`, alertWhen(a), a.outTime?'':L2('najtańszy lot dnia','cheapest flight of the day'), a.back?L2('w obie strony','return'):L2('w jedną stronę','one way'), air?(AIRLINES?.[air]?.name||air):''].filter(Boolean).join(' · ');
+  const air=a.airline||a.priceAirline||'', line=[`${a.from} → ${a.to}`, alertWhen(a), a.outTime?'':L2('najtańszy lot dnia','cheapest flight of the day'), a.back?L2('w obie strony','return'):L2('w jedną stronę','one way'), [air, air&&a.back?a.backAirline:''].filter(Boolean).map(x=>AIRLINES?.[x]?.name||x).join(' + ')].filter(Boolean).join(' · ');
   const stat=(lbl,val,cls='')=>`<div class="al-stat${cls?' '+cls:''}"><span>${esc(lbl)}</span><b>${val}</b></div>`;
   const stats=`<div class="al-stats">${stat(L2('Teraz','Now'), F.current!=null?zl(F.current):'-', 'now')}${stat(L2('Poprzednio','Before'), F.previous!=null?zl(F.previous):'-')}${stat(L2('Twój limit','Your limit'), F.target!=null?zl(F.target):'-')}${stat(L2('Do limitu','To the limit'), F.toTarget==null?'-':F.toTarget<=0?`<span class="al-ok">${esc(L2(`${Math.abs(F.toTarget)} zł poniżej`,`${Math.abs(F.toTarget)} zł below`))}</span>`:`<span class="al-up">${esc(L2(`${F.toTarget} zł powyżej`,`${F.toTarget} zł above`))}</span>`)}</div>`;
   const checked=F.checked?alertCheckedText(F.checked):'', next=alertNextText(F.next);
@@ -6357,9 +6383,8 @@ function alertCard(a){
 // lotniczej: przewoźnik z dzisiejszą najniższą ceną, a gdy jej nie znamy - oba (Ryanair i Wizz Air).
 function alertBuyHtml(a){
   if(!a.day || a.day<ymdOf(0)) return '';
-  const line=a.airline||a.priceAirline||'', lines=line?[line]:['RYANAIR','WIZZ'];
-  const links=lines.map(x=>{ const url=alertTicketUrl(a,x), site=x==='RYANAIR'?'ryanair.com':'wizzair.com';
-    return url?`<a class="btn-ghost fav-alert-buy" href="${esc(url)}" target="_blank" rel="noopener" aria-label="${esc(L2(`Kup bilet na ${site}: ${alertName(a)}`,`Buy the ticket on ${site}: ${alertName(a)}`))}"><i class="fa-solid fa-ticket" aria-hidden="true"></i> ${esc(L2('Kup bilet','Buy ticket'))} <small>${esc(site)}</small></a>`:''; }).join('');
+  const links=alertTickets(a, a.airline||a.priceAirline||'').map(x=>{ const route=x.part?ticketRoute(a,x.part):'';
+    return `<a class="btn-ghost fav-alert-buy" href="${esc(x.url)}" target="_blank" rel="noopener" aria-label="${esc(L2(`Kup bilet na ${x.site}: ${route||alertName(a)}`,`Buy the ticket on ${x.site}: ${route||alertName(a)}`))}"><i class="fa-solid fa-ticket" aria-hidden="true"></i> ${esc(route?L2(`Kup ${route}`,`Buy ${route}`):L2('Kup bilet','Buy ticket'))} <small>${esc(x.site)}</small></a>`; }).join('');
   return links?`<div class="fav-alert-tools">${links}</div>`:'';
 }
 function favCard(f){
@@ -11167,7 +11192,7 @@ function quickFlightSave(f){
   saveFavorites().catch(e=>console.warn('Nie zapisano podróży', e));
   // Alert cenowy idzie za podróżą: od teraz pilnuje nowego lotu (inna trasa - alert zostaje przy poprzedniej).
   const nf=savedFlight(f);
-  if(watched && nf && watched.from===nf.from && watched.to===nf.to) fetch('/api/alerts/'+encodeURIComponent(watched.id),{method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify({outTime:nf.outTime, backTime:nf.backTime, airline:nf.airline})}).then(()=>loadAlerts()).catch(e=>console.warn('Alert cenowy', e));
+  if(watched && nf && watched.from===nf.from && watched.to===nf.to) fetch('/api/alerts/'+encodeURIComponent(watched.id),{method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify({outTime:nf.outTime, backTime:nf.backTime, airline:nf.airline, backFrom:nf.backFrom, backTo:nf.backTo, backAirline:nf.backAirline})}).then(()=>loadAlerts()).catch(e=>console.warn('Alert cenowy', e));
   QFL.tid=''; closeTripSheet(); renderTripPage();
   toast(L2(`Zmieniono lot${lost.length?` - wybierz od nowa: ${lost.join(' i ')}`:''}.`, `Flight changed${lost.length?` - choose again: ${lost.join(' and ')}`:''}.`));
 }

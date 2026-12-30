@@ -456,6 +456,11 @@ GO
 IF COL_LENGTH(N'dbo.PriceAlert', N'depart_time') IS NULL
     ALTER TABLE dbo.PriceAlert ADD depart_time CHAR(5) NULL, return_time CHAR(5) NULL;
 GO
+-- The return flight when it is not simply the way back (out to LTN, home from STN) or is sold by another airline.
+-- NULL: the reverse of the outbound route, the same airline.
+IF COL_LENGTH(N'dbo.PriceAlert', N'return_from') IS NULL
+    ALTER TABLE dbo.PriceAlert ADD return_from CHAR(3) NULL, return_to CHAR(3) NULL, return_airline VARCHAR(16) NULL;
+GO
 IF OBJECT_ID(N'dbo.PriceAlertPrice', N'U') IS NULL
 BEGIN
     CREATE TABLE dbo.PriceAlertPrice (

@@ -257,7 +257,7 @@ function createPush({ db, webpush = null, fcm = null, env = process.env, now = (
     const when = (day, time) => [String(day).split("-").reverse().slice(0, 2).join("."), time].filter(Boolean).join(" ");
     return send([alert.userId], {
       title: `Cena na celu: ${alert.from} → ${alert.to} ${price} zł`,
-      body: `Lot ${when(alert.day, alert.outTime)}${alert.back ? `, powrót ${when(alert.back, alert.backTime)}` : ""}. Twój limit: ${alert.maxPrice} zł.`,
+      body: `Lot ${when(alert.day, alert.outTime)}${alert.back ? `, powrót ${when(alert.back, alert.backTime)}${alert.backFrom || alert.backTo ? ` ${alert.backFrom || alert.to} → ${alert.backTo || alert.from}` : ""}` : ""}. Twój limit: ${alert.maxPrice} zł.`,
       url: "/favourites",
       tag: `alert:${alert.id}`,
     });

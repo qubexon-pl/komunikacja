@@ -88,7 +88,7 @@ test("archive: a finished or archived trip offers only photos and delete (and re
 test("price alerts: each alert has a Kup bilet link to the airline for its route and days", () => {
   const app = read("assets/app.js");
   assert.match(app, /\$\{alertBuyHtml\(a\)\}<\/div>`;/);
-  assert.match(app, /function alertBuyHtml\(a\)\{[\s\S]*?alertTicketUrl\(a,x\)/);
+  assert.match(app, /function alertBuyHtml\(a\)\{[\s\S]*?alertTickets\(a, /);
 });
 
 test("the app: three views remembered, one summary request, shared artwork cache, confirmation before delete", () => {
