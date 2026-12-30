@@ -1855,6 +1855,13 @@ body.explore-mode #exploreMap{height:clamp(420px,calc(100vh - 340px),760px)}
 .plan-busy-bar.indet span{width:35%; animation:busy-slide 1.2s ease-in-out infinite}
 @keyframes busy-slide{0%{transform:translateX(-100%)}100%{transform:translateX(300%)}}
 @media (prefers-reduced-motion: reduce){ .plan-busy-bar.indet span{animation:none; width:100%; opacity:.4} }
+/* Ten sam pasek przy udostępnianiu podróży: okno uczestników i zaproszenie w dzwonku */
+.share-busy{flex:none; padding:12px 24px; background:var(--soft); border-bottom:1px solid var(--line); color:var(--ink); font-size:.88rem}
+.share-busy[hidden]{display:none}
+.share-busy-top{display:flex; align-items:center; gap:8px} .share-busy-top b{flex:1; min-width:0; overflow-wrap:anywhere} .share-busy-top small{flex:none; color:var(--ink-soft)}
+.tp-invite-btns .spin{border-color:rgba(255,255,255,.4); border-top-color:#fff} .share-busy .plan-busy-bar{background:color-mix(in srgb, var(--ink) 14%, transparent)}
+.share-busy-slow{display:block; margin-top:6px; color:var(--ink-soft)} .share-busy-slow:empty{display:none}
+.inbox-card .share-busy{margin-top:10px; padding:0; border:0; background:none}
 .plan-busy-count{margin-top:4px; color:var(--ink-soft); font-size:.78rem}
 
 /* Koszt wybranych lotów przy „Dalej” */
