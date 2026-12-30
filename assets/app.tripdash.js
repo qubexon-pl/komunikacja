@@ -405,9 +405,9 @@
   // ---------- Budżet ----------
   /* Szacowany koszt z kosztów zapisanych w podróży (costs.rows: {group, icon, label, note, value}). Pasek dzieli sumę
      na grupy (Nocleg, Loty, Dojazdy…); każda grupa to wiersz z kwotą. Nic nie jest dopisywane ani zmyślane. */
-  const BUDGET_TONES=['#173a70','#1f6bc4','#6f9fd8','#f3b94d','#6bb3a4','#c9733a'], LIGHT_TONES=new Set(['#6f9fd8','#f3b94d','#6bb3a4']); // na jasnych kolorach ikona jest ciemna
+  const BUDGET_TONES=['#173a70','#1f6bc4','#6f9fd8','#f3b94d','#6bb3a4','#c9733a','#7b5fb5'], LIGHT_TONES=new Set(['#6f9fd8','#f3b94d','#6bb3a4']); // na jasnych kolorach ikona jest ciemna
   // actions: przyciski grup, {'Loty':[{icon, label, href}|{icon, label, attrs}], …}; grupa bez kosztu ma je pod listą.
-  const RIDE_AIR='Transfer z lotniska', RIDE_CITY='Komunikacja na miejscu';
+  const RIDE_AIR='Transfer z lotniska', RIDE_BACK='Transfer na lotnisko', RIDE_CITY='Komunikacja na miejscu';
   /* Dni z komunikacją na miejscu: od przylotu do powrotu, bez dnia przylotu po 18:00 i bez dnia powrotu przed 12:00
      (te przejazdy to już transfer). Najmniej jeden dzień; 0, gdy nie znamy dnia przylotu. */
   function localDays({arrDay='', arr='', backDay='', dep=''}={}){
@@ -422,21 +422,24 @@
      zapisany w podróży (T.rides, ceny jednostkowe w zł). old - wiersz transferu zapisany z kosztami planera. */
   function rideRows(T, {people=1, seats=4, old=null, icon='bus', open=false, back=null}={}, t=PL){
     if(!T?.out) return [];
-    // back: powrót z innego lotniska {code, name, icon, free, key} - transfer z przylotu liczy się raz, a droga powrotna osobno.
-    const n=Math.max(1,people), ways=T.ret&&!back?2:1, x=T.xfer, est=T.rides||{}, rows=[], r2=v=>Math.round(v*100)/100, ai=t('szacunek AI','AI estimate');
-    const num=v=>r2(v).toLocaleString(t('pl-PL','en-GB')), where=ways>1?t('tam i z powrotem','both ways'):t('w jedną stronę','one way');
-    const ride=(name, one, vehicle, extra='')=>{ const k=vehicle?Math.ceil(n/seats):n;
-      return {group:RIDE_AIR, icon:vehicle?'taxi':icon, label:name, value:extra?Math.round(one*ways*k):r2(one*ways*k), hint:where, note:[`${ways*k>1?`${ways*k} × `:''}${num(one)} zł`, extra].filter(Boolean).join(' · ')}; };
+    /* Transfer z lotniska i transfer na lotnisko to osobne grupy, każda w jedną stronę. back: powrót z innego lotniska
+       {code, name, icon, free, key}; przy tym samym lotnisku droga powrotna kosztuje tyle, co droga z lotniska. */
+    const n=Math.max(1,people), x=T.xfer, est=T.rides||{}, rows=[], r2=v=>Math.round(v*100)/100, ai=t('szacunek AI','AI estimate'), one=t('w jedną stronę','one way');
+    const num=v=>r2(v).toLocaleString(t('pl-PL','en-GB')), unknown={value:null, note:t('cena nieznana','price unknown')};
+    const ride=(name, pln, vehicle, extra='')=>{ const k=vehicle?Math.ceil(n/seats):n;
+      return {group:RIDE_AIR, icon:vehicle?'taxi':icon, label:name, value:extra?Math.round(pln*k):r2(pln*k), hint:one, note:[`${k>1?`${k} × `:''}${num(pln)} zł`, extra].filter(Boolean).join(' · ')}; };
     if(x?.skip) rows.push({group:RIDE_AIR, icon:'car-side', label:x.self?t('Własny sposób','Own way'):t('Odbiór z lotniska','Airport pickup'), value:0, note:''});
     else if(x?.kind==='walk') rows.push({group:RIDE_AIR, icon:'person-walking', label:t('Pieszo','On foot'), value:0, note:''});
     else if(x?.pln!=null) rows.push(ride(x.name||t('Transfer','Transfer'), x.pln, x.kind==='taxi'));
-    else if(old?.value!=null && old.value>0 && (!x || old.label===x.name)) rows.push({...old, group:RIDE_AIR});
+    else if(old?.value!=null && old.value>0 && (!x || old.label===x.name)) rows.push(/tam i z powrotem/.test(old.group||'')?{...old, group:RIDE_AIR, value:r2(old.value/2), hint:one, note:''}:{...old, group:RIDE_AIR});
     else if(est.transfer && est.key===rideKey(T)) rows.push(ride(x?.name||est.transfer.name||t('Transfer','Transfer'), est.transfer.pln, est.transfer.per==='vehicle', ai));
-    else if(x || open) rows.push({group:RIDE_AIR, icon, label:x?.name||t('Cena jeszcze nieznana','Price not known yet'), value:null, note:t('cena nieznana','price unknown')});
-    if(back && (rows.length || back.name || open)){ const label=t(`Na lotnisko ${back.code}`,`To ${back.code} airport`)+(back.name?`: ${back.name}`:''), e=est.back;
-      rows.push(back.free?{group:RIDE_AIR, icon:back.icon, label, value:0, note:''}
-        :e && e.key===back.key?{...ride(label, e.pln, e.per==='vehicle', ai), icon:back.icon}
-        :{group:RIDE_AIR, icon:back.icon, label, value:null, note:t('cena nieznana','price unknown')}); }
+    else if(x || open) rows.push({group:RIDE_AIR, icon, label:x?.name||t('Cena jeszcze nieznana','Price not known yet'), ...unknown});
+    if(T.ret && (rows.length || back?.name || open)){
+      const to=t(`Na lotnisko ${T.ret.from||T.out.to}`,`To ${T.ret.from||T.out.to} airport`), there=rows[0], e=est.back;
+      if(!back) rows.push({...there, group:RIDE_BACK, label:x?.skip?to:x||there.value!=null?`${to}: ${there.label}`:to});
+      else { const label=to+(back.name?`: ${back.name}`:'');
+        rows.push({...(back.free?{label, value:0, note:''}:e && e.key===back.key?ride(label, e.pln, e.per==='vehicle', ai):{label, ...unknown}), group:RIDE_BACK, icon:back.icon}); }
+    }
     const days=localDays({arrDay:T.out.arrDay||T.out.day, arr:T.out.arr, backDay:T.ret?.day, dep:T.ret?.dep});
     if(days && est.local && est.airport===T.out.to){ const k=days*n, how=t(`${days} ${plural(days,'dzień','dni','dni')}, ${n} ${plural(n,'osoba','osoby','osób')}`,`${days} ${days===1?'day':'days'}, ${n} ${n===1?'person':'people'}`);
       rows.push({group:RIDE_CITY, icon:'train-subway', label:est.local.name||t('Bilety dzienne','Day tickets'), value:Math.round(est.local.pln*k), hint:how, note:[`${k>1?`${k} × `:''}${num(est.local.pln)} zł`, ai].join(' · ')}); }
@@ -447,10 +450,14 @@
      Kwota dotyczy całej grupy i jednego wyboru (key: loty z datą i godziną, hotel z terminem, liczba osób); po zmianie
      wyboru przestaje obowiązywać i jest tylko przypomniana. */
   const EXTRA='Inne koszty', MAX_EXTRA=20;
-  const budgetId=g=>g==='Loty'?'flights':/^Dojazd na lotnisko/.test(g)?'access':g===RIDE_AIR||/^Lotnisko ↔/.test(g)?'transfer':g===RIDE_CITY?'local':g==='Nocleg'?'stay':g==='Etapy'?'legs':g==='Przejazdy'?'rides':g===EXTRA?'extra':'';
+  const budgetId=g=>g==='Loty'?'flights':/^Dojazd na lotnisko/.test(g)?'access':g===RIDE_AIR||/^Lotnisko ↔/.test(g)?'transfer':g===RIDE_BACK?'transferBack':g===RIDE_CITY?'local':g==='Nocleg'?'stay':g==='Etapy'?'legs':g==='Przejazdy'?'rides':g===EXTRA?'extra':'';
+  const otherRet=T=>!!(T.ret?.from && T.ret.from!==T.out?.to), retRide=T=>otherRet(T)?T.retXfer:T.xfer;
+  // Kwota transferu wpisana, zanim droga na lotnisko dostała osobną grupę: obejmuje obie strony.
+  const bothWaysKey=(T, n=1)=>[n, rideKey(T), ...(T.retXfer&&otherRet(T)?[T.ret.from, T.retXfer.name]:[])].map(x=>x??'').join('|').slice(0,280);
   function budgetKey(id, T, rows=[], n=1){
     const leg=x=>x?[x.from, x.to, x.day, x.dep]:[];
-    const parts={flights:()=>[...leg(T.out), ...leg(T.ret)], access:()=>[T.out?.from, ...rows.map(r=>r.icon)], transfer:()=>[rideKey(T), ...(T.retXfer&&T.ret?.from&&T.ret.from!==T.out?.to?[T.ret.from, T.retXfer.name]:[])], local:()=>[T.out?.to, T.out?.day, T.ret?.day],
+    const parts={flights:()=>[...leg(T.out), ...leg(T.ret)], access:()=>[T.out?.from, ...rows.map(r=>r.icon)], transfer:()=>[rideKey(T), ...(T.ret?['1']:[])],
+      transferBack:()=>[T.ret?.from, retRide(T)?.skip?'skip':retRide(T)?.name, ...[T.hotel, ...(T.stopHotels||[])].filter(Boolean).map(h=>h.name)], local:()=>[T.out?.to, T.out?.day, T.ret?.day],
       stay:()=>[T.hotel, ...(T.stopHotels||[])].filter(Boolean).flatMap(h=>[h.name, h.checkin, h.checkout])}[id];
     return [n, ...(parts?parts():rows.map(r=>r.label))].map(x=>x??'').join('|').slice(0,280);
   }
@@ -476,17 +483,20 @@
     costs=withAccess(costs, T, t);
     const bud=T?.bud, extra=bud?.extra||[], fix=bud?.fix||{};
     if(!extra.length && !Object.keys(fix).length) return costs;
-    const n=Math.max(1, costs?.people||T.people||1), base=costs?.rows||[], fixed={}, stale={}, rows=[];
+    const n=Math.max(1, costs?.people||T.people||1), base=costs?.rows||[], fixed={}, stale={}, included={}, rows=[];
+    const both=!!T?.ret && fix.transfer?.v!=null && fix.transfer.key===bothWaysKey(T, n);
     for(const g of [...new Set(base.map(r=>r.group))]){
       const list=base.filter(r=>r.group===g), id=budgetId(g), x=fix[id];
+      const inBoth=id==='transferBack'&&both&&!(x?.v!=null&&x.key===budgetKey(id, T, list, n));
+      if(inBoth){ included[id]=true; rows.push({group:g, icon:list[0].icon, label:list[0].label, hint:t('w cenie transferu z lotniska','included in the airport transfer price'), value:0, note:''}); continue; }
       if(x?.v==null){ rows.push(...list); continue; }
-      if(x.key!==budgetKey(id, T, list, n)){ stale[id]=x.v; rows.push(...list); continue; }
-      const lines=list.map(r=>[r.label, r.hint].filter(Boolean).join(' · ')).filter(Boolean).slice(0,3);
+      if(x.key!==budgetKey(id, T, list, n) && !(id==='transfer'&&both)){ stale[id]=x.v; rows.push(...list); continue; }
+      const lines=list.map(r=>[r.label, id==='transfer'&&both?t('tam i z powrotem','both ways'):r.hint].filter(Boolean).join(' · ')).filter(Boolean).slice(0,3);
       fixed[id]=x; rows.push({group:g, icon:list[0].icon, label:lines.join(', '), lines, value:x.v, note:x.frz?t('zamrożona cena','frozen price'):t('Twoja cena','your price')});
     }
     for(const e of extra) rows.push({group:EXTRA, icon:'receipt', label:e.n, value:extraValue(e, n), note:extraNote(e, n, t)});
     const total=Math.round(rows.reduce((s,r)=>s+(r.value||0),0));
-    return {...costs, rows, total, people:n, perPerson:Math.round(total/n), missing:rows.some(r=>r.value==null), fixed, stale};
+    return {...costs, rows, total, people:n, perPerson:Math.round(total/n), missing:rows.some(r=>r.value==null), fixed, stale, included};
   }
   const extraValue=(e, n=1)=>Math.round(e.a*(e.pln||1)*(e.per?n:1)*100)/100;
   const extraNote=(e, n=1, t=PL)=>(e.per&&n>1)||(e.c&&e.c!=='PLN')?`${e.per&&n>1?`${n} × `:''}${Number(e.a).toLocaleString(t('pl-PL','en-GB'))} ${!e.c||e.c==='PLN'?'zł':e.c}`:'';
@@ -506,7 +516,7 @@
   // chips: etykieta grupy ({text, cls}), notes: linia pod opisem grupy, more: dodatkowa treść grupy (HTML), foot: pod listą (HTML).
   function budgetHtml(costs, {people=1, fmt=(n)=>String(n), peopleEdit='', actions={}, chips={}, notes={}, more={}, foot=''}={}, t=PL){
     const rows=costs?.rows||[];
-    const acts=list=>list?.length?`<div class="tw-bacts">${list.map(a=>a.href?`<a class="tw-bact" href="${esc(a.href)}" target="_blank" rel="noopener">${ic(a.icon)} ${esc(a.label)}</a>`:`<button type="button" class="tw-bact" ${a.attrs}>${ic(a.icon)} ${esc(a.label)}</button>`).join('')}</div>`:'';
+    const acts=list=>list?.length?`<div class="tw-bacts">${list.map(a=>a.href?`<a class="tw-bact${a.cls?` ${esc(a.cls)}`:''}" href="${esc(a.href)}" target="_blank" rel="noopener">${ic(a.icon)} ${esc(a.label)}</a>`:`<button type="button" class="tw-bact" ${a.attrs}>${ic(a.icon)} ${esc(a.label)}</button>`).join('')}</div>`:'';
     const groups=[...new Set(rows.map(r=>r.group))].map((g,k)=>{ const list=rows.filter(r=>r.group===g), sum=list.reduce((s,r)=>s+(r.value||0),0);
       return {g, sum, tone:BUDGET_TONES[k%BUDGET_TONES.length], icon:list[0]?.icon||'wallet', light:LIGHT_TONES.has(BUDGET_TONES[k%BUDGET_TONES.length]), lines:list.flatMap(r=>r.lines||[budgetId(g)==='access'&&r.value!=null?[r.label, `${fmt(r.value)} zł`, /AI|Twoja|your/.test(r.note||'')?r.note:'']:[r.label, r.hint].filter(Boolean).join(' · ')]).filter(x=>x.length).slice(0,4), unknown:list.some(r=>r.value==null)}; });
     const total=costs?.total||0, n=people||1;
