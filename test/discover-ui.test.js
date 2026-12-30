@@ -26,6 +26,14 @@ test("a discovery card shows the stored price, both flights and the drive as an 
   assert.match(h, /data-disc-plan="LTN"/);
 });
 
+test("a discovery card carries the city's picture, as on the main page, and an icon when there is none", () => {
+  const PVD = loadPVD();
+  const h = PVD.list({ destinations: [dest()] }, { t: PL, art: (name) => (name === "Londyn Luton" ? "data:image/svg+xml,x" : "") });
+  assert.ok(h.includes(`class="disc-art" style="background-image:url('data:image/svg+xml,x')"`));
+  assert.match(PVD.card(dest(), { t: PL }), /class="disc-art" aria-hidden="true"><i class="fa-solid fa-plane-departure">/);
+  assert.match(app, /PVD\.list\([\s\S]{0,120}art:name=>globalThis\.PVCA\?\.url\(name\)/);
+});
+
 test("weather only from a forecast; otherwise the day the forecast will exist, never a guess", () => {
   const PVD = loadPVD();
   assert.match(PVD.card(dest({ weather: { min: 4, max: 9, rainChance: 60, code: 61, days: 4 } }), { t: PL }), /4–9°C · deszcz 60%/);

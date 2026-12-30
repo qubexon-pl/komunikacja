@@ -11,11 +11,25 @@ const vm = require("node:vm");
 const read = (file) => fs.readFileSync(path.join(__dirname, "..", file), "utf8");
 function load(...files) { const ctx = { URLSearchParams, encodeURIComponent }; ctx.window = ctx; for (const f of files) vm.runInNewContext(read(f), ctx); return ctx; }
 
-test("every destination airport outside a few Polish domestic ones has a picture", () => {
+test("every airport in the built-in list has a picture", () => {
   const { PVCA } = load("assets/app.cityart.js");
   const rows = [...read("src/airports.js").matchAll(/^ {2}\["(\w{3})", "([^"]+)", "([^"]+)"/gm)];
   const missing = rows.filter((r) => !PVCA.has(r[2])).map((r) => r[2]);
-  assert.deepEqual(missing.filter((n) => !["Lublin", "Szczecin", "Bydgoszcz", "Łódź"].includes(n)), []);
+  assert.deepEqual(missing, []);
+});
+
+test("airports that only the airlines' own lists add have a picture too, under the names those lists use", () => {
+  const { PVCA } = load("assets/app.cityart.js");
+  // Ryanair and Wizz Air names as the app receives them, stray spaces and line breaks included
+  for (const [name, key] of [["Marrakesz", "marrakesz"], ["Agadir", "agadir"], ["Abu Zabi", "abu zabi"], [" Amman Jordania", "amman"], ["Marsa Alam\n", "marsa alam"],
+    ["Szarm el-Szejk\n", "szarm el szejk"], ["Comiso (Sycylia)\n", "comiso"], ["Kair (Sfinks)", "kair"], ["Trapani-Marsala", "trapani"], ["Växjö-Småland", "vaxjo"], ["Ålesund", "alesund"],
+    ["Poprad-Zakopane-Tatry", "poprad"], ["Salerno Costa d'Amalfi", "salerno"], ["Târgu Mureş", "targu mures"], ["Wadżda", "wadzda"], ["Dżudda", "dzudda"], ["Murcia International", "murcia"],
+    ["Eindhoven / Maastricht", "eindhoven maastricht"], ["Maastricht", "maastricht"]]) assert.equal(PVCA.find(name)?.key, key, name);
+});
+
+test("cities no longer borrow a neighbour's landmark", () => {
+  const { PVCA } = load("assets/app.cityart.js");
+  for (const [a, b] of [["Kutaisi", "Tbilisi"], ["Tbilisi", "Batumi"], ["Dortmund", "Stuttgart"], ["Gran Canaria", "Fuerteventura"], ["Billund", "Aarhus"], ["Burgas", "Warna"], ["Bari", "Brindisi"]]) assert.notEqual(PVCA.find(a).def[0], PVCA.find(b).def[0], `${a} / ${b}`);
 });
 
 test("names in Polish, English and airport form find the same city", () => {

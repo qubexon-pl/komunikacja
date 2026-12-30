@@ -260,7 +260,10 @@
 .disc-f select{min-height:44px; padding:6px 12px; border:1.5px solid rgba(255,255,255,.35); border-radius:12px; background:rgba(255,255,255,.06); color:#fff; font-weight:600}
 .disc-f select option{color:#0B1A33}
 .disc-list{list-style:none; margin:0; padding:0; display:grid; gap:10px; grid-template-columns:repeat(auto-fill,minmax(320px,1fr))}
-.disc-card{display:flex; justify-content:space-between; gap:12px; padding:14px 16px; border-radius:16px; background:var(--bg-alt); color:var(--ink); border:1px solid var(--card-border); box-shadow:var(--shadow-soft)}
+/* The picture is drawn 8:3 with the landmark reaching almost to the top, so the band keeps that shape at every width. */
+.disc-art{aspect-ratio:8/3; display:grid; place-items:center; background:linear-gradient(180deg,#F8E2BE,#F2D2A2) center bottom / cover no-repeat; color:#173B70; font-size:1.6rem}
+.disc-body{flex:1 1 auto; display:flex; justify-content:space-between; gap:12px; padding:14px 16px}
+.disc-card{display:flex; flex-direction:column; overflow:hidden; border-radius:16px; background:var(--bg-alt); color:var(--ink); border:1px solid var(--card-border); box-shadow:var(--shadow-soft)}
 .disc-card h4{margin:0; font-size:1.05rem; font-weight:800}
 .disc-card h4 small{font-weight:600; color:var(--ink-soft); font-size:.78rem}
 .disc-country{font-size:.8rem; color:var(--ink-soft); margin-bottom:6px}
@@ -279,8 +282,8 @@
   .disc-modes{display:flex}
   .disc-mode{flex:1 1 0}
   .disc-f{flex:1 1 140px}
-  .disc-list{grid-template-columns:1fr}
-  .disc-card{flex-direction:column}
+  .disc-list{grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr))}
+  .disc-body{flex-direction:column}
   .disc-side{flex-direction:row; align-items:center; text-align:left; min-width:0; flex-wrap:wrap}
   .disc-plan{margin-left:auto}
 }

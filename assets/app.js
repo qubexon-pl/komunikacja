@@ -5936,7 +5936,7 @@ function renderDisc(){
   const q=DISC.q||{}, words=(q.text||'').split(' ').filter(Boolean);
   const keep=d=>(q.maxPrice==null||d.flightPln<=q.maxPrice) && (!q.country||d.country===q.country)
     && words.every(w=>`${d.city} ${d.country} ${d.code} ${(d.alsoAirports||[]).join(' ')}`.toLocaleLowerCase('pl').includes(w));
-  out.innerHTML=PVD.queryChips(q,L2)+PVD.list({...DISC.data, destinations:DISC.data.destinations.filter(keep)},{t:L2});
+  out.innerHTML=PVD.queryChips(q,L2)+PVD.list({...DISC.data, destinations:DISC.data.destinations.filter(keep)},{t:L2, art:name=>globalThis.PVCA?.url(name)||''});
   const info=document.getElementById('exploreInfo'); if(info) info.textContent=L2(`${DISC.data.total} ${plural(DISC.data.total,'kierunek','kierunki','kierunków')} z cenami`, `${DISC.data.total} destinations with prices`);
 }
 async function loadDisc(force){
