@@ -78,7 +78,7 @@ the numbers stay in order (a shared or finished trip has no *Planuj dni*).
 
 1. **Miejsca**: how many places are collected; opens collecting places (`#places`), with *Wróć do planu* back to the page.
 2. **Planuj dni**: planned days and places without a day; opens the day planner.
-3. **Zwiedzanie**: *Rozpocznij zwiedzanie* (or *Kontynuuj*) for the nearest day with places, and the day cards with places only. Below 1024 px the map button is in its heading.
+3. **Zwiedzanie**: *Rozpocznij zwiedzanie* (or *Kontynuuj*) for today or the first day not marked as done, and the day cards with places only. Below 1024 px the map button is in its heading.
 4. **Inne**: Loty i dojazdy (`twMovesHtml`: flights, transfers, the stay and saved city rides, day by day), Transport i okolica, Informacje o miejscu and, when the map is not beside the page, Mapa podróży.
 
 - **Collecting places** is only about places: the list to choose from, *Zbierz wszystkie* (collects every place shown,
@@ -86,7 +86,7 @@ the numbers stay in order (a shared or finished trip has no *Planuj dni*).
 - **Planning days**: *Planuj dni* opens a full-screen window (`TRIPV.sheet='dayplan'`, `TRIPV.dayMode='plan'`,
   `PVP.dayPickHtml`) on the first day without places; *+ Dodaj miejsce* opens it on that day. It only adds places: tap to add,
   × to take off, move from another day. Every day looks the same there and it never shows sightseeing mode.
-  *Rozpocznij / Kontynuuj zwiedzanie* is above the days for the nearest day with places and in the card of every other day with places, and opens the full day plan (`dayMode='run'`). A tapped place opens only that place (`xpPlaceOn`, `twPlaceSheet`).
+  *Rozpocznij / Kontynuuj zwiedzanie* is one button above the days (`PVW.exploreDay`: today, otherwise the first day with places not marked as done; when all are done it shows the last one) and opens the full day plan (`dayMode='run'`). A tapped place opens only that place (`xpPlaceOn`, `twPlaceSheet`).
 - **Day cards**: amber bar with the day number, date, number of places and hours. Each place has its number and its own
   "11:00 – 12:30", from the same timeline as the full day plan (`xpDayEntries`); walks and breaks are only in that plan.
 - Escape and Back close the innermost window first (`xpCloseInner`). Transport opened from the planner returns to it.

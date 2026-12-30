@@ -8064,17 +8064,16 @@ function twWorkspace(v){
       const placesOf=day=>splan?PVP.dayPlaces(splan, day):[];
       const placeAct=(id, name, day)=>({attrs:splan&&canAdd?`data-tw-place="${esc(id)}" data-tw-pday="${esc(day)}" aria-haspopup="dialog"`:'', ...(cam?{quick:{icon:'camera', label:L2('Zdjęcie','Photo'), attrs:`data-xp-photo="${esc(id)}" data-xp-photo-name="${esc(name)}" aria-label="${esc(L2(`Zrób zdjęcie: ${name}`,`Take a photo: ${name}`))}"`}}:{})});
       const opened=phone?PVW.openDays(tripDays.map(d=>d.value), ymdOf(0), (store(TW_FOLD)||{})[tid]):[];
-      // „Rozpocznij zwiedzanie” nad dniami: dziś od razu tryb zwiedzania, przed podróżą - plan najbliższego dnia (bez rozpoczynania).
-      // Ten dzień nie powtarza przycisku w swojej karcie.
+      // „Rozpocznij zwiedzanie” nad dniami: dziś od razu tryb zwiedzania, inny dzień - jego plan (bez rozpoczynania).
+      // To jedyny taki przycisk: karty dni go nie powtarzają.
       const xdays=splan?tripDays.map((d,i)=>({day:d.value, no:i+1, count:placesOf(d.value).length, started:!!splan.days?.[d.value]?.run?.started, done:!!splan.days?.[d.value]?.run?.done})):[], xd=canAdd?PVW.exploreDay(xdays, ymdOf(0)):null;
-      const explore=xd?{attrs:`data-tw-${xd.day===ymdOf(0)?'run':'full'}="${esc(xd.day)}"`, sub:`${xd.day===ymdOf(0)?L2('Dziś','Today'):L2(`Dzień ${xd.no}`,`Day ${xd.no}`)} · ${xd.day===ymdOf(0)?mpN(xd.count):longDay(xd.day,{weekday:'short', day:'numeric', month:'short'})}`, label:xd.started?L2('Kontynuuj zwiedzanie','Continue sightseeing'):''}:null;
+      const explore=xd?{attrs:`data-tw-${xd.day===ymdOf(0)&&!xd.done?'run':'full'}="${esc(xd.day)}"`, sub:`${xd.day===ymdOf(0)?L2('Dziś','Today'):L2(`Dzień ${xd.no}`,`Day ${xd.no}`)} · ${xd.day===ymdOf(0)?mpN(xd.count):longDay(xd.day,{weekday:'short', day:'numeric', month:'short'})}`, label:xd.done?L2('Zobacz zakończone zwiedzanie','See finished sightseeing'):xd.started?L2('Kontynuuj zwiedzanie','Continue sightseeing'):''}:null;
       const travel=new Set(items.filter(x=>x.phase==='out'||x.phase==='back').map(x=>x.day));
-      const days=tripDays.map((d,i)=>{ const day=d.value, entries=placesOf(day).length?xpDayEntries(f, c3, day):[], r=splan?.days?.[day]?.run, going=!!(r?.started&&!r.done);
+      const days=tripDays.map((d,i)=>{ const day=d.value, entries=placesOf(day).length?xpDayEntries(f, c3, day):[];
         // Tylko miejsca (z numerem i godzinami); dojścia i przerwy pokazuje cały plan dnia.
         const places=PVP.dayRows(entries, L2).filter(x=>x.id).map(x=>({...x, ...placeAct(x.id, x.title, day)}));
         return {day, no:i+1, today:day===ymdOf(0), sum:entries.length?PVP.daySum(entries, L2):'', open:opened[i], label:twDayLabel(day), right:L2(`dzień ${i+1} z ${total}`,`day ${i+1} of ${total}`), rows:places,
-          empty:travel.has(day)?L2('Dzień podróży, bez miejsc w planie','Travel day, no places planned'):L2('Brak miejsc na ten dzień','No places on this day'), add:canAdd?`data-tw-day="${esc(day)}"`:null,
-          ...(places.length&&canAdd&&day!==xd?.day?{run:`data-tw-run="${esc(day)}"`, runLabel:going?L2('Kontynuuj zwiedzanie','Continue sightseeing'):r?.done?L2('Zwiedzanie jeszcze raz','Sightseeing again'):L2('Rozpocznij zwiedzanie','Start sightseeing')}:{})}; });
+          empty:travel.has(day)?L2('Dzień podróży, bez miejsc w planie','Travel day, no places planned'):L2('Brak miejsc na ten dzień','No places on this day'), add:canAdd?`data-tw-day="${esc(day)}"`:null}; });
       const list=splan&&days.length?`<div class="tw-daycol">${PVW.dayPlanHtml(days, L2, {phone})}</div>`
         :`<p class="tw-muted">${f.shared?L2('Plan zwiedzania widzi tylko właściciel podróży.','Only the owner of the trip sees the sightseeing plan.'):L2('Ta podróż nie ma jeszcze planu zwiedzania.','This trip has no sightseeing plan yet.')}</p>`;
       // Mapa miejsc: od 1024 px obok i przyklejona, węziej z przycisku w nagłówku części „Zwiedzanie”. Cała podróż: wiersz w „Inne”.
