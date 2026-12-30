@@ -1037,6 +1037,13 @@ test("the Podavo group page is the start and signs in to Voyage with a single-us
   const login = await fetch(`${baseUrl}/login?returnTo=%2Fadmin`, { redirect: "manual" });
   assert.equal(login.headers.get("location"), "https://podavo.example/zaloguj?aplikacja=voyage&dalej=%2Fadmin");
   assert.equal((await fetch(`${baseUrl}/login`, { redirect: "manual" })).headers.get("location"), "https://podavo.example/zaloguj?aplikacja=voyage");
+  // An invitation link signs in on Voyage itself, so the person comes back to the invitation.
+  for (const back of [`/invite/${"a".repeat(43)}`, "/invites"]) {
+    const own = await fetch(`${baseUrl}/login?returnTo=${encodeURIComponent(back)}`, { redirect: "manual" });
+    assert.equal(own.status, 200, back);
+    assert.match(await own.text(), /id="codeForm"/);
+  }
+  assert.equal((await fetch(`${baseUrl}/login?returnTo=%2Finvitesx`, { redirect: "manual" })).status, 302);
   assert.equal((await fetch(`${baseUrl}/login?error=google_signin_failed`)).status, 200);
 
   // One sign-out: Voyage, then podavo.pl/wyloguj; coming from there (z=clean), back to the group sign-in.

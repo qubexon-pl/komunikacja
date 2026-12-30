@@ -189,14 +189,26 @@
   <section class="adm-card" id="tab-plans" role="tabpanel" hidden>
     <div class="adm-msg" id="plansMsg" role="status" aria-live="polite" hidden></div>
     <form id="pricingForm" novalidate>
-      <h2 class="adm-h2">Ceny</h2>
+      <h2 class="adm-h2">Jak zarabia Voyage</h2>
       <div class="set-group adm-promo">
-        <div class="form-check form-switch mb-2">
-          <input class="form-check-input" type="checkbox" id="prPromo">
-          <label class="form-check-label" for="prPromo"><b>Za darmo teraz</b>: nikt nic nie płaci, każda zapisana podróż jest bezpłatna (na zawsze)</label>
+        <div class="form-check mb-2">
+          <input class="form-check-input" type="radio" name="prMode" id="prPromo">
+          <label class="form-check-label" for="prPromo"><b>Dobrowolne wsparcie</b>: wszystko jest za darmo, abonament wyłączony, w Koncie jest „Wesprzyj Voyage”</label>
         </div>
-        <input class="form-control" id="prNote" maxlength="120" placeholder="Opcjonalny dopisek, np. „Do końca stycznia”">
+        <div class="form-check mb-2">
+          <input class="form-check-input" type="radio" name="prMode" id="prPaid">
+          <label class="form-check-label" for="prPaid"><b>Abonament i opłaty</b>: nowe podróże według cen poniżej, „Wesprzyj Voyage” wyłączone</label>
+        </div>
+        <div id="prSupportBox">
+          <label class="form-label" for="prPaypal">Nazwa PayPal.Me</label>
+          <input class="form-control mb-2" id="prPaypal" maxlength="80" autocomplete="off" spellcheck="false" placeholder="np. nazwa z adresu paypal.me/nazwa">
+          <p class="form-text text-soft">Puste pole ukrywa przycisk. BLIK jest pokazany jako „Wkrótce”. W aplikacji na iPhone'a przycisku nie ma.</p>
+          <label class="form-label" for="prNote">Dopisek o darmowym okresie (opcjonalnie)</label>
+          <input class="form-control" id="prNote" maxlength="120" placeholder="np. „Do końca stycznia”">
+        </div>
+        <p class="form-text mb-0" id="prPayuWarn" role="status" hidden><b>PayU nie jest jeszcze włączone.</b> Po wykorzystaniu darmowych podróży nikt nie będzie mógł zapisać kolejnej.</p>
       </div>
+      <h2 class="adm-h2">Ceny</h2>
       <div class="row g-3 mb-2">
         <div class="col-sm-6 col-lg-3">
           <label class="form-label" for="prMonthly">Abonament miesięczny (zł)</label>
