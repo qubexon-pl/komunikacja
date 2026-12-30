@@ -25,6 +25,7 @@ test("support window: PayPal opens PayPal.Me, BLIK waits disabled for PayU", asy
   const { api, made, heart } = await support({ promoFree: true, paypal: "voyage1" });
   assert.equal(heart.hidden, false, "the heart in the top bar");
   api.open();
+  assert.match(made[0].innerHTML, /Wszystko kosztuje i u nas nie jest inaczej/);
   assert.match(made[0].innerHTML, /href="https:\/\/paypal\.me\/voyage1" target="_blank" rel="noopener noreferrer"/);
   assert.match(made[0].innerHTML, /<button type="button" class="pw-opt" disabled>[^]*BLIK[^]*Wkrótce/);
 });
