@@ -10,7 +10,10 @@ const { appBaseUrl, brandedEmail } = require("./email-template");
 const ALERT_EVERY_HOURS = [3, 6, 12, 24, 72, 168];
 const MAX_ALERTS_PER_USER = 20;
 const MAX_DAYS_AHEAD = 366;
-const TICK_MS = 10 * 60 * 1000;
+// Often, so a check comes within two minutes of its time (it used to slip up to ten, each time further from the hour
+// the app promised). A tick without due alerts reads only the database.
+const TICK_MS = 2 * 60 * 1000;
+const RETRY_MS = 10 * 60 * 1000; // an airline that did not answer is asked again after this
 const IATA = /^[A-Z]{3}$/;
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 const CLOCK = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -273,6 +276,7 @@ function noticeEmail(alert, found, appUrl) {
 function createPriceAlerts({ db, flights, collector = null, sources = {}, sendEmail = null, sendPush = null, now = () => new Date(), tickMs = TICK_MS, appUrl = appBaseUrl() }) {
   let timer = null;
   let ticking = false;
+  const tried = new Map(); // alert id → when a due alert was last asked about; one that got no answer waits RETRY_MS
 
   // An alert for chosen flights: the price of each departure on its own. The day's lookup prices only the cheapest one.
   // A leg without a known time is asked about by its day. True when some airline answered for every leg.
@@ -337,7 +341,9 @@ function createPriceAlerts({ db, flights, collector = null, sources = {}, sendEm
         }
       }
       // Due alerts ask the airlines again; the tracker runs one collection at a time.
-      const due = alerts.filter((alert) => !alert.lastScanAt || now().getTime() - Date.parse(alert.lastScanAt) >= alert.everyHours * 3600000);
+      const at = now().getTime();
+      const due = alerts.filter((alert) => (!alert.lastScanAt || at - Date.parse(alert.lastScanAt) >= alert.everyHours * 3600000) && at - (tried.get(alert.id) ?? -Infinity) >= RETRY_MS);
+      for (const alert of due) tried.set(alert.id, at);
       let scanned = 0;
       // 1) The airlines' own price lookups: the flight out and back on the alert's days. The answer arrives in the
       //    background; the next tick (every few minutes) reads it and sends the notice.
@@ -364,6 +370,7 @@ function createPriceAlerts({ db, flights, collector = null, sources = {}, sendEm
       }
       if (asked.length) {
         await db.scanned(asked.map((alert) => alert.id));
+        for (const alert of asked) tried.delete(alert.id);
         scanned += asked.length;
       }
       // 2) The browser tracker, where it is installed, for alerts no lookup could take.
