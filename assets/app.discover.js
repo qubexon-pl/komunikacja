@@ -36,8 +36,11 @@
 
   function card(d, o={}){
     const t=o.t||PL, also=(d.alsoAirports||[]).length?` <small>${esc(t('także','also'))} ${esc(d.alsoAirports.join(', '))}</small>`:'';
+    const art=o.art?.(d.city)||''; // the city's own picture (app.cityart.js), the same as on the main page
     const price=d.ret?t('lot w obie strony','return flights'):t('lot w jedną stronę','one-way flight');
     return `<li class="disc-card">
+      <div class="disc-art"${art?` style="background-image:url('${esc(art)}')"`:''} aria-hidden="true">${art?'':'<i class="fa-solid fa-plane-departure"></i>'}</div>
+      <div class="disc-body">
       <div class="disc-main">
         <h4>${esc(d.city)} <small>${esc(d.code)}</small>${also}</h4>
         <div class="disc-country">${esc(d.country||'')}${d.days>1?` · ${esc(t(`loty w ${d.days} dni`,`flights on ${d.days} days`))}`:''}</div>
@@ -50,6 +53,7 @@
         ${d.groundPln?`<small class="disc-ground">+ ${esc(t(`ok. ${d.groundPln} zł dojazd na lotnisko (szacunek)`,`about ${d.groundPln} zł to the airport (estimate)`))}</small>`:''}
         <button type="button" class="btn-ghost disc-about" data-disc-about="${esc(d.code)}">${esc(t('O miejscu','About'))}</button>
         <button type="button" class="btn-grad disc-plan" data-disc-plan="${esc(d.code)}">${esc(t('Zaplanuj','Plan'))} <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></button>
+      </div>
       </div>
     </li>`;
   }
