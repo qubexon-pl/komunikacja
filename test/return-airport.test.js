@@ -65,13 +65,30 @@ test("a Pod.AI option is saved with its stops, steps and slower time", () => {
 test("budget: the arrival transfer counts once and the ride to the other airport is its own row", () => {
   const T = trip(), rows = (x) => plain(ctx.PVW.rideRows(x, { people: 3, open: true, back: A.retCostOf(x) }, (pl) => pl));
   let [there, back] = rows(T);
-  assert.equal(there.value, 270); assert.equal(there.hint, "w jedną stronę"); assert.equal(back.value, null); assert.match(back.label, /Na lotnisko STN/);
+  assert.equal(there.value, 270); assert.equal(there.hint, "w jedną stronę"); assert.equal(back.value, null); assert.match(back.label, /Na lotnisko STN/); assert.equal(back.group, "Transfer na lotnisko");
   T.rides = { back: { pln: 120, per: "person", key: A.retCostOf(T).key } };
   assert.equal(rows(T)[1].value, 360);
   T.retXfer = plain(A.retRidePick(A.tripRetCtx(T, {}), "own", ""));
   assert.equal(rows(T)[1].value, 0, "someone drives");
   const same = trip({ ret: { ...trip().ret, from: "LTN" } });
-  assert.equal(rows(same)[0].value, 540); assert.equal(rows(same)[1].group, "Komunikacja na miejscu");
+  assert.deepEqual(rows(same).slice(0, 2).map((r) => [r.group, r.value]), [["Transfer z lotniska", 270], ["Transfer na lotnisko", 270]], "same airport: the same price each way");
+});
+
+test("own prices: each way has its own; an amount from before the split still covers both ways", () => {
+  const { budgetApply, budgetKey, rideKey, rideRows } = ctx.PVW, id = (pl) => pl;
+  const T = trip({ ret: { ...trip().ret, from: "LTN" }, xfer: { name: "DART", kind: "rail" } });
+  const costs = () => ({ people: 3, rows: rideRows(T, { people: 3, open: true, back: A.retCostOf(T) }, id) });
+  const get = (g) => plain(budgetApply(costs(), T, id)).rows.find((r) => r.group === g);
+  const fix = (v, k) => ({ v, man: 1, key: budgetKey(k, T, [], 3) });
+  T.bud = { fix: { transferBack: fix(300, "transferBack") } };
+  assert.equal(get("Transfer na lotnisko").value, 300); assert.equal(get("Transfer z lotniska").value, null);
+  T.bud = { fix: { transfer: { v: 650, man: 1, key: `3|${rideKey(T)}` } } };
+  let r = plain(budgetApply(costs(), T, id));
+  assert.equal(r.total, 650, "not counted twice"); assert.equal(r.included.transferBack, true);
+  assert.match(get("Transfer z lotniska").label, /tam i z powrotem/); assert.match(get("Transfer na lotnisko").hint, /w cenie transferu/);
+  T.bud = { fix: { transfer: fix(320, "transfer") } };
+  r = plain(budgetApply(costs(), T, id));
+  assert.equal(r.total, 320); assert.equal(get("Transfer na lotnisko").value, null, "a new amount is one way, the other still needs a price");
 });
 
 test("the server plans the way to the airport: from the hotel, ending at the terminal, kept apart from the way in", async () => {
@@ -96,4 +113,11 @@ test("wired in the Powrót window, the planner's last step, the saved trip and t
   assert.match(app, /P\.retPick=\(R\.tid&&FAV\.items\.find/);
   assert.match(app, /direction:'to-airport'/);
   assert.match(app, /if\(retDep && retDiffers\(T\.out,T\.ret\)\)/);
+});
+
+test("budget: separate tickets there and back are side by side, the return in its own colour", () => {
+  assert.match(app, /link\(o,L2\('Kup lot tam','Buy outbound'\),'buy2'\), \.\.\.link\(r,L2\('Kup powrót','Buy return'\),'buy2 back'\)/);
+  const html = ctx.PVW.budgetHtml({ rows: [{ group: "Loty", label: "x", value: 1 }], total: 1 }, { actions: { Loty: [{ icon: "ticket", label: "Kup powrót", href: "https://x.pl", cls: "buy2 back" }] } });
+  assert.match(html, /<a class="tw-bact buy2 back" href="https:\/\/x\.pl"/);
+  assert.match(read("assets/app.ref.css"), /a\.tw-bact\.back\{background:#0F766E/);
 });

@@ -8298,11 +8298,12 @@ function twPlaceSheet(f){ const c=aiCity(f); return c?mpSheet(f, c, expPlan(f, l
    linią i trasą; inaczej osobno) i zmiana lotu; Nocleg - zmiana hotelu i rezerwacja. Bez kosztu noclegu - przycisk pod listą. */
 function tripTicketLinks(T, people=1){
   const o=T?.out, r=T?.ret, today=ymdOf(0), n=Math.min(9, Math.max(1, people)); if(!o) return [];
-  const link=(leg,label)=>{ const href=leg&&leg.day>=today?alertTicketUrl({from:leg.from, to:leg.to, day:leg.day}, leg.airline, n)||leg.booking||'':''; return href?[{icon:'ticket', label, href}]:[]; };
+  const link=(leg,label,cls='')=>{ const href=leg&&leg.day>=today?alertTicketUrl({from:leg.from, to:leg.to, day:leg.day}, leg.airline, n)||leg.booking||'':''; return href?[{icon:'ticket', label, href, cls}]:[]; };
   if(r && o.day>=today && r.airline===o.airline && r.from===o.to && r.to===o.from){
     const href=alertTicketUrl({from:o.from, to:o.to, day:o.day, back:r.day}, o.airline, n); if(href) return [{icon:'ticket', label:L2('Kup bilety','Buy tickets'), href}];
   }
-  return r?[...link(o,L2('Kup lot tam','Buy outbound')), ...link(r,L2('Kup powrót','Buy return'))]:link(o,L2('Kup bilety','Buy tickets'));
+  // Dwa bilety osobno: przyciski obok siebie, powrót w innym kolorze.
+  return r?[...link(o,L2('Kup lot tam','Buy outbound'),'buy2'), ...link(r,L2('Kup powrót','Buy return'),'buy2 back')]:link(o,L2('Kup bilety','Buy tickets'));
 }
 function budgetActions(f, T, {edit=true, people=1}={}){
   const stays=tripStays(T), sheet='data-tp-sheet="hotel" aria-haspopup="dialog"', booked=stays.filter(x=>/^https:\/\//.test(x.h.url||''));
@@ -8335,9 +8336,9 @@ function budgetExtras(f, T, costs, {edit=true, people=1, fmt=String}={}){
     else if(id==='flights' && !unknown) notes[g]=budgetFlightNote(f, T);
     if(edit){
       if(x?.frz) acts.push({icon:'lock-open', label:L2('Odmroź','Unfreeze'), attrs:`data-bud-unfreeze="${id}"`});
-      else if(!unknown) acts.push({icon:'lock', label:L2('Zamroź cenę','Freeze price'), attrs:`data-bud-freeze="${id}"`});
+      else if(!unknown && !costs.included?.[id]) acts.push({icon:'lock', label:L2('Zamroź cenę','Freeze price'), attrs:`data-bud-freeze="${id}"`});
       if(id==='access') acts.push({icon:'pen', label:L2('Edytuj koszty','Edit costs'), attrs:`data-bud-edit="access" aria-expanded="${open.edit===id}"`});
-      else if(x || unknown) acts.push({icon:'pen', label:x?L2('Zmień kwotę','Change amount'):L2('Wpisz cenę','Enter a price'), attrs:`data-bud-edit="${id}" aria-expanded="${open.edit===id}"`});
+      else if(x || unknown || costs.included?.[id]) acts.push({icon:'pen', label:x?L2('Zmień kwotę','Change amount'):L2('Wpisz cenę','Enter a price'), attrs:`data-bud-edit="${id}" aria-expanded="${open.edit===id}"`});
       if(x && !x.frz) acts.push({icon:'rotate-left', label:L2('Usuń moją cenę','Remove my price'), attrs:`data-bud-clear="${id}"`});
       if(open.edit===id) more[g]=id==='access'?budgetAccessForm(f, T, fmt):`<form class="tw-bform" data-bud-form="${id}"><label class="wide">${esc(L2(`Cena za całość w zł (${PVW.peopleText(people, L2)})`,`Price for everything in zł (${PVW.peopleText(people, L2)})`))}<input type="text" name="amount-${id}" inputmode="decimal" autocomplete="off" required maxlength="12" value="${x?esc(String(x.v).replace('.',L2(',','.'))):''}"></label>${budgetFormActs(L2('Zapisz cenę','Save price'))}</form>`;
       if(acts.length) actions[g]=[...(actions[g]||[]), ...acts];

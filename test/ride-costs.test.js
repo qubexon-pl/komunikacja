@@ -46,16 +46,19 @@ const rows = (x, o = {}) => JSON.parse(JSON.stringify(PVW.rideRows({ ...T, ...x 
 
 test("cost rows: known fare first, then the estimate; people, days and both ways are multiplied by the app", () => {
   const rides = { key: PVW.rideKey(T), airport: "STN", transfer: { name: "Pociąg", pln: 100, per: "person" }, local: { name: "Dzienny limit", pln: 44.5 } };
-  const [a, l] = rows({ rides });
-  assert.equal(a.group, "Transfer z lotniska"); assert.equal(a.value, 600); assert.match(a.note, /^6 × 100 zł · szacunek AI$/); assert.equal(a.hint, "tam i z powrotem");
+  const [a, b, l] = rows({ rides });
+  assert.equal(a.group, "Transfer z lotniska"); assert.equal(a.value, 300); assert.match(a.note, /^3 × 100 zł · szacunek AI$/); assert.equal(a.hint, "w jedną stronę");
+  assert.equal(b.group, "Transfer na lotnisko"); assert.equal(b.value, 300); assert.match(b.label, /^Na lotnisko STN: Stansted Express$/);
   assert.equal(l.group, "Komunikacja na miejscu"); assert.equal(l.value, 401); assert.equal(l.hint, "3 dni, 3 osoby");
-  assert.equal(rows({ rides, xfer: { ...T.xfer, pln: 90 } })[0].value, 540, "a known fare wins");
-  assert.equal(rows({ rides: { ...rides, transfer: { name: "Taxi", pln: 500, per: "vehicle" } } }, { people: 5 })[0].value, 2000, "two cabs, both ways");
+  assert.equal(rows({ rides, xfer: { ...T.xfer, pln: 90 } })[0].value, 270, "a known fare wins");
+  assert.equal(rows({ rides: { ...rides, transfer: { name: "Taxi", pln: 500, per: "vehicle" } } }, { people: 5 })[0].value, 1000, "two cabs, one way");
   assert.equal(rows({ rides, xfer: { name: "Autobus", kind: "bus" } })[0].value, null, "another ride: the old estimate does not count");
-  assert.equal(rows({ rides, out: { ...T.out, to: "LTN" } })[1].value, null, "another city");
+  assert.equal(rows({ rides, out: { ...T.out, to: "LTN" } })[2].value, null, "another city");
   assert.equal(rows({}, { old: { group: "Lotnisko ↔ centrum", label: "Stansted Express", value: 321 } })[0].value, 321, "the planner's saved price");
+  assert.deepEqual(rows({}, { old: { group: "Lotnisko ↔ centrum (tam i z powrotem)", label: "Stansted Express", value: 321 } }).slice(0, 2).map((r) => r.value), [160.5, 160.5], "a saved price for both ways is split");
+  assert.equal(rows({ ret: null })[1].group, "Komunikacja na miejscu", "one way: no ride back");
   assert.equal(rows({ xfer: { skip: true } })[0].value, 0);
-  assert.deepEqual(rows({}).map((r) => r.value), [null, null], "unknown prices are visible, not zero");
+  assert.deepEqual(rows({}).map((r) => r.value), [null, null, null], "unknown prices are visible, not zero");
   assert.equal(rows({ xfer: null }, { open: false }).length, 0, "an old trip gets no empty rows");
 });
 

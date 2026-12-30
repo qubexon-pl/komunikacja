@@ -400,8 +400,10 @@ body.pv-run-full{overflow:hidden}
 .tw-bact{display:inline-flex; align-items:center; gap:8px; min-height:44px; padding:0 14px; border:1px solid var(--rf-line); border-radius:12px; background:var(--rf-card); color:var(--rf-blue); font-size:.9rem; font-weight:700; text-decoration:none; cursor:pointer}
 .tw-bact:hover{background:var(--rf-soft)}
 a.tw-bact{background:var(--rf-blue); border-color:var(--rf-blue); color:#fff} a.tw-bact:hover{background:var(--rf-blue); filter:brightness(1.06)}
+a.tw-bact.back{background:#0F766E; border-color:#0F766E} a.tw-bact.back:hover{background:#0F766E}
 .tw-bact:focus-visible{outline:3px solid var(--rf-gold); outline-offset:2px}
-@media (max-width:599.98px){ .tw-blist .tw-bacts .tw-bact{flex:1 1 auto; justify-content:center} }
+@media (max-width:599.98px){ .tw-blist .tw-bacts .tw-bact{flex:1 1 auto; justify-content:center}
+  .tw-blist .tw-bacts .tw-bact.buy2{flex:1 1 calc(50% - 4px); min-width:0; max-width:100%; width:calc(50% - 4px); padding:0 6px; gap:6px; text-align:center} }
 /* Powiadomienie o osiągniętej cenie w panelu komunikatów: jedna wiadomość, bez wykresu */
 .al-note{display:grid; grid-template-columns:auto minmax(0,1fr); gap:4px 12px; align-items:start; padding:12px 14px; border:1px solid var(--rf-line); border-radius:14px; background:var(--rf-card)}
 .al-note > i{margin-top:3px; color:var(--rf-ok-ink); font-size:1.1rem}
