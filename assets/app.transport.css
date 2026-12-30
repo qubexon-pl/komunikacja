@@ -107,8 +107,32 @@
   .jt-ev{grid-template-columns:42px 28px minmax(0,1fr); grid-template-areas:"time dot body" ". . side"}
   .jt-ev::before{left:calc(42px + 10px + 13px)}
   .jt-time{grid-area:time} .jt-dot{grid-area:dot; width:28px; height:28px} .jt-body{grid-area:body}
-  .jt-side{grid-area:side; flex-direction:row; justify-content:flex-start; padding-top:2px}
+  .jt-side{grid-area:side; flex-direction:row; flex-wrap:wrap; justify-content:flex-start; padding-top:2px}
 }
+/* Steps without clock times: no empty time column. */
+.jt.notime .jt-time{display:none}
+.jt.notime .jt-ev{grid-template-columns:30px minmax(0,1fr) auto; grid-template-areas:none}
+.jt.notime .jt-ev::before{left:14px}
+.jt.notime :is(.jt-dot,.jt-body,.jt-side){grid-area:auto}
+@media (max-width:420px){ .jt.notime .jt-ev{grid-template-columns:30px minmax(0,1fr)} .jt.notime .jt-ev:not(.jt-k-transfer) .jt-dot{width:30px; height:30px} .jt.notime .jt-side{grid-column:2} }
+
+/* "Trasa krok po kroku": a highlighted block that reads as a button, with larger steps inside. */
+.route-steps{border:1.5px solid color-mix(in srgb,var(--on) 45%,var(--bg-alt)); border-radius:14px; background:color-mix(in srgb,var(--on) 10%,var(--bg-alt)); overflow:hidden}
+.route-steps > summary{display:flex; align-items:center; gap:10px; min-height:52px; margin:0; padding:8px 14px 8px 10px; list-style:none; cursor:pointer; color:var(--ink); font-size:.95rem; font-weight:700}
+.route-steps > summary::-webkit-details-marker{display:none}
+.route-steps > summary::after{content:""; flex:none; width:9px; height:9px; margin:-4px 4px 0 auto; border-right:2.5px solid var(--on); border-bottom:2.5px solid var(--on); transform:rotate(45deg); transition:transform .15s}
+.route-steps[open] > summary::after{transform:rotate(225deg); margin-top:4px}
+.route-steps > summary:hover{background:color-mix(in srgb,var(--on) 8%,transparent)}
+.route-steps > summary:focus-visible{outline:2px solid var(--on); outline-offset:-3px; border-radius:12px}
+.route-steps .rs-ic{flex:none; display:grid; place-items:center; width:34px; height:34px; border-radius:10px; background:var(--on); color:#fff; font-size:.9rem}
+.route-steps .rs-t{min-width:0}
+.route-steps[open] > summary{margin:0; border-bottom:1px solid color-mix(in srgb,var(--on) 25%,var(--bg-alt))}
+.route-steps .jt.dense{padding:8px 12px 10px; background:var(--bg-alt)}
+.route-steps .jt.dense .jt-ev{padding:7px 0}
+.route-steps .jt-title b{font-size:.95rem}
+.route-steps .jt-place{font-size:.88rem; line-height:1.4; color:var(--ink)}
+.route-steps .jt-facts{font-size:.82rem; line-height:1.4}
+@media (prefers-reduced-motion:reduce){ .route-steps > summary::after{transition:none} }
 
 /* ---------- Map overlays: legend, selected-route summary, phone close button ---------- */
 .cp-map-wrap .cp-legend{position:absolute; top:10px; right:10px; z-index:800; margin:0; max-width:min(60%,420px); justify-content:flex-end; padding:5px 10px; border-radius:12px; background:color-mix(in srgb,var(--bg-alt) 92%,transparent); border:1px solid var(--line); font-size:.7rem}

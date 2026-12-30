@@ -4126,6 +4126,10 @@ const CS_SORTS=[['price','Najtaniej'],['time','Najszybciej'],['dep','Najwcześni
 const lineChip=(l)=>{ const [ic]=XMODE[l.kind]||XMODE.bus; const st=l.color?` style="--lc:${esc(l.color)};--lt:${esc(l.textColor||'#fff')}"`:''; return `<span class="cs-chip ${l.color?'own':esc(l.kind)}"${st}><i class="fa-solid fa-${ic}" aria-hidden="true"></i> ${esc(l.line||'')}</span>`; };
 // Krok po kroku: wspólna oś podróży (assets/app.transport.js) - ta sama dla dojazdów z lotniska i przejazdów po mieście.
 function csSteps(steps){ return PVT.journeyTimeline(PVT.stepsToEvents(steps, L2), {t:L2, dense:true}); }
+// Wyróżniony, rozwijany blok „Trasa krok po kroku” - jeden wygląd w planerze, na stronie podróży i przy powrocie (.route-steps).
+function routeSteps(steps, {cls='cs-more', attrs='', open=false}={}){
+  return steps?.length?`<details class="${cls} route-steps"${attrs}${open?' open':''}><summary><span class="rs-ic" aria-hidden="true"><i class="fa-solid fa-list-ol"></i></span><span class="rs-t">${esc(L2(`Trasa krok po kroku (${steps.length})`,`Step by step (${steps.length})`))}</span></summary>${csSteps(steps)}</details>`:'';
+}
 function fareText(fr){
   if(!fr) return '<span class="cs-price none">cena: sprawdź u przewoźnika</span>';
   return `<span class="cs-price">${fr.pln!=null?`<b>${fr.pln===0?'bezpłatnie':'ok. '+fr.pln+' zł'}</b>`:''}<small>${esc(fr.text)}${fr.curated&&fr.checked?` · orientacyjnie, stan ${esc(fr.checked)}`:''}</small></span>`;
@@ -4253,7 +4257,7 @@ function cityStep(f, P){
         <div class="cs-facts">${facts}</div>
         ${fareText(o.fare)}
         ${where}${deps}${note}
-        ${o.steps?.length?`<details class="cs-more"${CS_OPEN.has(o.id)?' open':''}><summary>Trasa krok po kroku</summary>${csSteps(o.steps)}</details>`:''}
+        ${routeSteps(o.steps,{open:CS_OPEN.has(o.id)})}
         <div class="cs-links"><button type="button" class="cs-pick ${picked?'on':''}" data-cs-pick="${esc(o.id)}" aria-pressed="${picked}">${picked?'<i class="fa-solid fa-circle-check" aria-hidden="true"></i> Wybrano':'<i class="fa-regular fa-circle" aria-hidden="true"></i> Wybierz'}</button>${o.ticketUrl?`<a href="${esc(o.ticketUrl)}" target="_blank" rel="noopener"><i class="fa-solid fa-ticket" aria-hidden="true"></i> Bilety</a>`:''}${gmaps?`<a href="${esc(gmaps)}" target="_blank" rel="noopener"><i class="fa-solid fa-diamond-turn-right" aria-hidden="true"></i> Google Maps</a>`:''}</div>
       </article>`;
     };
@@ -6931,7 +6935,7 @@ function tripXferCard(T){
     ${x.board?`<div class="tp-where"><i class="fa-solid fa-location-dot" aria-hidden="true"></i> Odjazd: <b>${esc(x.board)}</b>${x.alight?` · wysiadasz: ${esc(x.alight)}`:''}${x.departures?.length?` · odjazdy ${x.departures.map(esc).join(', ')}`:x.timetable===false&&x.kind!=='taxi'?' · rozkład u przewoźnika':''}</div>`:''}
     <div class="tp-where">${wxChip(centre,day)} <small>${esc(T.centre?.label||T.dest?.label||'')} w dniu przylotu</small></div>
     ${x.fare?`<small class="text-soft">${esc(x.fare)}</small>`:''}
-    ${more('xfer-steps',`<i class="fa-solid fa-list-ol" aria-hidden="true"></i> Trasa krok po kroku (${x.steps?.length||0})`,x.steps?.length?csSteps(x.steps):'')}`;
+    ${routeSteps(x.steps,{cls:'tp-more', attrs:' data-k="xfer-steps"', open:TP_OPEN.has('xfer-steps')})}`;
 }
 function tripXferLinks(){ return ''; }
 /* ---------- Plan AI dojazdu z lotniska (POST /api/ai/transfer, src/transfer-ai.js): ten sam model co planowanie podróży,
@@ -7230,7 +7234,7 @@ function retRideCard(c, R, {edit=true, map=true}={}){
     ${R.board?`<div class="tp-where"><i class="fa-solid fa-location-dot" aria-hidden="true"></i> <span>${esc(L2('Wsiadasz','Get on'))}: <b>${esc(R.board)}</b>${R.alight?` · ${esc(L2('wysiadasz','get off'))}: ${esc(R.alight)}`:''}</span></div>`:''}
     ${R.fare?`<small class="text-soft">${esc(R.fare)}</small>`:''}
     ${R.proxy&&timed?`<p class="lp-note">${esc(L2(`Godziny z rozkładu na ${fmtDay(R.proxy)} (ten sam dzień tygodnia). Sprawdź je przed wyjazdem.`,`Times from the ${fmtDay(R.proxy)} timetable (same weekday). Check them before you go.`))}</p>`:''}
-    ${R.steps?.length?`<details class="cs-more" data-cs-id="ret-ride"${CS_OPEN.has('ret-ride')?' open':''}><summary>${esc(L2(`Trasa krok po kroku (${R.steps.length})`,`Step by step (${R.steps.length})`))}</summary>${csSteps(R.steps)}</details>`:''}
+    ${routeSteps(R.steps,{attrs:' data-cs-id="ret-ride"', open:CS_OPEN.has('ret-ride')})}
     ${edit?`<div class="tp-where"><button type="button" class="btn-ghost" data-lp-change="ret"><i class="fa-solid fa-pen" aria-hidden="true"></i> ${esc(L2('Zmień dojazd','Change the ride'))}</button></div>`:''}`;
 }
 function retRideHtml(c, R, {edit=true, map=true, auto=false, redraw}){
