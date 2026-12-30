@@ -296,9 +296,6 @@ html.keyboard-open .xc-foot .ai-foot{display:none}
   .xa-row .xa-add>span{display:none}
 }
 /* Plan → Dni: „Rozpocznij zwiedzanie” pod paskiem dnia */
-.tw-runbtn{display:inline-flex; align-items:center; gap:8px; min-height:44px; margin:8px 0 4px 12px; padding:0 16px; border:0; border-radius:999px; background:var(--rf-blue,#1f6fd6); color:#fff; font-weight:800; cursor:pointer}
-.tw-runbtn:focus-visible{outline:3px solid var(--rf-gold); outline-offset:2px}
-@media (max-width:599.98px){ .tw-runbtn{margin-left:4px} }
 /* Karta połączenia: gdzie wsiąść, przesiąść się, wysiąść i ile dalej pieszo - widać bez rozwijania */
 .tr-brief{list-style:none; margin:0; padding:4px 16px 10px; display:grid; gap:6px; font-size:.88rem; color:var(--rf-ink,#14213d)}
 .tr-brief li{display:flex; gap:8px; align-items:flex-start} .tr-brief li>i{width:18px; flex:none; margin-top:3px; color:var(--rf-blue,#1f6fd6)}
@@ -502,7 +499,6 @@ a.tw-bact{background:var(--rf-blue); border-color:var(--rf-blue); color:#fff} a.
   .tw-step.is-phone>.tw-step-quick{display:grid; place-items:center; width:44px; min-height:44px; margin:0; padding:0; border:0; background:transparent; font-size:1rem}
   .is-phone .tw-addplace{min-height:44px; padding:0 6px; margin:0}
   .is-phone .tw-free{margin:8px 6px 2px}
-  .is-phone .tw-runbtn{margin:8px 6px 4px}
   .tw-daycol .tw-note{margin:12px 4px 0; font-size:.8125rem}
 }
 @media (max-width:599.98px) and (prefers-reduced-motion:reduce){ .tw-dayhead>i{transition:none} }

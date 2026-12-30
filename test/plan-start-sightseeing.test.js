@@ -9,13 +9,12 @@ const path = require("node:path");
 const vm = require("node:vm");
 const read = (f) => fs.readFileSync(path.join(__dirname, "..", f), "utf8");
 
-test("day places with a camera and a start button", () => {
-  const app = read("assets/app.js"), td = read("assets/app.tripdash.js");
+test("day places with a camera; one sightseeing button above the days", () => {
+  const app = read("assets/app.js");
   assert.match(app, /quick:\{icon:'camera', label:L2\('Zdjęcie','Photo'\), attrs:`data-xp-photo="\$\{esc\(id\)\}" data-xp-photo-name=/);
-  assert.match(app, /run:`data-tw-run="\$\{esc\(day\)\}"`, runLabel:going\?L2\('Kontynuuj zwiedzanie'/);
+  assert.doesNotMatch(app, /run:`data-tw-run=/, "one sightseeing button above the days, none in the day cards");
   assert.match(app, /const twr=e\.target\.closest\('\[data-tw-run\]'\);[^\n]*xpPickDay\(f, day\);[^\n]*\n    xpOpenPlan\(f, \{mode:'run'\}\);/, "the full day plan opens in a window, not in Miejsca");
   assert.match(app, /const twph=e\.target\.closest\('#tripPage \.tw-days \[data-xp-photo\]'\); if\(twph && f\.trip\)\{ if\(xpPhotosOn\(f\)\) xpTakePhoto\(f, twph\.dataset\.xpPhoto/);
-  assert.match(td, /const runBtn=d=>d\.run\?`<button type="button" class="tw-runbtn" \$\{d\.run\}>/);
 });
 
 test("a place in Dni opens its own window; the planner is a full-screen window; Miejsca never shows the day plan", () => {
@@ -44,7 +43,7 @@ test("Zwiedzanie shows only places; flights, rides and the stay are in the Loty 
   assert.match(open, /Dzień podróży/); assert.doesNotMatch(open, /data-tw-dayfold/, "days in the window do not fold");
 });
 
-test("Dni: the way there and the visit are separate rows, each with its own hours; every day with places has the button", () => {
+test("Dni: the way there and the visit are separate rows, each with its own hours; no sightseeing button in the day card", () => {
   const ctx = {}; vm.runInNewContext(read("assets/app.tripdash.js"), ctx); vm.runInNewContext(read("assets/app.places.js"), ctx);
   const { PVW, PVP } = ctx, t = (pl) => pl;
   const plan = { places: [{ id: "a", name: "Hyde Park", kind: "park", min: 90, day: "d", order: 0 }], days: { d: { start: "10:30", meal: false, returnHome: false } } };
@@ -55,8 +54,8 @@ test("Dni: the way there and the visit are separate rows, each with its own hour
   assert.equal(rows[1].id, "a"); assert.match(rows[1].sub, /^Zwiedzanie /);
   assert.equal(PVP.daySum(entries, t), "1 miejsce · 10:30 – 12:30");
   const html = PVW.dayPlanHtml([{ day: "d", no: 2, label: "Czwartek", sum: "1 miejsce", rows, run: 'data-tw-run="d"', open: true }], t, { phone: true });
-  assert.match(html, /tw-dayno" aria-hidden="true">2<[\s\S]*data-tw-run="d"[\s\S]*tw-way[\s\S]*10:30 – 11:00[\s\S]*tw-visit[\s\S]*11:00 – 12:30[\s\S]*Hyde Park/);
-  assert.match(read("assets/app.js"), /\.\.\.\(places\.length&&canAdd&&day!==xd\?\.day\?\{run:/, "every day with places, except the one the button above the days already opens");
+  assert.match(html, /tw-dayno" aria-hidden="true">2<[\s\S]*tw-way[\s\S]*10:30 – 11:00[\s\S]*tw-visit[\s\S]*11:00 – 12:30[\s\S]*Hyde Park/);
+  assert.equal(PVW.dayPlanHtml([{ day: "d", label: "D", rows, run: 'data-tw-run="d"' }], t).includes("data-tw-run"), false);
 });
 
 test("Planuj dni: the same three numbered steps for a started and a new day, no sightseeing mode", () => {
@@ -106,7 +105,10 @@ test("Plan: rows for places and days, and start exploring the nearest day with p
   const days = [{ day: "2027-01-13", count: 1, done: true }, { day: "2027-01-14", count: 0 }, { day: "2027-01-15", count: 2 }, { day: "2027-01-16", count: 1 }];
   assert.equal(PVW.exploreDay(days, "2027-01-01").day, "2027-01-15");
   assert.equal(PVW.exploreDay(days, "2027-01-16").day, "2027-01-16", "today wins over earlier days");
-  assert.equal(PVW.exploreDay(days, "2027-01-17"), null);
+  assert.equal(PVW.exploreDay(days, "2027-01-14").day, "2027-01-15", "nothing today: the first day not marked as done");
+  assert.equal(PVW.exploreDay([{ day: "a", count: 1 }, { day: "b", count: 7, started: true }], "0").day, "a", "a later started day does not jump ahead");
+  assert.equal(PVW.exploreDay([{ day: "a", count: 1, done: true }, { day: "b", count: 7, done: true }], "0").day, "b", "all done: the last one, to look at");
+  assert.equal(PVW.exploreDay([{ day: "a", count: 0 }], "0"), null);
 });
 
 test("phones: Wybierz is a round + button, the name stays for screen readers", () => {
