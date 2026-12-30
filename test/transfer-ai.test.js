@@ -55,6 +55,6 @@ test("wired with the shared model and shown in the transfer step, with map stops
   const app = read("assets/app.js");
   assert.match(app, /airLegBody\(T,f\)\)\+xferAiHtml\(f,T\)\);/);
   assert.match(app, /fetch\('\/api\/ai\/transfer'/);
-  assert.match(app, /const xai=TRIPV\.xaiPreview\?\.tid===TRIPV\.id\?TRIPV\.xaiPreview\.option:T\.xferAi;/);
+  assert.match(app, /shown=TRIPV\.xaiPreview\?\.tid===TRIPV\.id\?TRIPV\.xaiPreview:null, xai=shown&&!shown\.back\?shown\.option:T\.xferAi;/);
   assert.match(app, /f\.trip=\{\.\.\.T, xferAi:\{title:o\.title/);
 });
