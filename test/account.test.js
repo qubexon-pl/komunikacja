@@ -40,6 +40,8 @@ test("Konto has no photos section: trip photos are managed in Moje podróże", (
 
 test("the back arrow of the admin panel opens Konto", () => {
   assert.match(read("admin.html"), /id="admBack" href="\/admin\/podroze\?dalej=%2Fplan%3Faccount%3D1" aria-label="Wróć do konta"/);
+  // The other links share one menu, so the bar fits a phone.
+  assert.match(read("admin.html"), /<details class="adm-menu" id="admMenu">[\s\S]*id="admTrips"[\s\S]*id="admGroup"[\s\S]*id="admLogout"[\s\S]*<\/details>/);
   assert.match(read("assets/app.js"), /const askAccount=new URLSearchParams\(location\.search\)\.get\('account'\)==='1'/);
   assert.match(read("assets/app.account.js"), /if\(reopen\) Promise\.resolve\([^;]*sessionUser[^;]*\.then\(open\);/);
 });

@@ -3411,10 +3411,13 @@ function alertFromFare(f){
 const ALERTS={list:[], loaded:false, draft:null};
 const ALERT_EVERY={3:'co 3 godziny', 6:'co 6 godzin', 12:'co 12 godzin', 24:'raz dziennie', 72:'co 3 dni', 168:'raz w tygodniu'};
 const alertModalEl=document.getElementById('alertModal'); const alertModal=new bootstrap.Modal(alertModalEl);
-async function loadAlerts(){
+async function loadAlerts(quiet=false){
   if(document.body.classList.contains('guest')){ ALERTS.list=[]; ALERTS.loaded=true; return; }
+  ALERTS.at=Date.now();
+  const before=JSON.stringify(ALERTS.list);
   try{ const r=await fetch('/api/alerts'); if(r.ok){ ALERTS.list=(await r.json()).alerts; ALERTS.loaded=true; } }
   catch(e){ console.warn('Alerty cenowe', e); }
+  if(quiet && JSON.stringify(ALERTS.list)===before) return;
   document.getElementById('favLink').classList.toggle('has-alert', ALERTS.list.some(a=>a.reached));
   renderAlertsBtn();
   if(S.sub==='ulubione') renderFavorites(); else if(S.sub==='trip') renderTripPage();
@@ -3466,9 +3469,9 @@ function alertSpark(a){
   const W=260, H=56, P=4, vals=[...pts.map(x=>x.price), a.maxPrice].filter(x=>x!=null), lo=Math.min(...vals), hi=Math.max(...vals), span=hi-lo||1;
   const t0=Date.parse(pts[0].at), t1=Date.parse(pts.at(-1).at)||t0+1, x=t=>P+(W-2*P)*((Date.parse(t)-t0)/((t1-t0)||1)), y=v=>H-P-(H-2*P)*((v-lo)/span);
   const d=pts.map((p,i)=>`${i?'L':'M'}${x(p.at).toFixed(1)} ${y(p.price).toFixed(1)}`).join('');
-  const lim=a.maxPrice!=null?`<line x1="${P}" x2="${W-P}" y1="${y(a.maxPrice).toFixed(1)}" y2="${y(a.maxPrice).toFixed(1)}" stroke="#2F7A55" stroke-dasharray="4 4" stroke-width="1.5"/>`:'';
+  const lim=a.maxPrice!=null?`<line x1="${P}" x2="${W-P}" y1="${y(a.maxPrice).toFixed(1)}" y2="${y(a.maxPrice).toFixed(1)}" stroke="var(--al-limit,#2F7A55)" stroke-dasharray="4 4" stroke-width="1.5"/>`:'';
   const label=L2(`Zmiany ceny: od ${Math.round(pts[0].price)} zł do ${Math.round(pts.at(-1).price)} zł, najniżej ${Math.round(Math.min(...pts.map(p=>p.price)))} zł`,`Price changes: from ${Math.round(pts[0].price)} zł to ${Math.round(pts.at(-1).price)} zł, lowest ${Math.round(Math.min(...pts.map(p=>p.price)))} zł`);
-  return `<figure class="at-spark"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}" preserveAspectRatio="none">${lim}<path d="${d}" fill="none" stroke="var(--navy)" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>${pts.map(p=>`<circle cx="${x(p.at).toFixed(1)}" cy="${y(p.price).toFixed(1)}" r="2.6" fill="var(--navy)"/>`).join('')}</svg><figcaption>${esc(L2(`${pts.length} zmian ceny · najniżej ${Math.round(Math.min(...pts.map(p=>p.price)))} zł · zielona linia: Twój limit`,`${pts.length} price changes · lowest ${Math.round(Math.min(...pts.map(p=>p.price)))} zł · green line: your limit`))}</figcaption></figure>`;
+  return `<figure class="at-spark"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}" preserveAspectRatio="none">${lim}<path d="${d}" fill="none" stroke="var(--al-now,var(--navy))" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>${pts.map(p=>`<circle cx="${x(p.at).toFixed(1)}" cy="${y(p.price).toFixed(1)}" r="2.6" fill="var(--al-now,var(--navy))"/>`).join('')}</svg><figcaption>${esc(L2(`${pts.length} zmian ceny · najniżej ${Math.round(Math.min(...pts.map(p=>p.price)))} zł · zielona linia: Twój limit`,`${pts.length} price changes · lowest ${Math.round(Math.min(...pts.map(p=>p.price)))} zł · green line: your limit`))}</figcaption></figure>`;
 }
 // Ramka w oknie alertu: dzisiejsza cena wybranego lotu (alert bez godzin: najtańszego tego dnia), kiedy ją sprawdziliśmy i link do biletów u przewoźnika.
 function renderAlertToday(a, price, checkedAt, airline){
@@ -3535,6 +3538,14 @@ async function removeAlert(id){
   await loadAlerts();
 }
 sessionUser.then(user=>{ if(user) loadAlerts(); }).catch(()=>{});
+// Serwer sprawdza ceny sam; otwarta strona pobiera je na nowo co 2 minuty w Ulubionych i po powrocie do karty. Wcześniej
+// lista była pobierana tylko raz, więc strona pokazywała godzinę ostatniego sprawdzenia sprzed otwarcia. Rysujemy tylko zmiany.
+function refreshAlerts(age){
+  if(document.hidden || !ALERTS.loaded || document.body.classList.contains('guest') || Date.now()-(ALERTS.at||0)<age) return;
+  loadAlerts(true);
+}
+document.addEventListener('visibilitychange', ()=>refreshAlerts(30000));
+setInterval(()=>{ if(S.sub==='ulubione') refreshAlerts(110000); }, 30000);
 // Urządzenie, które wcześniej włączyło powiadomienia, odświeża swoją subskrypcję po zalogowaniu.
 sessionUser.then(user=>{ if(user) window.PVPUSH?.resume(); }).catch(()=>{});
 

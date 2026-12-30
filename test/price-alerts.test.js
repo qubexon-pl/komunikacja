@@ -141,6 +141,26 @@ test("a due alert asks the airlines' own price lookups for its days, without the
   assert.equal(db2.rows[0].lastScanAt, null);
 });
 
+test("an airline that gave no answer is asked again after ten minutes, not at every tick", async () => {
+  let clock = new Date(`${TODAY}T10:00:00Z`), asked = 0, answer = "unavailable";
+  const db = memoryDb([{ id: "r1", userId: "u1", from: "KRK", to: "STN", day: "2027-01-13", back: null, airline: "RYANAIR", maxPrice: 500, everyHours: 3 }]);
+  const alerts = createPriceAlerts({ db, flights: { cheapest: () => null, pairsFor: () => [] }, sources: { RYANAIR: { fillRange: () => { asked += 1; return answer; } } }, now: () => clock });
+  await alerts.tick();
+  clock = new Date(`${TODAY}T10:02:00Z`);
+  await alerts.tick();
+  assert.equal(asked, 1);
+  answer = "started";
+  clock = new Date(`${TODAY}T10:10:00Z`);
+  assert.equal((await alerts.tick()).scanned, 1);
+  assert.equal(asked, 2);
+});
+
+test("checks start within two minutes of their time and an open page reads the prices again", () => {
+  const read = (file) => require("node:fs").readFileSync(require("node:path").join(__dirname, "..", file), "utf8");
+  assert.match(read("src/price-alerts.js"), /const TICK_MS = 2 \* 60 \* 1000;/);
+  assert.match(read("assets/app.js"), /setInterval\(\(\)=>\{ if\(S\.sub==='ulubione'\) refreshAlerts\(110000\); \}, 30000\);/);
+});
+
 test("an alert remembers its starting price and the trail of price changes", async () => {
   let price = 517;
   const flights = { cheapest: ({ from }) => ({ pricePln: from === "KRK" ? price - 200 : 200, departure: "2027-04-07T13:40", priceType: "exact" }), pairsFor: () => [] };
