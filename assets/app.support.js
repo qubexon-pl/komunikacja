@@ -29,7 +29,7 @@
       <button type="button" class="pw-x" data-sup-close aria-label="${L('Zamknij', 'Close')}"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
       <span class="pw-kicker">Podavo Voyage</span>
       <h2 id="supTitle">${L('Wesprzyj Voyage', 'Support Voyage')}</h2>
-      <p class="pw-lead">${L('Jeśli Voyage Ci się przydaje, możesz dorzucić się do jego utrzymania i rozwoju. Kwotę wybierasz sam.', 'If Voyage is useful to you, you can chip in towards running and improving it. You choose the amount.')}</p>
+      <p class="pw-lead">${L('Wszystko kosztuje i u nas nie jest inaczej. Na razie bierzemy to na siebie, ale jeżeli możesz, dorzuć się do utrzymania i rozwoju Voyage. Każda kwota pomaga.', 'Everything costs money, and Voyage is no different. For now we cover it ourselves, but if you can, chip in towards running and improving it. Any amount helps.')}</p>
       <div class="pw-options">
         <a class="pw-opt best" href="${esc(paypal())}" target="_blank" rel="noopener noreferrer"><span class="pw-name"><i class="fa-brands fa-paypal" aria-hidden="true"></i> PayPal</span><span>${L('Otworzy się strona PayPala', 'Opens the PayPal page')}</span></a>
         <button type="button" class="pw-opt" disabled><span class="pw-name"><i class="fa-solid fa-mobile-screen" aria-hidden="true"></i> BLIK</span><span>${L('Wkrótce', 'Coming soon')}</span></button>
