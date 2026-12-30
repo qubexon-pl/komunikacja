@@ -833,6 +833,20 @@ test("trip sharing requests are passed on to the FastAPI server with the session
   assert.equal((await down.json()).code, "api-offline");
 });
 
+test("a trip change from Voyage's other address (podavo.pl/voyage) reaches FastAPI as the app's own; a foreign one does not", async (t) => {
+  const previous = process.env.APP_BASE_URL;
+  process.env.APP_BASE_URL = "https://voyage.example";
+  t.after(() => { if (previous === undefined) delete process.env.APP_BASE_URL; else process.env.APP_BASE_URL = previous; });
+  const origins = [];
+  const fetchSource = async (url, init) => { origins.push(init.headers.origin); return new Response("{}", { status: 200, headers: { "Content-Type": "application/json" } }); };
+  const server = createServer({ database: {}, auth: { resolveSession: async () => null }, fetchSource });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => server.close());
+  const base = `http://127.0.0.1:${server.address().port}`;
+  for (const Origin of [base, "https://evil.example"]) await fetch(`${base}/api/trips/o/trip0001/location-sharing`, { method: "PUT", headers: { "Content-Type": "application/json", Origin }, body: "{}" });
+  assert.deepEqual(origins, ["https://voyage.example", "https://evil.example"]);
+});
+
 test("trip photos are passed on to FastAPI with their chunk offset, so the app does not mistake a 404 for an unsaved trip", async (t) => {
   const seen = [];
   const fetchSource = async (url, init) => {

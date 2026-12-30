@@ -329,6 +329,22 @@ function takePublicRequest(req, name) {
   return entry.count <= PUBLIC_LIMITS[name];
 }
 
+// Administrators work in the admin panel, as in Podavo Clean: opening Voyage shows them /admin, not the traveller's
+// pages. "Moje podróże" there (/admin/podroze) sets this mark and their own trips open; going back to /admin removes it.
+const TRAVELLER_COOKIE = "voyage_traveller";
+function markTraveller(res, on) {
+  const secure = isSecureRequest();
+  const value = `${TRAVELLER_COOKIE}=${on ? "1" : ""}; Path=/; HttpOnly${on ? "" : "; Max-Age=0"}`;
+  appendCookie(res, `${value}; SameSite=Lax${secure ? "; Secure" : ""}`);
+  if (secure) appendCookie(res, `${value}; SameSite=None; Secure; Partitioned`); // inside Podavo's frame, like the session
+}
+/** Only a page being opened, also through the service worker (which keeps the mode, not the destination). Its own
+ *  copy of /plan and other fetches always get the page itself. */
+function opensPage(req) {
+  return req.method === "GET" && String(req.headers["sec-fetch-mode"] || "").toLowerCase() === "navigate";
+}
+const travellerPath = (value) => (APP_PAGES.has(String(value || "").split(/[?#]/)[0]) && value !== "/" ? value : "/my-trips");
+
 function authRedirect(res, pathname, search = "") {
   res.writeHead(302, { Location: `${pathname}${search}`, "Cache-Control": "no-store" });
   res.end();
@@ -1732,6 +1748,9 @@ async function forwardToApi(req, res, url, fetchSource = fetch, maxBody = 64 * 1
   const upstream = (process.env.API_UPSTREAM || "http://127.0.0.1:8000").replace(/\/+$/, "");
   const headers = {};
   for (const name of FORWARD_HEADERS) if (req.headers[name]) headers[name] = req.headers[name];
+  // FastAPI knows only APP_BASE_URL. A page this server itself served at its other address (azurewebsites.net, shown at
+  // podavo.pl/voyage) is same-origin too, as in requireSameOrigin; any other origin goes on unchanged and is refused.
+  if (process.env.APP_BASE_URL && isOwnOrigin(req)) headers.origin = new URL(process.env.APP_BASE_URL).origin;
   headers["x-forwarded-for"] = clientAddress(req);
   const body = ["GET", "HEAD"].includes(req.method) ? undefined : await readBody(req, maxBody);
   let answer;
@@ -2634,6 +2653,14 @@ function createServer({ database, auth, fetchSource = fetch, geocode = createGeo
         return;
       }
       if (infra && req.method === "GET" && ["/", "/plan", "/welcome"].includes(url.pathname) && !isPerfTraffic(req.headers[PERF_HEADER])) infra.countVisit(clientAddress(req));
+      if (APP_PAGES.has(url.pathname) && opensPage(req) && readCookie(req, SESSION_COOKIE) && !readCookie(req, TRAVELLER_COOKIE)) {
+        const user = await auth.resolveSession(readCookie(req, SESSION_COOKIE)).catch(() => null);
+        if (isAppAdmin(user)) {
+          const wanted = url.pathname + url.search;
+          authRedirect(res, ["/", "/plan"].includes(url.pathname) ? "/admin" : `/admin?${new URLSearchParams({ dalej: wanted })}`);
+          return;
+        }
+      }
       // Visitors who are not signed in start on the welcome page; signed-in users go straight to the app.
       if (url.pathname === "/") {
         const user = await auth.resolveSession(readCookie(req, SESSION_COOKIE)).catch(() => null);
@@ -2655,7 +2682,7 @@ function createServer({ database, auth, fetchSource = fetch, geocode = createGeo
         return;
       }
       // The admin page: sign in first, and only administrators get it (everyone else goes back to the app).
-      if (url.pathname === "/admin") {
+      if (url.pathname === "/admin" || url.pathname === "/admin/podroze") {
         const user = await auth.resolveSession(readCookie(req, SESSION_COOKIE)).catch(() => null);
         if (!user) {
           authRedirect(res, `/login?returnTo=${encodeURIComponent("/admin")}`);
@@ -2663,6 +2690,12 @@ function createServer({ database, auth, fetchSource = fetch, geocode = createGeo
         }
         if (!isAppAdmin(user)) {
           authRedirect(res, "/plan");
+          return;
+        }
+        const travel = url.pathname === "/admin/podroze";
+        markTraveller(res, travel);
+        if (travel) {
+          authRedirect(res, travellerPath(url.searchParams.get("dalej")));
           return;
         }
         serveStatic(res, url.pathname, root, url.search);
