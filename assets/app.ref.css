@@ -442,7 +442,7 @@ a.tw-bact{background:var(--rf-blue); border-color:var(--rf-blue); color:#fff} a.
   /* górny pasek: logo, dzwonek, konto; PL/EN i imię są w menu konta */
   .topbar .lang-switch{display:none !important}
   #userMenu #currentUser{position:absolute !important; width:1px; height:1px; margin:-1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap}
-  #userMenu,#alertsBtn{min-width:44px}
+  #userMenu,#alertsBtn,#supportBtn{min-width:44px}
   .topbar a.brand{min-height:44px}
   #userMenu.has-ava .acct-ava{width:32px; height:32px; font-size:.95rem}
   /* dolny pasek */
