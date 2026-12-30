@@ -95,15 +95,17 @@
      Essentials (time, event, place, line, status) are always visible; facts are the secondary line. */
   function journeyTimeline(events, o={}){
     const t=o.t||PL;
+    // Bez godzin (np. trasa od AI) znika kolumna czasu i plakietka „wg rozkładu” - nie ma rozkładu, na który się powołać.
+    const timed=(events||[]).some(e=>e.time);
     const row=e=>{
       const [ic]=mode(e.kind);
       const time=e.time?`<span class="jt-time"><b>${esc(e.time)}</b>${e.endTime?`<small>${esc(e.endTime)}</small>`:''}</span>`:'<span class="jt-time"></span>';
       const head=`<span class="jt-title">${e.line?chip(e.line):''}<b>${esc(e.title)}</b></span>`;
       const meta=[e.place&&`<span class="jt-place">${esc(e.place)}</span>`, e.facts?.length?`<small class="jt-facts">${e.facts.map(esc).join(' · ')}</small>`:''].filter(Boolean).join('');
-      const side=[e.platform?`<span class="jt-plat">${esc(t('peron/stan.','platform'))} ${esc(e.platform)}</span>`:'', statusBadge(e.status,t)].join('');
+      const side=[e.platform?`<span class="jt-plat">${esc(t('peron/stan.','platform'))} ${esc(e.platform)}</span>`:'', !timed&&e.status?.state==='scheduled'?'':statusBadge(e.status,t)].join('');
       return `<li class="jt-ev jt-k-${esc(e.kind)}"${e.line?.color?` style="--lc:${esc(e.line.color)}"`:''}>${time}<span class="jt-dot" aria-hidden="true"><i class="fa-solid fa-${ic}"></i></span><span class="jt-body">${head}${meta}</span>${side?`<span class="jt-side">${side}</span>`:''}</li>`;
     };
-    return `<ol class="jt${o.dense?' dense':''}">${(events||[]).map(row).join('')}</ol>`;
+    return `<ol class="jt${o.dense?' dense':''}${timed?'':' notime'}">${(events||[]).map(row).join('')}</ol>`;
   }
 
   // Mode sequence for the collapsed card: walk icon (with minutes) and line chips, joined by chevrons.

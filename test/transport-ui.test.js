@@ -111,6 +111,20 @@ test("app.js renders step-by-step lists and city results through the shared tran
   for (const hook of ["data-cp-show", "data-cp-detail", "data-cp-map-close", "data-cp-here"]) assert.ok(app.includes(hook), hook);
 });
 
+test("a route without clock times drops the empty time column and the timetable badge", () => {
+  const P = loadPVT(), step = { kind: "rail", line: "Thameslink", from: "Luton Airport Parkway", to: "St Pancras", minutes: 35 };
+  const html = (s) => P.journeyTimeline(P.stepsToEvents([s], EN), { t: EN, dense: true });
+  assert.match(html(step), /class="jt dense notime"/);
+  assert.doesNotMatch(html(step), /pvt-rt/);
+  assert.match(html({ ...step, dep: "18:01", arr: "18:36" }), /class="jt dense"/);
+  assert.match(html({ ...step, dep: "18:01", arr: "18:36" }), /pvt-rt scheduled/);
+});
+
+test("Trasa krok po kroku is one highlighted block in the planner, the trip page and the return ride", () => {
+  assert.match(app, /<details class="\$\{cls\} route-steps"/);
+  assert.equal(app.match(/\$\{routeSteps\(/g).length, 3);
+});
+
 test("departure board: delays only for live departures, platforms for trains, cancelled struck out, line filter", () => {
   const PVT = loadPVT(), now = Date.parse("2026-12-01T08:00:00Z");
   const dep = (o) => ({ line: "4", headsign: "Bronowice", mode: "tram", scheduled: "2026-12-01T09:10", expected: "2026-12-01T09:10", at: now + 10 * 60000, delayMin: 0, realtime: "scheduled", platform: "", cancelled: false, ...o });
