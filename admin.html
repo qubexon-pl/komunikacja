@@ -24,11 +24,16 @@
   <div class="topbar-inner">
     <a class="brand" href="/admin"><img class="brand-wordmark" src="/assets/onward/logos/wordmark-on-dark.svg" alt="podavo.voyage" width="230" height="32"></a>
     <div class="nav-links">
-      <span class="adm-who" id="admWho"></span>
       <a class="nav-link-btn" id="admBack" href="/admin/podroze?dalej=%2Fplan%3Faccount%3D1" aria-label="Wróć do konta" hidden><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> <span class="txt">Wróć do konta</span></a>
-      <a class="nav-link-btn" id="admTrips" href="/admin/podroze" aria-label="Moje podróże"><i class="fa-solid fa-suitcase" aria-hidden="true"></i> <span class="txt">Moje podróże</span></a>
-      <a class="nav-link-btn" id="admGroup" href="/api/auth/sso/clean?dalej=%2Fadmin" aria-label="Panel podavo.pl" hidden><i class="fa-solid fa-table-cells-large" aria-hidden="true"></i> <span class="txt">Panel podavo.pl</span></a>
-      <a class="nav-link-btn" id="admLogout" href="/wyloguj" aria-label="Wyloguj"><i class="fa-solid fa-arrow-right-from-bracket" aria-hidden="true"></i> <span class="txt">Wyloguj</span></a>
+      <details class="adm-menu" id="admMenu">
+        <summary class="nav-link-btn" aria-label="Menu"><i class="fa-solid fa-bars" aria-hidden="true"></i> <span class="txt">Menu</span></summary>
+        <div class="adm-menu__list">
+          <span class="adm-who" id="admWho"></span>
+          <a class="adm-menu__item" id="admTrips" href="/admin/podroze"><i class="fa-solid fa-suitcase" aria-hidden="true"></i> Moje podróże</a>
+          <a class="adm-menu__item" id="admGroup" href="/api/auth/sso/clean?dalej=%2Fadmin" hidden><i class="fa-solid fa-table-cells-large" aria-hidden="true"></i> Panel podavo.pl</a>
+          <a class="adm-menu__item" id="admLogout" href="/wyloguj"><i class="fa-solid fa-arrow-right-from-bracket" aria-hidden="true"></i> Wyloguj</a>
+        </div>
+      </details>
     </div>
   </div>
 </nav>

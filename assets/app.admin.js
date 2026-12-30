@@ -579,6 +579,14 @@
   const wanted = new URLSearchParams(location.search).get('dalej');
   if (wanted) $('admTrips').href = '/admin/podroze?dalej=' + encodeURIComponent(wanted);
   api('/api/auth/config').then((c) => { window.PVEMBED?.setParent(c.groupUrl); $('admGroup').hidden = !c.groupUrl; }).catch(() => {});
+  // Menu zamyka dotknięcie obok i Escape.
+  const menu = $('admMenu');
+  document.addEventListener('click', (e) => { if (!menu.contains(e.target)) menu.open = false; });
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || !menu.open) return;
+    menu.open = false;
+    menu.querySelector('summary').focus();
+  });
   // W ramce Podavo wylogowuje cała aplikacja (Voyage razem z nią); gdy nie odpowie, wylogowujemy tutaj.
   $('admLogout').addEventListener('click', (e) => {
     if (!window.PVEMBED?.embedded || !window.PVEMBED.post({ type: 'podavo:logout' })) return;
