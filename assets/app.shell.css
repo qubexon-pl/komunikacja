@@ -151,7 +151,7 @@
 
 /* ================================================================
    Compact stepper (Phase 3a, PVUI.stepper): one row, every step the same width, a line joining the dots.
-   Phones show the dots and the current step's name; the line under the row says where you are.
+   Phones show each step's name under its dot; the line under the row says where you are and what was chosen.
    ================================================================ */
 .pv-sr{ position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
 .pv-stepper{ margin:0 0 12px; }
@@ -184,12 +184,21 @@
 .pv-step-now b{ color:var(--ink); }
 .pv-step-extra{ margin-top:6px; }
 
-/* phone and narrow tablet: dots only, plus the current step's name; details in the line under the row */
+/* phone and narrow tablet: the step's name under its dot (up to two lines), details in the line under the row */
 @media (max-width:899px){
-  .pv-step button{ justify-content:flex-start; }
-  .pv-step-text{ position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
+  .pv-stepper{ width:100%; }
+  .pv-step button{ flex-direction:column; justify-content:flex-start; gap:5px; height:100%; padding:6px 2px; }
+  .pv-step:not(:last-child) button::after{
+    position:absolute; top:20px; left:calc(50% + 21px); width:calc(100% - 42px); min-width:0; margin:0; pointer-events:none;
+  }
+  .pv-step-text{ width:100%; text-align:center; }
+  .pv-step-label{ font-size:.6875rem; line-height:1.2; white-space:normal; text-overflow:clip; overflow-wrap:break-word; }
+  .pv-step.todo .pv-step-label{ opacity:1; }
+  .pv-step-text small{ display:none; }
   .pv-step-now{ display:block; }
 }
+/* the smallest phones: the longest one-word name (Zwiedzanie, Sightseeing) still fits on one line */
+@media (max-width:359px){ .pv-step button{ padding-inline:0; } .pv-step-label{ margin-inline:-3px; font-size:.625rem; letter-spacing:-.03em; } }
 
 /* Journey details in a sheet (Phase 3b): the planner's journey line shows the essentials; a point's route
    steps, links and check-in notes open in PVUI.sheet. */

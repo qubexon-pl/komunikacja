@@ -134,7 +134,7 @@
   /* ---------- compact stepper (Phase 3a): one row of numbered steps on every screen size ----------
      steps: [{label, info?, enabled?}] in order; cur: 1-based current step; attr: the data attribute the buttons
      carry (e.g. 'data-flight-step'), read by the screen's own click handler. Steps after the current one are
-     disabled unless enabled:true. Phones show the labels only for the current step, plus one line under the row
+     disabled unless enabled:true. Phones show every label under its dot, plus one line under the row
      ("Krok 2 z 4 · Dojazd na lotnisko · Autobus 0A"); wider screens show every label and its short info. */
   function stepper(steps, cur, {attr='data-step', extra='', label}={}){
     const n=steps.length, c=Math.min(Math.max(1,cur||1),n||1), now=steps[c-1]||{};
