@@ -1,7 +1,7 @@
 // Phase 10d: "no unintended horizontal scrolling" and "mobile and desktop layouts are tested independently".
 // Opens every page at phone, tablet, desktop and wide sizes, in light and dark, and fails when a page is wider than
 // the screen. It serves the repository's own files with the API switched off (the shell and the empty states are
-// what is measured), and takes Bootstrap, Leaflet and Font Awesome from node_modules, so nothing leaves the machine.
+// what is measured), so nothing leaves the machine.
 //
 //   node scripts/check-layout.mjs            (needs Playwright with Chromium: npm i -D playwright && npx playwright install chromium)
 //
@@ -21,8 +21,6 @@ const THEMES = ['light', 'dark'];
 const PAGES = ['/plan', '/destinations', '/my-trips', '/my-trips#calendar', '/favourites', '/buses', '/buses#timetable', '/buses#lines', '/suburban', '/trains', '/trains#timetable', '/login', '/welcome', '/privacy'];
 const HTML = { '/plan': 'index.html', '/destinations': 'index.html', '/my-trips': 'index.html', '/favourites': 'index.html', '/buses': 'index.html', '/suburban': 'index.html', '/trains': 'index.html', '/login': 'login.html', '/welcome': 'welcome.html', '/privacy': 'privacy.html' };
 const TYPES = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.json': 'application/json', '.webmanifest': 'application/json', '.woff2': 'font/woff2', '.ttf': 'font/ttf' };
-const NM = join(root, 'node_modules');
-const CDN = [[/bootstrap@[^/]+\/dist\/(.*)/, join(NM, 'bootstrap/dist')], [/leaflet\/1\.9\.4\/(.*)/, join(NM, 'leaflet/dist')], [/font-awesome\/6\.7\.2\/(.*)/, join(NM, '@fortawesome/fontawesome-free')], [/jszip\/3\.10\.1\/(.*)/, join(NM, 'jszip/dist')], [/protobufjs@7\.4\.0\/dist\/(.*)/, join(NM, 'protobufjs/dist')]];
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://local');
@@ -41,11 +39,6 @@ let failures = 0;
 for (const theme of THEMES) {
   for (const width of WIDTHS) {
     const context = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: theme, locale: 'pl-PL' });
-    await context.route(/^https:\/\/(cdn\.jsdelivr\.net|cdnjs\.cloudflare\.com)\//, async (route) => {
-      const u = route.request().url();
-      for (const [re, dir] of CDN) { const m = u.match(re); if (m) { try { return await route.fulfill({ path: join(dir, m[1].replace('leaflet.min.', 'leaflet.')) }); } catch { /* not installed */ } } }
-      return route.abort();
-    });
     await context.route(/^https:\/\/fonts\./, (route) => route.abort());
     const page = await context.newPage();
     for (const path of PAGES) {

@@ -970,6 +970,9 @@ function serveStatic(res, pathname, root, search = "", partnerLinks = true) {
   const isLogo = /^\/assets\/logo(-\d+)?\.png$/.test(pathname); // the app logo, in the sizes it is used
   // The app's fonts (assets/app.fonts.css); the version is in each name, so a file never changes under its address.
   const isFont = /^\/assets\/fonts\/[a-z0-9-]+\.woff2$/.test(pathname);
+  // Bootstrap, Leaflet, Font Awesome, JSZip and protobuf.js, served from here so the app opens without outside CDNs (a CDN
+  // that did not answer left the page blank). The version is in the directory name, so these files never change either.
+  const isVendor = /^\/assets\/vendor\/[a-z]+-\d+\.\d+\.\d+\/(?:(?:css|images|webfonts)\/)?[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:css|js|png|woff2)$/.test(pathname);
   // ON/WARD brand pack: logos, icons, banners, illustrations, tokens and PWA icons (not its guide or manifest notes)
   const isBrand = /^\/assets\/onward\/(logos|icons|banners|page-banners|decorations|illustrations|weather|map|png|css)\/[a-z0-9-]+\.(svg|png|webp|css)$/.test(pathname)
     || /^\/assets\/onward\/i18n\/(pl-PL|en-GB)\.json$/.test(pathname)
@@ -983,7 +986,7 @@ function serveStatic(res, pathname, root, search = "", partnerLinks = true) {
     json(res, 404, { error: "Not found." });
     return;
   }
-  if (pathname.startsWith("/assets/") && !isLoginAsset && !isLogo && !isBrand && !isFont && !pathname.startsWith("/assets/app.")) {
+  if (pathname.startsWith("/assets/") && !isLoginAsset && !isLogo && !isBrand && !isFont && !isVendor && !pathname.startsWith("/assets/app.")) {
     json(res, 404, { error: "Not found." });
     return;
   }
@@ -1013,7 +1016,7 @@ function serveStatic(res, pathname, root, search = "", partnerLinks = true) {
     // The browser keeps the file and only asks whether it changed (304), so reloads are quick but edits show at once.
     const etag = page ? `W/"${page.hash}"` : `W/"${fileVersion(stats)}"`;
     // A versioned script or style (?v= equal to the file's current version) never changes under that address.
-    const versioned = isFont || pathname.startsWith("/assets/") && new URLSearchParams(search).get("v") === fileVersion(stats);
+    const versioned = isFont || isVendor || pathname.startsWith("/assets/") && new URLSearchParams(search).get("v") === fileVersion(stats);
     const base = {
       "Content-Type": MIME_TYPES.get(ext) || "application/octet-stream",
       "X-Content-Type-Options": "nosniff",
@@ -2758,6 +2761,8 @@ async function main() {
   trustSystemCertificates();
   const sql = require("mssql");
   const pool = await new sql.ConnectionPool(createSqlConfig()).connect();
+  // A dropped database connection must not take the whole server down (an "error" nobody listens for does); the pool opens a new one.
+  pool.on("error", (error) => console.error("Database connection:", error.message));
   const settingsStore = { readSetting: (key) => readSetting(pool, key), saveSetting: (key, value) => saveSetting(pool, key, value) };
   const plans = createPlans({ pool, ...settingsStore });
   const payments = createPayments({ pool, plans, ...settingsStore });

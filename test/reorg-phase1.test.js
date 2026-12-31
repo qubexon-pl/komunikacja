@@ -124,7 +124,7 @@ test("photo storage bar shows the used space", () => {
 });
 
 test("no em dash (U+2014) in app copy, docs or assets", () => {
-  const skip = new Set(["node_modules", ".git"]);
+  const skip = new Set(["node_modules", ".git", "vendor"]); // vendor: other projects' files, kept as published
   const bad = [];
   const walk = (dir) => {
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {

@@ -37,29 +37,6 @@ for (const file of ['index.html', 'login.html', 'welcome.html', 'privacy.html'])
 const skip = /(\.md$|[\\/]onward[\\/](manifest|extended-manifest|missing-manifest)\.json$|app\.sw\.js$)/;
 cpSync(join(root, 'assets'), join(out, 'assets'), { recursive: true, filter: (src) => !skip.test(src) });
 
-// The apps carry their libraries instead of loading them from CDNs, so they start without a connection.
-const nm = (p) => join(root, 'node_modules', p);
-const VENDOR = [
-  ['https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css', 'bootstrap/dist/css/bootstrap.min.css', 'bootstrap.min.css'],
-  ['https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js', 'bootstrap/dist/js/bootstrap.bundle.min.js', 'bootstrap.bundle.min.js'],
-  ['https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css', 'leaflet/dist/leaflet.css', 'leaflet/leaflet.css'],
-  ['https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js', 'leaflet/dist/leaflet.js', 'leaflet/leaflet.js'],
-  ['https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css', '@fortawesome/fontawesome-free/css/all.min.css', 'fontawesome/css/all.min.css'],
-  ['https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js', 'jszip/dist/jszip.min.js', 'jszip.min.js'],
-  ['https://cdn.jsdelivr.net/npm/protobufjs@7.4.0/dist/protobuf.min.js', 'protobufjs/dist/protobuf.min.js', 'protobuf.min.js'],
-];
-const vendor = join(out, 'vendor');
-cpSync(nm('leaflet/dist/images'), join(vendor, 'leaflet/images'), { recursive: true });
-cpSync(nm('@fortawesome/fontawesome-free/webfonts'), join(vendor, 'fontawesome/webfonts'), { recursive: true });
-let page = readFileSync(join(out, 'index.html'), 'utf8');
-for (const [cdn, source, target] of VENDOR) {
-  if (!page.includes(cdn)) throw new Error(`index.html no longer loads ${cdn}; update VENDOR in scripts/build-web.mjs`);
-  mkdirSync(dirname(join(vendor, target)), { recursive: true });
-  cpSync(nm(source), join(vendor, target));
-  page = page.split(cdn).join(`/vendor/${target}`);
-}
-writeFileSync(join(out, 'index.html'), page);
-
 // Push in the Android app works only when the build has a Firebase file for this very app id (docs/MOBILE.md).
 const firebaseFile = join(root, 'android/app/google-services.json');
 const appId = /applicationId "([^"]+)"/.exec(readFileSync(join(root, 'android/app/build.gradle'), 'utf8'))[1];
