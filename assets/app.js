@@ -852,7 +852,7 @@ function ensureGoogle(key){
     window.__gmReady = ()=>res();
     loadScript('https://maps.googleapis.com/maps/api/js?key='+encodeURIComponent(key)+'&v=weekly&loading=async&callback=__gmReady').catch(rej);
     setTimeout(()=>rej(new Error('Google Maps nie odpowiada')), 20000);
-  }).then(()=> (L.gridLayer && L.gridLayer.googleMutant) ? null : loadScript('https://unpkg.com/leaflet.gridlayer.googlemutant@0.16.0/dist/Leaflet.GoogleMutant.js'));
+  }).then(()=> (L.gridLayer && L.gridLayer.googleMutant) ? null : loadScript('/assets/vendor/leaflet-googlemutant-0.16.0/Leaflet.GoogleMutant.js'));
   gmPromise.catch(()=>{ gmPromise=null; });
   return gmPromise;
 }

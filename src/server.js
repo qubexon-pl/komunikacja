@@ -970,9 +970,9 @@ function serveStatic(res, pathname, root, search = "", partnerLinks = true) {
   const isLogo = /^\/assets\/logo(-\d+)?\.png$/.test(pathname); // the app logo, in the sizes it is used
   // The app's fonts (assets/app.fonts.css); the version is in each name, so a file never changes under its address.
   const isFont = /^\/assets\/fonts\/[a-z0-9-]+\.woff2$/.test(pathname);
-  // Bootstrap, Leaflet, Font Awesome, JSZip and protobuf.js, served from here so the app opens without outside CDNs (a CDN
+  // Bootstrap, Leaflet, Font Awesome, the map drawing libraries and others, served from here so the app opens without outside CDNs (a CDN
   // that did not answer left the page blank). The version is in the directory name, so these files never change either.
-  const isVendor = /^\/assets\/vendor\/[a-z]+-\d+\.\d+\.\d+\/(?:(?:css|images|webfonts)\/)?[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:css|js|png|woff2)$/.test(pathname);
+  const isVendor = /^\/assets\/vendor\/[a-z-]+-\d+\.\d+\.\d+\/(?:(?:css|images|webfonts)\/)?[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:css|js|png|woff2)$/i.test(pathname);
   // ON/WARD brand pack: logos, icons, banners, illustrations, tokens and PWA icons (not its guide or manifest notes)
   const isBrand = /^\/assets\/onward\/(logos|icons|banners|page-banners|decorations|illustrations|weather|map|png|css)\/[a-z0-9-]+\.(svg|png|webp|css)$/.test(pathname)
     || /^\/assets\/onward\/i18n\/(pl-PL|en-GB)\.json$/.test(pathname)
