@@ -47,7 +47,7 @@ someone else. Only people with an account can receive photos. Metadata is in `db
 - Web/PWA: `/sw.js` caches the app shell and libraries and keeps the signed-in user's own data (account, favourites
   with saved trips, photos, trip weather) readable offline. Live data and map tiles are not cached. The user cache is
   cleared at logout.
-- Apps: pages and libraries ship inside the app (`www/`, built by `scripts/build-web.mjs`, no CDN needed).
+- Apps: pages and libraries ship inside the app (`www/`, built by `scripts/build-web.mjs`; libraries are in `assets/vendor/`, no CDN needed).
 - Both: saved trips are kept in local storage; changes made offline are marked pending and sent when the connection
   returns. Photos wait in IndexedDB and upload when online.
 

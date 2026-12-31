@@ -1113,7 +1113,7 @@ test("pages name their scripts and styles with a version, and a versioned file i
   const app = html.match(/src="(\/assets\/app\.js\?v=[a-z0-9-]+)"/);
   assert.ok(app, "app.js carries ?v=");
   assert.match(html, /href="\/assets\/app\.css\?v=[a-z0-9-]+"/);
-  assert.match(html, /src="https:\/\/cdn\.jsdelivr\.net\/npm\/bootstrap@5\.3\.3\/dist\/js\/bootstrap\.bundle\.min\.js"/, "other sites untouched");
+  assert.match(html, /src="\/assets\/vendor\/bootstrap-5\.3\.3\/bootstrap\.bundle\.min\.js\?v=[a-z0-9-]+"/);
   assert.equal(page.headers.get("cache-control"), "no-cache", "the page itself is always checked");
   const again = await fetch(`${baseUrl}/plan`, { headers: { ...cookie.headers, "If-None-Match": page.headers.get("etag") } });
   assert.equal(again.status, 304);
@@ -1124,6 +1124,34 @@ test("pages name their scripts and styles with a version, and a versioned file i
   assert.equal((await fetch(`${baseUrl}/assets/app.js?v=old`)).headers.get("cache-control"), "no-cache", "a stale version is not kept");
   const login = await (await fetch(`${baseUrl}/login`)).text();
   assert.match(login, /src="\/assets\/login\.js\?v=[a-z0-9-]+" defer/);
+});
+
+test("the pages start without outside sites: their libraries come from this server", async (t) => {
+  const root = path.join(__dirname, "..");
+  const sw = fs.readFileSync(path.join(root, "assets", "app.sw.js"), "utf8");
+  const baseUrl = await startServer(t, {});
+  const files = new Set();
+  for (const name of ["index.html", "admin.html", "login.html", "welcome.html", "privacy.html"]) {
+    const html = fs.readFileSync(path.join(root, name), "utf8");
+    // A stylesheet or script on a site that does not answer keeps the whole page blank.
+    assert.doesNotMatch(html, /<script[^>]+src="https?:|<link[^>]+rel="stylesheet"[^>]+href="https?:/, name);
+    for (const [, ref] of html.matchAll(/(?:src|href)="(\/assets\/vendor\/[^"]+)"/g)) files.add(ref);
+  }
+  assert.equal(files.size, 7);
+  for (const ref of [...files]) {
+    assert.ok(sw.includes(`'${ref}'`), `${ref} works offline`);
+    if (!ref.endsWith(".css")) continue;
+    const css = fs.readFileSync(path.join(root, ref), "utf8");
+    for (const [, link] of css.matchAll(/url\(["']?([^)"'#]+\.(?:woff2|png))["']?\)/g)) files.add(path.posix.join(path.posix.dirname(ref), link));
+  }
+  assert.ok([...files].some((ref) => ref.endsWith("fa-solid-900.woff2")));
+  for (const ref of files) {
+    const answer = await fetch(`${baseUrl}${ref}`);
+    assert.equal(answer.status, 200, ref);
+    assert.equal(answer.headers.get("cache-control"), "public, max-age=31536000, immutable", ref);
+    await answer.arrayBuffer();
+  }
+  assert.equal((await fetch(`${baseUrl}/assets/vendor/bootstrap-5.3.3/none.js`)).status, 404);
 });
 
 test("the service worker answers versioned scripts and styles from its copy", () => {
