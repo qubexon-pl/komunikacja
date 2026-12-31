@@ -75,6 +75,19 @@ test("a later step can be enabled, labels are escaped and the current step is cl
   assert.match(html, /Step 2 of 2/);
 });
 
+test("phones show every step's name under its dot", () => {
+  const css = read("assets/app.shell.css");
+  const phone = css.match(/@media \(max-width:899px\)\{\s*\.pv-stepper\{[\s\S]*?\n\}/)?.[0];
+  assert.ok(phone, "phone rules of the stepper");
+  assert.match(phone, /\.pv-step-label\{[^}]*white-space:normal/);
+  assert.doesNotMatch(phone, /clip:rect/); // the names are not hidden for screen readers only
+});
+
+test("planner icon tiles are not painted on the masked icon itself", () => {
+  const css = read("assets/app.ref.css");
+  for (const sel of [/\.rt-list li>i\{([^}]*)\}/, /\.xt-opt i\{([^}]*)\}/]) assert.doesNotMatch(css.match(sel)[1], /background/);
+});
+
 test("both planner step bars use the shared stepper", () => {
   const js = read("assets/app.js");
   assert.match(js, /function stepBar\(P, f\)\{[\s\S]*?PVUI\.stepper\(steps, cur, \{attr:'data-flight-step'/);

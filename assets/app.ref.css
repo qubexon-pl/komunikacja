@@ -213,11 +213,13 @@ button.tw-sc-body:hover{background:var(--rf-soft)}
 .xt h4{display:flex; align-items:center; gap:8px; margin:0 0 10px; font-size:1rem; font-weight:800} .xt h4 i{color:var(--rf-blue,#1f6fd6)}
 .xt-opts{display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px}
 .xt-opt{display:flex; align-items:center; gap:10px; min-height:56px; padding:10px 12px; text-align:left; border-radius:12px; border:1.5px solid var(--rf-line,#e3e8f0); background:var(--rf-card,#fff); color:var(--rf-ink,#14213d); cursor:pointer}
-.xt-opt i{width:32px; height:32px; flex:none; display:grid; place-items:center; border-radius:10px; background:var(--rf-soft,#eef4ff); color:var(--rf-blue,#1f6fd6)}
+/* the tile is ::before of the button, not the icon's own background (Podavo icons are a mask on the <i>) */
+.xt-opt{position:relative} .xt-opt::before{content:''; position:absolute; left:12px; top:50%; width:32px; height:32px; margin-top:-16px; box-sizing:border-box; border-radius:10px; background:var(--rf-soft,#eef4ff)}
+.xt-opt i{position:relative; width:18px; height:18px; margin:7px; flex:none; font-size:16px; line-height:18px; text-align:center; color:var(--rf-blue,#1f6fd6)}
 .xt-opt span{display:flex; flex-direction:column; min-width:0} .xt-opt b{font-size:.92rem}
 .xt-opt small{color:var(--rf-muted,#5b6b82); font-size:.78rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
-.xt-opt.on{border-color:var(--rf-blue,#1f6fd6); background:var(--rf-soft,#eef4ff)} .xt-opt.on i{background:var(--rf-blue,#1f6fd6); color:#fff}
-.xt-opt.off{border-style:dashed} .xt-opt.off i{background:transparent; border:1px dashed var(--rf-line,#e3e8f0)}
+.xt-opt.on{border-color:var(--rf-blue,#1f6fd6); background:var(--rf-soft,#eef4ff)} .xt-opt.on::before{background:var(--rf-blue,#1f6fd6)} .xt-opt.on i{color:#fff}
+.xt-opt.off{border-style:dashed} .xt-opt.off::before{background:transparent; border:1px dashed var(--rf-line,#e3e8f0)}
 .xt-opt:focus-visible{outline:2px solid var(--rf-blue,#1f6fd6); outline-offset:2px}
 .xt-place{display:flex; flex-wrap:wrap; gap:8px; margin-top:10px} .xt-place input{flex:1 1 220px; height:44px; padding:0 12px; border-radius:10px; border:1px solid var(--rf-line,#e3e8f0); background:var(--rf-card,#fff); color:inherit}
 .xt-place .btn-grad{height:44px} .xt-place small{flex-basis:100%}
@@ -231,7 +233,9 @@ button.tw-sc-body:hover{background:var(--rf-soft)}
 .pz-chosen{margin:0 0 10px; padding:8px 10px; border-radius:10px; background:var(--rf-ok-bg,#e8f7ee); font-size:.88rem} .pz-chosen i{color:var(--rf-ok,#1a7f4b)}
 .rt-list{list-style:none; margin:10px 0 0; padding:0; display:grid; gap:8px}
 .rt-list li{display:flex; gap:10px; align-items:flex-start; padding:10px 12px; border-radius:12px; background:var(--rf-soft,#eef4ff)}
-.rt-list li>i{width:30px; height:30px; flex:none; display:grid; place-items:center; border-radius:9px; background:var(--rf-card,#fff); color:var(--rf-blue,#1f6fd6)}
+/* the white tile is li::before: Podavo icons are a mask on the <i> itself, so a background there would repaint the icon */
+.rt-list li{position:relative} .rt-list li::before{content:''; position:absolute; left:12px; top:10px; width:30px; height:30px; border-radius:9px; background:var(--rf-card,#fff)}
+.rt-list li>i{position:relative; width:18px; height:18px; margin:6px; flex:none; font-size:16px; line-height:18px; text-align:center; color:var(--rf-blue,#1f6fd6)}
 .rt-list b{display:block; font-size:.92rem} .rt-list small{color:var(--rf-muted,#5b6b82)}
 /* Wiersz planu z szybką akcją („Zmień lot”, „Zmień transfer”): przy wąskim wierszu (telefon, duża czcionka) przycisk
    schodzi pod tekst, zamiast ściskać tytuł do jednego słowa w linii. */
