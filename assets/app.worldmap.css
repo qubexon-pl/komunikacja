@@ -16,11 +16,44 @@
 .wm-num dd{margin:0; font-size:2rem; font-weight:800; line-height:1.15}
 .wm-num dt{font-size:.84rem; font-weight:500; color:var(--ink-soft)}
 .wm-list{display:flex; flex-wrap:wrap; justify-content:center; gap:6px; margin:16px 0 0; padding:0; list-style:none}
-.wm-list li{display:inline-flex; align-items:center; gap:6px; padding:4px 11px; border:1px solid var(--line); border-radius:999px; font-size:.82rem; font-weight:600}
-.wm-list li::before{content:""; width:8px; height:8px; border-radius:50%; background:var(--wm-plan)}
-.wm-list li.on::before{background:var(--wm-on)}
+.wm-list button{display:inline-flex; align-items:center; gap:6px; min-height:40px; padding:4px 14px; border:1px solid var(--line); border-radius:999px; background:none; color:var(--ink); font:inherit; font-size:.86rem; font-weight:600}
+.wm-list button:hover{background:var(--soft)}
+.wm-card button:focus-visible,.wm-trip button:focus-visible{outline:3px solid var(--focus,#2563eb); outline-offset:2px}
+.wm-list button::before{content:""; width:8px; height:8px; border-radius:50%; background:var(--wm-plan)}
+.wm-list button.on::before{background:var(--wm-on)}
 .wm-list b{color:var(--ink-soft); font-weight:700}
 .wm-empty{margin:14px 0 0; text-align:center; color:var(--ink-soft); font-size:.88rem}
+.wm-stage{position:relative; max-width:1000px; margin:0 auto}
+.wm-map{border-radius:12px; touch-action:pan-y; user-select:none; -webkit-user-select:none}
+.wm-map.zoomed{touch-action:none; cursor:grab}
+.wm-map [data-wm-c]{cursor:pointer}
+@media (hover:hover){ .wm-map [data-wm-c]:hover{filter:brightness(1.15)} }
+.wm-zoom{display:flex; justify-content:flex-end; gap:6px; margin-top:8px}
+.wm-zoom button{display:grid; place-items:center; width:40px; height:40px; border:1px solid var(--line); border-radius:12px; background:var(--bg-alt,#fff); color:var(--ink)}
+.wm-zoom button:disabled{opacity:.4}
+@media (min-width:768px){ .wm-zoom{position:absolute; right:0; bottom:0; flex-direction:column; margin:0} }
+.wm-hint{margin:8px 0 0; text-align:center; font-size:.84rem; color:var(--ink-soft)}
+/* A country's trips, in the sheet */
+.wm-trips{display:grid; gap:14px}
+.wm-trip{padding:16px; border:1px solid var(--line); border-radius:18px; background:var(--bg-alt,#fff); color:var(--ink)}
+.wm-trip h3{margin:0; font-size:1.1rem; font-weight:800; overflow-wrap:anywhere}
+.wm-trip h4{margin:16px 0 8px; font-size:.92rem; font-weight:800}
+.wm-trip h4 small{color:var(--ink-soft); font-weight:600}
+.wm-by{margin:2px 0 0; font-size:.82rem; color:var(--ink-soft)}
+.wm-facts{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; margin:12px 0 0}
+.wm-facts dt{font-size:.78rem; font-weight:500; color:var(--ink-soft)} .wm-facts dt i{width:16px}
+.wm-facts dd{margin:2px 0 0; font-size:.95rem; font-weight:700; overflow-wrap:anywhere}
+.wm-facts small{display:block; font-size:.78rem; font-weight:500; color:var(--ink-soft)}
+.wm-none{margin:0; font-size:.86rem; font-weight:400; color:var(--ink-soft)}
+.wm-places{display:flex; flex-wrap:wrap; gap:6px; margin:0; padding:0; list-style:none}
+.wm-places li{padding:5px 11px; border-radius:999px; background:var(--soft); font-size:.84rem}
+.wm-places .done i{color:#2E9E6B}
+.wm-more summary{padding:10px 0; font-size:.84rem; font-weight:700; color:var(--ink-soft); cursor:pointer}
+.wm-photos{display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px}
+.wm-photos button{position:relative; aspect-ratio:1; padding:0; border:0; border-radius:12px; overflow:hidden; background:var(--soft)}
+.wm-photos img{width:100%; height:100%; object-fit:cover} .wm-photos img:not([src]){visibility:hidden}
+.wm-photos span{position:absolute; inset:0; display:grid; place-items:center; background:rgba(10,26,52,.55); color:#fff; font-weight:800}
+.wm-go{display:inline-flex; align-items:center; gap:8px; min-height:44px; margin-top:16px; padding:8px 18px; border:0; border-radius:12px; background:var(--btn,#0F2A55); color:#fff; font-weight:700}
 @media (max-width:640px){ .wm-card{padding:14px} }
 @media (min-width:1024px){
   body.mytrips-mode main.shell > #myPhotosPage{ margin-bottom:24px; }

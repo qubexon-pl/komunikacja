@@ -6798,8 +6798,23 @@ function mtMapTrips(){
     const last=cities.filter(c=>!c.dayTrip).pop(); if(T.multi && cities.length>1 && last && foldName(last.label)===foldName(f.from||'')) cities=cities.filter(c=>c!==last);
     const places=cities.map(c=>({label:c.label, country:airports.get(c.code)?.country||'', lat:c.centre?.lat, lon:c.centre?.lon}));
     if(!places.length){ const a=airports.get(fl.to); places.push({label:T.dest?.label||f.to||'', country:a?.country||'', lat:a?.lat, lon:a?.lon}); }
-    return {started:!!day && day<=today, places};
+    return {key:favKey(f), started:!!day && day<=today, places};
   });
+}
+/* What a country on the map shows about a trip (app.worldmap.js asks when the country is opened). Nothing is saved:
+   the sightseeing plans are only read, from this device when they are already here, otherwise from the account. */
+const mtFind=key=>mtTrips().find(f=>favKey(f)===key);
+function mtMapCtx(){
+  return {t:L2, lang:xpLang(),
+    info:key=>{ const f=mtFind(key), v=mtVM(f), T=f.trip||{}; let c=null; try{ c=f.trip?PVW.budgetApply(tripBaseCosts(f), T, L2):null; }catch(e){}
+      return {tid:tidOf(f), title:tripName(f), day:v.day, dates:v.dates, nights:v.nights, people:c?.people||v.people, budget:c?.rows?.length&&(c.total||!c.missing)?{total:c.total, missing:!!c.missing}:null, shared:v.shared}; },
+    places:async key=>{
+      const f=mtFind(key), T=f.trip||{}, tid=tidOf(f), groups=[...xpGroups(T).map(g=>({city:g.city, places:g.items})), ...localGroups(T).map(g=>({city:g.city, places:g.items}))];
+      let plans=[...EXP.plans.entries()].filter(([k])=>k.startsWith(tid+'|')).map(([,p])=>p);
+      if(!plans.length && FAV.user && !f.shared){ const r=await fetch('/api/explore-plans?'+new URLSearchParams({trip:tid}), {credentials:'same-origin'}).catch(()=>null); if(r?.ok) plans=(await r.json().catch(()=>({}))).plans||[]; }
+      return [...plans, ...groups]; },
+    photos:async()=>(await window.TripPhotos?.library?.())?.photos||[],
+    openTrip:key=>{ const f=mtFind(key); if(f) mtOpen(f); }};
 }
 function renderMyTrips(){
   const photos=MYT.tab==='photos'; if(photos) MYT.tab='upcoming';
@@ -6807,7 +6822,7 @@ function renderMyTrips(){
   if(photos) MYT.tab='photos';
   const ctx=mtPhotosCtx();
   window.PVGallery?.section(document.getElementById('myPhotosPage'), ctx);
-  window.PVWorld?.section(document.getElementById('myMapPage'), mtMapTrips(), {t:L2, lang:xpLang()});
+  window.PVWorld?.section(document.getElementById('myMapPage'), mtMapTrips(), mtMapCtx());
   if(photos) window.PVGallery?.open(ctx); else window.PVGallery?.close();
 }
 function renderMyTripsList(){
