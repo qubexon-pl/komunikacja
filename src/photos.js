@@ -466,6 +466,7 @@ function createPhotoApi({ repo, storage, getFavorites, readBody, quota = QUOTA_B
 
   // Answers one /api/photos… request of a signed-in user. Returns false when the path is not a photo endpoint.
   handle.storage = storage ? storage.kind : "off";
+  handle.allOf = async (userId) => (storage ? (await repo.all(userId)).map(publicPhoto) : []);
   handle.filesOf = async (userId) => {
     try { return await repo.paths(userId); } catch (error) { if (missingTable(error)) return []; throw error; }
   };

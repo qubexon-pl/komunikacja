@@ -4,4 +4,7 @@
     <string name="title_activity_main">podavo.voyage</string>
     <string name="package_name">pl.podavo.voyage</string>
     <string name="custom_url_scheme">pl.podavo.voyage</string>
+    <string name="tv_url" translatable="false">https://voyage.podavo.pl/tv</string>
+    <string name="tv_offline">No connection to podavo.voyage.</string>
+    <string name="tv_retry">Try again</string>
 </resources>
