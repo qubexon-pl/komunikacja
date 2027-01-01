@@ -8393,7 +8393,7 @@ function twWorkspace(v){
   }
   // Telefon: skrócona nazwa zakładki dostaje pełny tytuł sekcji.
   const phoneH=phone&&tab==='docs'?`<h2 class="tw-ph">${esc(L2('Dokumenty i pakowanie','Documents and packing'))}</h2>`:'';
-  return `<div class="tw is-${tab}${tab==='plan'?` sub-${sub}`:''} dash-${st.toLowerCase()}" data-tw>${head}${sticky}<div class="tw-panel" id="tw-panel" role="tabpanel" aria-labelledby="tw-tab-${tab}">${phoneH}${body}</div>${cityBox&&!locked&&TRIPV.sheet!=='dayplan'?askLayerHtml(f, sub):''}${xpPlaceOn()&&!locked?twPlaceSheet(f):''}</div>`;
+  return `<div class="tw is-${tab}${tab==='plan'?` sub-${sub}`:''} dash-${st.toLowerCase()}" data-tw>${head}${sticky}<div class="tw-panel" id="tw-panel" role="tabpanel" aria-labelledby="tw-tab-${tab}">${phoneH}${body}</div>${cityBox&&!locked&&TRIPV.sheet!=='dayplan'?askLayerHtml(f, planFabIn(body)):''}${xpPlaceOn()&&!locked?twPlaceSheet(f):''}</div>`;
 }
 // Okno jednego miejsca nad zakładką Dni (szczegóły, czas wizyty, inny dzień, osobny plan).
 function twPlaceSheet(f){ const c=aiCity(f); return c?mpSheet(f, c, expPlan(f, localKey(c)), xpTripDays(f)):''; }
@@ -8685,7 +8685,7 @@ function tripSheetBody(f, T, flow, stepPanel, costs, cityBox){
   if(k==='places') return placesMapHtml(f);
   if(k==='city') return cityBox;
   // Planer dni (same miejsca do dodania) albo cały plan dnia i tryb zwiedzania, z rozmową „Zapytaj” nad nim.
-  if(k==='dayplan') return `<div class="tw-sightsws tw-dayplan">${cityBox}</div>${TRIPV.dayMode==='run'?askLayerHtml(f,'days'):''}`;
+  if(k==='dayplan') return `<div class="tw-sightsws tw-dayplan">${cityBox}</div>${TRIPV.dayMode==='run'?askLayerHtml(f, planFabIn(cityBox)):''}`;
   if(k==='flight') return quickFlightHtml(f, T);
   if(k==='moves') return twMovesHtml(f, T);
   // Transport i okolica (z zakładki „Więcej”, z trybu zwiedzania i z planu dnia): ten sam panel co dawniej w Zwiedzaniu.
@@ -9719,8 +9719,8 @@ function exploreBox(f, c, more){
       attr:PVX.attrListHtml({data, kind:XP.kind, limit:XP.limit, inPlan, edit, err:XP.err.get(key)||'', t:L2, pick:true, badges:true, from:hotelPoint(f.trip)})});
   }
   const body=`<div class="xa-panel" role="tabpanel">${tripBack}${panel}${dayForm}</div>`;
-  /* Okrągły przycisk w prawym dolnym rogu (jak asystent): w Planie dni „Planuj”. „Zapytaj” (askLayerHtml)
-     jest nad nim, w całej zakładce Plan. Ukryty, gdy już trwa szukanie albo planowanie. */
+  /* Okrągły przycisk w prawym dolnym rogu (jak asystent): w Planie dni „Planuj” zamiast „Zapytaj”
+     (askLayerHtml). Ukryty, gdy już trwa szukanie albo planowanie. */
   let fab='';
   if(doc && edit && FAV.user && !picking && !XP.aiMoreOpen && !AGENT.open && !EXP.mp.sheet){
     if(XP.tab==='plan' && (AIP.agent||AIP.ask)){ const day=xpActiveDay(f.trip,localKey(c)), busy=!!(EXP.aiBusy||AGENT.busy);
@@ -10391,7 +10391,9 @@ function askBack(){
 }
 function askFocus(){ setTimeout(()=>document.querySelector(twPhone()?'#tripPage :is(#xpChat,#xpAiMoreForm) [data-xp-chat-close]':'#xpAskQ, #xpAiMoreForm [data-xp-ai-more-back]')?.focus({preventScroll:true}),60); }
 // „Zapytaj” na stronie podróży (każda zakładka): okrągły przycisk albo otwarta rozmowa o tej podróży.
-function askLayerHtml(f, sub){
+// Jeden przycisk AI naraz: gdzie jest okrągły „Planuj” (Plan dnia), tam nie ma „Zapytaj”; otwarta rozmowa zostaje.
+const planFabIn=html=>html.includes('class="xa-fab" data-agent-day');
+function askLayerHtml(f, planFab=false){
   if(FAV.user && AIP.enabled===null) aiInit();
   if(!FAV.user || !AIP.ask || f.shared || !window.PVX || !window.PVP) return '';
   const c=chatCity(f); if(!c?.centre) return '';
@@ -10400,7 +10402,7 @@ function askLayerHtml(f, sub){
     return xpChatHtml(f, c, plan, new Map((XP.data.get(xpKey(c))?.attractions||[]).map(a=>[a.id,a])), new Set(plan.places.map(p=>p.wiki).filter(Boolean)), true);
   }
   if(XP.aiMoreOpen===tidOf(f)) return aiMoreFormHtml(f);
-  if(AGENT.open || EXP.mp.sheet) return '';
+  if(planFab || AGENT.open || EXP.mp.sheet) return '';
   return `<button type="button" class="xa-fab xa-fab-ask" data-xp-chat-open aria-label="${esc(L2('Zapytaj Pod.AI o tę podróż','Ask Pod.AI about this trip'))}" title="${esc(L2('Zapytaj Pod.AI o cokolwiek w tej podróży','Ask Pod.AI anything about this trip'))}"><img src="/assets/onward/icons/pod-ai-chat.webp" alt="" width="60" height="60"><span>${esc(L2('Zapytaj','Ask'))}</span></button>`;
 }
 function xpChatHtml(f, c, plan, byId, inPlan, edit){
