@@ -62,10 +62,37 @@ test("the card: countries marked, three numbers, names escaped and in the chosen
   assert.match(W.cardHtml([], (pl) => pl, "pl"), /Tu zaznaczymy kraje/);
 });
 
+test("zoom stays on the map, keeps the point under the finger and fits the marked countries", () => {
+  const all = { x: 0, y: 0, w: 7200 };
+  assert.deepEqual(j(W.zoomView(all, 0.5, 100, 100)), all, "never smaller than the world");
+  const v = W.zoomView(all, 4, 3600, 1000);
+  assert.equal(v.w, 1800);
+  assert.ok(Math.abs((3600 - v.x) / v.w - 0.5) < 1e-9);
+  const f = W.fitView(["FR"]);
+  assert.ok(f.x > 3000 && f.w < 1000, "France without French Guiana");
+  assert.deepEqual(j(W.fitView([])), all);
+});
+
+test("a country's trips: its own places only, facts, loading and empty states, escaped", () => {
+  const trip = { places: [place("Wiedeń, Austria"), place("Bratysława, Słowacja")] };
+  const plans = [{ city: "Wiedeń", places: [{ name: "Hofburg" }, { name: "Prater", visited: true }, { name: "Hofburg" }, { name: "Opera", skipped: true }] }, { city: "Bratysława", places: [{ name: "Zamek" }] }];
+  assert.deepEqual(j(W.placesIn("AT", trip, plans)), [{ name: "Prater", visited: true }, { name: "Hofburg", visited: false }]);
+  const x = { key: "k", title: "<b>Lato", dates: "1 lip – 4 lip 2026", nights: 3, people: 2, budget: { total: 2400, missing: true }, cities: ["Wiedeń"], several: true, places: null, photos: null };
+  const wait = W.countryHtml([x], (pl) => pl, "pl");
+  assert.match(wait, /&lt;b&gt;Lato/);
+  assert.match(wait, /od 2\s?400 zł <small>cała podróż/);
+  assert.match(wait, /Wczytywanie/);
+  const full = W.countryHtml([{ ...x, places: Array.from({ length: 12 }, (_, i) => ({ name: `M${i}` })), photos: Array.from({ length: 11 }, (_, i) => ({ key: `l:${i}` })) }], (pl) => pl, "pl");
+  assert.match(full, /Pokaż jeszcze 2/);
+  assert.equal(full.match(/data-wm-photo=/g).length, 8);
+  assert.match(full, /<span>\+3<\/span>/);
+  assert.match(W.countryHtml([{ ...x, places: [], photos: [], budget: null }], (pl) => pl, "pl"), /Brak miejsc[\s\S]*Brak zdjęć/);
+});
+
 test("the page has the map section, drawn from our own file", () => {
   const html = read("index.html"), app = read("assets/app.js");
   assert.match(html, /id="myTripsPage"[\s\S]*<h2>Mapa podróży<\/h2>[\s\S]*id="myMapPage" class="mytrips-part"/);
   assert.match(html, /\/assets\/app\.worldmap\.js/);
-  assert.match(app, /PVWorld\?\.section\(document\.getElementById\('myMapPage'\), mtMapTrips\(\)/);
+  assert.match(app, /PVWorld\?\.section\(document\.getElementById\('myMapPage'\), mtMapTrips\(\), mtMapCtx\(\)\)/);
   assert.doesNotMatch(read("assets/app.worldmap.js"), /https?:\/\//);
 });
