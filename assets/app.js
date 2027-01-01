@@ -6787,12 +6787,27 @@ function mtPhotosCtx(){
     openGallery:()=>{ MYT.tab='photos'; history.pushState({pg:1},'',pageUrl(S.agency,'moje')); renderMyTrips(); },
     close:()=>{ if(history.state?.pg) history.back(); else { MYT.tab='upcoming'; history.replaceState(null,'',pageUrl(S.agency,'moje')); renderMyTrips(); } }};
 }
+/* 03 Mapa podróży (assets/app.worldmap.js): the countries of every trip on this page - its cities and the day trips from
+   them, not the places it only starts from or changes at. */
+function mtMapTrips(){
+  const airports=new Map(knownAirports().map(a=>[a.code,a])), today=ymdOf(0);
+  return mtTrips().map(f=>{
+    const T=f.trip||{}, fl=savedFlight(f)||groundDates(f)||{}, day=fl.day||T.out?.day||'';
+    let cities=[]; try{ cities=tripCities(T,f); }catch(e){}
+    // A trip in stages that ends where it started: home is not one of its destinations.
+    const last=cities.filter(c=>!c.dayTrip).pop(); if(T.multi && cities.length>1 && last && foldName(last.label)===foldName(f.from||'')) cities=cities.filter(c=>c!==last);
+    const places=cities.map(c=>({label:c.label, country:airports.get(c.code)?.country||'', lat:c.centre?.lat, lon:c.centre?.lon}));
+    if(!places.length){ const a=airports.get(fl.to); places.push({label:T.dest?.label||f.to||'', country:a?.country||'', lat:a?.lat, lon:a?.lon}); }
+    return {started:!!day && day<=today, places};
+  });
+}
 function renderMyTrips(){
   const photos=MYT.tab==='photos'; if(photos) MYT.tab='upcoming';
   renderMyTripsList();
   if(photos) MYT.tab='photos';
   const ctx=mtPhotosCtx();
   window.PVGallery?.section(document.getElementById('myPhotosPage'), ctx);
+  window.PVWorld?.section(document.getElementById('myMapPage'), mtMapTrips(), {t:L2, lang:xpLang()});
   if(photos) window.PVGallery?.open(ctx); else window.PVGallery?.close();
 }
 function renderMyTripsList(){
