@@ -5,7 +5,7 @@ kind of TV that only opens it. A change to the page reaches every TV with the no
 
 ## The page
 
-- **Screens:** the map with a row of trips, one trip (facts, places, sights, photos), one photo or a slideshow. Arrows, OK and
+- **Screens:** the map with a row of trips grouped by year of departure, one trip (facts, places, sights, photos), one photo or a slideshow. Arrows, OK and
   Back work everywhere, and so does a pointer (LG's Magic Remote, the Samsung browser).
 - **Data:** `GET /api/tv/trips` (`src/tv.js`). The server works everything out, because older TVs cannot run the app's own
   scripts. Countries come from `app.worldmap.js` and the budget from `app.tripdash.js`. The few budget functions that live in

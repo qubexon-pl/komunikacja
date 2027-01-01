@@ -186,6 +186,7 @@ body.pv-trip-dash > .hero{display:none}
 .mt-sec{margin:14px 0 6px} .mt-sec+.mt-sec{margin-top:26px}
 .mt-h{display:flex; align-items:center; gap:8px; margin:0 0 10px; font-size:1.15rem; font-weight:800; color:var(--pv-navy); cursor:default} .mt-h small{font-size:.76rem; font-weight:700; color:var(--ink-soft)}
 .mt-archive summary{cursor:pointer; list-style:none} .mt-archive summary::-webkit-details-marker{display:none} .mt-archive summary::before{content:"▸"; font-size:.8rem} .mt-archive details[open] summary::before{content:"▾"}
+.mt-year{display:flex; align-items:baseline; gap:8px; margin:0 0 10px; padding-bottom:6px; border-bottom:1px solid var(--line); font-size:1rem; font-weight:800; color:var(--ink)} .mt-year small{font-size:.76rem; font-weight:700; color:var(--ink-soft)} :is(.mt-grid,.mt-list)+.mt-year{margin-top:22px}
 .mt-grid{display:grid; gap:16px; grid-template-columns:1fr}
 .mt-card{position:relative; display:grid; grid-template-rows:auto 1fr; border-radius:18px; overflow:hidden; background:var(--bg-alt, #fff); border:1px solid var(--mt-edge); box-shadow:0 6px 20px rgba(23,59,101,.12); cursor:pointer}
 .mt-card:focus-visible{outline:3px solid var(--pv-gold); outline-offset:2px}

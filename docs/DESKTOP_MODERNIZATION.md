@@ -82,7 +82,7 @@ Not done here: filters for temperature and trip length. The map's route data has
 ## Phase 3a: Moje podróże
 
 - From 1024 px, **01 Moje podróże** comes first and **02 Moje zdjęcia** (the photo tile and storage) follows it. The order is set with CSS `order`, and the desktop numbers come from `data-num-desktop`. Phones keep today's order and numbering. The photo tile moves into Wspomnienia in Phase 5.
-- **Groups:** W ciągu 30 dni (the trip under way first, then those starting within 30 days), then Pozostałe (later or without a date). Zakończone and Archiwum are folded below. `PVT.group` returns them as `soon`, `later`, `completed` and `archived`; what is missing shows as a chip on each card. `#archive` opens both folded groups.
+- **Groups:** W ciągu 30 dni (the trip under way first, then those starting within 30 days), then Pozostałe (later or without a date). Zakończone and Archiwum are folded below. Inside these three, trips are grouped by year of departure (`PVT.byYear`), trips without a date last. `PVT.group` returns them as `soon`, `later`, `completed` and `archived`; what is missing shows as a chip on each card. `#archive` opens both folded groups.
 - **Nowa podróż** sits beside the Karty / Lista / Kalendarz tabs and opens the planner (from 768 px; on phones the tabs need the row, and Planuj is in the bottom bar).
 - The cards were already in place: picture, name, dates, nights, people (when more than one), countdown, readiness chip and the next action.
 

@@ -93,12 +93,15 @@
   function placeNames(x){ var seen={}; return x.places.map(function(p){ return p.name; }).filter(function(n){ var had=seen[n]; seen[n]=1; return n&&!had; }).join(' · '); }
   function byId(id){ return data.trips.filter(function(x){ return x.id===id; })[0]; }
 
+  // The trips come newest first, those without a date last: a new group starts where the year of departure changes.
+  function years(){ var out=[]; data.trips.forEach(function(x){ var y=(x.day||'').slice(0,4), last=out[out.length-1]; if(last&&last.year===y) last.trips.push(x); else out.push({year:y,trips:[x]}); }); return out; }
+
   function home(){
     var s=data.countries.length, n=data.trips.length;
     mapBox.className='';
     if(!n){ mapBox.className='off'; draw('msg',words(t('Nie ma jeszcze podróży','No trips yet'),'<p>'+t('Zapisz podróż w podavo.voyage na telefonie, a pojawi się tutaj.','Save a trip in podavo.voyage on your phone and it will appear here.')+'</p><div><button class="btn" data-do="reload">'+t('Odśwież','Refresh')+'</button> <button class="btn" data-do="out">'+t('Wyloguj telewizor','Sign out this TV')+'</button></div>')); return focus($('button')); }
     draw('home','<div class="top">'+logo('dark')+'<div class="bar"><div class="stats"><span><b>'+data.share+'%</b> '+t('świata','of the world')+'</span><span><b>'+n+'</b> '+many(n,'podróż','podróże','podróży','trip','trips')+'</span><span><b>'+s+'</b> '+many(s,'kraj','kraje','krajów','country','countries')+'</span></div><button class="btn" data-do="out">'+t('Wyloguj telewizor','Sign out this TV')+'</button></div></div><div class="now"></div><div class="row">'+
-      data.trips.map(function(x){ return '<button class="card" data-trip="'+esc(x.id)+'">'+'<span class="pic">'+(x.photos[0]?img(x.photos[0]):art(x))+'</span><span class="name"><b>'+esc(x.title)+'</b><small>'+esc(dates(x))+'</small></span></button>'; }).join('')+'</div>');
+      years().map(function(y){ return '<div class="year"><h2>'+(y.year||t('Bez daty','No date'))+' <small>'+y.trips.length+'</small></h2>'+y.trips.map(function(x){ return '<button class="card" data-trip="'+esc(x.id)+'">'+'<span class="pic">'+(x.photos[0]?img(x.photos[0]):art(x))+'</span><span class="name"><b>'+esc(x.title)+'</b><small>'+esc(dates(x))+'</small></span></button>'; }).join('')+'</div>'; }).join('')+'</div>');
     pictures();
     var back=all('.card').filter(function(c){ return c.getAttribute('data-trip')===screen.at; })[0];
     focus(back||$('.card'));
@@ -177,7 +180,7 @@
   });
   function focus(el){ if(!el) return; el.focus({preventScroll:true}); scrollTo(el); if(el.className==='card') onCard(el); }
   function scrollTo(el){
-    var box=el.parentNode, pad=parseFloat(getComputedStyle(document.documentElement).fontSize);
+    var box=el.className==='card'?$('.row'):el.parentNode, pad=parseFloat(getComputedStyle(document.documentElement).fontSize);
     if(box.className==='row') box.scrollLeft=el.offsetLeft-parseFloat(getComputedStyle(box).paddingLeft);
     if(box.className==='photos') box.scrollTop=Math.max(0,el.offsetTop-pad*12.4);
   }

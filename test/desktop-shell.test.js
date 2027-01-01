@@ -202,7 +202,7 @@ test("Moje podróże: trips come first on desktop, with a New trip button and th
   assert.match(desk, /@media \(min-width:1024px\)\{\s*body\.mytrips-mode main\.shell\{ display:flex; flex-direction:column; \}/);
   assert.match(desk, /#mytrips-sec\{ order:1; \}[\s\S]*#myTripsPage\{ order:2;[\s\S]*#myphotos-sec\{ order:3; \}[\s\S]*#myPhotosPage\{ order:4;/);
   assert.match(app, /data-mt-new><i class="fa-solid fa-plus" aria-hidden="true"><\/i> \$\{L2\('Nowa podróż','New trip'\)\}/);
-  assert.match(app, /sec\('soon', L2\('W ciągu 30 dni','Within 30 days'\), G\.soon\)\+sec\('later', L2\('Pozostałe','Other trips'\), G\.later\)/);
+  assert.match(app, /sec\('soon', L2\('W ciągu 30 dni','Within 30 days'\), G\.soon\)\+sec\('later', L2\('Pozostałe','Other trips'\), G\.later, years\)/);
   assert.match(app, /fold\('mtDone', L2\('Zakończone','Completed'\), G\.completed, MTV\.doneOpen, 'data-mt-done'\)\+fold\('mtArchive', L2\('Archiwum','Archive'\), G\.archived/);
 });
 test("phones keep the trip view tabs uncrowded: the New trip button shows from 768 px", () => {
