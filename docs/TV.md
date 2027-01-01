@@ -11,6 +11,11 @@ kind of TV that only opens it. A change to the page reaches every TV with the no
   scripts. Countries come from `app.worldmap.js` and the budget from `app.tripdash.js`. The few budget functions that live in
   `assets/app.js` (`tripCostsWithHotel`, `groundCosts`, `retCostOf`) are repeated in `src/tv.js`; `test/tv.test.js` runs both on the
   same trips and fails when they differ.
+- **Look:** the website's. Signing in and messages follow the welcome page (light panel, Archivo, `welcome-journey`), the rest the
+  app's blue bar, white cards and painted banners. A trip's picture comes from `app.cityart.js`, or a painted scene from
+  `app.dashboard.js` when the city has none, drawn on the server and sent as `art`. `welcome-journey.webp` is `welcome-journey.svg` drawn
+  once at 1920x960, because its paint filter is slow on a TV: when the SVG changes, export it again. An upright screen (a phone)
+  gets one column.
 - **Not on the TV:** trips other people share with you, and photos that are only on the phone (no cloud copy). An iPhone's HEIC
   photo shows its small preview, because TVs cannot open that format.
 - **TVs:** the script and styles avoid what Chromium 63 lacks. That is Samsung from 2019 and LG from 2020

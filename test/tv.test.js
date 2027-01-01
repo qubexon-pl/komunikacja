@@ -55,6 +55,11 @@ test("trips newest first, with countries, places without home, sights and only t
   assert.equal(london.people, 3); assert.equal(london.budget.perPerson, Math.round(london.budget.total / 3));
   assert.deepEqual(r.countries.map((c) => [c.code, c.visited]).sort(), [["GB", true], ["IT", true], ["PL", false]]);
   assert.deepEqual(tvTrips({ favorites: [], today: TODAY }).trips, []);
+  // The website's painted pictures: the destination's own, never the home a round trip ends in, and a scene for other places.
+  const ctx = { Intl, URL }; ctx.window = ctx; vm.createContext(ctx); vm.runInContext(read("assets/app.cityart.js"), ctx);
+  assert.equal(r.trips[1].art, ctx.PVCA.url("Londyn")); assert.equal(r.trips[2].art, ctx.PVCA.url("Rzym"));
+  const other = flight(); other.to = "Xyzowo"; other.trip.centre = { ...other.trip.centre, label: "Xyzowo" };
+  assert.match(tvTrips({ favorites: [other], today: TODAY }).trips[0].art, /^data:image\/svg\+xml/);
 });
 
 // Just enough of podavo-mdm for the sign-in rows.
@@ -116,5 +121,5 @@ test("over HTTP: start, approve (signed in only), claim, the trips, and the page
 test("the TV script stays readable for TVs from 2019 (Chromium 63)", () => {
   const js = read("assets/app.tv.js").replace(/\/\*[\s\S]*?\*\/|\/\/ .*$/gm, ""), css = read("assets/app.tv.css").replace(/\/\*[\s\S]*?\*\//g, "");
   for (const bad of [/\?\.[a-z([]/i, /\?\?/, /\.flat(Map)?\(/, /\.at\(/, /replaceAll/, /\{\s*\.\.\./]) assert.doesNotMatch(js, bad);
-  for (const bad of [/aspect-ratio/, /\binset:/, /clamp\(/, /:is\(/, /:focus-visible/, /[;{]\s*gap:/]) assert.doesNotMatch(css, bad);
+  for (const bad of [/[;{]\s*aspect-ratio/, /\binset:/, /clamp\(/, /:is\(/, /:focus-visible/, /[;{]\s*gap:/]) assert.doesNotMatch(css, bad);
 });

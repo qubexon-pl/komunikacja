@@ -3,7 +3,8 @@
 // The trips as the TV page (/tv, assets/app.tv.js) shows them: countries, places, dates, people, budget, photos.
 // Worked out here and not on the TV, because TVs from a few years ago cannot run the app's own scripts.
 // The countries come from the same file as "Mapa podróży" (assets/app.worldmap.js) and the budget from the same one as
-// the trip's Budżet tab (assets/app.tripdash.js), so the TV and the phone show the same numbers.
+// the trip's Budżet tab (assets/app.tripdash.js), so the TV and the phone show the same numbers. The painted pictures of
+// the cities are also the website's own (assets/app.cityart.js, and the scenes of assets/app.dashboard.js for other places).
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
@@ -16,9 +17,9 @@ function modules() {
   const ctx = { Intl, URL };
   ctx.window = ctx;
   vm.createContext(ctx);
-  for (const file of ["app.worldmap.js", "app.tripdash.js"]) vm.runInContext(asset(file), ctx, { filename: file });
+  for (const file of ["app.worldmap.js", "app.tripdash.js", "app.cityart.js", "app.dashboard.js"]) vm.runInContext(asset(file), ctx, { filename: file });
   ctx.PVWorld.use(JSON.parse(asset("app.world.json")));
-  shared = { world: ctx.PVWorld, budget: ctx.PVW };
+  shared = { world: ctx.PVWorld, budget: ctx.PVW, city: ctx.PVCA, scenes: ctx.PVD };
   return shared;
 }
 
@@ -121,6 +122,14 @@ function citiesOf(f) {
   if (!out.length && air) add(f.to || air.city, air, f.flight.to);
   return out;
 }
+// The picture of the trip's destination, or of its first stop that has one; other places get a painted scene.
+function artOf(f, places) {
+  const { city, scenes } = modules(), T = f.trip || {};
+  const end = town(T.centre?.label || T.dest?.label || f.to), stops = places.map((p) => p.name).filter(Boolean);
+  const names = stops.includes(end) ? [end, ...stops] : [...stops, end]; // a round trip "ends" at home, which is not in the places
+  const name = names.find((n) => city.has(n)) || names[0] || "";
+  return scenes.sceneSvg(scenes.fallbackArt(name), name);
+}
 // Sights of the sightseeing plans: seen ones first, each name once.
 function sightsOf(f, plans) {
   const list = [...plans.flatMap((p) => p.places || []), ...(Array.isArray(f.trip?.explore) ? f.trip.explore : []).flatMap((g) => g?.items || [])].filter((x) => x && !x.skipped);
@@ -145,7 +154,7 @@ function tvTrips({ favorites, plans = [], photos = [], today, lang = "pl" }) {
       id: f.tid || `n${i}`, title: f.title || `${town(f.from)} → ${town(f.to)}`, day: dates.day, back: dates.back,
       nights: dates.back ? daysBetween(dates.day, dates.back) : 0,
       state: !dates.day ? "undated" : end < today ? "past" : dates.day <= today ? "now" : "planned",
-      people: Math.max(1, Number(f.trip?.people) || 1), places, countries: [...new Set(places.map((p) => p.code).filter(Boolean))],
+      art: artOf(f, places), people: Math.max(1, Number(f.trip?.people) || 1), places, countries: [...new Set(places.map((p) => p.code).filter(Boolean))],
       budget: safeBudget(f, dates), sights: sightsOf(f, plans.filter((p) => f.tid && p.trip === f.tid)),
       photos: mine.map((p) => ({ id: p.id, type: p.contentType, at: String(p.takenAt || "").slice(0, 10), place: p.placeName || "", caption: p.caption || "" })),
     };
