@@ -84,6 +84,8 @@ button, input { font: inherit; }
 .text-link:disabled { cursor: wait; opacity: .6; }
 .step-copy { margin: 0 0 15px; color: var(--soft); font-size: .76rem; line-height: 1.55; }
 .submit-button { display: flex; min-height: 48px; align-items: center; justify-content: space-between; margin-top: 4px; padding: 0 15px; border: 0; border-radius: 8px; background: linear-gradient(110deg, #7548d7, #5940bf); color: #fff; cursor: pointer; font-size: .8rem; font-weight: 700; box-shadow: 0 5px 13px #6546c32b; }
+a.submit-button { text-decoration: none; }
+.podavo-signin { margin-bottom: 14px; }
 .submit-button:hover { filter: brightness(1.06); }
 .submit-button:disabled { cursor: wait; opacity: .65; }
 .submit-button span { font-size: 1.1rem; }

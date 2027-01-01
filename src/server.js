@@ -2720,13 +2720,11 @@ function createServer({ database, auth, fetchSource = fetch, geocode = createGeo
           return;
         }
         // One sign-in page for the Podavo family: the group page signs in, then opens Voyage at returnTo (no second
-        // sign-in). An error from Google sign-in is still shown here.
+        // sign-in). Trip invitations too: podavo.pl brings the person back also while podavo.voyage is closed there.
         const group = podavoGroupUrl();
         // Inside Podavo's frame: stay on this page (app.embed.js asks Podavo to sign in again), no group page in the frame.
-        // Trip invitations sign in here too: the group page loses the way back (after Google sign-in, and for everyone but
-        // administrators while podavo.voyage is switched off there) and ends on its own 404 page.
         const next = safeReturnTo(url.searchParams.get("returnTo"));
-        if (group && !url.searchParams.has("error") && !inFrame(req) && !/^\/(?:invite\/|invites(?:[?#]|$))/.test(next)) {
+        if (group && !inFrame(req)) {
           authRedirect(res, `${group}/zaloguj?${new URLSearchParams({ aplikacja: "voyage", ...(next !== "/" ? { dalej: next } : {}) })}`);
           return;
         }
