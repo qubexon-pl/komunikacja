@@ -423,7 +423,7 @@
   function rideRows(T, {people=1, seats=4, old=null, icon='bus', open=false, back=null}={}, t=PL){
     if(!T?.out) return [];
     /* Transfer z lotniska i transfer na lotnisko to osobne grupy, każda w jedną stronę. back: powrót z innego lotniska
-       {code, name, icon, free, key}; przy tym samym lotnisku droga powrotna kosztuje tyle, co droga z lotniska. */
+       {code, name, icon, free, pln, vehicle, key}; przy tym samym lotnisku droga powrotna kosztuje tyle, co droga z lotniska. */
     const n=Math.max(1,people), x=T.xfer, est=T.rides||{}, rows=[], r2=v=>Math.round(v*100)/100, ai=t('szacunek AI','AI estimate'), one=t('w jedną stronę','one way');
     const num=v=>r2(v).toLocaleString(t('pl-PL','en-GB')), unknown={value:null, note:t('cena nieznana','price unknown')};
     const ride=(name, pln, vehicle, extra='')=>{ const k=vehicle?Math.ceil(n/seats):n;
@@ -438,7 +438,7 @@
       const to=t(`Na lotnisko ${T.ret.from||T.out.to}`,`To ${T.ret.from||T.out.to} airport`), there=rows[0], e=est.back;
       if(!back) rows.push({...there, group:RIDE_BACK, label:x?.skip?to:x||there.value!=null?`${to}: ${there.label}`:to});
       else { const label=to+(back.name?`: ${back.name}`:'');
-        rows.push({...(back.free?{label, value:0, note:''}:e && e.key===back.key?ride(label, e.pln, e.per==='vehicle', ai):{label, ...unknown}), group:RIDE_BACK, icon:back.icon}); }
+        rows.push({...(back.free?{label, value:0, note:''}:back.pln!=null?ride(label, back.pln, back.vehicle):e && e.key===back.key?ride(label, e.pln, e.per==='vehicle', ai):{label, ...unknown}), group:RIDE_BACK, icon:back.icon}); }
     }
     const days=localDays({arrDay:T.out.arrDay||T.out.day, arr:T.out.arr, backDay:T.ret?.day, dep:T.ret?.dep});
     if(days && est.local && est.airport===T.out.to){ const k=days*n, how=t(`${days} ${plural(days,'dzień','dni','dni')}, ${n} ${plural(n,'osoba','osoby','osób')}`,`${days} ${days===1?'day':'days'}, ${n} ${n===1?'person':'people'}`);

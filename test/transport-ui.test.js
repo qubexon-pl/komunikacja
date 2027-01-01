@@ -122,7 +122,7 @@ test("a route without clock times drops the empty time column and the timetable 
 
 test("Trasa krok po kroku is one highlighted block in the planner, the trip page and the return ride", () => {
   assert.match(app, /<details class="\$\{cls\} route-steps"/);
-  assert.equal(app.match(/\$\{routeSteps\(/g).length, 3);
+  assert.equal(app.match(/\$\{routeSteps\(/g).length, 2); // the card of both airport rides, and the trip page
 });
 
 test("departure board: delays only for live departures, platforms for trains, cancelled struck out, line filter", () => {

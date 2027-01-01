@@ -3884,7 +3884,8 @@ function tripCosts(P, f){
   if(xo==='skip') add(x,'car-side','Odbiór z lotniska',0);
   else if(xo && xo.kind==='taxi'){ const cabs=Math.ceil(n/TAXI_SEATS); add(x,'taxi',xo.name||'Taksówka',xo.fare?.pln!=null?xo.fare.pln*times*cabs:null,xo.fare?.pln!=null?`${cabs>1?`${cabs} taksówki × `:''}${times>1?'2 × ':''}${zl(xo.fare.pln)} · do ${TAXI_SEATS} osób`:'cena nieznana'); }
   else if(xo) add(x,XMODE[xo.kind]?.[0]||'bus',xo.name||xo.line,xo.fare?.pln!=null?xo.fare.pln*times*n:null,xo.fare?.pln!=null?`${times*n>1?`${times*n} × `:''}${zl(xo.fare.pln)}`:'cena nieznana');
-  if(RC && xo){ const free=RR?.skip||RR?.kind==='walk'; add(x, RR?retIcon(RR):'bus', `${L2(`Na lotnisko ${RC.code}`,`To ${RC.code} airport`)}${RR?`: ${retName(RR)}`:''}`, free?0:null, free?'':'cena nieznana'); }
+  if(RC && xo){ const free=RR?.skip||RR?.kind==='walk', one=free?0:RR?.pln??null, k=RR?.kind==='taxi'?Math.ceil(n/TAXI_SEATS):n;
+    add(x, RR?retIcon(RR):'bus', `${L2(`Na lotnisko ${RC.code}`,`To ${RC.code} airport`)}${RR?`: ${retName(RR)}`:''}`, one==null?null:one*k, free?'':one==null?'cena nieznana':`${k>1?`${k} × `:''}${zl(one)}`); }
   const total=Math.round(rows.reduce((s,r)=>s+(r.value||0),0));
   return {rows, total, people:n, perPerson:Math.round(total/n), missing:rows.some(r=>r.value==null)};
 }
@@ -4218,6 +4219,55 @@ function planXaiHtml(P, f, d){
     :chosen?`<p class="xai-sum">${esc(L2(`Wybrany: ${chosen.title}.`,`Chosen: ${chosen.title}.`))}</p>`:'';
   return `<section class="xai" aria-label="${esc(L2('Plan AI dojazdu z lotniska','AI airport transfer plan'))}">${head}${A.err?`<p class="tr-msg err" role="alert">${esc(A.err)}</p>`:''}${body}</section>`;
 }
+/* Karty dojazdu z cenami, kolejnością i „Wybierz”: wspólne dla drogi z lotniska (krok „Na miejscu”) i na lotnisko powrotu.
+   back: droga na lotnisko - odjazdy są najpóźniejsze, a nie najbliższe, i zamiast terminalu punktem startu jest nocleg.
+   start: {lat, lon, name} skąd się idzie do odjazdu; goal: dokąd się jedzie (Google Maps); attr: początek nazw data-*. */
+const CS_SRC='<small class="cs-src">Rozkłady: Transitous (otwarte dane GTFS) · ceny z listy lotnisk i cennika, orientacyjne, przeliczone na złote po kursie NBP - sprawdź u przewoźnika przed podróżą.</small>';
+function csCards(d, {sort='price', picked:chosen=null, back=false, attr='cs', start=d.airport, goal=d.target, first:lead=null}={}){
+  // Odjazdy liczone od godziny po przylocie, więc 00:13 po północy jest później niż 23:13. W drodze na lotnisko: ile minut przed czasem na miejscu.
+  const from=d.wanted?.clock||'00:00', mod=t=>(+t.slice(0,2))*60+(+t.slice(3,5)), mins=t=>((back?mod(from)-mod(t):mod(t)-mod(from))+1440)%1440;
+  const opts=d.options, priced=opts.filter(o=>o.fare?.pln!=null), timed=opts.filter(o=>o.minutes!=null), first=o=>o.departures?.length?mins(back?o.departures.at(-1):o.departures[0]):9999;
+  const cheapest=priced.length?priced.reduce((a,b)=>b.fare.pln<a.fare.pln?b:a):null, fastest=timed.length?timed.reduce((a,b)=>b.minutes<a.minutes?b:a):null;
+  const ridden=opts.filter(o=>o.departures?.length), soonest=ridden.length?ridden.reduce((a,b)=>first(b)<first(a)?b:a):null;
+  const key={price:o=>o.fare?.pln??1e6, time:o=>o.minutes??1e6, dep:o=>o.kind==='taxi'?-1:first(o)}[sort];
+  const list=[...opts].sort((a,b)=>{ const x=key(a), y=key(b); return x<y?-1:x>y?1:(a.minutes??1e6)-(b.minutes??1e6); });
+  const marks=o=>[o===cheapest?'<span class="cs-badge cheap"><i class="fa-solid fa-piggy-bank" aria-hidden="true"></i> Najtaniej</span>':'',
+    o===fastest?'<span class="cs-badge fast"><i class="fa-solid fa-bolt" aria-hidden="true"></i> Najszybciej</span>':'',
+    o===soonest?`<span class="cs-badge soon"><i class="fa-solid fa-clock" aria-hidden="true"></i> ${back?esc(L2('Najpóźniejsze wyjście','Latest departure')):'Najbliższy odjazd'}</span>`:''].filter(Boolean);
+  const draw=o=>csCard(o, {marks:marks(o), cls:`${o===cheapest?'is-cheap':''} ${o===fastest?'is-fast':''}`, picked:chosen===o.id, back, attr, start, goal});
+  const tabs=`<div class="cs-sort" role="group" aria-label="Kolejność">${CS_SORTS.map(([v,l])=>`<button type="button" class="${v===sort?'on':''}" data-${attr}-sort="${v}" aria-pressed="${v===sort}">${back&&v==='dep'?esc(L2('Najpóźniej','Latest')):l}</button>`).join('')}<small>${back?esc(L2(`${opts.length} ${opts.length===1?'sposób':opts.length<5?'sposoby':'sposobów'} dojazdu`,`${opts.length} ${opts.length===1?'way':'ways'} to the airport`)):`${opts.length} ${opts.length===1?'sposób':opts.length<5?'sposoby':'sposobów'} dojazdu`}</small></div>`;
+  return {tabs, cards:(lead||'')+list.map(draw).join('')};
+}
+function csCard(o, {marks=[], cls='', picked=false, back=false, attr='cs', start=null, goal=null, edit=true, extra=''}={}){
+  const [ic,modeName]=XMODE[o.kind]||XMODE.bus, badges=[...marks], sid=(back?'ret-':'')+o.id;
+  if(o.ai) badges.unshift('<span class="cs-badge ai"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> Pod.AI</span>');
+  if(o.kind!=='taxi' && o.transfers===0) badges.push('<span class="cs-badge direct"><i class="fa-solid fa-arrow-right" aria-hidden="true"></i> Bez przesiadek</span>');
+  const there=goal?.lat!=null?`${goal.lat},${goal.lon}`:'', origin=back?start:o.board?.at&&{lat:o.board.at[0], lon:o.board.at[1]};
+  const gmaps=there&&origin?.lat!=null?`https://www.google.com/maps/dir/?api=1&origin=${origin.lat},${origin.lon}&destination=${there}&travelmode=${back&&o.kind==='taxi'?'driving':'transit'}`:'';
+  const title=o.kind==='taxi'?(o.name||'Taksówka'):(o.name||`${modeName} ${o.line}`);
+  const listed=o.timetable===false && o.kind!=='taxi'; // znany z listy lotniska i cennika, ale nie z otwartych rozkładów
+  const facts=[o.minutes!=null?`<span><i class="fa-regular fa-clock" aria-hidden="true"></i> ${o.kind==='taxi'||listed?'ok. ':''}${fmtDuration(o.minutes)}</span>`:'', o.kind==='taxi'?(o.km!=null?`<span>${o.km} km</span>`:''):o.transfers==null?'':`<span>${o.transfers?`${o.transfers} ${o.transfers===1?'przesiadka':'przesiadki'}`:'bez przesiadek'}</span>`, o.walkMin?`<span><i class="fa-solid fa-person-walking" aria-hidden="true"></i> ${o.walkMin} ${L2('min pieszo','min on foot')}</span>`:''].filter(Boolean).join('');
+  const walk=back&&!o.board?.name?'':walkTo({airport:start}, o), off=o.alight?`<small>wysiadasz: ${esc(o.alight)}</small>`:'';
+  const where=o.kind==='taxi'
+    ?`<div class="cs-where"><i class="fa-solid fa-location-dot" aria-hidden="true"></i><span>${back?esc(L2(`Spod drzwi: ${start?.place||''}`,`From the door: ${start?.place||''}`)):'Postój taksówek przed terminalem przylotów'} · do: <b>${esc(o.alight||'')}</b></span></div>`
+    :listed&&!o.ai?(back&&!o.board?.name?(off?`<div class="cs-where"><i class="fa-solid fa-location-dot" aria-hidden="true"></i><span>${off}</span></div>`:'')
+      :`<div class="cs-where"><i class="fa-solid fa-location-dot" aria-hidden="true"></i><span>${o.board?.name?`${L2('Gdzie iść','Where to go')}: <b>${esc(o.board.name)}</b>`:'Miejsce odjazdu: zobacz na mapie'}${walk}</span></div>`)
+    :o.board?.name?`<div class="cs-where"><i class="fa-solid fa-location-dot" aria-hidden="true"></i><span>${L2('Gdzie iść','Where to go')}: <b>${esc(o.board.name)}</b>${o.board.walkMin?` · ${o.board.walkMin} ${back?L2('min pieszo','min on foot'):L2('min pieszo od terminalu','min on foot from the terminal')}`:''}${off}${walk}</span></div>`:'';
+  const deps=o.departures?.length?`<div class="cs-deps"><small>Odjazdy</small>${o.departures.map(t=>`<b>${esc(t)}</b>`).join('')}</div>`
+    :o.ai?`<div class="cs-deps listed"><small>${esc(L2('Plan AI: godziny i cenę sprawdź u przewoźnika','AI plan: check the times and price with the operator'))}</small></div>`
+    :listed?'<div class="cs-deps listed"><small>Rozkład</small> u przewoźnika - tej linii nie ma w otwartych rozkładach</div>':'';
+  const note=o.fare?.note?`<div class="cs-note">${esc(o.fare.note)}</div>`:'';
+  const pick=!edit?'':`<button type="button" class="cs-pick ${picked?'on':''}" data-${attr}-pick="${esc(o.id)}" aria-pressed="${picked}">${picked?'<i class="fa-solid fa-circle-check" aria-hidden="true"></i> Wybrano':'<i class="fa-regular fa-circle" aria-hidden="true"></i> Wybierz'}</button>`;
+  return `<article class="cs-opt ${cls} ${picked?'picked':''}" data-cs-id="${esc(sid)}">
+    ${badges.length?`<div class="cs-badges">${badges.join('')}</div>`:''}
+    <div class="cs-title"><span class="cs-mode ${esc(o.kind)}"><i class="fa-solid fa-${ic}" aria-hidden="true"></i></span><div><b>${esc(title)}</b><small>${o.lines?.length?o.lines.map(lineChip).join('<i class="fa-solid fa-chevron-right xfer-sep" aria-hidden="true"></i>'):esc(modeName)}${o.agency?` · ${esc(o.agency)}`:''}</small></div></div>
+    <div class="cs-facts">${facts}</div>
+    ${fareText(o.fare)}
+    ${where}${deps}${note}${extra}
+    ${routeSteps(o.steps,{open:CS_OPEN.has(sid)})}
+    <div class="cs-links">${pick}${o.ticketUrl?`<a href="${esc(o.ticketUrl)}" target="_blank" rel="noopener"><i class="fa-solid fa-ticket" aria-hidden="true"></i> Bilety</a>`:''}${gmaps?`<a href="${esc(gmaps)}" target="_blank" rel="noopener"><i class="fa-solid fa-diamond-turn-right" aria-hidden="true"></i> Google Maps</a>`:''}</div>
+  </article>`;
+}
 function cityStep(f, P){
   const d=airportOptions(P,f), city=XFER.get(f.to)?.city||f.toLabel||f.to;
   const head=`<div class="cs-head"><h4><i class="fa-solid fa-map-location-dot" aria-hidden="true"></i> ${destIsAirport(P,f.to)?`Z lotniska ${esc(f.to)} do centrum`:`Z lotniska ${esc(f.to)} do celu`}${d?.target?.label?`: ${esc(d.target.label)}`:''}</h4><small>przylot ${fmtDay(f.day)} ${esc(arrivalOf(f)||'')}${d?.wanted?` · połączenia od ${esc(d.wanted.clock)} (30 min na wyjście z lotniska)`:''}</small></div>`;
@@ -4225,55 +4275,19 @@ function cityStep(f, P){
   if(!d || d.loading) body=searching('Szukam wszystkich sposobów dojazdu…');
   else if(d.error || !d.options?.length) body=`<div class="empty-note">${d.error?'Nie udało się pobrać sposobów dojazdu.':d.note==='centre-unknown'?'Nie udało się ustalić centrum miasta.':'Nie znaleźliśmy połączeń w otwartych rozkładach.'} ${d.hint?.route?esc(d.hint.route):''} <button type="button" class="btn-ghost" data-cs-retry><i class="fa-solid fa-rotate" aria-hidden="true"></i> Spróbuj ponownie</button></div>`;
   else {
-    // Odjazdy liczone od godziny po przylocie, więc 00:13 po północy jest później niż 23:13.
-    const from=d.wanted?.clock||'00:00', mins=t=>(+t.slice(0,2)*60+ +t.slice(3,5)-(+from.slice(0,2)*60+ +from.slice(3,5))+1440)%1440;
-    const opts=d.options, priced=opts.filter(o=>o.fare?.pln!=null), timed=opts.filter(o=>o.minutes!=null), first=o=>o.departures?.length?mins(o.departures[0]):9999;
-    const cheapest=priced.length?priced.reduce((a,b)=>b.fare.pln<a.fare.pln?b:a):null, fastest=timed.length?timed.reduce((a,b)=>b.minutes<a.minutes?b:a):null;
-    const ridden=opts.filter(o=>o.departures?.length), soonest=ridden.length?ridden.reduce((a,b)=>first(b)<first(a)?b:a):null;
-    const sort=P.csSort||'price', key={price:o=>o.fare?.pln??1e6, time:o=>o.minutes??1e6, dep:o=>o.kind==='taxi'?-1:first(o)}[sort];
-    const list=[...opts].sort((a,b)=>{ const x=key(a), y=key(b); return x<y?-1:x>y?1:(a.minutes??1e6)-(b.minutes??1e6); });
-    const card=o=>{
-      const [ic,modeName]=XMODE[o.kind]||XMODE.bus, badges=[];
-      if(o===cheapest) badges.push('<span class="cs-badge cheap"><i class="fa-solid fa-piggy-bank" aria-hidden="true"></i> Najtaniej</span>');
-      if(o===fastest) badges.push('<span class="cs-badge fast"><i class="fa-solid fa-bolt" aria-hidden="true"></i> Najszybciej</span>');
-      if(o===soonest) badges.push('<span class="cs-badge soon"><i class="fa-solid fa-clock" aria-hidden="true"></i> Najbliższy odjazd</span>');
-      if(o.kind!=='taxi' && o.transfers===0) badges.push('<span class="cs-badge direct"><i class="fa-solid fa-arrow-right" aria-hidden="true"></i> Bez przesiadek</span>');
-      const picked=P.xferPick===o.id;
-      const there=d.target?`${d.target.lat},${d.target.lon}`:'', board=o.board?.at?`${o.board.at[0]},${o.board.at[1]}`:'';
-      const gmaps=there&&board?`https://www.google.com/maps/dir/?api=1&origin=${board}&destination=${there}&travelmode=transit`:'';
-      const title=o.kind==='taxi'?(o.name||'Taksówka'):(o.name||`${modeName} ${o.line}`);
-      const listed=o.timetable===false && o.kind!=='taxi'; // znany z listy lotniska i cennika, ale nie z otwartych rozkładów
-      const facts=[o.minutes!=null?`<span><i class="fa-regular fa-clock" aria-hidden="true"></i> ${o.kind==='taxi'||listed?'ok. ':''}${fmtDuration(o.minutes)}</span>`:'', o.kind==='taxi'?(o.km!=null?`<span>${o.km} km</span>`:''):o.transfers==null?'':`<span>${o.transfers?`${o.transfers} ${o.transfers===1?'przesiadka':'przesiadki'}`:'bez przesiadek'}</span>`, o.walkMin?`<span><i class="fa-solid fa-person-walking" aria-hidden="true"></i> ${o.walkMin} min pieszo</span>`:''].filter(Boolean).join('');
-      const where=o.kind==='taxi'
-        ?`<div class="cs-where"><i class="fa-solid fa-location-dot" aria-hidden="true"></i><span>Postój taksówek przed terminalem przylotów · do: <b>${esc(o.alight||'')}</b></span></div>`
-        :listed?`<div class="cs-where"><i class="fa-solid fa-location-dot" aria-hidden="true"></i><span>${o.board?.name?`Gdzie iść: <b>${esc(o.board.name)}</b>`:'Miejsce odjazdu: zobacz na mapie'}${walkTo(d,o)}</span></div>`
-        :`<div class="cs-where"><i class="fa-solid fa-location-dot" aria-hidden="true"></i><span>Gdzie iść: <b>${esc(o.board.name)}</b>${o.board.walkMin?` · ${o.board.walkMin} min pieszo od terminalu`:''}<small>wysiadasz: ${esc(o.alight)}</small>${walkTo(d,o)}</span></div>`;
-      const deps=o.departures?.length?`<div class="cs-deps"><small>Odjazdy</small>${o.departures.map(t=>`<b>${esc(t)}</b>`).join('')}</div>`
-        :listed?'<div class="cs-deps listed"><small>Rozkład</small> u przewoźnika - tej linii nie ma w otwartych rozkładach</div>':'';
-      const note=o.fare?.note?`<div class="cs-note">${esc(o.fare.note)}</div>`:'';
-      return `<article class="cs-opt ${o===cheapest?'is-cheap':''} ${o===fastest?'is-fast':''} ${picked?'picked':''}" data-cs-id="${esc(o.id)}">
-        ${badges.length?`<div class="cs-badges">${badges.join('')}</div>`:''}
-        <div class="cs-title"><span class="cs-mode ${esc(o.kind)}"><i class="fa-solid fa-${ic}" aria-hidden="true"></i></span><div><b>${esc(title)}</b><small>${o.lines.length?o.lines.map(lineChip).join('<i class="fa-solid fa-chevron-right xfer-sep" aria-hidden="true"></i>'):esc(modeName)}${o.agency?` · ${esc(o.agency)}`:''}</small></div></div>
-        <div class="cs-facts">${facts}</div>
-        ${fareText(o.fare)}
-        ${where}${deps}${note}
-        ${routeSteps(o.steps,{open:CS_OPEN.has(o.id)})}
-        <div class="cs-links"><button type="button" class="cs-pick ${picked?'on':''}" data-cs-pick="${esc(o.id)}" aria-pressed="${picked}">${picked?'<i class="fa-solid fa-circle-check" aria-hidden="true"></i> Wybrano':'<i class="fa-regular fa-circle" aria-hidden="true"></i> Wybierz'}</button>${o.ticketUrl?`<a href="${esc(o.ticketUrl)}" target="_blank" rel="noopener"><i class="fa-solid fa-ticket" aria-hidden="true"></i> Bilety</a>`:''}${gmaps?`<a href="${esc(gmaps)}" target="_blank" rel="noopener"><i class="fa-solid fa-diamond-turn-right" aria-hidden="true"></i> Google Maps</a>`:''}</div>
-      </article>`;
-    };
-    const tabs=`<div class="cs-sort" role="group" aria-label="Kolejność">${CS_SORTS.map(([v,l])=>`<button type="button" class="${v===sort?'on':''}" data-cs-sort="${v}" aria-pressed="${v===sort}">${l}</button>`).join('')}<small>${opts.length} ${opts.length===1?'sposób':opts.length<5?'sposoby':'sposobów'} dojazdu</small></div>`;
+    const opts=d.options, {tabs, cards}=csCards(d, {sort:P.csSort||'price', picked:P.xferPick});
     const hint=d.hint?.walk?`<div class="cs-hint"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> ${esc(d.hint.walk)}</div>`:'';
-    body=tabs+hint+`<div class="cs-grid">${list.map(card).join('')}${skipCard(P)}</div><small class="cs-src">Rozkłady: Transitous (otwarte dane GTFS) · ceny z listy lotnisk i cennika, orientacyjne, przeliczone na złote po kursie NBP - sprawdź u przewoźnika przed podróżą.</small>`;
+    body=tabs+hint+`<div class="cs-grid">${cards}${skipCard(P)}</div>${CS_SRC}`;
     CITY.options=new Map(opts.map(o=>[o.id,o]));
   }
   if(d && !d.loading && (d.error || !d.options?.length)) body+=`<div class="cs-grid">${skipCard(P)}</div>`;
   return `<div class="city-step">${head}${d&&!d.loading?planXaiHtml(P,f,d):''}${body}</div>`;
 }
 // Ktoś odbiera z lotniska: krok można pominąć, a plan i tak da się zapisać.
-function skipCard(P){
-  const on=P.xferPick==='skip';
-  return `<article class="cs-opt cs-skip ${on?'picked':''}"><div class="cs-title"><span class="cs-mode car"><i class="fa-solid fa-car-side" aria-hidden="true"></i></span><div><b>Pomiń - ktoś mnie odbierze</b><small>Bez dojazdu komunikacją z lotniska</small></div></div>
-    <div class="cs-links"><button type="button" class="cs-pick ${on?'on':''}" data-cs-pick="skip" aria-pressed="${on}">${on?'<i class="fa-solid fa-circle-check" aria-hidden="true"></i> Wybrano':'<i class="fa-regular fa-circle" aria-hidden="true"></i> Wybierz'}</button></div></article>`;
+function skipCard(P){ return skipOpt(P.xferPick==='skip'); }
+function skipOpt(on, back=false){
+  return `<article class="cs-opt cs-skip ${on?'picked':''}"><div class="cs-title"><span class="cs-mode car"><i class="fa-solid fa-car-side" aria-hidden="true"></i></span><div><b>${back?esc(L2('Pomiń - ktoś mnie odwiezie','Skip - someone drives me there')):'Pomiń - ktoś mnie odbierze'}</b><small>${back?esc(L2('Bez dojazdu komunikacją na lotnisko','No public transport to the airport')):'Bez dojazdu komunikacją z lotniska'}</small></div></div>
+    <div class="cs-links"><button type="button" class="cs-pick ${on?'on':''}" data-${back?'rcs':'cs'}-pick="skip" aria-pressed="${on}">${on?'<i class="fa-solid fa-circle-check" aria-hidden="true"></i> Wybrano':'<i class="fa-regular fa-circle" aria-hidden="true"></i> Wybierz'}</button></div></article>`;
 }
 /* ---------- Krok 4 „Zwiedzanie”: atrakcje miasta z Wikipedii (te same co w planie zwiedzania podróży). Wybrane miejsca
    zapisują się z podróżą (trip.explore, bez dnia - dni ułożysz potem w planie podróży). Krok jest opcjonalny. ---------- */
@@ -6969,7 +6983,7 @@ function xaiBox({A, chosen, attr, label, sub, wish, map=true}){
   const card=(o,i)=>{ const on=chosen && chosen.title===o.title, range=o.minMinutes!=null?(o.maxMinutes&&o.maxMinutes!==o.minMinutes?`${o.minMinutes}–${o.maxMinutes} min`:`${o.minMinutes} min`):'';
     return `<article class="xai-opt${on?' on':''}"><header><b>${i===0?`<span class="xai-best">${esc(L2('Polecane','Recommended'))}</span> `:''}${esc(o.title)}</b><small>${[range, o.cost].filter(Boolean).map(esc).join(' · ')}</small></header>
       <ol class="xai-steps">${o.steps.map(step).join('')}</ol>
-      <div class="xai-acts">${map?`<button type="button" class="btn-ghost" data-${attr}-map="${i}"><i class="fa-solid fa-map-location-dot" aria-hidden="true"></i> ${esc(L2('Pokaż na mapie','Show on the map'))}</button>`:''}${on?`<span class="xai-chosen"><i class="fa-solid fa-check" aria-hidden="true"></i> ${esc(L2('Wybrany dojazd','Chosen ride'))}</span>`:`<button type="button" class="btn-grad" data-${attr}-pick="${i}"><i class="fa-solid fa-check" aria-hidden="true"></i> ${esc(L2('Wybierz ten dojazd','Choose this ride'))}</button>`}</div></article>`; };
+      <div class="xai-acts">${map?`<button type="button" class="btn-ghost" data-${attr}-map="${i}"><i class="fa-solid fa-map-location-dot" aria-hidden="true"></i> ${esc(L2('Pokaż na mapie','Show on the map'))}</button>`:''}${!map?`<button type="button" class="cs-pick ${on?'on':''}" data-${attr}-pick="${i}" aria-pressed="${!!on}">${on?`<i class="fa-solid fa-circle-check" aria-hidden="true"></i> ${esc(L2('Wybrano','Chosen'))}`:`<i class="fa-regular fa-circle" aria-hidden="true"></i> ${esc(L2('Wybierz','Choose'))}`}</button>`:on?`<span class="xai-chosen"><i class="fa-solid fa-check" aria-hidden="true"></i> ${esc(L2('Wybrany dojazd','Chosen ride'))}</span>`:`<button type="button" class="btn-grad" data-${attr}-pick="${i}"><i class="fa-solid fa-check" aria-hidden="true"></i> ${esc(L2('Wybierz ten dojazd','Choose this ride'))}</button>`}</div></article>`; };
   const list=(title, icon, items)=>items?.length?`<section class="xai-info"><h6><i class="fa-solid fa-${icon}" aria-hidden="true"></i> ${esc(title)}</h6><ul>${items.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></section>`:'';
   const body=A.busy&&!D?`<ul class="xp-cards tr-skel" aria-busy="true">${'<li class="xp-card sk"><span></span><span></span></li>'.repeat(3)}</ul>`
     :D?`${D.summary?`<p class="xai-sum">${esc(D.summary)}</p>`:''}${D.options.map(card).join('')}${list(L2('Bilety i płatność','Tickets and payment'),'ticket',D.tickets)}${list(L2('Wskazówki','Tips'),'lightbulb',D.tips)}<small class="ai-foot">${esc(L2('Plan AI z ogólnej wiedzy - sprawdź rozkład i ceny u przewoźnika przed podróżą.','AI plan from general knowledge - check timetables and prices with the operator before you travel.'))}</small>`
@@ -7051,12 +7065,11 @@ function addClock(day, clock, min){
   const d=new Date(`${day}T${clock.slice(0,5)}:00Z`); d.setUTCMinutes(d.getUTCMinutes()+(min||0));
   return d.toISOString().slice(0,16);
 }
-// arriveBy: godzina to najpóźniejszy przyjazd (na lotnisko), najpierw połączenia z najpóźniejszym wyjazdem.
-function legPlanLoad(a, b, time, zone, onDone=null, arriveBy=false){
-  const k=`${a.map(v=>(+v).toFixed(4))}|${b.map(v=>(+v).toFixed(4))}|${time}|${zone}${arriveBy?'|by':''}`;
+function legPlanLoad(a, b, time, zone, onDone=null){
+  const k=`${a.map(v=>(+v).toFixed(4))}|${b.map(v=>(+v).toFixed(4))}|${time}|${zone}`;
   if(LEGP.has(k)) return {k, ...LEGP.get(k)};
   LEGP.set(k, {loading:true});
-  const q={from:`${a[0]},${a[1]}`, to:`${b[0]},${b[1]}`, zone, time, ...(arriveBy?{arriveBy:'1'}:{})};
+  const q={from:`${a[0]},${a[1]}`, to:`${b[0]},${b[1]}`, zone, time};
   const get=qq=>fetch('/api/transit/plan?'+new URLSearchParams(qq)).then(r=>r.ok?r.json():null).catch(()=>null);
   (async ()=>{
     let d=await get(q), proxy='';
@@ -7067,19 +7080,18 @@ function legPlanLoad(a, b, time, zone, onDone=null, arriveBy=false){
       const day=new Date(base.getTime()+n*86400000).toISOString().slice(0,10);
       if(day<want){ const d2=await get({...q, time:day+time.slice(10)}); if(d2?.trips?.length){ d=d2; proxy=day; } }
     }
-    const depAt=t=>`${t.dep?.day||t.dep?.date||''} ${t.dep?.clock||''}`, found=[...(d?.trips||[])]; if(arriveBy) found.sort((x,y)=>depAt(y).localeCompare(depAt(x)));
-    LEGP.set(k, {trips:found.slice(0,3), proxy, error:!d||!!d.error});
+    LEGP.set(k, {trips:(d?.trips||[]).slice(0,3), proxy, error:!d||!!d.error});
     if(onDone) onDone(); else if(S.sub==='trip') renderTripPage();
   })();
   return {k, loading:true};
 }
-function legPlannerHtml({key, from, to, day='', clock='', zone='', saved=null, edit=true, arriveBy=false, map=true, onDone=null}){
+function legPlannerHtml({key, from, to, day='', clock='', zone='', saved=null, edit=true}){
   const est=window.PVD?PVD.legEstimate(PVD.km(from.at,to.at)):{};
   const gUrl=from.at&&to.at?gDir(from.at,to.at,'transit'):`https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(from.label)}&destination=${encodeURIComponent(to.label)}&travelmode=transit`;
-  const head=`<div class="tp-line"><div><b>${esc(from.label)} → ${esc(to.label)}</b><small>${[est.km!=null?fmtKm(est.km):'', clock?arriveBy?L2(`na miejscu do ${clock}`,`there by ${clock}`):L2(`po ${clock}`,`after ${clock}`):''].filter(Boolean).join(' · ')}</small></div><span class="tp-icons">${map&&from.at&&to.at?iconMap(key,'Na mapie'):''}${iconLink(gUrl,'diamond-turn-right','Trasa w Google Maps')}</span></div>`;
+  const head=`<div class="tp-line"><div><b>${esc(from.label)} → ${esc(to.label)}</b><small>${[est.km!=null?fmtKm(est.km):'', clock?L2(`po ${clock}`,`after ${clock}`):''].filter(Boolean).join(' · ')}</small></div><span class="tp-icons">${from.at&&to.at?iconMap(key,'Na mapie'):''}${iconLink(gUrl,'diamond-turn-right','Trasa w Google Maps')}</span></div>`;
   if(saved) return head+`<div class="lp-saved">${flowTag('planned')}<div><b>${esc(legName(saved))}</b><small>${[saved.minutes?`ok. ${fmtDuration(saved.minutes)}`:'', saved.dep&&saved.arr?`${saved.dep}–${saved.arr}`:'', saved.transfers!=null&&saved.kind==='transit'?(saved.transfers?`${saved.transfers} ${saved.transfers===1?'przesiadka':'przesiadki'}`:'bez przesiadek'):''].filter(Boolean).map(esc).join(' · ')}</small></div>${edit?`<button type="button" class="btn-ghost" data-lp-change="${esc(key)}"><i class="fa-solid fa-pen" aria-hidden="true"></i> ${L2('Zmień','Change')}</button>`:''}</div>`;
   if(!edit) return head+`<div class="empty-note">${L2('Ten odcinek nie jest jeszcze zaplanowany.','This leg is not planned yet.')}</div>`;
-  const time=addClock(day, clock, 0), st=from.at&&to.at&&time&&zone?legPlanLoad(from.at, to.at, time, zone, onDone, arriveBy):null;
+  const time=addClock(day, clock, 0), st=from.at&&to.at&&time&&zone?legPlanLoad(from.at, to.at, time, zone):null;
   const opt=(pick, icon, title, sub, extra='')=>`<button type="button" class="lp-opt" data-lp-pick="${esc(key)}|${pick}"${st?` data-lp-k="${esc(st.k)}"`:''}><span class="lp-ic"><i class="fa-solid fa-${icon}" aria-hidden="true"></i></span><span class="lp-tx"><b>${title}</b>${sub?`<small>${sub}</small>`:''}${extra}</span><span class="lp-go">${L2('Wybierz','Choose')}</span></button>`;
   const trips=st?.trips||[];
   const transit=!from.at||!to.at?`<p class="lp-note">${L2('Nie znamy jeszcze dokładnego położenia - wybierz sposób poniżej albo sprawdź trasę w Google Maps.','We don’t know the exact location yet - pick a way below or check the route in Google Maps.')}</p>`
@@ -7089,12 +7101,11 @@ function legPlannerHtml({key, from, to, day='', clock='', zone='', saved=null, e
   return head+`<p class="lp-lead">${flowTag(key==='air'?'noxfer':'noxfer')} ${L2('Wybierz, jak pokonasz ten odcinek - zapiszemy go w przebiegu podróży.','Choose how you’ll cover this leg - we’ll save it in the journey.')}</p><div class="lp-opts">${transit}
     ${est.walk!=null&&est.walk<=45?opt('walk','person-walking',`${L2('Pieszo','On foot')} · ok. ${esc(fmtDuration(est.walk))}`, L2('szacunek z odległości','estimated from the distance')):''}
     ${opt('taxi','taxi',`${L2('Taksówka','Taxi')}${est.taxi!=null?` · ok. ${esc(fmtDuration(est.taxi))}`:''}`, L2('pod same drzwi','door to door'))}
-    ${opt('own','car-side',key==='air'?L2('Ktoś mnie odbierze','Someone picks me up'):key==='ret'?L2('Ktoś mnie odwiezie','Someone drives me there'):L2('Mam własny sposób','I have my own way'), L2('np. odbiór, wynajęte auto','e.g. a pickup or a rental car'))}</div>`;
+    ${opt('own','car-side',key==='air'?L2('Ktoś mnie odbierze','Someone picks me up'):L2('Mam własny sposób','I have my own way'), L2('np. odbiór, wynajęte auto','e.g. a pickup or a rental car'))}</div>`;
 }
 // Zapis wybranego sposobu na odcinek.
 function legPick(f, key, pick, lk){
   const T=f.trip; if(!T || f.shared) return;
-  if(key==='ret'){ const c=tripRetCtx(T,f), R=c&&retRidePick(c, pick, lk); if(R) saveRetRide(f, R); return; }
   let x;
   if(pick.startsWith('t:')){ const t=LEGP.get(lk)?.trips?.[+pick.slice(2)]; if(!t) return;
     const rides=(t.steps||[]).filter(s=>s.kind!=='walk');
@@ -7133,8 +7144,8 @@ function airLegBody(T, f){
   return legPlannerHtml({key:'air', from:e.from, to:e.to, day:at.slice(0,10), clock:at.slice(11,16), zone:legZone(T,f), saved:null, edit:!f.shared});
 }
 /* ---------- Dojazd na lotnisko powrotu, gdy jest inne niż lotnisko przylotu (przylot LTN, powrót z STN) ----------
-   Wybiera się go tak samo jak drogę z lotniska do noclegu: rozkłady (na miejscu 2 godz. przed lotem), taksówka, ktoś
-   odwiezie albo Pod.AI (POST /api/ai/transfer z direction 'to-airport'). Ten sam panel jest w planerze (krok „Powrót”,
+   Wybiera się go na takich samych kartach jak drogę z lotniska (csCards): rozkłady (na miejscu 2 godz. przed lotem),
+   taksówka, ktoś odwiezie albo Pod.AI (POST /api/ai/transfer z direction 'to-airport'). Ten sam panel jest w planerze (krok „Powrót”,
    P.retPick) i na stronie podróży (okno „Powrót”, T.retXfer). Wybór dotyczy jednego lotniska i jednego miejsca startu
    (ostatni nocleg, inne miejsce albo centrum); po ich zmianie przestaje obowiązywać. */
 const RET_BEFORE=120, RXAI=new Map(), RXAI_AUTO=new Set(); // RXAI: lotnisko|start → {busy, err, wish, data}
@@ -7183,22 +7194,40 @@ function retLeave(c, R){
   const at=addClock(c.day, c.dep, -(RET_BEFORE+R.minutes)); return {day:at.slice(0,10), clock:at.slice(11), minutes:R.minutes};
 }
 const retBase=c=>({airport:c.code, place:c.from.name, by:retBy(c)});
-function retRidePick(c, pick, lk){
-  if(pick==='own') return {...retBase(c), skip:true};
-  if(pick.startsWith('t:')){
-    const st=LEGP.get(lk), t=st?.trips?.[+pick.slice(2)]; if(!t) return null;
-    const rides=(t.steps||[]).filter(isRide);
-    return {...retBase(c), kind:rides[0]?.kind||'walk', name:rideName(t.steps)||L2('Pieszo','On foot'), minutes:t.minutes, transfers:t.transfers??null, dep:t.dep?.clock||'', arr:t.arr?.clock||'', proxy:st.proxy||'', board:rides[0]?.from||'', alight:rides.at(-1)?.to||'',
-      steps:(t.steps||[]).slice(0,12).map(s=>({kind:s.kind, line:s.line||'', headsign:s.headsign||'', from:s.from||'', to:s.to||'', dep:s.dep||'', arr:s.arr||'', minutes:s.minutes||0}))};
+// Sposoby dojazdu na lotnisko z cenami i odjazdami: ta sama lista co z lotniska, w drugą stronę (dir=to).
+const ROPT=new Map(), RCS={sort:'price'};
+const retOptKey=c=>[c.code, c.day, c.dep, (c.from.at||[]).map(v=>(+v).toFixed(3)).join()].join('|');
+function retOptions(c, redraw){
+  const key=retOptKey(c);
+  if(!ROPT.has(key)){
+    ROPT.set(key,{loading:true});
+    const q={code:c.code, time:`${c.day}T${c.dep||'12:00'}`, dir:'to', label:c.from.name||''}; if(c.from.at){ q.lat=c.from.at[0]; q.lon=c.from.at[1]; }
+    fetch('/api/airport-transfers/options?'+new URLSearchParams(q)).then(r=>r.ok?r.json():null).catch(()=>null).then(d=>{ ROPT.set(key, d||{error:true}); redraw(); });
   }
-  const est=window.PVD&&c.from.at&&c.at?PVD.legEstimate(PVD.km(c.from.at,c.at)):{};
-  return {...retBase(c), kind:pick, name:pick==='walk'?'Pieszo':'Taksówka', minutes:(pick==='walk'?est.walk:est.taxi)??null, transfers:0};
+  return ROPT.get(key);
+}
+function retRidePick(c, pick){
+  if(pick==='skip') return {...retBase(c), skip:true};
+  const d=ROPT.get(retOptKey(c)), o=d?.options?.find(x=>x.id===pick); if(!o) return null;
+  return {...retBase(c), optId:o.id, kind:o.kind, name:o.name||`${(XMODE[o.kind]||XMODE.bus)[1]} ${o.line||''}`.trim(), line:o.line||'', agency:o.agency||'',
+    lines:(o.lines||[]).slice(0,6).map(l=>({kind:l.kind, line:l.line, color:l.color||'', textColor:l.textColor||''})), minutes:o.minutes??null, transfers:o.transfers??null, walk:o.walkMin||0, km:o.km??null,
+    dep:c.dep&&o.leave?.clock||'', arr:c.dep&&o.arrive?.clock||'', proxy:d.proxy||'', board:o.board?.name||'', boardAt:o.board?.at||null, boardWalk:o.board?.walkMin||0, alight:o.alight||'',
+    fare:o.fare?.text||'', pln:o.fare?.pln??null, departures:(o.departures||[]).slice(0,4), ticketUrl:o.ticketUrl&&o.ticketUrl.length<=300?o.ticketUrl:'', timetable:o.timetable!==false,
+    steps:(o.steps||[]).slice(0,12).map(s=>({kind:s.kind, line:s.line||'', headsign:s.headsign||'', from:s.from||'', to:s.to||'', dep:s.dep||'', arr:s.arr||'', minutes:s.minutes||0}))};
+}
+// Zapisany dojazd w kształcie karty z listy (także plan Pod.AI i wybory sprzed kart).
+function retRideOpt(R){
+  const steps=R.steps||[], rides=steps.filter(isRide);
+  return {id:R.optId||(R.ai?'ai':'saved'), ai:!!R.ai, kind:R.kind, line:R.line||'', agency:R.agency||'', name:retName(R), lines:R.lines||rides.filter(x=>x.line).map(x=>({kind:x.kind, line:x.line})),
+    minutes:R.minutes??null, transfers:R.transfers??null, walkMin:R.walk??steps.filter(x=>!isRide(x)).reduce((n,x)=>n+(x.minutes||0),0), km:R.km??null,
+    board:{name:R.board||'', at:R.boardAt||null, walkMin:R.boardWalk??(steps[0]&&!isRide(steps[0])?steps[0].minutes||0:0)}, alight:R.alight||'', departures:R.departures||(R.dep?[R.dep]:[]),
+    fare:R.fare||R.pln!=null?{text:R.fare||'', pln:R.pln??null}:null, ticketUrl:R.ticketUrl||'', timetable:R.ai?false:R.timetable, steps};
 }
 const retAiKey=c=>`${c.code}|${c.from.name}|${(c.from.at||[]).map(v=>(+v).toFixed(3))}|${c.dep}|${xpLang()}`;
 function retRideAi(c, i){
   const D=RXAI.get(retAiKey(c))?.data, o=D?.options?.[i]; if(!o?.steps?.length) return null;
   const rides=o.steps.filter(s=>s.mode!=='walk'), main=rides[0]||o.steps[0];
-  return {...retBase(c), ai:true, kind:XAI_MODE[main.mode]||'bus', name:o.title, minutes:o.maxMinutes??o.minMinutes??null, transfers:Math.max(0,rides.length-1), fare:o.cost||'', board:main.from||'', alight:(rides.at(-1)||main).to||'',
+  return {...retBase(c), ai:true, kind:XAI_MODE[main.mode]||'bus', name:o.title, minutes:o.maxMinutes??o.minMinutes??null, transfers:Math.max(0,rides.length-1), fare:o.cost||'', pln:o.pln??null, board:main.from||'', alight:(rides.at(-1)||main).to||'',
     steps:o.steps.map(s=>({kind:XAI_MODE[s.mode]||'bus', line:s.line||'', headsign:s.direction||'', from:s.from||'', to:s.to||'', dep:'', arr:'', minutes:s.minutes||0})),
     path:o.steps.map(s=>({mode:s.mode, to:s.to||'', line:s.line||'', at:s.toAt||null}))};
 }
@@ -7222,31 +7251,41 @@ function saveRetRide(f, R){
 // Koszt drogi na lotnisko powrotu w budżecie (PVW.rideRows).
 function retCostOf(T){
   if(!retDiffers(T.out,T.ret)) return null;
-  const R=tripRetRide(T); return {code:T.ret.from, name:R?retName(R):'', icon:R?retIcon(R):'bus', free:!!R&&(!!R.skip||R.kind==='walk'), key:[T.ret.from, R?.name||'', tripRetFrom(T).name].join('|')};
+  const R=tripRetRide(T); return {code:T.ret.from, name:R?retName(R):'', icon:R?retIcon(R):'bus', free:!!R&&(!!R.skip||R.kind==='walk'), pln:R?.pln??null, vehicle:R?.kind==='taxi', key:[T.ret.from, R?.name||'', tripRetFrom(T).name].join('|')};
 }
-function retRideCard(c, R, {edit=true, map=true}={}){
-  const lv=retLeave(c,R), timed=R.dep&&R.by===retBy(c), changes=R.transfers!=null&&!R.skip&&!['taxi','walk'].includes(R.kind)?(R.transfers?L2(`${R.transfers} ${R.transfers===1?'przesiadka':R.transfers<5?'przesiadki':'przesiadek'}`,`${R.transfers} ${R.transfers===1?'change':'changes'}`):L2('bez przesiadek','direct')):'';
-  const facts=[R.minutes!=null?L2(`ok. ${fmtDuration(R.minutes)}`,`about ${fmtDuration(R.minutes)}`):'', changes, timed?`${R.dep}–${R.arr}`:''].filter(Boolean).join(' · ');
-  const mode=R.skip||R.kind==='taxi'?'driving':R.kind==='walk'?'walking':'transit';
-  return `<div class="tp-line"><div class="tp-x"><span class="cs-mode ${esc(R.skip?'car':R.kind)}"><i class="fa-solid fa-${retIcon(R)}" aria-hidden="true"></i></span><div><b>${esc(retName(R))}</b><small>${esc(facts)}</small></div></div>
-    <span class="tp-icons">${map&&c.from.at&&c.at?iconMap('ret',L2('Trasa na mapie','Route on the map')):''}${c.from.at&&c.at?iconLink(gDir(c.from.at,c.at,mode),'diamond-turn-right',L2('Trasa na lotnisko (Google Maps)','Route to the airport (Google Maps)')):''}</span></div>
-    ${lv?`<div class="tp-where"><i class="fa-solid fa-clock" aria-hidden="true"></i> <span>${esc(L2('Wyjdź najpóźniej','Leave by'))}: <b>${lv.day!==c.day?`${fmtDay(lv.day)} `:''}${esc(lv.clock)}</b> ${esc(L2('(2 godz. przed lotem na lotnisku)','(at the airport 2 h before the flight)'))}</span></div>`:''}
-    ${R.board?`<div class="tp-where"><i class="fa-solid fa-location-dot" aria-hidden="true"></i> <span>${esc(L2('Wsiadasz','Get on'))}: <b>${esc(R.board)}</b>${R.alight?` · ${esc(L2('wysiadasz','get off'))}: ${esc(R.alight)}`:''}</span></div>`:''}
-    ${R.fare?`<small class="text-soft">${esc(R.fare)}</small>`:''}
-    ${R.proxy&&timed?`<p class="lp-note">${esc(L2(`Godziny z rozkładu na ${fmtDay(R.proxy)} (ten sam dzień tygodnia). Sprawdź je przed wyjazdem.`,`Times from the ${fmtDay(R.proxy)} timetable (same weekday). Check them before you go.`))}</p>`:''}
-    ${routeSteps(R.steps,{attrs:' data-cs-id="ret-ride"', open:CS_OPEN.has('ret-ride')})}
-    ${edit?`<div class="tp-where"><button type="button" class="btn-ghost" data-lp-change="ret"><i class="fa-solid fa-pen" aria-hidden="true"></i> ${esc(L2('Zmień dojazd','Change the ride'))}</button></div>`:''}`;
+// Najpóźniejsze wyjście przy wybranym dojeździe.
+function retLeaveHtml(c, R){
+  const lv=retLeave(c,R), timed=R.dep&&R.by===retBy(c);
+  return (lv?`<div class="tp-where"><i class="fa-solid fa-clock" aria-hidden="true"></i> <span>${esc(L2('Wyjdź najpóźniej','Leave by'))}: <b>${lv.day!==c.day?`${fmtDay(lv.day)} `:''}${esc(lv.clock)}</b> ${esc(L2('(2 godz. przed lotem na lotnisku)','(at the airport 2 h before the flight)'))}</span></div>`:'')
+    +(R.proxy&&timed?`<p class="lp-note">${esc(L2(`Godziny z rozkładu na ${fmtDay(R.proxy)} (ten sam dzień tygodnia). Sprawdź je przed wyjazdem.`,`Times from the ${fmtDay(R.proxy)} timetable (same weekday). Check them before you go.`))}</p>`:'');
 }
-function retRideHtml(c, R, {edit=true, map=true, auto=false, redraw}){
+/* Karty jak przy drodze z lotniska. Planer pokazuje całą listę z zaznaczonym wyborem, strona podróży (compact) po wyborze
+   tylko wybraną kartę i „Zmień dojazd”. */
+function retRideHtml(c, R, {edit=true, map=true, auto=false, compact=false, redraw}){
   const by=retBy(c), ask=edit&&FAV.user&&AIP.ask&&c.at&&c.from.at, key=retAiKey(c);
   if(ask && auto && !R && !RXAI.has(key) && !RXAI_AUTO.has(key)){ RXAI_AUTO.add(key); setTimeout(()=>retAiAsk(c,'',redraw),0); }
-  const body=R?retRideCard(c,R,{edit,map}):legPlannerHtml({key:'ret', from:{label:c.from.name||L2('Centrum','City centre'), at:c.from.at}, to:{label:c.label, at:c.at}, day:by.slice(0,10), clock:by.slice(11), zone:c.zone, edit, arriveBy:true, map, onDone:redraw});
+  const start={lat:c.from.at?.[0], lon:c.from.at?.[1], name:c.city, place:c.from.name}, goal=c.at?{lat:c.at[0], lon:c.at[1]}:null;
+  const own=(o, e=edit)=>csCard(o,{picked:true, back:true, attr:'rcs', start, goal, edit:e, extra:retLeaveHtml(c,R)});
+  const ai=ask?xaiBox({A:RXAI.get(key)||{}, chosen:R?.ai?{title:R.name}:null, attr:'rxai', map, label:L2('Plan AI dojazdu na lotnisko','AI plan of the ride to the airport'), sub:L2(`Z: ${c.from.name} na lotnisko ${c.code}.`,`From ${c.from.name} to ${c.code} airport.`), wish:L2('np. najtaniej, z dużym bagażem, bez przesiadek','e.g. cheapest, with big luggage, no changes')}):'';
+  let body='';
+  if(R && (compact || !edit)) body=(R.skip?`<div class="cs-grid"><article class="cs-opt picked"><div class="cs-title"><span class="cs-mode car"><i class="fa-solid fa-car-side" aria-hidden="true"></i></span><div><b>${esc(retName(R))}</b><small>${esc(L2('Bez dojazdu komunikacją na lotnisko','No public transport to the airport'))}</small></div></div></article></div>`:`<div class="cs-grid">${own(retRideOpt(R),false)}</div>`)
+    +`<div class="tp-where rt-acts">${edit?`<button type="button" class="btn-ghost" data-lp-change="ret"><i class="fa-solid fa-pen" aria-hidden="true"></i> ${esc(L2('Zmień dojazd','Change the ride'))}</button>`:''}${map&&c.from.at&&c.at?mapBtn('ret',esc(L2('Trasa na mapie','Route on the map'))):''}</div>`+ai;
+  else if(!edit) body=`<div class="empty-note">${esc(L2('Ten odcinek nie jest jeszcze zaplanowany.','This leg is not planned yet.'))}</div>`;
+  else {
+    const d=retOptions(c, redraw), live=R&&!R.ai&&d.options?.find(o=>o.id===R.optId), lead=R&&!R.skip&&!live?own(retRideOpt(R)):'';
+    const note=[!c.from.at?L2('Nie znamy dokładnego położenia noclegu, więc liczymy z centrum miasta.','We don’t know exactly where your stay is, so we count from the city centre.'):'',
+      d.proxy?L2(`Rozkład na ten dzień nie jest jeszcze opublikowany - połączenia z ${fmtDay(d.proxy)} (ten sam dzień tygodnia).`,`The timetable for that day isn’t out yet - connections from ${fmtDay(d.proxy)} (same weekday).`):''].filter(Boolean).map(x=>`<p class="lp-note">${esc(x)}</p>`).join('');
+    const end=`${skipOpt(!!R?.skip,true)}</div>`;
+    if(d.loading) body=ai+searching(L2('Szukam wszystkich sposobów dojazdu…','Looking for every way there…'))+(lead?`<div class="cs-grid">${lead}</div>`:'');
+    else if(d.error || !d.options?.length) body=ai+`<div class="empty-note">${esc(d.error?L2('Nie udało się pobrać sposobów dojazdu.','Could not load the ways there.'):L2('Nie znaleźliśmy połączeń w otwartych rozkładach.','No connections found in the open timetables.'))} <button type="button" class="btn-ghost" data-rcs-retry><i class="fa-solid fa-rotate" aria-hidden="true"></i> ${esc(L2('Spróbuj ponownie','Try again'))}</button></div><div class="cs-grid">${lead}${end}`;
+    else { const {tabs, cards}=csCards(d, {sort:RCS.sort, picked:live?R.optId:null, back:true, attr:'rcs', start, goal, first:lead});
+      body=ai+tabs+note+(live?retLeaveHtml(c,R):'')+`<div class="cs-grid">${cards}${end}${CS_SRC}`; }
+  }
   return `<section class="rt-ride" aria-label="${esc(L2('Dojazd na lotnisko powrotu','Ride to the return airport'))}"><h5><i class="fa-solid fa-route" aria-hidden="true"></i> ${esc(L2(`Dojazd na lotnisko ${c.code}`,`Ride to ${c.code} airport`))}</h5>
-    <p class="rt-why">${esc(L2(`Wracasz z innego lotniska (${c.code}) niż lotnisko przylotu (${c.out}).`,`You fly home from ${c.code}, not from ${c.out} where you land.`))}</p>${body}
-    ${ask?xaiBox({A:RXAI.get(key)||{}, chosen:R?.ai?{title:R.name}:null, attr:'rxai', map, label:L2('Plan AI dojazdu na lotnisko','AI plan of the ride to the airport'), sub:L2(`Z: ${c.from.name} na lotnisko ${c.code}.`,`From ${c.from.name} to ${c.code} airport.`), wish:L2('np. najtaniej, z dużym bagażem, bez przesiadek','e.g. cheapest, with big luggage, no changes')}):''}</section>`;
+    <p class="rt-why">${esc(L2(`Wracasz z innego lotniska (${c.code}) niż lotnisko przylotu (${c.out}).`,`You fly home from ${c.code}, not from ${c.out} where you land.`))}${by&&c.dep?` ${esc(L2(`Odlot ${fmtDay(c.day)} ${c.dep}, na lotnisku do ${by.slice(11)}.`,`Departure ${fmtDay(c.day)} ${c.dep}, at the airport by ${by.slice(11)}.`))}`:''}</p>${body}</section>`;
 }
 function tripRetHtml(T, f){
-  const c=tripRetCtx(T,f); return c?retRideHtml(c, tripRetRide(T), {edit:!f.shared, redraw:()=>{ if(S.sub==='trip') renderTripPage(); }}):'';
+  const c=tripRetCtx(T,f); return c?retRideHtml(c, tripRetRide(T), {edit:!f.shared, compact:true, redraw:()=>{ if(S.sub==='trip') renderTripPage(); }}):'';
 }
 function flightBox(x, label, key){
   const ap=(p,name,k,day)=>`<span class="tp-ap"><b>${esc(name)}</b>${wxChip(p,day)}<span class="tp-icons">${p?iconMap(k,'Lotnisko na mapie'):''}${iconLink(gPlace(p,name+' airport'),'diamond-turn-right','Lotnisko w Google Maps')}</span></span>`;
@@ -11356,7 +11395,7 @@ async function rideCostsAsk(f){
     stay:stay?{name:stay.name, address:stay.address||'', lat:stay.lat, lon:stay.lon}:null, chosen:x&&!x.skip?{name:x.name||'', kind:x.kind||'', fare:x.fare||''}:null})});
   try{
     // Powrót z innego lotniska ma własną cenę; gdy jej nie znamy, reszta szacunku i tak się przydaje.
-    const c=tripRetCtx(T,f), RR=tripRetRide(T), backAsk=c&&!RR?.skip?ask({code:c.code, name:c.label, city:c.city}, {...c.from, lat:c.from.at?.[0], lon:c.from.at?.[1]}, RR).then(x=>x.ok?x.json():null).catch(()=>null):null;
+    const c=tripRetCtx(T,f), RR=tripRetRide(T), backAsk=c&&!RR?.skip&&RR?.pln==null?ask({code:c.code, name:c.label, city:c.city}, {...c.from, lat:c.from.at?.[0], lon:c.from.at?.[1]}, RR).then(x=>x.ok?x.json():null).catch(()=>null):null;
     const r=await ask({code:T.out.to, name:T.out.toLabel||'', city:T.airport?.city||''}, target, T.xfer);
     const b=await r.json().catch(()=>({})); if(!r.ok) throw new Error(b.error||L2('AI jest chwilowo niedostępne.','AI is unavailable right now.'));
     const back=(await backAsk)?.transfer||null;
@@ -11943,6 +11982,9 @@ document.getElementById('tripPage').addEventListener('click', e=>{
   if(e.target.closest('[data-tp-hotel-search]')){ searchHotels(f); return; }
   const xm=e.target.closest('[data-xai-map]'); if(xm){ const o=XAI.get(tidOf(f))?.data?.options?.[+xm.dataset.xaiMap]; if(o){ TRIPV.xaiPreview={tid:TRIPV.id, option:o}; TRIPMAP.key=''; openTripSheet('map'); } return; }
   const rm=e.target.closest('[data-rxai-map]'); if(rm){ const c=tripRetCtx(f.trip,f), o=c&&RXAI.get(retAiKey(c))?.data?.options?.[+rm.dataset.rxaiMap]; if(o){ TRIPV.xaiPreview={tid:TRIPV.id, option:o, back:true}; TRIPMAP.key=''; openTripSheet('map'); } return; }
+  const ro=e.target.closest('[data-rcs-sort]'); if(ro){ RCS.sort=ro.dataset.rcsSort; renderTripPage(); return; }
+  if(e.target.closest('[data-rcs-retry]')){ const c=tripRetCtx(f.trip,f); if(c) ROPT.delete(retOptKey(c)); renderTripPage(); return; }
+  const rc=e.target.closest('[data-rcs-pick]'); if(rc){ const c=tripRetCtx(f.trip,f), R=c&&retRidePick(c, rc.dataset.rcsPick); if(R) saveRetRide(f, R); return; }
   const rp=e.target.closest('[data-rxai-pick]'); if(rp){ const c=tripRetCtx(f.trip,f), R=c&&retRideAi(c, +rp.dataset.rxaiPick); if(R) saveRetRide(f, R); return; }
   const xp=e.target.closest('[data-xai-pick]'); if(xp){ xferAiPick(f, +xp.dataset.xaiPick); return; }
   const hc=e.target.closest('[data-tp-hotel-change],[data-tp-stay-edit],[data-tp-stay-new]');
@@ -12844,8 +12886,10 @@ document.getElementById('planResults').addEventListener('click', e=>{
   const xt=e.target.closest('[data-xfer-to]'); if(xt){ const P=stageOf(xt); if(!P) return; P.xferTo=xt.dataset.xferTo; P.xferPlaceErr=''; runPlan(false); if(P.xferTo==='place' && !P.xferPlace) setTimeout(()=>document.getElementById('xtPlace')?.focus(),0); return; }
   const pkb=e.target.closest('[data-park]'); if(pkb){ const P=stageOf(pkb); if(!P) return; P.park=P.park===pkb.dataset.park?null:pkb.dataset.park; P.saved=null; runPlan(false); return; }
   const cp=e.target.closest('[data-cs-pick]'); if(cp){ const P=stageOf(cp); P.xferPick=P.xferPick===cp.dataset.csPick?null:cp.dataset.csPick; P.saved=null; runPlan(false); return; }
-  const rb=e.target.closest('[data-lp-pick],[data-rxai-pick],[data-lp-change]'); if(rb){ const P=stageOf(rb), c=P&&planRetCtx(P, flightOf5(P)); if(!c) return; const d=rb.dataset;
-    P.retPick='lpChange' in d?null:'rxaiPick' in d?retRideAi(c, +d.rxaiPick):retRidePick(c, d.lpPick.split('|')[1], d.lpK||''); P.saved=null; runPlan(false); return; }
+  const ro=e.target.closest('[data-rcs-sort]'); if(ro){ RCS.sort=ro.dataset.rcsSort; runPlan(false); return; }
+  const rb=e.target.closest('[data-rcs-pick],[data-rxai-pick],[data-rcs-retry]'); if(rb){ const P=stageOf(rb), c=P&&planRetCtx(P, flightOf5(P)); if(!c) return; const d=rb.dataset;
+    if('rcsRetry' in d){ ROPT.delete(retOptKey(c)); runPlan(false); return; }
+    P.retPick=rb.getAttribute('aria-pressed')==='true'?null:'rxaiPick' in d?retRideAi(c, +d.rxaiPick):retRidePick(c, d.rcsPick); P.saved=null; runPlan(false); return; }
   const xpk=e.target.closest('[data-pxai-pick]'); if(xpk){ const P=stageOf(xpk), C=flightChoice(P), f=C?.out, d=f&&airportOptions(P,f), tg=f&&planXaiTarget(P,f,d), D=tg&&PXAI.get(planXaiKey(f,tg))?.data, o=D?.options?.[+xpk.dataset.pxaiPick];
     if(!o) return; const same=P.xferPick==='ai'&&P.xferAiOpt?.title===o.title; P.xferPick=same?null:'ai'; P.xferAiOpt=same?null:{...o, tickets:D.tickets||[], tips:D.tips||[], at:D.at||null}; P.saved=null; runPlan(false); return; }
   const ts=e.target.closest('[data-trip-save]'); if(ts){ saveMyTrip(stageOf(ts), ts.dataset.tripSave, ts.closest('.cs-save')?.querySelector('[data-trip-title]')?.value); return; }

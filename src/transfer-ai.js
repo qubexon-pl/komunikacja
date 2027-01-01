@@ -90,7 +90,25 @@ function metres(a, b) {
 }
 const pointOf = (p) => (p && finite(+p.lat) && finite(+p.lon) && Math.abs(+p.lat) <= 90 && Math.abs(+p.lon) <= 180 ? [+p.lat, +p.lon] : null);
 
-function createTransferAi({ llm, locate = null, now = Date.now } = {}) {
+// "około £17-23/os." → 20 GBP, "od £9.90 + £2.80" → 12.70 GBP: what one person pays. Null when the text holds several
+// alternative prices or no currency we know, so a guess never looks like a price.
+const SIGNS = { "£": "GBP", "€": "EUR", "$": "USD", "zł": "PLN" };
+function costOf(cost) {
+  const unit = "£|€|\\$|zł|GBP|EUR|USD|PLN|CHF|SEK|NOK|DKK|CZK|HUF", n = "(\\d+(?:[.,]\\d{1,2})?)";
+  let sum = 0, currency = "";
+  for (const part of String(cost || "").split("+")) {
+    const found = [...part.matchAll(new RegExp(`(?:(${unit})\\s?${n}(?:\\s?[-–]\\s?(?:${unit})?\\s?${n})?|${n}(?:\\s?[-–]\\s?${n})?\\s?(${unit}))`, "g"))];
+    if (found.length !== 1) return null;
+    const [, before, a, b, c, d, after] = found[0], unitOf = SIGNS[before || after] || before || after, v = (x) => Number(x.replace(",", "."));
+    if (currency && currency !== unitOf) return null;
+    currency = unitOf;
+    const low = v(a || c), high = b || d ? v(b || d) : low;
+    sum += (low + high) / 2;
+  }
+  return sum > 0 ? { amount: Math.round(sum * 100) / 100, currency } : null;
+}
+
+function createTransferAi({ llm, locate = null, toPln = null, now = Date.now } = {}) {
   const asked = new Map(), kept = new Map();
   function allow(userId) {
     const t = now(), list = (asked.get(userId) || []).filter((x) => t - x < 3600000);
@@ -153,6 +171,13 @@ function createTransferAi({ llm, locate = null, now = Date.now } = {}) {
       const lo = Number.isInteger(o.minMinutes) ? o.minMinutes : null, hi = Number.isInteger(o.maxMinutes) ? o.maxMinutes : lo;
       options.push({ title: text(o?.title, 100) || steps.map((s) => s.line || s.mode).join(" + "), minMinutes: lo, maxMinutes: hi && lo && hi < lo ? lo : hi, cost: text(o?.cost, 80), steps });
     }
+    // The ride to the airport is shown next to timetable options priced in złoty, so its price is converted too. A taxi
+    // price is for the car, not for a person, and stays as text.
+    if (back && toPln) for (const o of options) {
+      const price = o.steps.some((s) => s.mode === "taxi") ? null : costOf(o.cost);
+      const pln = price ? await toPln(price.amount, price.currency).catch(() => null) : null;
+      if (pln != null) o.pln = Math.round(pln);
+    }
     if (!options.length) throw bad("AI nie zaproponowało dojazdu. Spróbuj ponownie albo dopisz życzenie.", 502);
     const value = { summary: text(raw?.summary, 300), options, tickets: (raw?.tickets || []).slice(0, 5).map((x) => text(x, 220)).filter(Boolean), tips: (raw?.tips || []).slice(0, 4).map((x) => text(x, 220)).filter(Boolean), model: llm.model(), provider: llm.label(), at: new Date(now()).toISOString() };
     if (kept.size > 2000) kept.clear();
@@ -162,4 +187,4 @@ function createTransferAi({ llm, locate = null, now = Date.now } = {}) {
   return { plan, enabled: () => !!llm?.enabled() };
 }
 
-module.exports = { createTransferAi, SCHEMA, MODES };
+module.exports = { createTransferAi, costOf, SCHEMA, MODES };

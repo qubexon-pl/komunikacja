@@ -329,77 +329,105 @@ function createAirportTransfers({ database = null, snapshots = null, fetchSource
     return out;
   }
 
+  // An option of the way into town, told for the way to the airport: services known only from the lists end at the
+  // terminal instead of starting there, and notes about where they go from the airport are left out.
+  function towards(o, rec) {
+    const fare = o.fare && /\b(to|from|then|after|arrivals?)\b/i.test(o.fare.note || "") ? { ...o.fare, note: "" } : o.fare;
+    if (o.timetable) return { ...o, fare };
+    return { ...o, fare, board: { name: "", at: null, walkMin: 0 }, alight: o.kind === "taxi" ? rec.airport : o.board?.name || "" };
+  }
+
   // Every way from the airport to the destination (the city centre when the destination is the airport itself) after a
   // landing at local `time`: rail and metro, buses and coaches, and a taxi - each with where to board, the next
   // departures, how long it takes and the fare when we know it. Three questions to Transitous (any mode, rail only, bus
   // only), because the first answer keeps only the fastest few and would hide the cheap bus.
-  async function options({ code, lat, lon, time, label = "" }) {
+  // dir "to": the same list for the way to the airport, for a flight at local `time` (at the airport two hours before).
+  // An option is named and priced by its airport service (the last ride), and says when to leave (`leave`, `arrive`).
+  async function options({ code, lat, lon, time, label = "", dir = "from" }) {
     await ready();
     const rec = byCode.get(String(code || "").toUpperCase());
     if (!rec) throw Object.assign(new Error("Nie znamy tego lotniska."), { status: 404 });
-    if (!LOCAL_TIME.test(time || "")) throw Object.assign(new Error("Nieprawidłowa godzina."), { status: 400 });
-    const zone = zoneOf(rec);
+    if (!LOCAL_TIME.test(time || "") || !["from", "to"].includes(dir)) throw Object.assign(new Error("Nieprawidłowa godzina."), { status: 400 });
+    const zone = zoneOf(rec), back = dir === "to";
     let target = placeOk(lat, lon) ? { lat, lon, label: String(label).slice(0, 120), centre: false } : null;
     if (!target || km(target.lat, target.lon, rec.airportLat, rec.airportLon) < AT_AIRPORT_KM) target = await cityCentre(rec);
     if (!target) {
       // The timetables need the city centre; the routes and fares stored in the database do not.
-      const known = await describedOptions(rec, []);
+      const known = (await describedOptions(rec, [])).map((o) => (back ? towards(o, rec) : o));
       return { code: rec.code, city: rec.city, zone, target: null, airport: { lat: rec.airportLat, lon: rec.airportLon, name: rec.airport },
         hint: { pickup: rec.pickup.name, walk: rec.walk, route: rec.route, gtfs: rec.gtfs }, options: known, note: "centre-unknown", source: "database" };
     }
-    const step = 30 * 60000;
-    const at = Math.floor((localToUtc(time, zone) + AFTER_LANDING_MIN * 60000) / step) * step;
+    const step = (back ? 15 : 30) * 60000;
+    const at = Math.floor((localToUtc(time, zone) + (back ? -BEFORE_DEPARTURE_MIN : AFTER_LANDING_MIN) * 60000) / step) * step;
     const place = `${target.lat.toFixed(3)},${target.lon.toFixed(3)}`;
-    const id = crypto.createHash("sha1").update(`${rec.code}|${place}|${at}`).digest("hex").slice(0, 24);
-    return remembered("xopt4", id, async () => {
+    const id = crypto.createHash("sha1").update(`${rec.code}|${place}|${at}${back ? "|to" : ""}`).digest("hex").slice(0, 24);
+    return remembered("xopt5", id, async () => {
       // From the terminal's pickup point (the middle of an airport can be a long walk from any stop).
-      const base = { fromPlace: `${rec.pickup.lat.toFixed(5)},${rec.pickup.lon.toFixed(5)}`, toPlace: place, time: new Date(at).toISOString(), numItineraries: "5", maxPreTransitTime: "1800" };
-      const found = [];
-      for (const modes of [null, "RAIL", "BUS,COACH"]) {
-        const body = await client.plan(modes ? { ...base, transitModes: modes } : base).catch((error) => { console.warn("Airport options:", error.message); return null; });
-        for (const it of body?.itineraries || []) found.push(itinerary(it, zone));
+      const pickup = `${rec.pickup.lat.toFixed(5)},${rec.pickup.lon.toFixed(5)}`;
+      const ends = back ? { fromPlace: place, toPlace: pickup, arriveBy: "true", maxPostTransitTime: "1800" } : { fromPlace: pickup, toPlace: place, maxPreTransitTime: "1800" };
+      const search = async (when) => {
+        const base = { ...ends, time: new Date(when).toISOString(), numItineraries: "5" }, out = [];
+        for (const modes of [null, "RAIL", "BUS,COACH"]) {
+          const body = await client.plan(modes ? { ...base, transitModes: modes } : base).catch((error) => { console.warn("Airport options:", error.message); return null; });
+          for (const it of body?.itineraries || []) out.push(itinerary(it, zone));
+        }
+        return out;
+      };
+      const ridden = (its) => its.some((it) => it.steps.some((x) => x.kind !== "walk"));
+      let found = await search(at), by = at, proxy = "";
+      // Timetables are published a few weeks ahead: a later day is answered with the same weekday of the coming week.
+      if (back && !ridden(found)) {
+        const week = 7 * 86400000, near = at - Math.floor((at - now() - 86400000) / week) * week;
+        if (near < at) {
+          const wall = localToUtc(`${utcToLocal(near, zone).day}T${utcToLocal(at, zone).clock}`, zone), other = await search(wall); // the same clock across a time change
+          if (ridden(other)) { found = other; by = wall; proxy = utcToLocal(wall, zone).day; }
+        }
       }
       const groups = new Map();
       for (const it of found) {
-        const first = it.steps.find((x) => x.kind !== "walk");
+        const rides = it.steps.filter((x) => x.kind !== "walk"), first = back ? rides.at(-1) : rides[0];
         if (!first || !(it.minutes <= MAX_TRIP_MIN)) continue;
         const key = `${first.agency}|${first.line}`;
         (groups.get(key) || groups.set(key, []).get(key)).push(it);
       }
       const list = [];
       for (const [key, its] of groups) {
-        // The simplest ride wins unless it is much slower: fewer changes are worth up to 15 minutes.
-        const best = [...its].sort((a, b) => (a.minutes + a.transfers * 15) - (b.minutes + b.transfers * 15) || a.minutes - b.minutes)[0];
-        const rides = best.steps.filter((x) => x.kind !== "walk"), first = rides[0];
+        // The simplest ride wins unless it is much slower: fewer changes are worth up to 15 minutes. To the airport the
+        // time counts until the deadline, so a ride hours too early does not win by a minute.
+        const length = (x) => (back ? (by - x.startMs) / 60000 : x.minutes);
+        const best = [...its].sort((a, b) => (length(a) + a.transfers * 15) - (length(b) + b.transfers * 15) || a.minutes - b.minutes)[0];
+        const rides = best.steps.filter((x) => x.kind !== "walk"), first = back ? rides.at(-1) : rides[0];
         const fare = fareFor(rec, first.line, first.agency);
         list.push({
           id: crypto.createHash("sha1").update(key).digest("hex").slice(0, 10),
           kind: first.kind, line: first.line, agency: first.agency, color: first.color, textColor: first.textColor,
           name: fare?.curated ? fare.option : "",
-          board: { name: first.from, at: first.fromAt, walkMin: best.steps[0]?.kind === "walk" ? best.steps[0].minutes : 0 },
+          board: { name: rides[0].from, at: rides[0].fromAt, walkMin: best.steps[0]?.kind === "walk" ? best.steps[0].minutes : 0 },
           alight: rides.at(-1).to,
           lines: rides.map((x) => ({ kind: x.kind, line: x.line, color: x.color, textColor: x.textColor })),
           minutes: best.minutes, transfers: best.transfers, walkMin: best.walkMin,
           // In time order, not as text: after a late landing 23:13 comes before 00:13.
-          departures: [...new Set([...its].sort((a, b) => a.startMs - b.startMs).map((x) => x.steps.find((s) => s.kind !== "walk").dep))].slice(0, 4),
+          departures: [...new Set([...its].sort((a, b) => a.startMs - b.startMs).map((x) => x.steps.find((s) => s.kind !== "walk").dep))].slice(...(back ? [-4] : [0, 4])),
           fare: fare ? { ...fare, pln: await pln(fare.eur) } : null,
           ticketUrl: first.ticketUrl || fare?.source || null,
-          steps: best.steps.map(({ fromAt, ...x }) => x), shape: best.shape, timetable: true,
+          steps: best.steps.map(({ fromAt, ...x }) => (back ? { ...x, from: x.from === "START" ? target.label : x.from, to: x.to === "END" ? rec.airport : x.to } : x)), // the timetable calls the ends START and END
+          shape: best.shape, timetable: true, ...(back ? { leave: best.dep, arrive: best.arr } : {}),
         });
       }
       // Lines of one service (National Express A6, A7, A9) are one option: the fastest, with all their departures.
       const result = [];
       const clockMin = (t) => +t.slice(0, 2) * 60 + +t.slice(3, 5), from = clockMin(utcToLocal(at, zone).clock);
-      const afterLanding = (a, b) => ((clockMin(a) - from + 1440) % 1440) - ((clockMin(b) - from + 1440) % 1440); // 23:13 before 00:13
+      const afterLanding = (a, b) => (back ? ((from - clockMin(b) + 1440) % 1440) - ((from - clockMin(a) + 1440) % 1440) : ((clockMin(a) - from + 1440) % 1440) - ((clockMin(b) - from + 1440) % 1440)); // 23:13 before 00:13
       for (const o of list.sort((a, b) => a.minutes - b.minutes)) {
         const same = o.name && result.find((x) => x.name === o.name);
-        if (same) { same.departures = [...new Set([...same.departures, ...o.departures])].sort(afterLanding).slice(0, 4); continue; }
+        if (same) { same.departures = [...new Set([...same.departures, ...o.departures])].sort(afterLanding).slice(...(back ? [-4] : [0, 4])); continue; }
         if (result.length < MAX_OPTIONS) result.push(o);
       }
       result.push(...await describedOptions(rec, result));
       let taxiFare = fareFor(rec, "taxi", "");
       if (!taxiFare) { const t = textOptions(rec).find((p) => p.kind === "taxi"); taxiFare = t ? await textFare(rec, t) : null; }
-      const road = drive ? await drive({ lat: rec.pickup.lat, lon: rec.pickup.lon }, target).catch(() => null) : null;
+      const terminal = { lat: rec.pickup.lat, lon: rec.pickup.lon };
+      const road = drive ? await drive(...(back ? [target, terminal] : [terminal, target])).catch(() => null) : null;
       if (road || taxiFare) {
         result.push({
           id: "taxi", kind: "taxi", line: "Taxi", agency: "", name: taxiFare?.option || "Taxi", color: null, textColor: null,
@@ -412,7 +440,7 @@ function createAirportTransfers({ database = null, snapshots = null, fetchSource
       return {
         code: rec.code, city: rec.city, zone, target, airport: { lat: rec.airportLat, lon: rec.airportLon, name: rec.airport },
         hint: { pickup: rec.pickup.name, walk: rec.walk, route: rec.route, gtfs: rec.gtfs },
-        wanted: utcToLocal(at, zone), options: result, fetchedAt: now(), source: "Transitous",
+        wanted: utcToLocal(at, zone), options: back ? result.map((o) => towards(o, rec)) : result, ...(back ? { dir, proxy } : {}), fetchedAt: now(), source: "Transitous",
       };
     });
   }

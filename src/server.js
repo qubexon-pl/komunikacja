@@ -2103,7 +2103,7 @@ function createServer({ database, auth, fetchSource = fetch, geocode = createGeo
         if (publicRoute === "transfer-options") {
           try {
             const q = (name) => url.searchParams.get(name) || "";
-            json(res, 200, await airportTransfers.options({ code: q("code"), lat: q("lat") === "" ? NaN : Number(q("lat")), lon: q("lon") === "" ? NaN : Number(q("lon")), time: q("time"), label: q("label") }));
+            json(res, 200, await airportTransfers.options({ code: q("code"), lat: q("lat") === "" ? NaN : Number(q("lat")), lon: q("lon") === "" ? NaN : Number(q("lon")), time: q("time"), label: q("label"), dir: q("dir") || "from" }));
           } catch (error) {
             json(res, [400, 404].includes(error.status) ? error.status : 502, { error: error.message, options: [] });
           }
@@ -2887,7 +2887,7 @@ async function main() {
     // Dojazd z lotniska: ta sama droga do AI co „Zapytaj” i lista pakowania (karta „Zapytaj AI”: jej agent Foundry, model
     // z Admin → AI albo wspólny agent). Wspólny agent to zwykle agent planu zwiedzania, który oczekuje narzędzi aplikacji,
     // więc sam nie odpowiadał na prośbę o plan dojazdu (AI jest chwilowo niedostępne).
-    transferAi: (() => { const geo = createGeocoder(); return createTransferAi({ llm: aiAgents.wrap(llm, "ask"), locate: async (q) => { const r = await geo(q, { world: true }); const p = r?.places?.[0]?.points?.[0]; return Array.isArray(p) ? p : null; } }); })(),
+    transferAi: (() => { const geo = createGeocoder(); return createTransferAi({ llm: aiAgents.wrap(llm, "ask"), locate: async (q) => { const r = await geo(q, { world: true }); const p = r?.places?.[0]?.points?.[0]; return Array.isArray(p) ? p : null; }, toPln: createRates() }); })(),
     parkingAi: createParkingAi({ llm: aiAgents.wrap(llm, "ask") }),
     rideCostsAi: createRideCostsAi({ llm: aiAgents.wrap(llm, "ask"), toPln: createRates() }),
     packingAi: createPackingAi({ llm: aiAgents.wrap(llm, "ask"), forecast: (() => { const weather = createTripWeather(); return (q) => weather.forecast(q); })() }),

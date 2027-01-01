@@ -104,3 +104,26 @@ test("without a city centre the stored ways into town are still offered (Vienna:
   assert.ok(vie.options.length > 0, "the database copy of the routes is used instead of an empty list");
   assert.ok(vie.options.every((o) => o.kind && o.name));
 });
+
+test("the way to the airport: same options with fares, arriving two hours before the flight, with the time to leave", async () => {
+  const asked = [], leg = (mode, from, to, dep, arr, x = {}) => ({ mode, from: { name: from, lat: 51.52, lon: -0.16 }, to: { name: to }, startTime: dep, endTime: arr, duration: (Date.parse(arr) - Date.parse(dep)) / 1000, ...x });
+  const at = (day, t) => `${day}T${t}:00Z`;
+  const ride = (day, leave, arr) => ({ startTime: at(day, leave), endTime: at(day, arr), legs: [leg("WALK", "START", "Edgware Road", at(day, leave), at(day, leave)), leg("SUBWAY", "Edgware Road", "Liverpool Street", at(day, leave), at(day, arr), { displayName: "Circle", agencyName: "TfL" }), leg("RAIL", "Liverpool Street", "Stansted Airport", at(day, leave), at(day, arr), { displayName: `LE${arr.replace(":", "")}00`, routeLongName: "Stansted Express", agencyName: "Greater Anglia" })] });
+  let published = "2027-01-16";
+  const fetchSource = async (url) => { const u = new URL(url); asked.push(u); const day = u.searchParams.get("time").slice(0, 10); return transitous(day === published ? [ride(day, "08:00", "09:01"), ride(day, "11:30", "12:35"), ride(day, "11:45", "12:50")] : []); };
+  const make = () => createAirportTransfers({ fetchSource, toPln: async (v) => v * 4, drive: async (a, b) => { asked.push([a, b]); return { minutes: 60, km: 60 }; }, now: () => Date.parse("2027-01-01T10:00:00Z"), minGapMs: 0 });
+  const q = { code: "STN", lat: 51.5197, lon: -0.17, time: "2027-01-16T15:00", label: "Hilton", dir: "to" };
+  const d = await make().options(q), p = asked[0].searchParams;
+  assert.equal(p.get("fromPlace"), "51.520,-0.170"); assert.equal(p.get("arriveBy"), "true"); assert.equal(p.get("time"), "2027-01-16T13:00:00.000Z"); assert.equal(p.get("maxPreTransitTime"), null);
+  const se = d.options.find((o) => o.name === "Stansted Express");
+  assert.equal(se.kind, "rail", "named by the airport train, not the metro before it"); assert.equal(se.board.name, "Edgware Road"); assert.equal(se.alight, "Stansted Airport"); assert.equal(se.fare.pln, 100); assert.equal(se.fare.note, "");
+  assert.equal(se.steps[0].from, "Hilton", "not START");
+  assert.equal(se.leave.clock, "11:45", "not hours too early for a minute less"); assert.deepEqual(se.departures, ["08:00", "11:30", "11:45"]);
+  const coach = d.options.find((o) => o.name === "National Express coach"), taxi = d.options.find((o) => o.id === "taxi");
+  assert.equal(coach.board.name, "", "its stop in the city is not known"); assert.equal(taxi.alight, "London Stansted Airport"); assert.equal(d.proxy, "");
+  const drove = asked.find(Array.isArray); assert.equal(drove[0].label, "Hilton");
+  published = "2027-01-02"; // the timetable of that day is not out yet
+  const early = await make().options(q);
+  assert.equal(early.proxy, "2027-01-02"); assert.equal(early.options.find((o) => o.name === "Stansted Express").timetable, true);
+  await assert.rejects(make().options({ ...q, dir: "x" }), { status: 400 });
+});

@@ -876,5 +876,6 @@ button.tw-sidecard:hover{border-color:var(--pv-accent)}
 .rt-ride h5{display:flex; align-items:center; gap:8px; margin:0 0 4px; font-size:1rem; font-weight:800}
 .rt-ride .rt-why{margin:0 0 10px; color:var(--ink-soft); font-size:.86rem}
 .rt-ride .tp-where{flex-wrap:nowrap; align-items:flex-start} .rt-ride .tp-where>i{margin-top:3px}
+.rt-ride .cs-opt .tp-where{margin:0} .rt-ride .rt-acts{flex-wrap:wrap; margin:10px 0 14px} .rt-ride .xai{margin-bottom:12px} .cs-badge.ai{background:color-mix(in srgb,var(--gold) 22%,var(--bg)); color:var(--ink)}
 @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) .xai-line{color:var(--ink)} :root:not([data-theme="light"]) .xai-ask input{background:var(--bg-alt); color:var(--ink)} }
 :root[data-theme="dark"] .xai-line{color:var(--ink)} :root[data-theme="dark"] .xai-ask input{background:var(--bg-alt); color:var(--ink)}
