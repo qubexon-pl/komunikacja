@@ -177,11 +177,11 @@ function inviteEmail({ inviter, trip, link, lang, baseUrl }) {
       baseUrl, lang, card: tripCard(trip),
       preheader: en ? "Sign in to see the plan of the trip." : "Zaloguj się, aby zobaczyć plan podróży.",
       title: en ? `${inviter} has shared a trip with you` : `${inviter} udostępnia Ci podróż`,
-      paragraphs: [en ? "Open the link and sign in to see the plan of this trip in podavo.voyage." : "Otwórz link i zaloguj się, aby zobaczyć plan tej podróży w podavo.voyage."],
+      paragraphs: [en ? "Open the link and sign in with your Podavo account to see the plan of this trip in podavo.voyage." : "Otwórz link i zaloguj się kontem Podavo, aby zobaczyć plan tej podróży w podavo.voyage."],
       button: { label: en ? "See the trip" : "Zobacz podróż", url: link },
       note: en
-        ? [`No account yet? Your first sign-in creates it. The link works for ${INVITE_DAYS} days.`, "If you do not know this person, ignore this message."]
-        : [`Nie masz jeszcze konta? Utworzy je pierwsze logowanie. Link jest ważny ${INVITE_DAYS} dni.`, "Jeśli nie znasz tej osoby, zignoruj tę wiadomość."],
+        ? [`No Podavo account yet? You can create one for free when you sign in. The link works for ${INVITE_DAYS} days.`, "If you do not know this person, ignore this message."]
+        : [`Nie masz jeszcze konta Podavo? Założysz je bezpłatnie przy logowaniu. Link jest ważny ${INVITE_DAYS} dni.`, "Jeśli nie znasz tej osoby, zignoruj tę wiadomość."],
     }),
   };
 }
@@ -215,7 +215,7 @@ function invitePage(view, lang = "pl") {
     ? `<form method="post" action="/invite/${h(view.token)}"><button class="go" type="submit">${L("Dodaj do moich podróży", "Add to my trips")}</button></form>
       <p class="note">${L("Zalogowano jako", "Signed in as")} ${h(user.displayName || user.email)}.</p>`
     : `<a class="go" href="/login?returnTo=${encodeURIComponent(`/invite/${view.token}`)}">${L("Zaloguj się i zobacz podróż", "Sign in and see the trip")}</a>
-      <p class="note">${L("Nie masz jeszcze konta? Utworzy je pierwsze logowanie.", "No account yet? Your first sign-in creates it.")}</p>`}`;
+      <p class="note">${L("Nie masz jeszcze konta Podavo? Założysz je bezpłatnie przy logowaniu.", "No Podavo account yet? You can create one for free when you sign in.")}</p>`}`;
   } else {
     body = `<p class="kicker">${L("Zaproszenie do podróży", "Trip invitation")}</p>
       <h1>${L("To zaproszenie już nie działa", "This invitation no longer works")}</h1>

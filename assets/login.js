@@ -18,6 +18,17 @@ let resendTimer = null;
 // In the Android/iOS app the pages are local files and Google sign-in goes through assets/app.native.js.
 const nativeApp = Boolean(window.ONWARD && window.ONWARD.native);
 if (nativeApp) document.querySelector('[data-page="privacy"]')?.setAttribute("href", "/privacy.html");
+// On the website the form waits for the configuration: with the Podavo group page people sign in only there.
+const ownSignIn = document.getElementById("ownSignIn");
+const podavoSignIn = document.getElementById("podavoSignIn");
+ownSignIn.hidden = !nativeApp;
+
+function signInOnPodavo(groupUrl) {
+  const next = safeReturnTo(ssoTicket ? ssoTicket.next : returnTo);
+  podavoSignIn.href = `${groupUrl}/zaloguj?${new URLSearchParams({ aplikacja: "voyage", ...(next !== "/" ? { dalej: next } : {}) })}`;
+  if (window.PVEMBED?.embedded) podavoSignIn.target = "_top"; // the sign-in page cannot be shown inside a frame
+  podavoSignIn.hidden = false;
+}
 // A new sign-in starts a new activity period. Without this, the time of the last activity from an earlier session
 // (more than an hour ago) makes the app sign the user out again right after they sign in (assets/app.js, IDLE).
 try { localStorage.removeItem("podavo-voyage-last-activity"); } catch {}
@@ -165,6 +176,8 @@ fetch("/api/auth/config")
   .then(async (response) => {
     if (!response.ok) throw new Error("Nie udało się pobrać konfiguracji logowania.");
     const config = await response.json();
+    if (config.groupUrl && !nativeApp) signInOnPodavo(config.groupUrl);
+    else ownSignIn.hidden = false;
     const googleEnabled = Boolean(nativeApp ? window.ONWARD.googleReady(config) : config.googleEnabled);
     googleButton.dataset.app = config.googleAppUrl || "";
     googleButton.disabled = !googleEnabled;
@@ -203,7 +216,7 @@ if (ssoTicket) {
       window.PVLOADER?.hide(); // back to the sign-in form, with the reason
       // Inside Podavo (podavo.pl/voyage): let Podavo sign in again or open Voyage on its own (Podavo's origin only).
       if (window.PVEMBED?.embedded) { window.PVEMBED.post({ type: "podavo:signin-needed" }); document.documentElement.classList.remove("pv-booting"); }
-      showMessage(error.message || "Nie udało się zalogować kontem Podavo. Zaloguj się tutaj.");
+      showMessage(error.message || "Nie udało się zalogować kontem Podavo. Spróbuj ponownie.");
     });
 } else {
   fetch("/api/auth/me")
