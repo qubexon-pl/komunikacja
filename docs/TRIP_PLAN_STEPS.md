@@ -57,7 +57,13 @@ sightseeing mode, before the trip it only opens that day's plan. It is off until
    Without AI the button is **Najkrótsza trasa**.
 
 Every place has an ⓘ (`openPlaceAbout`): category, visit time, description and picture from the attractions list, or
-the Wikipedia article of that name near the place (`/api/places/about`).
+the Wikipedia article of that name near the place (`/api/places/about?exact=1`, which also tries the name in the other
+language: "Natural History Museum" → "Muzeum Historii Naturalnej w Londynie"). Without an article a signed-in traveller
+gets a short description from AI (`POST /api/ai/place-about`, `src/place-about-ai.js`), labelled as such. It is saved in
+`dbo.DataSnapshot` (`aboutai:`) for a year and shared by everybody; only the place's name, city and coordinates are sent.
+
+**Back and ×.** Every window opened from a place window (O miejscu, visit time, another day, the full day plan, the
+order) has an arrow back to the place; Escape and the phone's Back do the same. × closes everything.
 
 **Start and end of the day.** Step 1 shows *Skąd zaczynasz* and *Dokąd po zwiedzaniu*, step 3 has both as its first and
 last row (with the way back). Each opens a window (`PVP.endPickHtml`, `data-dp-end`): the stay (default), the trip's

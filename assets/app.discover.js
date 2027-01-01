@@ -140,10 +140,11 @@
   }
 
   /* 6b: "O miejscu", from /api/places/about (src/knowledge.js). Shows only what Wikipedia and Wikidata gave, with the
-     attribution their licences ask for; a missing fact is simply not listed. Text only: no picture. */
+     attribution their licences ask for; a missing fact is simply not listed. Text only: no picture. info.ai: the text
+     was written by AI because Wikipedia has no article (src/place-about-ai.js), and says so. */
   function aboutHtml(info, o={}){
     const t=o.t||PL;
-    if(!info?.found) return `<div class="empty-note">${esc(t('Nie znaleźliśmy opisu tego miejsca w Wikipedii.','We found no Wikipedia article about this place.'))}</div>`;
+    if(!info?.found) return `<div class="empty-note">${esc(t('Nie znaleźliśmy opisu tego miejsca.','We found no description of this place.'))}</div>`;
     const f=info.facts||{}, num=n=>Number(n).toLocaleString(t('pl','en')==='en'?'en-GB':'pl-PL');
     const rows=[
       f.country&&[t('Kraj','Country'), esc(f.country)],
@@ -157,7 +158,7 @@
       <h4>${esc(info.title)}</h4>${info.description?`<div class="pv-about-desc">${esc(info.description)}</div>`:''}
       ${info.extract?`<p>${esc(info.extract)}</p>`:''}
       ${rows.length?`<dl class="pv-about-facts">${rows.map(([k,v])=>`<div><dt>${esc(k)}</dt><dd>${v}</dd></div>`).join('')}</dl>`:''}
-      <a class="btn-ghost pv-about-more" href="${esc(info.url)}" target="_blank" rel="noopener">${esc(t('Czytaj dalej w Wikipedii','Read more on Wikipedia'))} <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i></a>
+      ${info.ai?`<small class="cs-src pv-about-src">${esc(t('Opis przygotowało AI. Może zawierać błędy.','Written by AI. It may contain mistakes.'))}</small>`:`<a class="btn-ghost pv-about-more" href="${esc(info.url)}" target="_blank" rel="noopener">${esc(t('Czytaj dalej w Wikipedii','Read more on Wikipedia'))} <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i></a>`}
       ${src?`<small class="cs-src pv-about-src">${esc(t('Źródła:','Sources:'))} ${src}${asOf(info.fetchedAt,t)}</small>`:''}
     </article>`;
   }

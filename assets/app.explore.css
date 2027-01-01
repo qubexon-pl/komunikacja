@@ -470,6 +470,9 @@ a.xa-mapbtn{display:grid; place-items:center; text-decoration:none}
 /* Okna Moich miejsc */
 .mp-sheet .xp-modal-box{padding:14px 16px calc(16px + env(safe-area-inset-bottom,0px))}
 .mp-shead{display:flex; align-items:flex-start; justify-content:space-between; gap:8px; margin-bottom:6px}
+.mp-back{flex:none; width:40px; height:40px; margin-left:-6px; border:0; border-radius:50%; background:var(--soft); color:var(--ink); font-size:1rem}
+.mp-back:hover{background:color-mix(in srgb,var(--ink) 10%,var(--soft))}
+.mp-back + h4{flex:1 1 auto; min-width:0}
 .mp-shead h4{margin:6px 0 0; font-size:1.02rem; overflow-wrap:anywhere}
 .mp-ssub{display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin:0 0 10px; color:var(--ink-soft); font-size:.84rem}
 .mp-ssub .mp-ic{width:28px; height:28px; font-size:.8rem}

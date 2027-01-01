@@ -11,7 +11,8 @@
      - the page behind does not scroll; focus returns to the button that opened it.
 
    Two ways in:
-     PVUI.sheet.open({title, html, size, onClose})  builds the sheet (new screens use this);
+     PVUI.sheet.open({title, html, size, back, onClose})  builds the sheet (new screens use this); back: true adds an
+       arrow to the window underneath (onClose gets 'step'), for a window opened from another window;
      PVUI.layer.enter(id, close) / PVUI.layer.leave(id)  give the same Back button and scroll behaviour to a sheet a
        screen renders itself (the trip page), whose markup carries data-pv-trap so the focus trap finds it.
 
@@ -33,12 +34,12 @@
   }
 
   // Markup of a sheet. `html` is trusted markup built by the app (escape data before passing it in).
-  function sheetHtml({id, title='', html='', size='md', footer=''}={}){
+  function sheetHtml({id, title='', html='', size='md', footer='', back=false}={}){
     const s=SIZES.includes(size)?size:'md', tid=`${id}-title`;
     return `<div class="pv-sheet-layer" data-pv-layer="${esc(id)}">`
       + `<section class="pv-sheet pv-sheet-${s}" role="dialog" aria-modal="true" aria-labelledby="${esc(tid)}" data-pv-trap tabindex="-1">`
       + `<span class="pv-sheet-grip" aria-hidden="true"></span>`
-      + `<header class="pv-sheet-head"><h2 class="pv-sheet-title" id="${esc(tid)}">${esc(title)}</h2>`
+      + `<header class="pv-sheet-head">${back?`<button type="button" class="pv-sheet-back" data-pv-back aria-label="${esc(T('Wróć','Back'))}" title="${esc(T('Wróć','Back'))}"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i></button>`:''}<h2 class="pv-sheet-title" id="${esc(tid)}">${esc(title)}</h2>`
       + `<button type="button" class="pv-sheet-x" data-pv-close aria-label="${esc(T('Zamknij','Close'))}" title="${esc(T('Zamknij','Close'))}"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></header>`
       + `<div class="pv-sheet-body">${html}</div>`
       + (footer?`<footer class="pv-sheet-foot">${footer}</footer>`:'')
@@ -70,17 +71,23 @@
     const i=STACK.findIndex(x=>x.id===id); if(i<0) return;
     const [item]=STACK.splice(i,1);
     if(!STACK.length) lockScroll(false);
-    if(root.history?.state?.pvSheet===id){ IGNORE.add(id); try{ root.history.back(); }catch(e){ IGNORE.delete(id); } }
+    dropEntry(id);
     const f=item.before; if(f && f.isConnected && f.focus) setTimeout(()=>f.focus({preventScroll:true}), 0);
   }
-  const IGNORE=new Set();
+  const IGNORE=new Set(), LATER=[];
+  // history.back() is asynchronous: a second sheet closed in the same click (× of a window opened from another window)
+  // waits until the first entry is gone, so no dead entry stays for the next Back.
+  function dropEntry(id){
+    if(IGNORE.size){ LATER.push(id); return; }
+    if(root.history?.state?.pvSheet===id && !isOpen(id)){ IGNORE.add(id); try{ root.history.back(); }catch(e){ IGNORE.delete(id); } }
+  }
   const isOpen=id=>id?STACK.some(x=>x.id===id):STACK.length>0;
 
   if(root.addEventListener){
     // Registered before app.js, so a Back press that only closes a sheet never reaches the page router.
     root.addEventListener('popstate', e=>{
       const id=STACK.length?top().id:null;
-      if(IGNORE.size){ const was=[...IGNORE][0]; IGNORE.delete(was); e.stopImmediatePropagation(); return; }
+      if(IGNORE.size){ const was=[...IGNORE][0]; IGNORE.delete(was); e.stopImmediatePropagation(); if(LATER.length) dropEntry(LATER.shift()); return; }
       if(id && e.state?.pvSheet!==id){
         e.stopImmediatePropagation();
         const item=STACK.pop(); if(!STACK.length) lockScroll(false);
@@ -123,7 +130,9 @@
       close(why='code'){ if(closed) return; leave(id); finish(why); },
       setContent(html){ body.innerHTML=html; },
       setTitle(t){ sheet.querySelector('.pv-sheet-title').textContent=t; }};
-    layer.addEventListener('click', e=>{ if(e.target===layer || e.target.closest('[data-pv-close]')) handle.close(e.target===layer?'backdrop':'button'); });
+    layer.addEventListener('click', e=>{ if(e.target===layer || e.target.closest('[data-pv-close]')) handle.close(e.target===layer?'backdrop':'button'); else if(e.target.closest('[data-pv-back]')) handle.close('step'); });
+    // Opened from a screen's own full window (.xp-modal, z-index 3100): above it, not behind it.
+    if(d.querySelector('.xp-modal')) layer.classList.add('pv-over');
     d.body.appendChild(layer);
     enter(id, why=>handle.close(why)); // Escape and Back go through handle.close, so the history entry is dropped too
     root.requestAnimationFrame?root.requestAnimationFrame(()=>layer.classList.add('show')):layer.classList.add('show');

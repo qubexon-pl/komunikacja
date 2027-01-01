@@ -46,6 +46,7 @@ const { createPackingAi } = require("./packing-ai");
 const { createTransferAi } = require("./transfer-ai");
 const { createParkingAi } = require("./parking-ai");
 const { createRideCostsAi } = require("./ride-costs-ai");
+const { createPlaceAboutAi, placeOf, keyOf: placeAboutKey } = require("./place-about-ai");
 const { createLlm } = require("./llm");
 const { createLlmSettings } = require("./llm-settings");
 const { createAiAgents } = require("./ai-agents");
@@ -691,6 +692,19 @@ async function serveRideCostsAi(req, res, rideCostsAi) {
   } catch (error) {
     const status = error.expose ? error.status : [400, 403, 413].includes(error.statusCode) ? error.statusCode : 502;
     if (status === 502 && !error.expose) console.error("Ride costs AI failed:", error.message);
+    json(res, status, { error: status === 502 && !error.expose ? "AI jest chwilowo niedostępne. Spróbuj ponownie za chwilę." : error.message });
+  }
+}
+// "O miejscu" bez artykułu w Wikipedii: krótki opis miejsca od AI (src/place-about-ai.js), zapisany dla następnych osób.
+async function servePlaceAboutAi(req, res, describe) {
+  if (req.method !== "POST") { res.setHeader("Allow", "POST"); json(res, 405, { error: "Method not allowed." }); return; }
+  if (!describe) { json(res, 503, { error: "AI nie jest włączone na tym serwerze." }); return; }
+  try {
+    requireSameOrigin(req);
+    json(res, 200, await describe(placeOf(await readJson(req, 4 * 1024)), req.user.id));
+  } catch (error) {
+    const status = error.expose ? error.status : [400, 403, 413].includes(error.statusCode) ? error.statusCode : 502;
+    if (status === 502 && !error.expose) console.error("Place description failed:", error.message);
     json(res, status, { error: status === 502 && !error.expose ? "AI jest chwilowo niedostępne. Spróbuj ponownie za chwilę." : error.message });
   }
 }
@@ -1951,7 +1965,7 @@ function sharedModel(llm, aiAgents) {
   };
 }
 
-function createServer({ database, auth, fetchSource = fetch, geocode = createGeocoder({ fetchSource }), suggestStreets = createStreetSuggester({ fetchSource }), timetables = null, snapshots = null, plk = null, flights = null, collector = null, drive = createDrivingRouter({ fetchSource }), findPath = createPathRouter({ fetchSource }), tour = createTourRouter({ fetchSource }), walkDistances = createWalkTable({ fetchSource }), alerts = null, fareRates = createRates({ fetchSource }), wizz = null, pksFares = createPksFares({ fetchSource }), tripWeather = createTripWeather({ fetchSource, reverseName: typeof geocode?.reverse === "function" ? async (lat, lon) => (await geocode.reverse(lat, lon))?.locality || null : null }), transfers = null, cityTransit = null, ryanair = null, duffel = null, hotels = createHotels({ fetchSource }), aiPlanner = null, explorePlans = null, dayPlanner = null, placeCatalog = null, push = null, knowledge = createKnowledge({ fetchSource }), nearbyPlaces = createNearby({ fetchSource }), cityAttractions = createAttractions({ fetchSource }), cityAsk = null, pageAskOf = null, packingAi = null, transferAi = null, parkingAi = null, rideCostsAi = null, planAgent = null, sharedSettings = null, adminUsers = null, plans = null, payments = null, llmSettings = null, llm = null, infra = null, aiAgents = null, photos = null, perf = null, tripInvites = null, tripTrail = null, staticRoot = ROOT }) {
+function createServer({ database, auth, fetchSource = fetch, geocode = createGeocoder({ fetchSource }), suggestStreets = createStreetSuggester({ fetchSource }), timetables = null, snapshots = null, plk = null, flights = null, collector = null, drive = createDrivingRouter({ fetchSource }), findPath = createPathRouter({ fetchSource }), tour = createTourRouter({ fetchSource }), walkDistances = createWalkTable({ fetchSource }), alerts = null, fareRates = createRates({ fetchSource }), wizz = null, pksFares = createPksFares({ fetchSource }), tripWeather = createTripWeather({ fetchSource, reverseName: typeof geocode?.reverse === "function" ? async (lat, lon) => (await geocode.reverse(lat, lon))?.locality || null : null }), transfers = null, cityTransit = null, ryanair = null, duffel = null, hotels = createHotels({ fetchSource }), aiPlanner = null, explorePlans = null, dayPlanner = null, placeCatalog = null, push = null, knowledge = createKnowledge({ fetchSource }), nearbyPlaces = createNearby({ fetchSource }), cityAttractions = createAttractions({ fetchSource }), cityAsk = null, pageAskOf = null, packingAi = null, transferAi = null, parkingAi = null, placeAboutAi = null, rideCostsAi = null, planAgent = null, sharedSettings = null, adminUsers = null, plans = null, payments = null, llmSettings = null, llm = null, infra = null, aiAgents = null, photos = null, perf = null, tripInvites = null, tripTrail = null, staticRoot = ROOT }) {
   if (perf) isPerfTraffic = (header) => perf.isPerfRequest(header);
   // Database first: geocoding, driving routes, paths, walking times, weather, hotel and PKS prices are read from the
   // stored answers and only asked from the outside service when nothing fresh is stored.
@@ -1983,7 +1997,9 @@ function createServer({ database, auth, fetchSource = fetch, geocode = createGeo
   // 7a: places around a point (OpenStreetMap), kept 14 days; an empty answer is not kept.
   const placesNearby = nearbyPlaces?.nearby ? keep.wrap("osm", 14 * DAY_MS, nearbyPlaces.nearby, (q) => [q.lat.toFixed(3), q.lon.toFixed(3), q.radius, [...q.cats].sort().join(","), q.lang], (v) => v?.places?.length > 0) : null;
   // 6a: place facts kept for 30 days; "not found" too, for a day, so a miss is not asked again at once.
-  const placeInfo = knowledge?.about ? keep.wrap("know", 30 * DAY_MS, knowledge.about, (q) => [String(q.name).trim().toLowerCase(), q.lat.toFixed(2), q.lon.toFixed(2), q.lang], (v) => v?.found === true) : null;
+  const placeInfo = knowledge?.about ? keep.wrap("know", 30 * DAY_MS, knowledge.about, (q) => [String(q.name).trim().toLowerCase(), q.lat.toFixed(2), q.lon.toFixed(2), q.lang, ...(q.exact ? ["exact"] : [])], (v) => v?.found === true) : null;
+  // A description written by AI for a place Wikipedia does not have: kept for a year, shared by everybody.
+  const describePlace = placeAboutAi?.describe ? keep.wrap("aboutai", 365 * DAY_MS, placeAboutAi.describe, placeAboutKey, (v) => v?.found === true) : null;
   // Attractions of a city from Wikipedia, kept for 30 days under the lookup's version; a thin answer (under 5) is not kept.
   const attractionList = cityAttractions?.list ? keep.wrap(`wikiat${cityAttractions.version || 2}`, 30 * DAY_MS, cityAttractions.list, (q) => [q.lat.toFixed(2), q.lon.toFixed(2), q.radius, q.lang, String(q.title).toLowerCase()], (v) => v?.attractions?.length >= 5) : null;
   // Attractions of the whole country (day trips), kept for 30 days; an empty answer is not kept.
@@ -2216,7 +2232,7 @@ function createServer({ database, auth, fetchSource = fetch, geocode = createGeo
           try {
             if (!placeInfo) throw Object.assign(new Error("Informacje o miejscach są niedostępne."), { status: 503 });
             const p = (name) => url.searchParams.get(name) || "";
-            json(res, 200, await placeInfo({ name: p("name").slice(0, 100), lat: p("lat") ? Number(p("lat")) : NaN, lon: p("lon") ? Number(p("lon")) : NaN, lang: p("lang") === "en" ? "en" : "pl" }));
+            json(res, 200, await placeInfo({ name: p("name").slice(0, 100), lat: p("lat") ? Number(p("lat")) : NaN, lon: p("lon") ? Number(p("lon")) : NaN, lang: p("lang") === "en" ? "en" : "pl", ...(p("exact") === "1" && { exact: true }) }));
           } catch (error) {
             json(res, error.status === 400 || error.status === 503 ? error.status : 502, { error: error.message, found: false });
           }
@@ -2511,6 +2527,10 @@ function createServer({ database, auth, fetchSource = fetch, geocode = createGeo
         }
         if (segments[1] === "ai" && segments.length === 3 && segments[2] === "ride-costs") {
           await serveRideCostsAi(req, res, rideCostsAi);
+          return;
+        }
+        if (segments[1] === "ai" && segments.length === 3 && segments[2] === "place-about") {
+          await servePlaceAboutAi(req, res, describePlace);
           return;
         }
         if (segments[1] === "ai" && segments.length === 3 && segments[2] === "transfer") {
@@ -2943,6 +2963,7 @@ async function main() {
     // więc sam nie odpowiadał na prośbę o plan dojazdu (AI jest chwilowo niedostępne).
     transferAi: (() => { const geo = createGeocoder(); return createTransferAi({ llm: aiAgents.wrap(llm, "ask"), locate: async (q) => { const r = await geo(q, { world: true }); const p = r?.places?.[0]?.points?.[0]; return Array.isArray(p) ? p : null; }, toPln: createRates() }); })(),
     parkingAi: createParkingAi({ llm: aiAgents.wrap(llm, "ask") }),
+    placeAboutAi: createPlaceAboutAi({ llm: aiAgents.wrap(llm, "ask") }),
     rideCostsAi: createRideCostsAi({ llm: aiAgents.wrap(llm, "ask"), toPln: createRates() }),
     packingAi: createPackingAi({ llm: aiAgents.wrap(llm, "ask"), forecast: (() => { const weather = createTripWeather(); return (q) => weather.forecast(q); })() }),
     planAgent: createPlanAgent({

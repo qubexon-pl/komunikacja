@@ -61,7 +61,21 @@ function createKnowledge({ fetchSource = fetch } = {}) {
     return new Map(Object.entries(body?.entities || {}).map(([id, e]) => [id, e.labels?.[lang]?.value || e.labels?.en?.value || null]));
   }
 
-  async function about({ name, lat, lon, lang = "pl" }) {
+  // The article under its name in the other language ("Natural History Museum" → "Muzeum Historii Naturalnej w
+  // Londynie"): found next to the point in that Wikipedia, then followed to the article in the chosen one.
+  async function otherLanguage(name, { lat, lon, lang }) {
+    const other = lang === "pl" ? "en" : "pl", api = `https://${other}.wikipedia.org/w/api.php?`;
+    const near = await get(api + new URLSearchParams({ action: "query", list: "geosearch", gscoord: `${lat.toFixed(4)}|${lon.toFixed(4)}`, gsradius: String(SEARCH_M), gslimit: "50", format: "json" }));
+    const page = pickArticle(near?.query?.geosearch || [], name);
+    if (!page) return null;
+    const links = await get(api + new URLSearchParams({ action: "query", prop: "langlinks", titles: page.title, redirects: "1", lllang: lang, format: "json" }));
+    const title = Object.values(links?.query?.pages || {})[0]?.langlinks?.[0]?.["*"];
+    return title ? { title } : null;
+  }
+
+  // exact: one particular place (a museum, a bridge), not a city: its full name, also in the other language, and no
+  // shortening to a single word - "Muzeum …" must not become the article "Muzeum".
+  async function about({ name, lat, lon, lang = "pl", exact = false }) {
     name = String(name || "").replace(/\s+/g, " ").trim();
     if (!name || name.length > 80) throw bad("Podaj nazwę miejsca.");
     if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) throw bad("Podaj współrzędne miejsca.");
@@ -70,16 +84,18 @@ function createKnowledge({ fetchSource = fetch } = {}) {
     const near = await get(`${wiki}/w/api.php?` + new URLSearchParams({ action: "query", list: "geosearch", gscoord: `${lat.toFixed(4)}|${lon.toFixed(4)}`, gsradius: String(SEARCH_M), gslimit: "50", format: "json" }));
     // Places named after their airport ("Rzym Fiumicino", "Londyn Luton") are looked up as the full name first, then
     // with words dropped from the end, so the city's own article is found.
-    const tries = candidates(name);
+    const tries = candidates(name).filter((n, i) => !exact || i === 0 || n.includes(" "));
     let page = null;
-    for (const n of tries) if (!page) page = pickArticle(near?.query?.geosearch || [], n);
+    for (const n of exact ? tries.slice(0, 1) : tries) if (!page) page = pickArticle(near?.query?.geosearch || [], n);
+    if (!page && exact) page = await otherLanguage(tries[0] || name, { lat, lon, lang }).catch(() => null);
+    if (exact) for (const n of tries.slice(1)) if (!page) page = pickArticle(near?.query?.geosearch || [], n);
     // A point at the airport can be farther from the city's article than the 10 km Wikipedia searches: then the article
     // of that name, if it lies within FALLBACK_KM and is not a disambiguation page.
     for (const n of tries) {
       if (page) break;
       const named = await get(`${wiki}/w/api.php?` + new URLSearchParams({ action: "query", prop: "coordinates|pageprops", titles: n, redirects: "1", format: "json" }));
       const p = Object.values(named?.query?.pages || {})[0], c = p?.coordinates?.[0];
-      if (p && !p.missing && c && !(p.pageprops && "disambiguation" in p.pageprops) && kmBetween({ lat, lon }, c) <= FALLBACK_KM) page = { title: p.title };
+      if (p && !p.missing && c && !(p.pageprops && "disambiguation" in p.pageprops) && kmBetween({ lat, lon }, c) <= (exact ? SEARCH_M / 1000 : FALLBACK_KM)) page = { title: p.title };
     }
     if (!page) return { found: false, name, lang, sources: [] };
     const summary = await get(`${wiki}/api/rest_v1/page/summary/${encodeURIComponent(String(page.title).replace(/ /g, "_"))}`);
