@@ -9,9 +9,9 @@
   'use strict';
   const STYLE_URL='https://tiles.openfreemap.org/styles/positron';
   const LIBS={
-    css:'https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css',
-    js:'https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js',
-    bridge:'https://unpkg.com/@maplibre/maplibre-gl-leaflet@0.0.22/leaflet-maplibre-gl.js',
+    css:'/assets/vendor/maplibre-gl-4.7.1/maplibre-gl.css',
+    js:'/assets/vendor/maplibre-gl-4.7.1/maplibre-gl.js',
+    bridge:'/assets/vendor/maplibre-gl-leaflet-0.0.22/leaflet-maplibre-gl.js',
   };
   // Podavo Clean palette (mint, aqua, butter, coral, navy pastels).
   const PASTEL={

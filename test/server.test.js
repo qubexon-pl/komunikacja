@@ -1144,6 +1144,13 @@ test("the pages start without outside sites: their libraries come from this serv
     const css = fs.readFileSync(path.join(root, ref), "utf8");
     for (const [, link] of css.matchAll(/url\(["']?([^)"'#]+\.(?:woff2|png))["']?\)/g)) files.add(path.posix.join(path.posix.dirname(ref), link));
   }
+  // Libraries the scripts load later (the maps) come from here too, never from a CDN.
+  for (const name of fs.readdirSync(path.join(root, "assets")).filter((file) => /\.(js|css)$/.test(file))) {
+    const code = fs.readFileSync(path.join(root, "assets", name), "utf8");
+    assert.doesNotMatch(code, /unpkg\.com|jsdelivr\.net|cdnjs\.cloudflare\.com|fonts\.(?:googleapis|gstatic)\.com/, name);
+    for (const [, ref] of code.matchAll(/'(\/assets\/vendor\/[^']+)'/g)) files.add(ref);
+  }
+  assert.ok([...files].some((ref) => ref.endsWith("Leaflet.GoogleMutant.js")) && [...files].some((ref) => ref.endsWith("maplibre-gl.js")));
   assert.ok([...files].some((ref) => ref.endsWith("fa-solid-900.woff2")));
   for (const ref of files) {
     const answer = await fetch(`${baseUrl}${ref}`);
