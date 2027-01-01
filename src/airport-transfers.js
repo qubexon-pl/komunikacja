@@ -361,7 +361,7 @@ function createAirportTransfers({ database = null, snapshots = null, fetchSource
     const at = Math.floor((localToUtc(time, zone) + (back ? -BEFORE_DEPARTURE_MIN : AFTER_LANDING_MIN) * 60000) / step) * step;
     const place = `${target.lat.toFixed(3)},${target.lon.toFixed(3)}`;
     const id = crypto.createHash("sha1").update(`${rec.code}|${place}|${at}${back ? "|to" : ""}`).digest("hex").slice(0, 24);
-    return remembered("xopt4", id, async () => {
+    return remembered("xopt5", id, async () => {
       // From the terminal's pickup point (the middle of an airport can be a long walk from any stop).
       const pickup = `${rec.pickup.lat.toFixed(5)},${rec.pickup.lon.toFixed(5)}`;
       const ends = back ? { fromPlace: place, toPlace: pickup, arriveBy: "true", maxPostTransitTime: "1800" } : { fromPlace: pickup, toPlace: place, maxPreTransitTime: "1800" };

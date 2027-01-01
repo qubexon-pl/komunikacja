@@ -75,6 +75,12 @@ function thin(points, max = 60) {
 }
 
 // One planned itinerary as the app shows it: steps (walks and rides, in local clock) and the shape for the map.
+// British trains come with a train number for a name ("LE438500"), different for every departure; the service name
+// ("Stansted Express") says what to look for, and finds the fare.
+function lineOf(l) {
+  const name = l.displayName || l.routeShortName || l.tripShortName || "", service = String(l.routeLongName || "").trim();
+  return /^[A-Z]{2}\d{6}$/.test(name) && service && service.length <= 60 ? service : name;
+}
 function itinerary(it, zone) {
   const start = Date.parse(it.startTime), end = Date.parse(it.endTime);
   const legs = it.legs || [];
@@ -83,7 +89,7 @@ function itinerary(it, zone) {
     const kind = kindOf(l.mode);
     return {
       kind,
-      line: kind === "walk" ? "" : (l.displayName || l.routeShortName || l.tripShortName || ""),
+      line: kind === "walk" ? "" : lineOf(l),
       agency: l.agencyName || "",
       color: color(l.routeColor), textColor: color(l.routeTextColor),
       headsign: l.headsign || "",
