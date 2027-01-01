@@ -623,11 +623,10 @@ button.tw-dayhead{cursor:pointer}
 .tp-sheet-dayplan .mp-shead .tp-sheet-x{background:var(--soft,#EEF3F9) !important; color:var(--ink) !important}
 .xa-pickall .btn-ghost{display:inline-flex; align-items:center; gap:8px; min-height:44px}
 .ps-prog .ps-progtx{font-weight:600}
-@media (min-width:768px){ .tp-sheet-dayplan .xa-fab.xa-fab{right:40px; bottom:36px} .tp-sheet-dayplan:has(.xa-fab[data-agent-day]) .xa-fab.xa-fab-ask{bottom:108px} }
+@media (min-width:768px){ .tp-sheet-dayplan .xa-fab.xa-fab{right:40px; bottom:36px} }
 .tw-dayplan .xa-dayplan:has(.ds-days){background:var(--tp-sheet-bg)}
 .tp-sheet-dayplan .xa-fab{right:18px; bottom:calc(18px + env(safe-area-inset-bottom,0px))}
-.tp-sheet-dayplan:has(.xa-fab[data-agent-day]) .xa-fab-ask{bottom:calc(90px + env(safe-area-inset-bottom,0px))}
-.tp-sheet-dayplan:has(.xa-fab[data-agent-day]) .tw-dayplan{padding-bottom:160px}
+.tp-sheet-dayplan:has(.xa-fab) .tw-dayplan{padding-bottom:88px !important}
 /* Budżet: zamrożona albo wpisana cena, formularz kwoty i inne koszty */
 .tw-blist .tw-bnote{display:block; margin-top:2px; font-size:.8rem; color:var(--rf-muted)}
 .tw-chip.st-frozen{background:var(--rf-soft); color:var(--rf-ink)}

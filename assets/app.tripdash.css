@@ -651,10 +651,7 @@ body.xa-map-full .xa-fab{display:none}
 @media (prefers-reduced-motion:reduce){ .xa-fab{transition:none} .xa-fab:hover{transform:none} }
 /* miejsce na przycisk pod ostatnim wierszem listy, żeby niczego nie zasłaniał */
 .xa-v2 .xa-panel:has(~ .xa-fab), .xa-v2 .xa-ws:has(~ .xa-fab), .tw:has(> .xa-fab) .tw-panel{padding-bottom:84px}
-/* „Zapytaj” w Planie dni stoi nad „Planuj” */
-.tw:has(.xa-fab[data-agent-day]) .xa-fab-ask{bottom:calc(92px + env(safe-area-inset-bottom,0px))}
-.tw:has(.xa-fab[data-agent-day]) .tw-panel{padding-bottom:156px}
-@media (max-width:767px){ .tw:has(.xa-fab[data-agent-day]) .xa-fab-ask{bottom:calc(var(--app-bottom,62px) + 86px)} }
+.tw:has(.xa-fab[data-agent-day]) .tw-panel{padding-bottom:84px}
 .xa-chat-city .near-cat.on{background:var(--red,#2878D0); border-color:var(--red,#2878D0); color:#fff}
 
 /* Krok 1: „N miejsc wybrano” otwiera listę wybranych miejsc z usuwaniem */

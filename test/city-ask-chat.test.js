@@ -31,8 +31,9 @@ test("the schema asks for day, minutes and tip", () => {
 test("trip page: the Zapytaj button opens the Pod.AI chat; a suggestion adds the place to the suggested day", () => {
   const app = fs.readFileSync(path.join(__dirname, "..", "assets", "app.js"), "utf8"), ex = fs.readFileSync(path.join(__dirname, "..", "assets", "app.explore.js"), "utf8");
   assert.match(app, /class="xa-fab xa-fab-ask" data-xp-chat-open/);
-  assert.match(app, /\$\{cityBox&&!locked&&TRIPV\.sheet!=='dayplan'\?askLayerHtml\(f, sub\):''\}/, "on every tab of the trip");
-  assert.match(app, /if\(k==='dayplan'\) return [^\n]*askLayerHtml\(f,'days'\)/, "and over the full-screen day planner");
+  assert.match(app, /\$\{cityBox&&!locked&&TRIPV\.sheet!=='dayplan'\?askLayerHtml\(f, planFabIn\(body\)\):''\}/, "on every tab of the trip");
+  assert.match(app, /if\(k==='dayplan'\) return [^\n]*askLayerHtml\(f, planFabIn\(cityBox\)\)/, "and over the full-screen day planner");
+  assert.match(app, /if\(planFab \|\| AGENT\.open \|\| EXP\.mp\.sheet\) return '';\n  return `<button type="button" class="xa-fab xa-fab-ask"/, "but never next to the round Planuj button");
   assert.match(app, /days:\(\(\)=>\{ const pl=window\.PVP&&!f\.shared\?expPlan\(f,localKey\(c\)\):null; return xpTripDays\(f\)\.map\(d=>\(\{date:d\.value, planned:/);
   assert.match(app, /if\(day\) PVP\.assign\(plan, mine\.id, day\);/);
   assert.match(app, /const \[hi,pi,day\]=b\.dataset\.xpAskAdd\.split\(':'\); xpAskAdd\(f,\+hi,\+pi,day\|\|''\);/);
