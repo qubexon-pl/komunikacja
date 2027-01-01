@@ -115,3 +115,14 @@ test("trips split into the next 30 days (with the one under way) and the others;
   assert.deepEqual(j(G.completed.map((x) => x.key)), ["done"]);
   assert.deepEqual(j(G.archived.map((x) => x.key)), ["arch"]);
 });
+
+test("the later trips go by year of departure, the nearest year first; finished ones from the newest; undated last", () => {
+  const { PVT } = load();
+  const v = (day) => ({ key: day || "undated", day });
+  const years = (list, newest) => j(PVT.byYear(list.map(v), newest)).map((y) => [y.year, y.trips.map((x) => x.key)]);
+  assert.deepEqual(years(["2027-03-01", "2027-08-01", "", "2028-01-05"]), [["2027", ["2027-03-01", "2027-08-01"]], ["2028", ["2028-01-05"]], ["", ["undated"]]]);
+  // Sorted by the day of return, a trip over New Year can come before a shorter one of the next year.
+  assert.deepEqual(years(["", "2026-12-30", "2027-01-01", "2026-05-01"], true), [["2027", ["2027-01-01"]], ["2026", ["2026-12-30", "2026-05-01"]], ["", ["undated"]]]);
+  const app = read("assets/app.js");
+  assert.match(app, /G\.later, years\)/); assert.match(app, /<\/summary>\$\{years\(list, true\)\}<\/details>/);
+});

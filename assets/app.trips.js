@@ -51,6 +51,13 @@
     return {active, upcoming, archive, soon, later, completed, archived, nearest:active[0]||upcoming.find(v=>v.day)||null};
   }
 
+  /* Podróże z jednej sekcji według roku wyjazdu: od najbliższego roku albo (newest) od najnowszego; bez daty na końcu. */
+  function byYear(list, newest=false){
+    const years=new Map();
+    for(const v of list){ const y=(v.day||'').slice(0,4); if(!years.has(y)) years.set(y,[]); years.get(y).push(v); }
+    return [...years].map(([year, trips])=>({year, trips})).sort((a,b)=>!a.year?1:!b.year?-1:newest?b.year-a.year:a.year-b.year);
+  }
+
   /* ---------- Plany zwiedzania podróży, zsumowane ----------
      Unikalne miejsca (to samo miejsce w dwóch planach liczone raz: klucz katalogu, artykuł albo nazwa+położenie),
      wpisy w dniach (miejsce w planie dnia) i dni z planem. */
@@ -126,5 +133,5 @@
       sinceStart:current!=null&&first!=null&&first!==current?current-first:null, first, checked:a?.priceCheckedAt||a?.lastCheckedAt||null, next, points:pts.length};
   }
   // app.transport.js also publishes PVT (route cards, timelines): add to it instead of replacing it.
-  root.PVT=Object.assign(root.PVT||{}, {readiness, alertFacts, group, exploreAgg, exploreText, cardHtml, rowHtml, menuHtml, isArchived, readyChip, STATUS_TX});
+  root.PVT=Object.assign(root.PVT||{}, {readiness, alertFacts, group, byYear, exploreAgg, exploreText, cardHtml, rowHtml, menuHtml, isArchived, readyChip, STATUS_TX});
 })(typeof window!=='undefined'?window:globalThis);

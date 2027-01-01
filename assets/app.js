@@ -6670,7 +6670,7 @@ document.getElementById('myTripsPage')?.addEventListener('click', e=>{
   if(a){ const f=findTrip(a.dataset.nextAbout), c=f?.trip?tripCities(f.trip,f)[0]:null; if(c?.centre) openAbout({name:c.label, lat:c.centre.lat, lon:c.centre.lon}); }
 });
 /* ---------- Moje podróże: kolekcja (app.trips.js, docs/TRIP_DASHBOARD.md) ----------
-   Widoki Karty / Lista / Kalendarz (zapamiętany wybór), grupy W ciągu 30 dni (z trwającą) / Pozostałe / Zakończone / Archiwum,
+   Widoki Karty / Lista / Kalendarz (zapamiętany wybór), grupy W ciągu 30 dni (z trwającą) / Pozostałe / Zakończone / Archiwum (trzy ostatnie podzielone na lata),
    najbliższa albo trwająca podróż wyróżniona, gotowość podróży, zbiorczy plan zwiedzania i menu „⋯”. Dane zbiorcze
    (plany zwiedzania wszystkich podróży, obrazy celów, których urządzenie jeszcze nie ma) - jedno zapytanie
    /api/trips-summary. Bez map, tras i pogody na tej liście. */
@@ -6852,10 +6852,12 @@ function renderMyTripsList(){
   for(const v of vms) v.nearest=G.nearest===v;
   const one=v=>view==='list'?PVT.rowHtml(v,{menu:MTV.menu===v.key, t:L2}):PVT.cardHtml(v,{menu:MTV.menu===v.key, t:L2});
   const wrap=list=>view==='list'?`<ul class="mt-list">${list.map(one).join('')}</ul>`:`<div class="mt-grid">${list.map(one).join('')}</div>`;
-  const sec=(id, title, list)=>list.length?`<section class="mt-sec" aria-labelledby="mt-${id}"><h2 class="mt-h" id="mt-${id}">${title} <small>${list.length}</small></h2>${wrap(list)}</section>`:'';
+  // Pozostałe, zakończone i archiwum dzielą się na lata wyjazdu.
+  const years=(list, newest)=>PVT.byYear(list, newest).map(y=>`<h3 class="mt-year">${y.year||L2('Bez daty','No date')} <small>${y.trips.length}</small></h3>${wrap(y.trips)}`).join('');
+  const sec=(id, title, list, inner=wrap)=>list.length?`<section class="mt-sec" aria-labelledby="mt-${id}"><h2 class="mt-h" id="mt-${id}">${title} <small>${list.length}</small></h2>${inner(list)}</section>`:'';
   // Zakończone i archiwum zwinięte; „#archive” (i karta „Archiwum”) otwiera archiwum.
-  const fold=(id, title, list, open, attr)=>list.length?`<section class="mt-sec mt-archive" id="${id}"><details ${open?'open':''} ${attr}><summary class="mt-h">${title} <small>${list.length}</small></summary>${wrap(list)}</details></section>`:'';
-  page.innerHTML=PVD.PAINT_FILTER+tabs+sec('soon', L2('W ciągu 30 dni','Within 30 days'), G.soon)+sec('later', L2('Pozostałe','Other trips'), G.later)
+  const fold=(id, title, list, open, attr)=>list.length?`<section class="mt-sec mt-archive" id="${id}"><details ${open?'open':''} ${attr}><summary class="mt-h">${title} <small>${list.length}</small></summary>${years(list, true)}</details></section>`:'';
+  page.innerHTML=PVD.PAINT_FILTER+tabs+sec('soon', L2('W ciągu 30 dni','Within 30 days'), G.soon)+sec('later', L2('Pozostałe','Other trips'), G.later, years)
     +(!G.active.length&&!G.upcoming.length?`<div class="empty-note">${L2('Nie masz nadchodzących podróży.','You have no upcoming trips.')}</div>`:'')
     +fold('mtDone', L2('Zakończone','Completed'), G.completed, MTV.doneOpen, 'data-mt-done')+fold('mtArchive', L2('Archiwum','Archive'), G.archived, MTV.archiveOpen, 'data-mt-archive');
   if(MTV.menu) placeTripMenu();
