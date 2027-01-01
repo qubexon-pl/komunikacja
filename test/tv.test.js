@@ -50,16 +50,23 @@ test("trips newest first, with countries, places without home, sights and only t
   const [ski, london, italy] = r.trips;
   assert.deepEqual([ski.countries, london.countries, italy.countries], [["PL"], ["GB"], ["IT"]]);
   assert.deepEqual(italy.places.map((p) => p.name), ["Rzym", "Wenecja"]);
-  assert.deepEqual(london.sights, [{ name: "Big Ben", visited: true }, { name: "Tower", visited: false }]);
+  assert.deepEqual(london.sights.map(({ name, visited }) => ({ name, visited })), [{ name: "Big Ben", visited: true }, { name: "Tower", visited: false }]);
   assert.deepEqual(london.photos.map((p) => p.id), [3, 5]);
   assert.equal(london.people, 3); assert.equal(london.budget.perPerson, Math.round(london.budget.total / 3));
   assert.deepEqual(r.countries.map((c) => [c.code, c.visited]).sort(), [["GB", true], ["IT", true], ["PL", false]]);
   assert.deepEqual(tvTrips({ favorites: [], today: TODAY }).trips, []);
   // The website's painted pictures: the destination's own, never the home a round trip ends in, and a scene for other places.
   const ctx = { Intl, URL }; ctx.window = ctx; vm.createContext(ctx); vm.runInContext(read("assets/app.cityart.js"), ctx);
-  assert.equal(r.trips[1].art, ctx.PVCA.url("Londyn")); assert.equal(r.trips[2].art, ctx.PVCA.url("Rzym"));
+  assert.equal(r.arts[r.trips[1].art], ctx.PVCA.url("Londyn")); assert.equal(r.arts[r.trips[2].art], ctx.PVCA.url("Rzym"));
   const other = flight(); other.to = "Xyzowo"; other.trip.centre = { ...other.trip.centre, label: "Xyzowo" };
-  assert.match(tvTrips({ favorites: [other], today: TODAY }).trips[0].art, /^data:image\/svg\+xml/);
+  assert.match(tvTrips({ favorites: [other], today: TODAY }).arts[0], /^data:image\/svg\+xml/);
+  assert.equal(r.arts.length, new Set(r.arts).size); assert.equal(r.arts[r.trips[2].places[1].art], ctx.PVCA.url("Wenecja"));
+  // The itinerary, in the order of the days.
+  assert.deepEqual(r.trips[1].steps.map((x) => [x.icon, x.title, x.text, x.day]), [["plane", "KRK → STN", "16:05 – 17:30 · RYANAIR", "2026-11-13"], ["bed", "Hilton", "", "2026-11-13"], ["plane", "STN → KRK", "21:25 · RYANAIR", "2026-11-15"]]);
+  assert.deepEqual(r.trips[2].steps.map((x) => x.icon), ["plane", "train", "plane", "bed"]);
+  // A sight's picture only from Wikimedia, as in the app.
+  const pics = tvTrips({ favorites: [flight()], today: TODAY, plans: [{ trip: "londyn1", places: [{ name: "A", img: "https://upload.wikimedia.org/a.jpg", desc: "x" }, { name: "B", img: "https://evil.example/b.jpg" }] }] }).trips[0].sights;
+  assert.deepEqual(pics.map((x) => [x.img, x.desc]), [["https://upload.wikimedia.org/a.jpg", "x"], ["", ""]]);
 });
 
 // Just enough of podavo-mdm for the sign-in rows.

@@ -124,18 +124,41 @@ function citiesOf(f) {
 }
 // The picture of the trip's destination, or of its first stop that has one; other places get a painted scene.
 function artOf(f, places) {
-  const { city, scenes } = modules(), T = f.trip || {};
+  const { city } = modules(), T = f.trip || {};
   const end = town(T.centre?.label || T.dest?.label || f.to), stops = places.map((p) => p.name).filter(Boolean);
   const names = stops.includes(end) ? [end, ...stops] : [...stops, end]; // a round trip "ends" at home, which is not in the places
   const name = names.find((n) => city.has(n)) || names[0] || "";
-  return scenes.sceneSvg(scenes.fallbackArt(name), name);
+  return pictureOf(name);
 }
+const pictureOf = (name) => { const { scenes } = modules(); return scenes.sceneSvg(scenes.fallbackArt(name), name); };
 // Sights of the sightseeing plans: seen ones first, each name once.
 function sightsOf(f, plans) {
   const list = [...plans.flatMap((p) => p.places || []), ...(Array.isArray(f.trip?.explore) ? f.trip.explore : []).flatMap((g) => g?.items || [])].filter((x) => x && !x.skipped);
   const seen = new Map();
-  for (const x of list) { const name = String(x?.name || "").trim(); if (name) seen.set(fold(name), { name: seen.get(fold(name))?.name || name, visited: !!x.visited || !!seen.get(fold(name))?.visited }); }
+  for (const x of list) { const name = String(x?.name || "").trim(); if (!name) continue;
+    const had = seen.get(fold(name)), img = /^https:\/\/upload\.wikimedia\.org\//.test(x.img || "") ? x.img : "";
+    seen.set(fold(name), { name: had?.name || name, visited: !!x.visited || !!had?.visited, img: had?.img || img, desc: had?.desc || String(x.desc || ""), day: had?.day || (DAY.test(x.day || "") ? x.day : "") }); }
   return [...seen.values()].sort((a, b) => b.visited - a.visited).slice(0, 40);
+}
+
+// Journeys and stays in the order of the days. Booking numbers and addresses stay off the TV.
+function stepsOf(f) {
+  const T = f.trip || {}, out = [], say = (...list) => list.filter(Boolean).join(" · ");
+  const add = (icon, title, text, day) => { if (title) out.push({ icon, title: String(title), text: text || "", day: DAY.test(day || "") ? day : "" }); };
+  const hours = (x) => (x.dep && x.arr ? `${x.dep} – ${x.arr}` : x.dep || "");
+  const fly = (x) => add("plane", `${x.from} → ${x.to}`, say(hours(x), x.airlineName || x.airline), x.day);
+  const ride = (g, title) => { if (g) add(["plane", "train", "bus", "car", "ferry"].find((k) => String(g.icon || g.kind || "").includes(k)) || "route", title, g.title, g.day); };
+  if (T.multi) for (const L of T.legs || []) ride(L, `${town(L.from)} → ${town(L.to)}`);
+  else if (T.ground) {
+    for (const g of T.ground.legs || [T.ground.out]) ride(g, `${town(g?.from || f.from)} → ${town(g?.to || f.to)}`);
+    ride(T.ground.back, `${town(T.ground.back?.from || f.to)} → ${town(T.ground.back?.to || f.from)}`);
+  } else {
+    if (T.out?.from) fly(T.out); else if (f.flight?.from) fly({ ...f.flight, dep: "" });
+    if (T.ret?.from) fly(T.ret); else if (f.flight?.back) fly({ from: f.flight.to, to: f.flight.from, day: f.flight.back });
+  }
+  const first = datesOf(f).day;
+  for (const h of [T.hotel, ...(T.stopHotels || [])]) if (h?.name) add("bed", h.name, h.place ? town(h.place) : "", h.checkin || (h === T.hotel ? first : ""));
+  return out.map((x, i) => [x, i]).sort(([a, i], [b, j]) => (a.day || "9").localeCompare(b.day || "9") || i - j).map(([x]) => x).slice(0, 30);
 }
 
 /** favorites: the account's saved items; plans: its sightseeing plans ({trip, places}); photos: its photos in the cloud. */
@@ -144,23 +167,25 @@ function tvTrips({ favorites, plans = [], photos = [], today, lang = "pl" }) {
   // One trip saved in an unexpected shape must not take the others off the screen.
   const safeBudget = (f, dates) => { try { return budgetOf(f, dates, today); } catch (error) { console.warn(`TV budget of ${f.tid || "a trip"}:`, error.message); return null; } };
   const ready = photos.filter((p) => p.status === "ready");
-  const input = [];
+  // Each picture is sent once; trips and places carry its number.
+  const input = [], arts = [], artNo = (pic) => { const at = arts.indexOf(pic); return at < 0 ? arts.push(pic) - 1 : at; };
+  const safeSteps = (f) => { try { return stepsOf(f); } catch (error) { console.warn(`TV steps of ${f.tid || "a trip"}:`, error.message); return []; } };
   const trips = (favorites || []).filter((f) => f?.type === "trip" && f.status === "booked").map((f, i) => {
     const dates = datesOf(f), cities = citiesOf(f), end = dates.back || dates.day;
-    const places = cities.map((c) => ({ name: town(c.label), lat: c.lat, lon: c.lon, code: world.countryOf(c) }));
+    const places = cities.map((c) => ({ name: town(c.label), lat: c.lat, lon: c.lon, code: world.countryOf(c), art: artNo(pictureOf(town(c.label))) }));
     input.push({ started: !!dates.day && dates.day <= today, places: cities });
     const mine = f.tid ? ready.filter((p) => p.tripId === f.tid).sort((a, b) => String(a.takenAt || a.createdAt).localeCompare(String(b.takenAt || b.createdAt))) : [];
     return {
       id: f.tid || `n${i}`, title: f.title || `${town(f.from)} → ${town(f.to)}`, day: dates.day, back: dates.back,
       nights: dates.back ? daysBetween(dates.day, dates.back) : 0,
       state: !dates.day ? "undated" : end < today ? "past" : dates.day <= today ? "now" : "planned",
-      art: artOf(f, places), people: Math.max(1, Number(f.trip?.people) || 1), places, countries: [...new Set(places.map((p) => p.code).filter(Boolean))],
+      art: artNo(artOf(f, places)), steps: safeSteps(f), people: Math.max(1, Number(f.trip?.people) || 1), places, countries: [...new Set(places.map((p) => p.code).filter(Boolean))],
       budget: safeBudget(f, dates), sights: sightsOf(f, plans.filter((p) => f.tid && p.trip === f.tid)),
       photos: mine.map((p) => ({ id: p.id, type: p.contentType, at: String(p.takenAt || "").slice(0, 10), place: p.placeName || "", caption: p.caption || "" })),
     };
   }).sort((a, b) => (b.day || "").localeCompare(a.day || ""));
   const s = world.summary(input, lang);
-  return { trips, countries: [...s.countries].map((c) => ({ code: c.code, name: c.name, trips: c.trips, visited: c.visited })), share: s.share };
+  return { trips, arts, countries: [...s.countries].map((c) => ({ code: c.code, name: c.name, trips: c.trips, visited: c.visited })), share: s.share };
 }
 
 module.exports = { tvTrips, budgetOf, datesOf, citiesOf };
