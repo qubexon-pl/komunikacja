@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="same-origin">
+<title>Zaloguj telewizor | podavo.voyage</title>
+<link rel="icon" href="/assets/logo-64.png">
+<link rel="stylesheet" href="/assets/app.fonts.css">
+<link rel="stylesheet" href="/assets/app.tvlink.css">
+</head>
+<body>
+<main>
+  <img src="/assets/logo-180.png" alt="" width="56" height="56">
+  <h1 data-en="Sign in the TV?">Zalogować telewizor?</h1>
+  <form id="form">
+    <label for="code" data-en="Code on the TV">Kod z telewizora</label>
+    <input id="code" name="code" required maxlength="9" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="BCDF-GHJK">
+    <p id="who"></p>
+    <p data-en="Continue only if you see this very code on a TV in front of you. Whoever uses that TV will see your trips, budgets and photos.">Potwierdź tylko wtedy, gdy widzisz ten sam kod na telewizorze przed sobą. Kto używa tego telewizora, zobaczy Twoje podróże, budżety i zdjęcia.</p>
+    <button type="submit" data-en="Yes, sign in the TV">Tak, zaloguj telewizor</button>
+  </form>
+  <p id="note" role="status"></p>
+</main>
+<script src="/assets/app.tvlink.js"></script>
+</body>
+</html>

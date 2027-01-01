@@ -26,6 +26,14 @@ const HANDOFF_APPS = new Set(["clean"]); // the apps this one can hand a signed-
 // be mistaken for a normal state, whose ReturnTo starts with "/" or "app:").
 const APP_CODE = "account:";
 const APP_CODE_MINUTES = 5;
+// Signing in a TV (src/server.js, /api/auth/tv): also a row of mdm.OAuthState. The TV shows a short code and keeps a
+// secret of its own; a phone that is signed in approves the code, and then only that TV can turn it into a session.
+// ReturnTo says where it stands: waiting, or approved by an account. It never starts with "/", so it is no sign-in state.
+const TV_WAIT = "tv:wait";
+const TV_OK = "tv:ok:";
+const TV_MINUTES = 10;
+const TV_LETTERS = "BCDFGHJKLMNPQRSTVWXZ"; // no vowels and no digits: nothing to confuse from across the room, no words
+const tvCode = (value) => String(value || "").toUpperCase().replace(/[^A-Z]/g, "");
 const SCRYPT = { N: 16384, r: 8, p: 1, maxmem: 64 * 1024 * 1024 }; // the same in every Podavo app
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const GOOGLE_KEYS = "https://www.googleapis.com/oauth2/v3/certs";
@@ -352,6 +360,35 @@ function createAccounts({ mdm, local, deliver, codePepper = process.env.AUTH_COD
     if (!r.recordset[0]) throw gone;
     return createSession(r.recordset[0]);
   }
+  // ---- TV ----
+  async function startTvSignIn() {
+    const code = Array.from({ length: 8 }, () => TV_LETTERS[crypto.randomInt(TV_LETTERS.length)]).join(""), device = newToken();
+    await saveOAuthState(`tv:${code}`, sha256(device).toString("base64url"), TV_WAIT, TV_MINUTES);
+    return { code, device, expiresIn: TV_MINUTES * 60 };
+  }
+  // The signed-in phone says yes: once, and only to a code a TV is showing now.
+  async function approveTvSignIn(user, input) {
+    const code = tvCode(input);
+    const r = code.length === 8 && await (await m()).request().input("h", sql.Binary(32), sha256(`tv:${code}`)).input("app", sql.VarChar(16), APP)
+      .input("wait", sql.NVarChar(500), TV_WAIT).input("ok", sql.NVarChar(500), `${TV_OK}${user.accountId}`)
+      .query(`UPDATE mdm.OAuthState SET ReturnTo = @ok OUTPUT inserted.ReturnTo
+              WHERE StateHash = @h AND AppCode = @app AND ReturnTo = @wait AND ExpiresAt > SYSUTCDATETIME()`);
+    if (!r || !r.recordset[0]) throw new AuthError("Ten kod wygasł albo jest nieprawidłowy. Sprawdź kod na telewizorze.", 400);
+    return { approved: true };
+  }
+  // The TV asks every few seconds: "wait", "gone", or a session of its own (the row is used up).
+  async function claimTvSignIn({ code: input, device } = {}) {
+    const code = tvCode(input);
+    if (code.length !== 8 || typeof device !== "string" || device.length < 40 || device.length > 100) return { state: "gone" };
+    const ask = async (query) => (await (await m()).request().input("h", sql.Binary(32), sha256(`tv:${code}`)).input("app", sql.VarChar(16), APP)
+      .input("v", sql.VarChar(128), sha256(device).toString("base64url")).input("wait", sql.NVarChar(500), TV_WAIT).query(query)).recordset[0];
+    const mine = "StateHash = @h AND AppCode = @app AND CodeVerifier = @v AND ExpiresAt > SYSUTCDATETIME()";
+    const row = await ask(`DELETE FROM mdm.OAuthState OUTPUT deleted.ReturnTo WHERE ${mine} AND ReturnTo <> @wait`);
+    if (!row) return { state: await ask(`SELECT ReturnTo FROM mdm.OAuthState WHERE ${mine}`) ? "wait" : "gone" };
+    if (!row.ReturnTo.startsWith(TV_OK)) return { state: "gone" };
+    const r = await (await m()).request().input("id", sql.VarChar(40), row.ReturnTo.slice(TV_OK.length)).query(`SELECT ${ACCOUNT_COLUMNS} FROM mdm.Account a WHERE a.AccountId = @id`);
+    return r.recordset[0] ? { state: "ok", ...(await createSession(r.recordset[0])) } : { state: "gone" };
+  }
   async function signInWithGoogleToken(idToken) {
     if (!googleAudiences.length) throw new AuthError("Logowanie przez Google nie jest skonfigurowane.", 503);
     return signInWithGoogle(await verifyGoogleIdToken(idToken, googleAudiences, fetchSource));
@@ -375,7 +412,7 @@ function createAccounts({ mdm, local, deliver, codePepper = process.env.AUTH_COD
   }
 
   return { createSession, resolveSession, revokeSession, acceptHandoff, createHandoff, startEmailLogin, verifyEmailLogin, loginWithPassword, passwordStatus, setPassword, removePassword,
-    saveOAuthState, consumeOAuthState, signInWithGoogle, createAppCode, signInWithAppCode, signInWithGoogleToken, startAccountDeletion, confirmAccountDeletion };
+    saveOAuthState, consumeOAuthState, signInWithGoogle, createAppCode, signInWithAppCode, startTvSignIn, approveTvSignIn, claimTvSignIn, signInWithGoogleToken, startAccountDeletion, confirmAccountDeletion };
 }
 
 module.exports = { APP, AuthError, HANDOFF_SECONDS, PASSWORD_MIN, SESSION_TTL_SECONDS, codeEmail, createAccounts, mdmConfig, normalizeEmail, verifyGoogleIdToken };

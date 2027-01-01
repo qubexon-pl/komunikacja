@@ -75,6 +75,10 @@ The Podavo group page is `podavo.pl`, served by the Podavo Clean app (`qubexon-p
 
 On the Podavo Clean side set `TIDY_VOYAGE_URL` to this app's address (for example `https://voyage.podavo.pl`), which makes the voyage card live. Without `PODAVO_GROUP_URL` nothing changes: `/` shows the welcome page.
 
+## Smart TV
+
+`/tv` shows the trips on a TV, moved around with the remote: the map of all trips, each trip with its dates, people, budget and places, and its photos. Signing in is a QR code for the phone. Apps for Android TV, LG and Samsung open the same page; see [`docs/TV.md`](./docs/TV.md).
+
 ## Trip calendar and the shared Podavo calendar
 
 "Moje podróże" has a Kalendarz tab (`/my-trips#calendar`): booked and shared trips, dated plans from the favourites, and days the traveller blocks as a day off or busy (`dbo.CalendarBlock`, `GET/PUT /api/calendar`).

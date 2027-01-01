@@ -254,6 +254,9 @@ function createAuthService(pool, {
     signInWithGoogleToken: accounts.signInWithGoogleToken,
     createAppCode: accounts.createAppCode,
     signInWithAppCode: accounts.signInWithAppCode,
+    startTvSignIn: accounts.startTvSignIn,
+    approveTvSignIn: accounts.approveTvSignIn,
+    claimTvSignIn: accounts.claimTvSignIn,
     startAccountDeletion: (user) => accounts.startAccountDeletion(user),
     confirmAccountDeletion: (user, code) => accounts.confirmAccountDeletion(user, code, deleteLocal),
   };

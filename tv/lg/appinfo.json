@@ -1,0 +1,13 @@
+{
+  "id": "pl.podavo.voyage.tv",
+  "version": "1.0.0",
+  "vendor": "Podavo",
+  "type": "web",
+  "main": "index.html",
+  "title": "podavo.voyage",
+  "icon": "icon.png",
+  "largeIcon": "largeIcon.png",
+  "iconColor": "#173B70",
+  "resolution": "1920x1080",
+  "requiredACG": []
+}

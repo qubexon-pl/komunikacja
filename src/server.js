@@ -76,6 +76,8 @@ const { brandedEmail } = require("./email-template");
 const { createInviteRepo, createTripInvites, invitePage } = require("./trip-invites");
 const { createTrailRepo, createTripTrail } = require("./trip-trail");
 const { AuthError, SESSION_TTL_SECONDS, createAuthService, emailStatus, isEmailConfigured, safeReturnTo } = require("./auth");
+const qrcode = require("qrcode-generator");
+const { tvTrips } = require("./tv");
 const { driveEnabled, withDrive } = require("./travelpayouts");
 
 const ROOT = path.resolve(__dirname, "..");
@@ -111,7 +113,7 @@ const ANDROID_APK_PATH = "/download/voyage.apk";
 const PLK_ROUTES = new Set(["schedules", "operations"]);
 const PLK_KEY_SETTING = "plk_api_key";
 const PLK_KEY_MAX_LENGTH = 512;
-const PUBLIC_LIMITS = { placediscover: 60, streets: 120, geocode: 30, reverse: 30, feeds: 120, timetable: 20, schedule: 20, plk: 60, live: 120, flights: 120, driving: 30, path: 120, walk: 60, fuel: 30, "pks-price": 120, weather: 60, transfers: 120, "transfer-trips": 30, "transfer-options": 30, "city-plan": 30, vehicles: 120, "city-list": 60, "city-stops": 120, departures: 120, "city-lines": 60, hotels: 30, rates: 30, "transport-info": 120, "transport-departures": 120, discover: 30, places: 30, nearby: 20, attractions: 20, country: 10, payments: 10, "ai-test": 6 };
+const PUBLIC_LIMITS = { placediscover: 60, streets: 120, geocode: 30, reverse: 30, feeds: 120, timetable: 20, schedule: 20, plk: 60, live: 120, flights: 120, driving: 30, path: 120, walk: 60, fuel: 30, "pks-price": 120, weather: 60, transfers: 120, "transfer-trips": 30, "transfer-options": 30, "city-plan": 30, vehicles: 120, "city-list": 60, "city-stops": 120, departures: 120, "city-lines": 60, hotels: 30, rates: 30, "transport-info": 120, "transport-departures": 120, discover: 30, places: 30, nearby: 20, attractions: 20, country: 10, payments: 10, "ai-test": 6, "tv-start": 10, "tv-claim": 60 };
 const authAttempts = new Map();
 const publicRequests = new Map();
 const GTFS_SOURCE_PATHS = new Map([
@@ -966,6 +968,8 @@ function serveStatic(res, pathname, root, search = "", partnerLinks = true) {
   const isPrivacyPage = pathname === "/privacy"; // privacy and cookies, open to everyone
   const isAdminPage = pathname === "/admin"; // only reached through the admin check in the request handler
   const isAppPage = APP_PAGES.has(pathname);
+  // Trips on a TV, moved around with the remote (assets/app.tv.js), and the phone's page that signs the TV in.
+  const isTvPage = pathname === "/tv" || pathname === "/tv/link";
   const isLoginAsset = pathname === "/assets/login.css" || pathname === "/assets/login.js" || pathname === "/assets/i18n.js";
   const isLogo = /^\/assets\/logo(-\d+)?\.png$/.test(pathname); // the app logo, in the sizes it is used
   // The app's fonts (assets/app.fonts.css); the version is in each name, so a file never changes under its address.
@@ -982,7 +986,7 @@ function serveStatic(res, pathname, root, search = "", partnerLinks = true) {
   const isServiceWorker = pathname === "/sw.js";
   // The Android app (built and signed by CI, copied into download/ at deploy time) for the "Install app" button.
   const isAndroidApp = pathname === ANDROID_APK_PATH;
-  if (!isAppPage && !isLoginPage && !isWelcomePage && !isPrivacyPage && !isAdminPage && !isServiceWorker && !isAndroidApp && !pathname.startsWith("/assets/")) {
+  if (!isAppPage && !isLoginPage && !isWelcomePage && !isPrivacyPage && !isAdminPage && !isTvPage && !isServiceWorker && !isAndroidApp && !pathname.startsWith("/assets/")) {
     json(res, 404, { error: "Not found." });
     return;
   }
@@ -990,7 +994,7 @@ function serveStatic(res, pathname, root, search = "", partnerLinks = true) {
     json(res, 404, { error: "Not found." });
     return;
   }
-  const requestedPath = isAppPage ? "/index.html" : isLoginPage ? "/login.html" : isWelcomePage ? "/welcome.html" : isPrivacyPage ? "/privacy.html" : isAdminPage ? "/admin.html" : isServiceWorker ? "/assets/app.sw.js" : pathname;
+  const requestedPath = isAppPage ? "/index.html" : isLoginPage ? "/login.html" : isWelcomePage ? "/welcome.html" : isPrivacyPage ? "/privacy.html" : isAdminPage ? "/admin.html" : isTvPage ? (pathname === "/tv" ? "/assets/app.tv.html" : "/assets/app.tvlink.html") : isServiceWorker ? "/assets/app.sw.js" : pathname;
   const filePath = path.resolve(root, `.${requestedPath}`);
   if (!filePath.startsWith(`${root}${path.sep}`)) {
     json(res, 403, { error: "Forbidden." });
@@ -1190,6 +1194,17 @@ async function googleProfile(state, code) {
   return { subject: profile.sub, email: profile.email, displayName: profile.name };
 }
 
+// A QR code as one SVG path, a unit square per dark module.
+function qrPath(text) {
+  const qr = qrcode(0, "M");
+  qr.addData(text);
+  qr.make();
+  const size = qr.getModuleCount();
+  let d = "";
+  for (let y = 0; y < size; y += 1) for (let x = 0; x < size; x += 1) if (qr.isDark(y, x)) d += `M${x} ${y}h1v1h-1z`;
+  return { size, d };
+}
+
 // Sign-in, the Podavo family way (accounts in podavo-mdm): an e-mail code first, an optional password, Google.
 // The Android / iOS app gets the session as a token in the body (X-Auth-Mode: token) and sends it back as a bearer token.
 async function handleAuth(req, res, url, auth, photos = null) {
@@ -1324,6 +1339,31 @@ async function handleAuth(req, res, url, auth, photos = null) {
     if (!attempt()) return true;
     signedIn(await auth.signInWithAppCode(await readJson(req, MAX_AUTH_BODY_BYTES)));
     return true;
+  }
+  // A TV: it shows a code (and the same as a QR picture), a signed-in phone approves it at /tv/link, the TV gets its own session.
+  if (route.startsWith("/api/auth/tv/") && req.method === "POST") {
+    requireSameOrigin(req);
+    const step = route.slice("/api/auth/tv/".length);
+    if (step === "start" || step === "claim") {
+      if (!takePublicRequest(req, `tv-${step}`)) { json(res, 429, { error: "Zbyt wiele zapytań. Odczekaj minutę." }); return true; }
+      if (step === "start") {
+        const made = await auth.startTvSignIn();
+        // The address the TV itself opened: requireSameOrigin has checked it.
+        const link = `${new URL(req.headers.origin).origin}/tv/link`;
+        json(res, 201, { ...made, link, qr: qrPath(`${link}?code=${made.code}`) });
+        return true;
+      }
+      const claimed = await auth.claimTvSignIn(await readJson(req, MAX_AUTH_BODY_BYTES));
+      if (claimed.state === "ok") signedIn(claimed); else json(res, 200, { state: claimed.state });
+      return true;
+    }
+    if (step === "approve") {
+      const user = await me();
+      if (!user) { json(res, 401, { error: "Zaloguj się, aby kontynuować." }); return true; }
+      if (!attempt()) return true;
+      json(res, 200, await auth.approveTvSignIn(user, (await readJson(req, MAX_AUTH_BODY_BYTES)).code));
+      return true;
+    }
   }
   // iOS: the phone's Google sign-in hands over an ID token, checked against Google's keys.
   if (route === "/api/auth/google/native" && req.method === "POST") {
@@ -2429,6 +2469,15 @@ function createServer({ database, auth, fetchSource = fetch, geocode = createGeo
           await servePreferences(req, res, auth);
           return;
         }
+        // The trips for the TV page, already worked out (src/tv.js).
+        if (segments[1] === "tv" && segments[2] === "trips" && segments.length === 3 && req.method === "GET") {
+          const [favorites, tours, pictures] = await Promise.all([auth.getFavorites(req.user.id),
+            explorePlans ? explorePlans.listAll(req.user.id).catch(() => []) : [],
+            photos?.allOf ? photos.allOf(req.user.id).catch((error) => { console.error("TV photos:", error.message); return []; }) : []]);
+          const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Warsaw" });
+          json(res, 200, { name: req.user.displayName, ...tvTrips({ favorites, plans: tours, photos: pictures, today, lang: url.searchParams.get("lang") === "en" ? "en" : "pl" }) });
+          return;
+        }
         if (segments[1] === "trips-summary" && segments.length === 2 && req.method === "GET") {
           await serveTripsSummary(req, res, url, placeInfo, explorePlans);
           return;
@@ -2733,6 +2782,11 @@ function createServer({ database, auth, fetchSource = fetch, geocode = createGeo
       }
       if (url.pathname === "/assets/login.css" || url.pathname === "/assets/login.js") {
         serveStatic(res, url.pathname, root, url.search);
+        return;
+      }
+      // Approving a TV needs the phone's own session; sign-in comes back here with the code.
+      if (url.pathname === "/tv/link" && !(await auth.resolveSession(readCookie(req, SESSION_COOKIE)).catch(() => null))) {
+        authRedirect(res, `/login?returnTo=${encodeURIComponent(url.pathname + url.search)}`);
         return;
       }
       const drivePage = APP_PAGES.has(url.pathname) || url.pathname === "/welcome";

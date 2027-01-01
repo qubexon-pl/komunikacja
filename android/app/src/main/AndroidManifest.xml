@@ -32,6 +32,22 @@
 
         </activity>
 
+        <!-- Android TV / Google TV: the icon on the TV's home screen opens the page made for a remote (TvActivity.java). -->
+        <activity
+            android:name=".TvActivity"
+            android:banner="@drawable/tv_banner"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|navigation|density"
+            android:label="@string/app_name"
+            android:launchMode="singleTask"
+            android:screenOrientation="landscape"
+            android:theme="@style/AppTheme.NoActionBar"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+            </intent-filter>
+        </activity>
+
         <!-- Sends the person's location to the people they chose, also while the app is closed. Started only from the open
              app, after a separate question, and always with a visible notification (TripTrackerService.java). -->
         <service
@@ -75,6 +91,10 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <!-- One APK for phones and TVs: a TV has no touch screen, camera or GPS. -->
+    <uses-feature android:name="android.software.leanback" android:required="false" />
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+    <uses-feature android:name="android.hardware.location" android:required="false" />
     <!-- Open Google Maps for navigation -->
     <queries>
         <intent><action android:name="android.intent.action.VIEW" /><data android:scheme="https" android:host="www.google.com" /></intent>

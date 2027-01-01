@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<widget xmlns="http://www.w3.org/ns/widgets" xmlns:tizen="http://tizen.org/ns/widgets" id="https://voyage.podavo.pl/tv" version="1.0.0" viewmodes="maximized">
+    <tizen:application id="PodavoVoyg.Voyage" package="PodavoVoyg" required_version="5.0"/>
+    <tizen:profile name="tv-samsung"/>
+    <name>podavo.voyage</name>
+    <content src="index.html"/>
+    <icon src="icon.png"/>
+    <feature name="http://tizen.org/feature/screen.size.normal.1080.1920"/>
+    <access origin="https://voyage.podavo.pl" subdomains="false"/>
+    <tizen:allow-navigation>voyage.podavo.pl</tizen:allow-navigation>
+    <tizen:privilege name="http://tizen.org/privilege/internet"/>
+    <tizen:setting screen-orientation="landscape" context-menu="disable" background-support="disable" encryption="disable" install-location="auto"/>
+</widget>
