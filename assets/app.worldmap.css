@@ -1,0 +1,30 @@
+/* Podróże → Mapa podróży (assets/app.worldmap.js): the world map with the countries of all trips and three numbers. */
+#myMapPage{--wm-on:#2878D0; --wm-plan:#8DBBEA; --wm-land:#DCE4EE}
+:root[data-theme="dark"] #myMapPage{--wm-on:#8CC2FF; --wm-plan:#4A80C0; --wm-land:#2A3D5A}
+@media (prefers-color-scheme:dark){ :root:not([data-theme="light"]) #myMapPage{--wm-on:#8CC2FF; --wm-plan:#4A80C0; --wm-land:#2A3D5A} }
+.wm-card{margin:0 0 8px; padding:18px; border:1px solid var(--line); border-radius:20px; background:var(--bg-alt,#fff); color:var(--ink); box-shadow:var(--shadow-soft)}
+.wm-wait{aspect-ratio:1.9}
+.wm-map{display:block; width:100%; max-width:1000px; height:auto; margin:0 auto}
+.wm-map path{stroke:var(--bg-alt,#fff); stroke-width:.5; vector-effect:non-scaling-stroke}
+.wm-land{fill:var(--wm-land)}
+.wm-on{fill:var(--wm-on)} .wm-plan{fill:var(--wm-plan)}
+.wm-key{display:flex; justify-content:center; gap:16px; margin:10px 0 0; font-size:.8rem; color:var(--ink-soft)}
+.wm-key span{display:inline-flex; align-items:center; gap:6px}
+.wm-dot{width:10px; height:10px; border-radius:3px; background:var(--wm-plan)} .wm-dot.on{background:var(--wm-on)}
+.wm-nums{display:grid; grid-template-columns:repeat(3,1fr); gap:8px; max-width:620px; margin:16px auto 0; text-align:center}
+.wm-num{display:flex; flex-direction:column; min-width:0}
+.wm-num dd{margin:0; font-size:2rem; font-weight:800; line-height:1.15}
+.wm-num dt{font-size:.84rem; font-weight:500; color:var(--ink-soft)}
+.wm-list{display:flex; flex-wrap:wrap; justify-content:center; gap:6px; margin:16px 0 0; padding:0; list-style:none}
+.wm-list li{display:inline-flex; align-items:center; gap:6px; padding:4px 11px; border:1px solid var(--line); border-radius:999px; font-size:.82rem; font-weight:600}
+.wm-list li::before{content:""; width:8px; height:8px; border-radius:50%; background:var(--wm-plan)}
+.wm-list li.on::before{background:var(--wm-on)}
+.wm-list b{color:var(--ink-soft); font-weight:700}
+.wm-empty{margin:14px 0 0; text-align:center; color:var(--ink-soft); font-size:.88rem}
+@media (max-width:640px){ .wm-card{padding:14px} }
+@media (min-width:1024px){
+  body.mytrips-mode main.shell > #myPhotosPage{ margin-bottom:24px; }
+  body.mytrips-mode main.shell > #mymap-sec{ order:5; }
+  body.mytrips-mode main.shell > #myMapPage{ order:6; padding-bottom:28px; border-radius:0 0 24px 24px; box-shadow:0 40px 60px -48px rgba(23,59,112,.5); }
+  body.mytrips-mode main.shell > :not(.mytrips-part){ order:7; }
+}
