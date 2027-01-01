@@ -49,7 +49,9 @@
     (function step(now){ if(!start) start=now||performance.now(); var k=Math.min(1,((now||start)-start)/650), e=1-Math.pow(1-k,3);
       set(from.map(function(v,i){ return v+(to[i]-v)*e; })); if(k<1) anim=requestAnimationFrame(step); })();
   }
-  // Looks at a trip: its places (or its countries, when a place has no position) in the free part of the screen, right of the text.
+  // The part of the screen that the text leaves free, as [left, top, right, bottom] in parts of the screen.
+  function free(){ return innerWidth<=innerHeight?[0.06,0.1,0.94,0.42]:screen.name==='trip'?[0.44,0.38,0.96,0.95]:[0.47,0.14,0.95,0.68]; }
+  // Looks at a trip: its places (or its countries, when a place has no position) in the free part of the screen.
   function showOnMap(x){
     if(!svg) return;
     var pts=x.places.filter(function(p){ return p.lat!=null&&p.lon!=null; }).map(xy), b=[1e9,1e9,-1e9,-1e9];
@@ -57,11 +59,12 @@
       if(has&&!pts.length){ var c=bounds(e.getAttribute('d')); b=[Math.min(b[0],c[0]),Math.min(b[1],c[1]),Math.max(b[2],c[2]),Math.max(b[3],c[3])]; } });
     pts.forEach(function(p){ b=[Math.min(b[0],p[0]),Math.min(b[1],p[1]),Math.max(b[2],p[0]),Math.max(b[3],p[1])]; });
     var pins=svg.querySelector('#pins');
-    if(b[0]>b[2]){ pins.innerHTML=''; return look([0,0,world.w,world.w*9/16]); }
-    // The free part is about 45% of the width and half of the height, with its middle at 72% and 38% of the screen.
-    var w=Math.min(world.w,Math.max(760,(b[2]-b[0])/0.34,(b[3]-b[1])/0.36*16/9)), h=w*9/16;
-    look([(b[0]+b[2])/2-w*0.72,(b[1]+b[3])/2-h*0.38,w,h]);
-    pins.innerHTML=pts.map(function(p){ return '<circle class="pin" cx="'+p[0]+'" cy="'+p[1]+'" r="'+w/220+'" stroke-width="'+w/420+'"/>'; }).join('');
+    if(b[0]>b[2]){ pins.innerHTML=''; return look([0,0,world.w,world.w*innerHeight/innerWidth]); }
+    // The places fill three quarters of the free part; a single town is shown with the country around it.
+    var F=free(), wide=innerWidth/innerHeight, w=Math.min(world.w,Math.max(360/(F[2]-F[0]),(b[2]-b[0])/(F[2]-F[0])/0.75,(b[3]-b[1])/(F[3]-F[1])/0.75*wide)), h=w/wide;
+    look([(b[0]+b[2])/2-w*(F[0]+F[2])/2,(b[1]+b[3])/2-h*(F[1]+F[3])/2,w,h]);
+    var unit=Math.max(w,h);
+    pins.innerHTML=pts.map(function(p){ return '<circle class="pin" cx="'+p[0]+'" cy="'+p[1]+'" r="'+unit/170+'" stroke-width="'+unit/420+'"/>'; }).join('');
   }
 
   /* ---------- pictures ---------- */
@@ -72,13 +75,18 @@
   function pictures(){ all('img[data-full]').forEach(function(i){ i.onerror=function(){ var f=i.getAttribute('data-full'); i.onerror=function(){ i.style.visibility='hidden'; }; if(f) i.src=f; else i.style.visibility='hidden'; }; if(!i.src) i.src=i.getAttribute('data-src'); }); }
   function img(p){ return '<img alt="" data-src="'+esc(thumb(p))+'" data-full="'+(shows(p)?esc(file(p)):'')+'">'; }
 
+  function art(x){ return '<img class="art" alt="" src="'+esc(x.art)+'">'; } // the painted picture of the trip's city, as on the website
+  function logo(on){ return '<img class="brand" src="/assets/onward/logos/wordmark-on-'+on+'.svg" alt="podavo.voyage">'; }
+  // A page of words next to the painted scene of the website's welcome page.
+  function words(title,html,more){ return '<img class="scene" alt="" src="/assets/onward/illustrations/welcome-journey.webp"><div class="txt">'+logo('light')+'<h1>'+title+'<span class="dot">.</span></h1>'+html+'</div>'+(more||''); }
+
   /* ---------- screens ---------- */
-  function facts(x){
+  function facts(x,home){
     var f=[], add=function(k,v,s){ f.push('<div><dt>'+esc(k)+'</dt><dd>'+esc(v)+(s?' <small>'+esc(s)+'</small>':'')+'</dd></div>'); };
     if(x.nights) add(t('Długość','Length'),x.nights+' '+many(x.nights,'noc','noce','nocy','night','nights'));
     add(t('Osoby','People'),String(x.people));
     if(x.budget) add(t('Budżet','Budget'),(x.budget.missing?t('od ','from '):'')+num(x.budget.total)+' zł',x.budget.perPerson?num(x.budget.perPerson)+t(' zł na osobę',' zł per person'):'');
-    if(x.photos.length) add(t('Zdjęcia','Photos'),String(x.photos.length));
+    if(x.photos.length&&!home) add(t('Zdjęcia','Photos'),String(x.photos.length));
     return '<dl class="facts">'+f.join('')+'</dl>';
   }
   function when(x){ return dates(x)+(x.state==='now'?t(' · trwa',' · now'):x.state==='planned'?t(' · zaplanowana',' · planned'):''); }
@@ -88,34 +96,33 @@
   function home(){
     var s=data.countries.length, n=data.trips.length;
     mapBox.className='';
-    if(!n){ draw('msg','<h1>'+t('Nie ma jeszcze podróży','No trips yet')+'</h1><p>'+t('Zapisz podróż w podavo.voyage na telefonie, a pojawi się tutaj.','Save a trip in podavo.voyage on your phone and it will appear here.')+'</p><div><button class="btn" data-do="reload">'+t('Odśwież','Refresh')+'</button> <button class="btn" data-do="out">'+t('Wyloguj telewizor','Sign out this TV')+'</button></div>'); return focus($('button')); }
-    draw('home','<div class="top"><div class="brand"><img src="/assets/logo-180.png" alt="">podavo.voyage</div><div class="top"><div class="stats"><span><b>'+data.share+'%</b> '+t('świata','of the world')+'</span><span><b>'+n+'</b> '+many(n,'podróż','podróże','podróży','trip','trips')+'</span><span><b>'+s+'</b> '+many(s,'kraj','kraje','krajów','country','countries')+'</span><span></span></div><button class="btn" data-do="out">'+t('Wyloguj telewizor','Sign out this TV')+'</button></div></div><div class="now"></div><div class="row">'+
-      data.trips.map(function(x){ return '<button class="card" data-trip="'+esc(x.id)+'">'+(x.photos[0]?img(x.photos[0]):'')+'<span><b>'+esc(x.title)+'</b><small>'+esc(dates(x))+'</small></span></button>'; }).join('')+'</div>');
+    if(!n){ mapBox.className='off'; draw('msg',words(t('Nie ma jeszcze podróży','No trips yet'),'<p>'+t('Zapisz podróż w podavo.voyage na telefonie, a pojawi się tutaj.','Save a trip in podavo.voyage on your phone and it will appear here.')+'</p><div><button class="btn" data-do="reload">'+t('Odśwież','Refresh')+'</button> <button class="btn" data-do="out">'+t('Wyloguj telewizor','Sign out this TV')+'</button></div>')); return focus($('button')); }
+    draw('home','<div class="top">'+logo('dark')+'<div class="bar"><div class="stats"><span><b>'+data.share+'%</b> '+t('świata','of the world')+'</span><span><b>'+n+'</b> '+many(n,'podróż','podróże','podróży','trip','trips')+'</span><span><b>'+s+'</b> '+many(s,'kraj','kraje','krajów','country','countries')+'</span></div><button class="btn" data-do="out">'+t('Wyloguj telewizor','Sign out this TV')+'</button></div></div><div class="now"></div><div class="row">'+
+      data.trips.map(function(x){ return '<button class="card" data-trip="'+esc(x.id)+'">'+'<span class="pic">'+(x.photos[0]?img(x.photos[0]):art(x))+'</span><span class="name"><b>'+esc(x.title)+'</b><small>'+esc(dates(x))+'</small></span></button>'; }).join('')+'</div>');
     pictures();
     var back=all('.card').filter(function(c){ return c.getAttribute('data-trip')===screen.at; })[0];
     focus(back||$('.card'));
   }
-  function onCard(c){ var x=byId(c.getAttribute('data-trip')); if(!x) return; screen.at=x.id;
-    $('.now').innerHTML='<h1>'+esc(x.title)+'</h1><p class="when">'+esc(when(x))+'</p>'+facts(x)+'<p class="places">'+esc(placeNames(x))+'</p>'; showOnMap(x); }
+  function onCard(c){ var x=byId(c.getAttribute('data-trip')); if(!x) return; var pics=x.photos.length; screen.at=x.id;
+    $('.now').innerHTML=art(x)+'<div class="txt"><h1>'+esc(x.title)+'</h1><p class="when">'+esc(when(x))+'</p>'+facts(x,true)+'<p class="places">'+esc([placeNames(x),pics?pics+' '+many(pics,'zdjęcie','zdjęcia','zdjęć','photo','photos'):''].filter(Boolean).join(' · '))+'</p></div>'; showOnMap(x); }
 
   function trip(){
     var x=byId(screen.id); if(!x) return history.back();
-    mapBox.className=x.photos.length?'off':'';
+    mapBox.className=x.photos.length||innerWidth<=innerHeight?'off':'on-trip';
     if(!x.photos.length) showOnMap(x);
     var names=placeNames(x);
-    draw('trip','<div class="side"><h1>'+esc(x.title)+'</h1><p class="when">'+esc(when(x))+'</p>'+facts(x)+
+    draw('trip','<div class="banner">'+art(x)+'<div class="txt"><h1>'+esc(x.title)+'</h1><p class="when">'+esc(when(x))+'</p></div></div><div class="top">'+logo('dark')+'</div><div class="side">'+facts(x)+
       (names?'<h2>'+t('Miejsca','Places')+'</h2><p class="places">'+esc(names)+'</p>':'')+
       (x.sights.length?'<h2>'+t('Zwiedzanie','Sightseeing')+'</h2><ul class="sights">'+x.sights.slice(0,8).map(function(s){ return '<li>'+(s.visited?'<span class="seen">✓</span> ':'')+esc(s.name)+'</li>'; }).join('')+'</ul>':'')+
-      '<div class="acts">'+(x.photos.length?'<button class="btn" data-do="play">'+t('Pokaz zdjęć','Slideshow')+'</button>':'')+'<button class="btn" data-do="back">'+t('Wróć','Back')+'</button></div></div>'+
-      (x.photos.length?'<div class="photos">'+x.photos.map(function(p,i){ return '<button class="ph" data-photo="'+i+'" aria-label="'+t('Zdjęcie ','Photo ')+(i+1)+'">'+img(p)+'</button>'; }).join('')+'</div>':
-        x.state==='planned'?'':'<p class="none" style="visibility:hidden"></p>'));
+      '</div><div class="acts">'+(x.photos.length?'<button class="btn" data-do="play">'+t('Pokaz zdjęć','Slideshow')+'</button>':'')+'<button class="btn" data-do="back">'+t('Wróć','Back')+'</button></div>'+
+      (x.photos.length?'<div class="photos">'+x.photos.map(function(p,i){ return '<button class="ph" data-photo="'+i+'" aria-label="'+t('Zdjęcie ','Photo ')+(i+1)+'">'+img(p)+'</button>'; }).join('')+'</div>':''));
     fitSights(x.sights.length);
     pictures();
     focus($(screen.photo!=null?'[data-photo="'+screen.photo+'"]':'.acts .btn'));
   }
   // Shows as many sights as there is room for above the buttons, and says how many are left.
   function fitSights(n){
-    var ul=$('.sights'); if(!ul) return;
+    var ul=$('.sights'); if(!ul||innerWidth<=innerHeight) return; // an upright screen scrolls
     var end=$('.acts').getBoundingClientRect().top-8, over=function(){ return ul.getBoundingClientRect().bottom>end; }, left=n-ul.children.length, more=null;
     while((over()||(left&&!more))&&ul.children.length>1){
       if(!more){ more=document.createElement('li'); ul.appendChild(more); if(!over()&&left){ more.textContent=t('i ','and ')+left+t(' więcej',' more'); continue; } }
@@ -138,7 +145,8 @@
     clearTimeout(timer); mapBox.className='off'; screen={name:'pair'};
     api('/api/auth/tv/start',{}).then(function(c){
       var end=Date.now()+c.expiresIn*1000;
-      draw('pair','<div class="txt"><div class="brand"><img src="/assets/logo-180.png" alt="">podavo.voyage</div><h1>'+t('Zobacz swoje podróże na telewizorze','See your trips on the TV')+'</h1><p>'+t('Zeskanuj kod telefonem i potwierdź. Albo otwórz na telefonie ','Scan the code with your phone and confirm. Or open this on your phone: ')+'<b>'+esc(c.link.replace(/^https?:\/\//,''))+'</b>'+t(' i wpisz:',' and enter:')+'</p><p class="code">'+c.code.slice(0,4)+'-'+c.code.slice(4)+'</p></div><div class="qr"><svg viewBox="0 0 '+c.qr.size+' '+c.qr.size+'" shape-rendering="crispEdges" role="img" aria-label="'+t('Kod QR','QR code')+'"><path d="'+c.qr.d+'"/></svg></div>');
+      draw('pair',words(t('Zobacz swoje podróże na telewizorze','See your trips on the TV'),'<p>'+t('Zeskanuj kod telefonem i potwierdź. Albo otwórz na telefonie ','Scan the code with your phone and confirm. Or open this on your phone: ')+'<b>'+esc(c.link.replace(/^https?:\/\//,''))+'</b>'+t(' i wpisz:',' and enter:')+'</p><p class="code">'+c.code.slice(0,4)+'-'+c.code.slice(4)+'</p><a class="here" href="/login?returnTo=%2Ftv">'+t('Zaloguj się na tym urządzeniu','Sign in on this device')+'</a>',
+        '<div class="qr"><svg viewBox="0 0 '+c.qr.size+' '+c.qr.size+'" shape-rendering="crispEdges" role="img" aria-label="'+t('Kod QR','QR code')+'"><path d="'+c.qr.d+'"/></svg></div>'));
       (function ask(){ timer=setTimeout(function(){
         api('/api/auth/tv/claim',{code:c.code,device:c.device}).then(function(r){
           if(r.user) return start();
@@ -149,8 +157,8 @@
     }).catch(failed);
   }
   // An hour without anyone: stop asking the server until somebody presses OK.
-  function rest(){ draw('msg','<h1>'+t('Kod wygasł','The code has expired')+'</h1><p></p><button class="btn" data-do="pair">'+t('Pokaż nowy kod','Show a new code')+'</button>'); focus($('button')); }
-  function failed(e){ mapBox.className='off'; draw('msg','<h1>'+t('Nie udało się połączyć','Could not connect')+'</h1><p>'+esc(e&&e.status?e.message:t('Sprawdź internet w telewizorze.','Check the TV’s internet connection.'))+'</p><button class="btn" data-do="reload">'+t('Spróbuj ponownie','Try again')+'</button>'); focus($('button')); }
+  function rest(){ draw('msg',words(t('Kod wygasł','The code has expired'),'<button class="btn" data-do="pair">'+t('Pokaż nowy kod','Show a new code')+'</button>')); focus($('button')); }
+  function failed(e){ mapBox.className='off'; draw('msg',words(t('Nie udało się połączyć','Could not connect'),'<p>'+esc(e&&e.status?e.message:t('Sprawdź internet w telewizorze.','Check the TV’s internet connection.'))+'</p><button class="btn" data-do="reload">'+t('Spróbuj ponownie','Try again')+'</button>')); focus($('button')); }
   function start(){
     clearTimeout(timer);
     Promise.all([api('/api/tv/trips?lang='+(pl?'pl':'en')),world||fetch('/assets/app.world.json').then(function(r){ if(!r.ok) throw new Error('map'); return r.json(); })]).then(function(r){
@@ -170,8 +178,8 @@
   function focus(el){ if(!el) return; el.focus({preventScroll:true}); scrollTo(el); if(el.className==='card') onCard(el); }
   function scrollTo(el){
     var box=el.parentNode, pad=parseFloat(getComputedStyle(document.documentElement).fontSize);
-    if(box.className==='row') box.scrollLeft=el.offsetLeft-pad*4.8;
-    if(box.className==='photos') box.scrollTop=Math.max(0,el.offsetTop-box.offsetTop-pad*15.2);
+    if(box.className==='row') box.scrollLeft=el.offsetLeft-parseFloat(getComputedStyle(box).paddingLeft);
+    if(box.className==='photos') box.scrollTop=Math.max(0,el.offsetTop-pad*12.4);
   }
   // The nearest button in the direction of the arrow: the distance along it, plus twice the distance aside.
   function move(dx,dy){
